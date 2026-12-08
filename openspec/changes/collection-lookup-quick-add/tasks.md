@@ -70,9 +70,9 @@ Review tier: T2. Produces the interfaces in the design under "Group 5 Produces".
 
 Review tier: T2.
 
-- [ ] 6.1 Add `src/app/collectionLookup.test.ts`, failing first, then the search field, status lines, no-match panel, and highlight in `features/collection/CollectionListView.vue` (with a `features/collection/searchHighlight.ts` helper and its own test). Cases: the Collection List Search scenarios; the 300 ms debounce and Enter; a 201 code point `q` in a hand-written URL sends no request and shows the long-text line; the highlight lowers per code point, marks only where every code point stays one code point (a case with `İ`, which JavaScript lowers to two code points, shows no mark), and escapes the text;  Home's list key is unchanged; choosing the highest-value sort on `/cards?q=bolt` gives `/cards?q=bolt&sort=value_desc` and keeps the field's text, and choosing the name sort keeps `q`; entering `/cards?q=bolt` sends one `value_surface_engaged` and typing sends no more
-- [ ] 6.2 Browser journey in the new `e2e/collection-lookup.e2e.ts`: search by name, by set code, and by a note; reload keeps the search; Clear Search
-- [ ] 6.3 Evidence: the group's unit tests and `pnpm run frontend:check` pass
+- [x] 6.1 Add `src/app/collectionLookup.test.ts`, failing first, then the search field, status lines, no-match panel, and highlight in `features/collection/CollectionListView.vue` (with a `features/collection/searchHighlight.ts` helper and its own test). Cases: the Collection List Search scenarios; the 300 ms debounce and Enter; a 201 code point `q` in a hand-written URL sends no request and shows the long-text line; the highlight lowers per code point, marks only where every code point stays one code point (a case with `İ`, which JavaScript lowers to two code points, shows no mark), and escapes the text;  Home's list key is unchanged; choosing the highest-value sort on `/cards?q=bolt` gives `/cards?q=bolt&sort=value_desc` and keeps the field's text, and choosing the name sort keeps `q`; entering `/cards?q=bolt` sends one `value_surface_engaged` and typing sends no more
+- [x] 6.2 Browser journey in the new `e2e/collection-lookup.e2e.ts`: search by name, by set code, and by a note; reload keeps the search; Clear Search
+- [x] 6.3 Evidence: the group's unit tests and `pnpm run frontend:check` pass
 
 ## 7. Owned Counts And Add One In The Catalog
 

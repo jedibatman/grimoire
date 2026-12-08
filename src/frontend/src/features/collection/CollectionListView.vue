@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 
 import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
-import { normalizeCollectionQuery } from '@/shared/collectionUrlContext'
+import { normalizeCollectionQuery, normalizeSearch, type CollectionSort } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { notify } from '@/shared/notices'
 
 import AnalyticsPanel from './AnalyticsPanel.vue'
 import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
+import HighlightedText from './HighlightedText.vue'
 import {
   conditionLabel,
   conflictMessage,
@@ -32,10 +33,19 @@ const router = useRouter()
 const owner = useOwner()
 const invalidate = useInvalidateCollection()
 
+/** The longest search the list sends, in code points. */
+const maxSearchCodePoints = 200
+/** Typing waits this long after the last keystroke before it replaces the address. */
+const searchDebounceMs = 300
+
 const normalized = computed(() => normalizeCollectionQuery(route.query, 'list'))
 const sort = computed(() => normalized.value.sort ?? 'name_identity')
+/** The search in the address, trimmed; blank when there is none. */
+const search = computed(() => normalized.value.q ?? '')
+const searchTooLong = computed(() => [...search.value].length > maxSearchCodePoints)
 
-// Keep the address canonical: only `sort=value_desc` survives, without adding history.
+// Keep the address canonical: only a non-blank trimmed `q` and `sort=value_desc` survive, without
+// adding history.
 watch(
   () => route.query,
   (query: LocationQuery) => {
@@ -51,9 +61,52 @@ onMounted(() => {
   emitProductEvent({ eventName: 'value_surface_engaged', surface: 'collection_index', valueIntent: 'collection_overview' })
 })
 
+/** The list address for a search and an order; the search is kept first, as it is typed first. */
+function listQuery(q: string, order: CollectionSort | 'name_identity') {
+  const kept = normalizeSearch(q)
+  return { ...(kept ? { q: kept } : {}), ...(order === 'value_desc' ? { sort: order } : {}) }
+}
+
+const searchField = useTemplateRef<HTMLInputElement>('search-field')
+const draft = ref(search.value)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+function applySearch(q: string): void {
+  clearTimeout(searchTimer)
+  void router.replace({ name: 'collection', query: listQuery(q, sort.value) })
+}
+
+watch(search, (q) => {
+  // Typing a trailing space must not be undone by the debounced replace landing.
+  if (draft.value.trim() !== q) {
+    draft.value = q
+  }
+})
+watch(draft, (value) => {
+  clearTimeout(searchTimer)
+  const next = value.trim()
+  if (next === search.value) {
+    return
+  }
+  if (next === '') {
+    applySearch('')
+    return
+  }
+  searchTimer = setTimeout(() => applySearch(value), searchDebounceMs)
+})
+
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
+function clearSearch(): void {
+  draft.value = ''
+  // Focus moves before the panel holding Clear Search leaves, so it never drops to the page body.
+  searchField.value?.focus()
+  applySearch('')
+}
+
 const list = useQuery(() => ({
-  ...collectionListQuery(owner.value, sort.value),
-  enabled: owner.value !== '',
+  ...collectionListQuery(owner.value, sort.value, searchTooLong.value ? '' : search.value),
+  enabled: owner.value !== '' && !searchTooLong.value,
   placeholderData: keepPreviousData,
 }))
 
@@ -64,8 +117,15 @@ const result = computed(() => (outcome.value?.ok ? outcome.value.data : null))
 const cards = computed(() => result.value?.data ?? [])
 const loading = computed(() => !showProblem.value && result.value === null)
 const refreshing = computed(() => list.isPlaceholderData.value && list.isFetching.value)
+const collectionEmpty = computed(() => result.value !== null && result.value.meta.stats.unique_cards === 0)
+/** A searched list of a collection that has groups, none of which match. */
+const noMatch = computed(() => search.value !== '' && cards.value.length === 0 && !collectionEmpty.value)
+const showSearch = computed(() => !showProblem.value && !(collectionEmpty.value && search.value === ''))
 
 const statusText = computed(() => {
+  if (searchTooLong.value) {
+    return `Search text can be at most ${String(maxSearchCodePoints)} characters.`
+  }
   if (loading.value || refreshing.value) {
     return 'Loading collection…'
   }
@@ -73,10 +133,18 @@ const statusText = computed(() => {
     return list.isFetching.value ? 'Checking the collection again…' : 'The collection could not be shown.'
   }
   const groups = cards.value.length
-  if (groups === 0) {
+  if (groups === 0 && (search.value === '' || collectionEmpty.value)) {
     return 'Your collection is empty.'
   }
+  if (noMatch.value) {
+    return `No groups match “${search.value}”.`
+  }
   const order = sort.value === 'value_desc' ? 'highest value first' : 'by name'
+  if (search.value !== '') {
+    const total = result.value?.meta.stats.unique_cards ?? groups
+    const verb = total === 1 ? 'group matches' : 'groups match'
+    return `${String(groups)} of ${String(total)} ${verb} “${search.value}”, ${order}.`
+  }
   return `Showing ${String(groups)} ${groups === 1 ? 'group' : 'groups'}, ${order}.`
 })
 
@@ -89,7 +157,9 @@ function setSort(next: 'name_identity' | 'value_desc'): void {
       metadata: { sort: 'value_desc' },
     })
   }
-  void router.replace({ name: 'collection', query: next === 'value_desc' ? { sort: 'value_desc' } : {} })
+  // The search goes with the order, including text typed but not yet written to the address.
+  clearTimeout(searchTimer)
+  void router.replace({ name: 'collection', query: listQuery(draft.value, next) })
 }
 
 function retry(): void {
@@ -204,7 +274,36 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
       </p>
     </header>
 
+    <form
+      v-if="showSearch"
+      class="collection-search field"
+      role="search"
+      aria-label="Collection"
+      @submit.prevent="applySearch(draft)"
+    >
+      <label for="collection-search">Search Your Collection</label>
+      <input
+        id="collection-search"
+        ref="search-field"
+        v-model="draft"
+        type="search"
+        name="q"
+        :maxlength="maxSearchCodePoints"
+        autocomplete="off"
+        spellcheck="false"
+        :aria-invalid="searchTooLong ? 'true' : undefined"
+        :aria-describedby="searchTooLong ? 'collection-search-hint collection-status' : 'collection-search-hint'"
+      >
+      <p
+        id="collection-search-hint"
+        class="field-hint"
+      >
+        Matches card names, set codes, and notes.
+      </p>
+    </form>
+
     <p
+      id="collection-status"
       class="collection-status"
       role="status"
       aria-live="polite"
@@ -212,14 +311,15 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
       {{ statusText }}
     </p>
 
+    <!-- A search too long to send shows only the field and the status line. -->
     <CollectionProblem
-      v-if="showProblem"
+      v-if="!searchTooLong && showProblem"
       :problem="list.isError.value ? null : problem"
       :retrying="list.isFetching.value"
       @retry="retry"
     />
 
-    <template v-else-if="result">
+    <template v-else-if="result && !searchTooLong">
       <section
         class="collection-stats"
         aria-label="Collection summary"
@@ -303,7 +403,27 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
         tabindex="-1"
       >
         <section
-          v-if="cards.length === 0"
+          v-if="noMatch"
+          class="empty-panel"
+          aria-labelledby="collection-no-match-title"
+        >
+          <h2
+            id="collection-no-match-title"
+            tabindex="-1"
+          >
+            No Matching Cards
+          </h2>
+          <button
+            type="button"
+            class="button button-secondary"
+            @click="clearSearch"
+          >
+            Clear Search
+          </button>
+        </section>
+
+        <section
+          v-else-if="cards.length === 0"
           class="empty-panel"
           aria-labelledby="collection-empty-title"
         >
@@ -376,10 +496,26 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                     :id="rowLinkId(card.id)"
                     :to="{ name: 'collection-card', params: { id: card.id } }"
                   >
-                    {{ card.name }}
+                    <HighlightedText
+                      :text="card.name"
+                      :query="search"
+                    />
                   </RouterLink>
                 </h3>
-                <p class="card-row-printing">
+                <!-- Only the set code can match, so the collector number is never marked. -->
+                <p
+                  v-if="card.set_code"
+                  class="card-row-printing"
+                >
+                  <HighlightedText
+                    :text="card.set_code"
+                    :query="search"
+                  />{{ card.collector_number ? ` • ${card.collector_number}` : '' }}
+                </p>
+                <p
+                  v-else
+                  class="card-row-printing"
+                >
                   {{ printingLabel(card) }}
                 </p>
                 <ul
@@ -395,7 +531,10 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   v-if="card.notes"
                   class="card-row-notes"
                 >
-                  {{ card.notes }}
+                  <HighlightedText
+                    :text="card.notes"
+                    :query="search"
+                  />
                 </p>
               </div>
               <dl class="card-row-value">
@@ -437,6 +576,10 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
 </template>
 
 <style scoped>
+.collection-search {
+  max-width: 32rem;
+}
+
 .collection-status {
   margin: var(--space-lg) 0 0;
   color: var(--muted);
