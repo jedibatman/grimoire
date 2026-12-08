@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.Server/Http/ResponseCompressionPolicy.cs",
     "src/backend/Grimoire.Server/Program.cs",
