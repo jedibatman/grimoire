@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026; plan review closed after three rounds, then redrafted small at the Repository Owner's request and confirmed in round 4 (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). Built on `change/response-compression/a`, validated, and reviewed at T1 with no material findings 12/8/2026.
+Status: drafted 12/8/2026; plan review closed after three rounds, then redrafted small at the Repository Owner's request and confirmed in round 4 (design, Review Record). Approved by the Repository Owner 12/8/2026 (Brotli `Fastest`, playtest session view kept). Built on `change/response-compression/a`, validated, and reviewed at T1 with no material findings; merged into `main` and archived with spec sync 12/8/2026.
 
 Rules:
 - One contributor builds the change on `change/response-compression/a`, cut from `main` after the claim; it merges `main` often, and its `write-set.json` matches `main`'s.
@@ -34,4 +34,4 @@ Rules:
 ## 5. Review And Archive
 
 - [x] 5.1 Independent implementation review at tier T1 until no material findings remain, recorded in the design
-- [ ] 5.2 After the merge into `main`, archive with spec sync on `main`
+- [x] 5.2 After the merge into `main`, archive with spec sync on `main`
