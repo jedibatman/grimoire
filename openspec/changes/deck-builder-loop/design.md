@@ -67,6 +67,7 @@ The owner answered the decisions page `deck-builder-loop-decisions` (version 1) 
 check: {
   kind: 'commander' | 'constructed' | 'legality_only',
   format: string,               // the format token
+  cardLegalityChecked: boolean, // false only for Explorer (D13)
   status: 'legal' | 'not_legal',
   errors: DeckCheckIssue[],
   warnings: DeckCheckIssue[],
@@ -110,6 +111,7 @@ DeckCheckIssue: { code, message, oracleCardId?, name?, section?, quantity?, limi
   - Copies count the mainboard and sideboard together, grouped by the normalized name the Commander singleton check uses.
 - **Legality:** each card's legality is the legality the deck report gives its entries (so withheld legalities are `unavailable`). An entry with no catalog card is skipped by every per-card check.
 - **Legality-only:** reports only `card_banned`, `card_not_legal`, and `card_legality_unavailable`, over the entries and the commander designations.
+- **Explorer:** the catalog data has no `explorer` legality key (Scryfall dropped the format), so an Explorer check runs only `mainboard_too_small`, `sideboard_too_large`, and `too_many_copies`, sets `cardLegalityChecked` false, and reports no `restricted_over_limit` or card legality code (D13).
 - **Commanders in a constructed deck:** ignored except in `facts.commanderCount`. In a legality-only check, a commander designation's legality is `DeckReportCalculator.LegalityStatus(card.Facts.Legalities, format)` over `Built.Cards`, since the report gives commanders no legality row.
 - **Restricted:** in any constructed format whose report legality for a card is `restricted` (Vintage, and Timeless in the seed data), more than 1 copy reports only `restricted_over_limit`, not also `too_many_copies` (D12).
 - **Naming:** the constructed format list spells the Legacy token, so `scripts/naming/terms.json` `formatNames` gains the new validator and its test file (task 3.2).
@@ -126,7 +128,8 @@ Deck Check bar:
 | --- | --- | --- |
 | Commander | "Legal In Commander", "Legal, With {n} Warning(s)", "Not Legal Yet · {n} Problem(s)" | "{totalPlayable} / 100 cards", "{n} commander(s)", then the first errors' sentences |
 | Constructed | "Legal In {Format}" or as above | "{mainboard} main (min 60)", "{sideboard} / 15 sideboard", then the first errors' sentences |
-| Legality only | "Card Legality Only" | "{n} card(s) not legal"; Brawl: "Brawl deck size and commander rules are not checked."; Oathbreaker: "Oathbreaker deck size, commander, and signature spell rules are not checked." |
+| Explorer | "Size And Copies OK · Card Legality Not Checked" when there is no error, else "Not Legal Yet · {n} Problem(s)" | "{mainboard} main (min 60)", "{sideboard} / 15 sideboard", and "Explorer card legality is not in the catalog data." |
+| Legality only | "Card Legality Only" | "{n} card(s) not legal" (banned plus not legal); Brawl: "Brawl deck size and commander rules are not checked."; Oathbreaker: "Oathbreaker deck size, commander, and signature spell rules are not checked." |
 | No check | "Deck Check Unavailable" | "The deck check is unavailable while the card catalog cannot be read." |
 
 - **Counting:** the bar's warning count and its Warnings list leave out `unsupported_card_capabilities` (an engine-coverage note for the playtester, not a legality matter, D11); the workspace `check` still carries it.
@@ -170,8 +173,8 @@ Add To Deck:
 
 | Item | Text |
 | --- | --- |
-| Control, nothing remembered | "Add To Deck" (named "Add {name} To A Deck") |
-| Control, remembered | "Add To {deck name}" (named "Add {name} To {deck name}"), with "Change Deck" (named "Change deck for {name}") beside it |
+| Control, nothing remembered | "Add To Deck" (named "Add To Deck: {name}") |
+| Control, remembered | "Add To {deck name}" (named "Add To {deck name}: {name}"), with "Change Deck" (named "Change Deck: {name}") beside it; each name starts with its visible text |
 | Dialog title | "Add To Which Deck?" |
 | Dialog lead | "{name}, one copy to the mainboard." |
 | Deck rows | name, then "{Format}", in the deck list's order (`decks.updated_at` moves only on metadata changes, so no date is shown) |
@@ -258,7 +261,7 @@ Task<DeckConstructionOutcome> AddEntryCopiesAsync(Guid ownerId, Guid deckId, Dec
 // DeckConstructionService keeps the five old public methods, each forwarding `default` (not default interface
 // methods), so PlaytestDeckFreshnessPostgreSqlTests and the DeckServicesTestHost call sites compile unchanged;
 // InMemoryDeckServices (Decks/Http/DeckTransportDoubles.cs) implements the overloads and AddEntryCopiesAsync
-// IDeckWorkspaceReader gains BuildAsync(deck, content), used by manual mutation answers; InMemoryDeckServices
+// IDeckWorkspaceReader gains BuildAsync(deck, content) (the owner comes from DeckRow.UserId), used by manual mutation answers; InMemoryDeckServices
 // implements it, and the interface's Answers doc comment drops "a deck deleted between the commit and that read"
 internal readonly record struct DeckVersionPrecondition(string? Fingerprint, bool Any) // a bare * sets Any; a quoted "*" is a tag compared as text; neither = none
 // DeckConstructionOutcome gains PreconditionFailed
@@ -334,8 +337,9 @@ None.
 - **D8:** The Commander check keeps today's singleton rule, which exempts only basic lands, so a card like Relentless Rats shows a singleton error in a Commander deck while the constructed check exempts it. Fixing the Commander rule is a separate change.
 - **D9:** "In deck: {n}" counts copies across every section.
 - **D10:** The workspace still withdraws Undo when a refetch shows the deck changed; the server's `412` covers the rest.
-- **D12:** The restricted-card limit applies in every constructed format whose card legality is `restricted`, not only Vintage, because the catalog marks cards restricted in Timeless too. The owner's Decision 3 named Vintage; this widens it to match the data.
 - **D11:** The Deck Check bar's warning count leaves out `unsupported_card_capabilities`, which a Commander deck often has one per card, so a legal deck reads "Legal In Commander".
+- **D12:** The restricted-card limit applies in every constructed format whose card legality is `restricted`, not only Vintage, because the catalog marks cards restricted in Timeless too. The owner's Decision 3 named Vintage; this widens it to match the data.
+- **D13:** Explorer decks get the size, sideboard, and copy checks only. The catalog data has no Explorer legalities, so the bar says card legality isn't checked rather than calling the deck legal.
 
 ### Assumptions
 
@@ -351,6 +355,8 @@ None.
 | 2 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 2 material, 12 minor | All applied: overloads instead of an optional parameter before the token; one construction request per deck at a time in press order (D7); `RunAsync` falls back to `ReadAsync` for answers without content; a named test gate; transport-level shape errors defined for the answer order; commander legality for legality-only checks; restricted cards not double-counted; capability warnings left out of the bar count (D11); class and file names, strings, accessible names, and change 3's tests in the write set corrected. |
 | 3 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 3 material, 11 minor | All applied: D11 written into the Deck Check Bar requirement with a scenario; the request queue covers commander changes and import apply, and Add To Deck skips it and invalidates instead; the answer-race test gate moved to a workspace-reader decorator that blocks before any read; overload placement, the in-memory double, adapter names, the validator's commander input, the format map's file, the dialog's deck rows (no date), wording, and scenario placement corrected. |
 | 4 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 2 material, 10 minor | All applied: `ifMatch` lives on a deck-only `DeckMutationOptions` sent as a header, leaving `api/outcome.ts` untouched; the restricted limit covers any format with a `restricted` legality (Timeless too, D12, raised for the owner); `BuildAsync` on the interface; DELETE routes described with validation; an explicit any flag for `If-Match: *`; the queue replaces the workspace's busy refusals; the signed-out scenario replaced by a lazy-request one; `ETag` reading dropped from the adapter; wording, shared helpers, perf measurement, and scenario names corrected. |
+| 5 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 1 material, 7 minor | All applied: Explorer has no legality data, so its check runs size, sideboard, and copies only and never reads "Legal In Explorer" (D13, raised for the owner); a queued Undo whose notice is gone is dropped; legality-only counts and folding defined; card menu copy actions kept; accessible names start with their visible text; `BuildAsync` takes the owner from `DeckRow.UserId`; contract wording and default order fixed. |
+| 6 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | None: "No further material findings" | 4 minor applied: the deck test host's shared members kept stable and the race gate opt-in; Undo's busy-guard rewrite left to group 7; the commander slot placed above the canvas heading; the legality-only count is the bar's first fact and is announced with the headline. Plan review closed. |
 
 ## Build Record
 

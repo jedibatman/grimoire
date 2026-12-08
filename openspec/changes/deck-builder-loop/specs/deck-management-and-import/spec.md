@@ -51,7 +51,7 @@ Every manual construction mutation (setting an entry, adding copies, changing an
 - **THEN** the application answers `400` on `ifMatch` and the deck is unchanged
 
 ### Requirement: Deck Check
-The deck workspace SHALL carry a deck check for its format, computed from the same construction the workspace describes (for a read, the current construction; for a manual construction mutation's answer, the content that mutation committed), whenever the deck report is computed, and absent whenever the report is absent. A deck check SHALL have a kind, the format token, a status (`legal` or `not_legal`), its errors and its warnings in check order, each with a code, a sentence, and the detail members its code sets, and the facts mainboard quantity, sideboard quantity, commander count, and total playable quantity. The status SHALL be `not_legal` exactly when there is at least one error.
+The deck workspace SHALL carry a deck check for its format, computed from the same construction the workspace describes (for a read, the current construction; for a manual construction mutation's answer, the content that mutation committed), whenever the deck report is computed, and absent whenever the report is absent. A deck check SHALL have a kind, the format token, whether card legality was checked, a status (`legal` or `not_legal`), its errors and its warnings in check order, each with a code, a sentence, and the detail members its code sets, and the facts mainboard quantity, sideboard quantity, commander count, and total playable quantity. The status SHALL be `not_legal` exactly when there is at least one error.
 
 - **`commander`** (Commander decks): the errors, warnings, codes, and facts of the Commander validation report ("Commander Validation Contract") for the same construction at the same moment.
 - **`constructed`** (Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Explorer, Historic, Timeless, and Alchemy): the checks of "Constructed Deck Check".
@@ -59,7 +59,7 @@ The deck workspace SHALL carry a deck check for its format, computed from the sa
 
 A constructed check SHALL ignore commander designations except to count them in the facts.
 
-The deck check MUST use the same card legalities as the deck report, including the legalities withheld by "Deck Legality Waits For Current Catalog Data". Maybeboard cards MUST NOT count toward any check.
+Explorer has no card legalities in the catalog data, so an Explorer check SHALL run only the size, sideboard, and copy checks, SHALL report card legality as not checked, and SHALL report no card legality code. The deck check MUST use the same card legalities as the deck report, including the legalities withheld by "Deck Legality Waits For Current Catalog Data". Maybeboard cards MUST NOT count toward any check.
 
 #### Scenario: Read the check of a legal Commander deck
 - **WHEN** the owner reads a Commander deck with one eligible commander and 99 legal singleton cards within its color identity
@@ -68,6 +68,10 @@ The deck check MUST use the same card legalities as the deck report, including t
 #### Scenario: Read the check while the catalog is unavailable
 - **WHEN** the workspace is read while the catalog cannot be read
 - **THEN** the workspace has no report and no deck check, and still has its entries and fingerprint
+
+#### Scenario: Read an Explorer deck's check
+- **WHEN** the owner reads a 60-card Explorer deck within the copy limits
+- **THEN** the deck check has kind `constructed`, status `legal`, card legality not checked, and no `card_legality_unavailable` warning
 
 #### Scenario: Read a Brawl deck's check
 - **WHEN** the owner reads a 40-card Brawl deck with one card not legal in Brawl
@@ -213,7 +217,7 @@ The `Decks` feature SHALL publish an in-process, owner-scoped Commander validati
 
 The construction reader SHALL return, for one owned deck, the deck's identifier, name, format, `inserted_at`, and `updated_at` at second precision, and its content fingerprint; each entry's identifier, section, Oracle card identifier, exact print identifier or none, and quantity; and each commander's identifier, position, role, designation identifier, Oracle card identifier, exact print identifier or none, and `inserted_at`. These are the fields the Commander playtester hashes and sorts on. Every `inserted_at` and `updated_at` the application writes to a deck, entry, or commander row MUST be truncated to whole seconds before it is written and MUST NOT be left to the second-precision column, which rounds. The reader SHALL also list the caller's Commander-format decks as summaries (identifier, name, format, `inserted_at`, and `updated_at`), ordered by PostgreSQL `lower(name)` and then `inserted_at`, both ascending. Both reads MUST be scoped to the caller, and another user's or a missing deck MUST answer not found.
 
-The default validation form MUST read the latest completed Commander banlist snapshot and the Commander catalog readiness contract at call time. An explicit-input form MUST compute the same report from caller-supplied inputs and read nothing: a construction returned by the reader or built by the `Decks` feature from content it read under the deck lock, the `Grimoire.GameRules` card facts for its Oracle cards, an optional banlist snapshot with its entries, and the Commander-ready flag. With no snapshot it MUST record the banlist-snapshot warning and no card-specific ban.
+The default validation form MUST read the latest completed Commander banlist snapshot and the Commander catalog readiness contract at call time. An explicit-input form MUST compute the same report from caller-supplied inputs and read nothing: a construction returned by the reader or built by the `Decks` feature from content it read in one snapshot or under the deck lock, the `Grimoire.GameRules` card facts for its Oracle cards, an optional banlist snapshot with its entries, and the Commander-ready flag. With no snapshot it MUST record the banlist-snapshot warning and no card-specific ban.
 
 The report MUST build each card's snapshot with the card-snapshot normalizer in `Grimoire.GameRules`, from the card facts the Catalog feature publishes, and MUST take its capability-support warnings and capability bundle version from that library's capability bundle. The `Decks` feature MUST NOT reimplement either. Both forms MUST produce the same checks, error and warning codes, card targets, and facts for the same construction, card facts, banlist snapshot, and readiness flag.
 

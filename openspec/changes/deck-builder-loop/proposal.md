@@ -10,7 +10,7 @@ Undo can overwrite newer edits. It sends the old quantity back with no version c
 
 This is change 4 of the product roadmap, "Deck Builder Loop". The owner made seven decisions for it on 12/8/2026 (design, Owner Decisions). Export and goldfishing belong to change 5.
 
-**Status: drafted 12/8/2026; plan review pending. Builds after "Collection Lookup And Quick Add" merges.**
+**Status: drafted 12/8/2026; plan review closed 12/8/2026 after six rounds; owner approval pending. Builds after "Collection Lookup And Quick Add" merges.**
 
 ## What Changes
 
@@ -20,6 +20,7 @@ This is change 4 of the product roadmap, "Deck Builder Loop". The owner made sev
   - **Commander:** the existing Commander validation report.
   - **The ten 60-card formats:** new constructed checks. At least 60 main, at most 15 sideboard, at most 4 copies by name (basic lands and any-number cards exempt, seven-copy cards up to seven), and restricted cards (Vintage, and Timeless in the catalog data) at most 1. Banned and not-legal cards count as problems.
   - **Brawl and Oathbreaker:** card legality only.
+  - **Explorer:** size and copy checks only, because the catalog data has no Explorer legalities.
   - The bar shows "Legal In Modern" or "Not Legal Yet · 3 Problems", with the problems one press away.
 - **Add To Deck from the catalog and the collection.** Catalog search results, catalog print rows, and collection card detail get an Add To Deck control through the slots that change 3 adds. The first press asks which deck, or makes a new one. Later presses add one copy to the remembered deck until you change it.
 - **Undo can't overwrite newer edits.** Manual construction changes accept `If-Match` with the deck fingerprint. A mismatch answers `412` `deck-changed` and writes nothing. Undo always sends it. Undo now also covers adds.

@@ -1,11 +1,11 @@
-Status: drafted 12/8/2026; plan review pending. The owner made the seven product decisions on 12/8/2026 (design, Owner Decisions). Builds after "Collection Lookup And Quick Add" merges (design, Decision 1).
+Status: drafted 12/8/2026; plan review closed after six rounds on 12/8/2026 with no further material findings (design, Review Record); owner approval pending. The owner made the seven product decisions on 12/8/2026 (design, Owner Decisions). Builds after "Collection Lookup And Quick Add" merges (design, Decision 1).
 
 Rules for every group:
 - Every route, header, code, sentence, and string is in the design's Global Constraints. An implementer who finds the code differs from the design's Context, or needs a string the tables do not list, stops and reports it.
 - Write the failing test first in every task that names one.
 - Backend paths are under `src/backend/Grimoire.Server/`, backend test paths under `tests/Grimoire.Server.IntegrationTests/`, and frontend paths under `src/frontend/`, unless they start with `docs/`.
 - No new dependency and no schema change. Styles use foundation tokens and the allowed literals only.
-- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change). Keep these shared helpers' signatures stable: `DeckTransportTestHost.Create()` and `DeckRequests.Seed` (used by `ResponseCompressionTests.cs`); `DeckRequests.RawJson`, `Json`, `ValidationAsync`, `Messages`, and `ChunkedContent` (used by `PlaytestHttpAuthorizationTests.cs`); and the `e2e/support/decks.ts` helpers (used by `accessibility-matrix.e2e.ts`, `home.e2e.ts`, `shell.e2e.ts`, `playtest-journeys.e2e.ts`, and `support/playtest.ts`).
+- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change). Keep these shared helpers' signatures stable: `DeckTransportTestHost.Create()` and `DeckRequests.Seed` (used by `ResponseCompressionTests.cs`); `DeckRequests.RawJson`, `Json`, `ValidationAsync`, `Messages`, and `ChunkedContent` (used by `PlaytestHttpAuthorizationTests.cs`); the `Decks/Construction/DeckServicesTestHost.cs` members `CreateAsync(fixture, …)`, `NewUserAsync`, `CreateDeckAsync`, `PutEntryAsync`, `DesignateAsync`, `Services`, and `Fixture` (used by `Playtesting/Readiness/PlaytestReadinessTestHost.cs`); and the `e2e/support/decks.ts` helpers (used by `accessibility-matrix.e2e.ts`, `home.e2e.ts`, `shell.e2e.ts`, `playtest-journeys.e2e.ts`, and `support/playtest.ts`).
 - Never touch the `grimoire-app` Compose project. Run one validate-profile stack command at a time.
 - Before each commit, run `pnpm check:naming`. Commit the group's code, evidence, and ticked tasks together, unsigned.
 - Groups 2 to 9 are built in order on `change/deck-builder-loop/a`. Each group gets an independent review at its tier before the next starts.
@@ -15,13 +15,13 @@ Review tiers: group 2 T2; group 3 T2; group 4 T1; group 5 T1; group 6 T1; group 
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate deck-builder-loop --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
-- [ ] 1.2 Run independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks:
+- [x] 1.1 Run `pnpm exec openspec validate deck-builder-loop --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
+- [x] 1.2 Run independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks:
   - the design's Context against the code;
   - the MODIFIED requirements against the main spec text, and "Deck Card Undo" against change 3's delta;
   - the seams against change 3's design;
   - the write set against a fresh search for every file the tasks name.
-- [ ] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D12. Record the date and each answer in the design.
+- [ ] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D13. Record the date and each answer in the design.
 - [ ] 1.4 After change 3 archives, re-read its archived seams and "Deck Card Undo", and revise this change if either moved (design, Decision 1). Then set `write-set.json` to `building` and claim with `pnpm change:claim deck-builder-loop`.
 
 ## 2. Backend Add Copies And Version Precondition
@@ -39,7 +39,7 @@ Review tier: T2 (a new route, and concurrency). Produces the design's "Group 2 P
 - [ ] 2.2 Add the concurrency case "Two adds race" to `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`, against PostgreSQL.
 - [ ] 2.3 Build each mutation's answer from its own content (design, Decision 4), failing first in `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`:
   - **Code:** each manual body in `DeckConstructionService.cs` re-reads `(deck, content)` after its write, before commit, and returns it through `ManualAnswer`; `IDeckWorkspaceReader` and `DeckWorkspaceReader.cs` gain `BuildAsync(deck, content)` (and `InMemoryDeckServices` in `Decks/Http/DeckTransportDoubles.cs` implements it), and the interface's Answers doc comment is updated; `RunAsync` builds the answer with it, and falls back to `ReadAsync` when the answer carries no content (create, metadata update, the no-op metadata path). `GET` still uses `ReadAsync`.
-  - **Cases:** "A change lands between a mutation's commit and its answer" (wrap `IDeckWorkspaceReader` in a test-owned one-shot gate decorator, set up in `Decks/Construction/DeckServicesTestHost.cs`, that blocks before both `ReadAsync` and `BuildAsync`, with no new production fault point; the test fails on today's code, whose post-commit read sees the second add, commit an add from a second connection, and assert the first answer's fingerprint is its own); every existing construction suite passes unchanged.
+  - **Cases:** "A change lands between a mutation's commit and its answer" (wrap `IDeckWorkspaceReader` in a test-owned one-shot gate decorator, opt-in through the host's `afterProduction` parameter so `DeckServicesContainerTests.cs` still sees the concrete reader, that blocks before both `ReadAsync` and `BuildAsync`, with no new production fault point; the test fails on today's code, whose post-commit read sees the second add, commit an add from a second connection, and assert the first answer's fingerprint is its own); every existing construction suite passes unchanged.
 - [ ] 2.4 Add the version precondition, failing first:
   - **Code:**
     - `DeckVersionPrecondition`, parsed from `If-Match` in `DeckEndpoints.cs`, through new overloads `(…, DeckVersionPrecondition precondition, CancellationToken cancellationToken)` declared on `IDeckConstructionService` beside the five existing signatures; `DeckConstructionService` keeps the five old public methods forwarding `default`, so `Playtesting/Readiness/PlaytestDeckFreshnessPostgreSqlTests.cs` and the test host call sites compile unchanged. `Decks/Http/DeckTransportDoubles.cs` (`InMemoryDeckServices`) implements the overloads and `AddEntryCopiesAsync`.
@@ -71,6 +71,7 @@ Review tier: T2 (data shape on a hot read). Produces the design's "Group 3 Produ
   - an entry with no catalog card skipped;
   - a legality-only check reporting only the three legality codes, including for commander designations through `DeckReportCalculator.LegalityStatus`;
   - five copies of a Vintage-restricted card, and four of a Timeless-restricted card, report only `restricted_over_limit`;
+  - an Explorer deck runs only the size, sideboard, and copy checks, sets `cardLegalityChecked` false, and reports no legality code (D13);
   - commanders in a constructed deck ignored except in the facts;
   - Oracle-text exemptions matched without regard to case.
   Keep the format-to-kind map in the validator, and add the validator and its test file to `formatNames` in `scripts/naming/terms.json`.
@@ -100,9 +101,10 @@ Review tier: T1.
   - the polite announcement fires on a status change only;
   - folding at or below `--breakpoint-narrow`;
   - no colour-only status;
-  - `unsupported_card_capabilities` left out of the warning count and list (D11).
-- [ ] 5.2 Re-lay out `DeckWorkspaceView.vue` per "Deck Builder Layout" and the design's Layout, failing first in `DeckWorkspaceView.test.ts`: the DOM order (bar, Add Cards, canvas, then the three sections), the three `details` closed, "Jump To Cards" moving focus to the canvas heading, and Add Cards' bounded height with its results list scrolling. Split `DeckReportPanel.vue` so curve, colours, and legality sit in "Mana Curve And Colors".
-- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). The queue replaces the "Another change is still saving" refusals in `DeckCanvas.vue` and `DeckCommanderSlot.vue`; update the four `DeckWorkspaceView.test.ts` cases that assert that refusal (they now assert both presses run in order). Route commander designation and removal (`DeckCommanderSlot.vue`) and import apply (`DeckImportPanel.vue`) through it, failing first with a case where a "−" pressed during an import apply runs after the apply's answer. Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
+  - `unsupported_card_capabilities` left out of the warning count and list (D11);
+  - the Explorer headline and sentence (D13), and the legality-only count of banned plus not legal cards, folded at `--breakpoint-narrow`.
+- [ ] 5.2 Re-lay out `DeckWorkspaceView.vue` per "Deck Builder Layout" and the design's Layout, failing first in `DeckWorkspaceView.test.ts`: the DOM order (bar, Add Cards, the canvas column with the commander slot above the canvas heading, then the three sections), the three `details` closed, "Jump To Cards" moving focus to the canvas heading, and Add Cards' bounded height with its results list scrolling. Split `DeckReportPanel.vue` so curve, colours, and legality sit in "Mana Curve And Colors".
+- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). The queue replaces the "Another change is still saving" refusals in `DeckCanvas.vue` and `DeckCommanderSlot.vue`; update the two non-Undo `DeckWorkspaceView.test.ts` refusal cases (they now assert both presses run in order); the Undo busy guard in `runUndo` and its two cases move with task 7.1. Route commander designation and removal (`DeckCommanderSlot.vue`) and import apply (`DeckImportPanel.vue`) through it, failing first with a case where a "−" pressed during an import apply runs after the apply's answer. Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
 
 ## 6. Add Cards Panel
 
@@ -131,7 +133,7 @@ Review tier: T2 (concurrency rule on the client).
   - Undo of an add that created the entry (answered quantity equals requested) sends `DELETE`; otherwise `PATCH` to the answered quantity minus the added quantity;
   - the `knownFingerprint` watch still withdraws Undo on a refetch that shows another fingerprint;
   - the failure strings of the design's Notices table;
-  - workspace Undo runs through the per-deck queue; Add To Deck Undo skips it and invalidates the deck's queries (D7).
+  - workspace Undo runs through the per-deck queue, replacing the busy guard in `runUndo` and the "keeps the canvas busy while Undo is saving" case, and an Undo queued behind another change whose notice is withdrawn or replaced before it starts is dropped with no request (this replaces the `DeckWorkspaceView.test.ts` case "refuses Undo while another change is saving, and keeps the Undo notice"); Add To Deck Undo skips it and invalidates the deck's queries (D7).
 
 ## 8. Add To Deck And Quick New Deck
 
