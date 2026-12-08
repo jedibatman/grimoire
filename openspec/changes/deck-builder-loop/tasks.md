@@ -5,7 +5,7 @@ Rules for every group:
 - Write the failing test first in every task that names one.
 - Backend paths are under `src/backend/Grimoire.Server/`, backend test paths under `tests/Grimoire.Server.IntegrationTests/`, and frontend paths under `src/frontend/`, unless they start with `docs/`.
 - No new dependency and no schema change. Styles use foundation tokens and the allowed literals only.
-- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change). Keep `DeckTransportTestHost.Create()` and `DeckRequests.Seed` signatures stable; `ResponseCompressionTests.cs` uses them.
+- Do not edit `Decks/Banlists/DeckCommanderBanlistReaderTests.cs` (owned by another change). Keep these shared helpers' signatures stable: `DeckTransportTestHost.Create()` and `DeckRequests.Seed` (used by `ResponseCompressionTests.cs`); `DeckRequests.RawJson`, `Json`, `ValidationAsync`, `Messages`, and `ChunkedContent` (used by `PlaytestHttpAuthorizationTests.cs`); and the `e2e/support/decks.ts` helpers (used by `accessibility-matrix.e2e.ts`, `home.e2e.ts`, `shell.e2e.ts`, `playtest-journeys.e2e.ts`, and `support/playtest.ts`).
 - Never touch the `grimoire-app` Compose project. Run one validate-profile stack command at a time.
 - Before each commit, run `pnpm check:naming`. Commit the group's code, evidence, and ticked tasks together, unsigned.
 - Groups 2 to 9 are built in order on `change/deck-builder-loop/a`. Each group gets an independent review at its tier before the next starts.
@@ -21,7 +21,7 @@ Review tiers: group 2 T2; group 3 T2; group 4 T1; group 5 T1; group 6 T1; group 
   - the MODIFIED requirements against the main spec text, and "Deck Card Undo" against change 3's delta;
   - the seams against change 3's design;
   - the write set against a fresh search for every file the tasks name.
-- [ ] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D11. Record the date and each answer in the design.
+- [ ] 1.3 The Repository Owner approves the plan and confirms or changes Defaults D1–D12. Record the date and each answer in the design.
 - [ ] 1.4 After change 3 archives, re-read its archived seams and "Deck Card Undo", and revise this change if either moved (design, Decision 1). Then set `write-set.json` to `building` and claim with `pnpm change:claim deck-builder-loop`.
 
 ## 2. Backend Add Copies And Version Precondition
@@ -38,7 +38,7 @@ Review tier: T2 (a new route, and concurrency). Produces the design's "Group 2 P
   - **Cases:** every "Add Copies To A Deck Entry" scenario, including the `quantity` bounds 0, 1, 100, and 101, a resulting quantity overflow, a print of another Oracle card (`400` `catalogPrintId`), and the commander card (`400`).
 - [ ] 2.2 Add the concurrency case "Two adds race" to `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`, against PostgreSQL.
 - [ ] 2.3 Build each mutation's answer from its own content (design, Decision 4), failing first in `Decks/Concurrency/DeckConstructionConcurrencyTests.cs`:
-  - **Code:** each manual body in `DeckConstructionService.cs` re-reads `(deck, content)` after its write, before commit, and returns it through `ManualAnswer`; `DeckWorkspaceReader.cs` gains `BuildAsync(deck, content)`; `RunAsync` builds the answer with it, and falls back to `ReadAsync` when the answer carries no content (create, metadata update, the no-op metadata path). `GET` still uses `ReadAsync`.
+  - **Code:** each manual body in `DeckConstructionService.cs` re-reads `(deck, content)` after its write, before commit, and returns it through `ManualAnswer`; `IDeckWorkspaceReader` and `DeckWorkspaceReader.cs` gain `BuildAsync(deck, content)` (and `InMemoryDeckServices` in `Decks/Http/DeckTransportDoubles.cs` implements it), and the interface's Answers doc comment is updated; `RunAsync` builds the answer with it, and falls back to `ReadAsync` when the answer carries no content (create, metadata update, the no-op metadata path). `GET` still uses `ReadAsync`.
   - **Cases:** "A change lands between a mutation's commit and its answer" (wrap `IDeckWorkspaceReader` in a test-owned one-shot gate decorator, set up in `Decks/Construction/DeckServicesTestHost.cs`, that blocks before both `ReadAsync` and `BuildAsync`, with no new production fault point; the test fails on today's code, whose post-commit read sees the second add, commit an add from a second connection, and assert the first answer's fingerprint is its own); every existing construction suite passes unchanged.
 - [ ] 2.4 Add the version precondition, failing first:
   - **Code:**
@@ -56,7 +56,7 @@ Review tier: T2 (a new route, and concurrency). Produces the design's "Group 2 P
   - Add `1826` in `Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs` (route: the `decks` constant), and `add_copies` to the `DeckEntryChanges` allowlist for `1823`. Extend `Diagnostics/DiagnosticEventRegistryTests.Decks.cs` first.
   - Assert `1826` in the transport test.
   - Add `1826` to `Decks/Http/DeckTransportRedactionTests.cs`.
-- [ ] 2.6 Describe the route, the `412`, the `If-Match` parameter, and the `ETag` header in OpenAPI, and extend `OpenApi/Areas/DecksOpenApiExpectations.cs` first. Run `pnpm contract:regenerate` and confirm `grimoire-public.json` is unchanged.
+- [ ] 2.6 Describe the route, the `412`, the `If-Match` parameter, and the `ETag` header in OpenAPI, and switch the two DELETE routes (remove entry, remove commander) from `ProducesUnsafeFailures(validation: false)` to describe the `ifMatch` validation `400`, and extend `OpenApi/Areas/DecksOpenApiExpectations.cs` first. Run `pnpm contract:regenerate` and confirm `grimoire-public.json` is unchanged.
 
 ## 3. Backend Deck Check
 
@@ -70,7 +70,7 @@ Review tier: T2 (data shape on a hot read). Produces the design's "Group 3 Produ
   - the seven-copy limit;
   - an entry with no catalog card skipped;
   - a legality-only check reporting only the three legality codes, including for commander designations through `DeckReportCalculator.LegalityStatus`;
-  - five copies of a Vintage-restricted card report only `restricted_over_limit`;
+  - five copies of a Vintage-restricted card, and four of a Timeless-restricted card, report only `restricted_over_limit`;
   - commanders in a constructed deck ignored except in the facts;
   - Oracle-text exemptions matched without regard to case.
   Keep the format-to-kind map in the validator, and add the validator and its test file to `formatNames` in `scripts/naming/terms.json`.
@@ -81,14 +81,14 @@ Review tier: T2 (data shape on a hot read). Produces the design's "Group 3 Produ
     - the check after a mutation reflects that mutation;
     - a Commander check equals the contract's default form for a fresh read;
     - `check` is null exactly when `report` is null.
-- [ ] 3.4 Update the Commander Validation Contract's doc comment ("No transport exposes the report") to name the workspace check. Measure a Commander workspace read before and after, and record it in the Build Record (design, Risks).
+- [ ] 3.4 Update the Commander Validation Contract's doc comment ("No transport exposes the report") to name the workspace check. Measure a Commander workspace read and the `entry-change` workload (`scripts/perf/decks/workloads.json`, 200 ms budget) before and after, and record both in the Build Record (design, Risks).
 - [ ] 3.5 Extend `DecksOpenApiExpectations.cs` for `check`, then run `pnpm contract:regenerate`. Add `check` to the `DeckWorkspace` literals in `features/decks/testing/fixtures.ts`, `src/api/decks.test.ts`, and `src/api/problem.test.ts`, so `pnpm run frontend:check` passes at the end of the group.
 
 ## 4. Frontend Contracts
 
 Review tier: T1.
 
-- [ ] 4.1 In `src/api/decks.ts` and its tests, add `addDeckEntryCopies` and `opts.ifMatch` on the manual mutation adapters, and read `ETag` where the adapter returns a workspace (design, Group 4 Produces). In `src/api/problem.ts` and its tests, add `deck-changed`.
+- [ ] 4.1 In `src/api/decks.ts` and its tests, add `DeckMutationOptions`, `addDeckEntryCopies`, and `ifMatch` sent as the `If-Match` header on the manual mutation adapters, never spread into the transport options (design, Group 4 Produces). `src/api/outcome.ts` is not changed. In `src/api/problem.ts` and its tests, add `deck-changed`.
 
 ## 5. Workspace Layout, Deck Check Bar, And Steppers
 
@@ -102,7 +102,7 @@ Review tier: T1.
   - no colour-only status;
   - `unsupported_card_capabilities` left out of the warning count and list (D11).
 - [ ] 5.2 Re-lay out `DeckWorkspaceView.vue` per "Deck Builder Layout" and the design's Layout, failing first in `DeckWorkspaceView.test.ts`: the DOM order (bar, Add Cards, canvas, then the three sections), the three `details` closed, "Jump To Cards" moving focus to the canvas heading, and Add Cards' bounded height with its results list scrolling. Split `DeckReportPanel.vue` so curve, colours, and legality sit in "Mana Curve And Colors".
-- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). Route commander designation and removal (`DeckCommanderSlot.vue`) and import apply (`DeckImportPanel.vue`) through it, failing first with a case where a "−" pressed during an import apply runs after the apply's answer. Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
+- [ ] 5.3 Add a per-deck construction request queue in `features/decks/queries.ts` (`provideDeckWorkspace`): requests run one at a time in press order, each computed from the latest stored workspace when it starts (design, D7). The queue replaces the "Another change is still saving" refusals in `DeckCanvas.vue` and `DeckCommanderSlot.vue`; update the four `DeckWorkspaceView.test.ts` cases that assert that refusal (they now assert both presses run in order). Route commander designation and removal (`DeckCommanderSlot.vue`) and import apply (`DeckImportPanel.vue`) through it, failing first with a case where a "−" pressed during an import apply runs after the apply's answer. Then add the "Inline Copy Steppers" in `DeckCanvas.vue` for every view mode, failing first, through that queue. "+" calls `addDeckEntryCopies` and "−" calls the existing `PATCH` or `DELETE`; each keeps its label and raises the existing copies-change or removal notice.
 
 ## 6. Add Cards Panel
 
@@ -113,7 +113,7 @@ Review tier: T1.
   - the 2-character and 250 ms rule, and at most 20 results;
   - stale answers are dropped;
   - "In deck" from the workspace, across every section;
-  - presses on two results run one at a time in press order, and out-of-order server answers never show a stale deck ("Two presses answer out of order");
+  - presses on two results run one at a time in press order, and out-of-order server answers never show a stale deck ("Two presses run in order");
   - "Owned" from `getCollectionOwnedCounts` in one batched request per result page, and hidden when it fails;
   - the section control;
   - the menu actions;
@@ -139,7 +139,7 @@ Review tier: T1.
 
 - [ ] 8.1 Add `features/decks/addToDeck/` (the three slot providers, `AddToDeckDialog.vue`, and `target.ts`), declared under `extensions` in `features/decks/index.ts` with order 20.
   - **Tests**, failing first, in `features/decks/addToDeck/addToDeck.test.ts`: every "Add To Deck From Catalog And Collection" scenario; the dialog strings and deck order (the deck list's order, no date); New Deck in the dialog; the remembered deck forgotten on not found, user change, and sign-out; nothing in browser storage; no render for a collection card without an Oracle card.
-  - **Thin provider:** it renders nothing signed out and loads the dialog and deck API with `import()` on first press. Add the scenario "Visit the catalog signed out" to `src/app/catalog.test.ts` (no deck request).
+  - **Thin provider:** it renders nothing signed out and loads the dialog and deck API with `import()` on first press. Add the scenario "Open the catalog before any Add To Deck" to `src/app/catalog.test.ts` (no `/app-api/decks` request before the first press), and cover the signed-out render (nothing, no import) in the provider's own unit test.
   - **App-level tests:** run `src/app/catalog.test.ts`, `src/app/collection.test.ts`, `src/app/collectionLookup.test.ts`, `src/app/quickAdd.test.ts`, `e2e/catalog-journeys.e2e.ts`, `e2e/collection-journeys.e2e.ts`, `e2e/collection-lookup.e2e.ts`, and `e2e/collection-lookup-accessibility.e2e.ts`; update them and `src/app/catalogFixtures.ts` / `collectionFixtures.ts` only where the new control changes what they assert.
   - **Manifest:** extend `src/app/features.test.ts` only if its decks entry lists extensions.
 - [ ] 8.2 Rework `DeckFormView.vue` for create, failing first in `DeckFormView.test.ts`. Name and format, the "Paste A Deck List Instead" disclosure, and focus in Add Cards after create. Edit Deck keeps notes.
@@ -158,7 +158,7 @@ Review tier: T0 for docs; the journeys are reviewed with group 10.
   - add from a catalog result to a remembered deck, then Undo;
   - Undo after a second tab changed the deck answers the changed notice;
   - quick new deck.
-  Extend `e2e/support/decks.ts` if needed, keeping its existing helper names for `accessibility-matrix.e2e.ts`. In `e2e/shell.e2e.ts`, "action notices": move off the old search panel and raise its timed success another way (an add now carries Undo, which is never timed). The `412` journey uses an Add To Deck Undo from a catalog page, where no workspace watch withdraws it. Add the two-column workspace, the bar's open problems, and the Add To Deck dialog to `e2e/decks-accessibility.e2e.ts` at 390 and 1440 pixels.
+  Extend `e2e/support/decks.ts` if needed, keeping its existing helper names (see the rule at the top of this file). In `e2e/shell.e2e.ts`, "action notices": move off the old search panel and raise its timed success another way (an add now carries Undo, which is never timed). The `412` journey uses an Add To Deck Undo from a catalog page, where no workspace watch withdraws it. Add the two-column workspace, the bar's open problems, and the Add To Deck dialog to `e2e/decks-accessibility.e2e.ts` at 390 and 1440 pixels.
 - [ ] 9.4 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass.
 
 ## 10. Acceptance, Review, And Integration

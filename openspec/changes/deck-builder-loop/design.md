@@ -19,7 +19,7 @@ What the code does today (checked on `main` at 4f849d8a):
 
 The owner answered the decisions page `deck-builder-loop-decisions` (version 1) on 12/8/2026, choosing the recommended option for all seven:
 
-1. **Layout:** two columns. Add Cards beside the deck from 60rem, with the Deck Check bar above both. Import and the report fold below. One column on a phone.
+1. **Layout:** two columns. Add Cards beside the deck wider than 60rem, with the Deck Check bar above both. Import and the report fold below. One column on a phone.
 2. **Add behaviour:** increment. A new atomic add-copies server operation, with search as you type and a "+" per result.
 3. **Legality scope:** Commander and constructed. The Commander report, plus constructed checks for the ten 60-card formats (at least 60 main, at most 15 sideboard, at most 4 copies by name with basics and any-number cards exempt, Vintage restricted at most 1). Brawl and Oathbreaker get card legality only.
 4. **Surfaces:** catalog search results, catalog card detail (print rows and the featured print), and collection card detail. The collection list is out.
@@ -97,7 +97,7 @@ DeckCheckIssue: { code, message, oracleCardId?, name?, section?, quantity?, limi
 | `mainboard_too_small` | error | `quantity`, `limit` 60 | "The mainboard has {quantity} cards; {Format} needs at least 60." |
 | `sideboard_too_large` | error | `quantity`, `limit` 15 | "The sideboard has {quantity} cards; {Format} allows at most 15." |
 | `too_many_copies` | error | `oracleCardId`, `name`, `quantity`, `limit` | "{name} has {quantity} copies; {Format} allows at most {limit}." |
-| `restricted_over_limit` | error | `oracleCardId`, `name`, `quantity`, `limit` 1 | "{name} is restricted in Vintage, so only one copy is allowed; the deck has {quantity}." |
+| `restricted_over_limit` | error | `oracleCardId`, `name`, `quantity`, `limit` 1 | "{name} is restricted in {Format}, so only one copy is allowed; the deck has {quantity}." |
 | `card_banned` | error | `oracleCardId`, `name`, `legality` `banned` | "{name} is banned in {Format}." |
 | `card_not_legal` | error | `oracleCardId`, `name`, `legality` `not_legal` | "{name} is not legal in {Format}." |
 | `card_legality_unavailable` | warning | `oracleCardId`, `name` | "{name}'s legality in {Format} is not known yet." |
@@ -111,7 +111,7 @@ DeckCheckIssue: { code, message, oracleCardId?, name?, section?, quantity?, limi
 - **Legality:** each card's legality is the legality the deck report gives its entries (so withheld legalities are `unavailable`). An entry with no catalog card is skipped by every per-card check.
 - **Legality-only:** reports only `card_banned`, `card_not_legal`, and `card_legality_unavailable`, over the entries and the commander designations.
 - **Commanders in a constructed deck:** ignored except in `facts.commanderCount`. In a legality-only check, a commander designation's legality is `DeckReportCalculator.LegalityStatus(card.Facts.Legalities, format)` over `Built.Cards`, since the report gives commanders no legality row.
-- **Vintage:** a restricted card over 1 copy reports only `restricted_over_limit`, not also `too_many_copies`.
+- **Restricted:** in any constructed format whose report legality for a card is `restricted` (Vintage, and Timeless in the seed data), more than 1 copy reports only `restricted_over_limit`, not also `too_many_copies` (D12).
 - **Naming:** the constructed format list spells the Legacy token, so `scripts/naming/terms.json` `formatNames` gains the new validator and its test file (task 3.2).
 
 ### Diagnostics
@@ -214,6 +214,7 @@ Only Undo sends it. An ordinary add is additive, and one tab runs its constructi
 
 The check is part of the workspace answer. It is never a separate request, so the bar can't disagree with the list.
 
+- **Workspace refusals.** The queue replaces the "Another change is still saving" refusals in `DeckCanvas.vue` and `DeckCommanderSlot.vue`; `DeckListView.vue` keeps its own.
 - **Own content.** Today a mutation's answer is a fresh read after commit. Instead, each manual body re-reads `(deck, content)` inside its attempt, after the write and before commit, and returns it through `ManualAnswer`. After commit, `DeckWorkspaceReader` gains a build-from-content method that computes the report and the check from that content. When an answer carries no content (create, metadata update, and the no-op metadata path), `RunAsync` falls back to `ReadAsync` as today. The construction mapping in `DeckConstructionReader.LoadAsync` is shared to build the `DeckConstruction`. The answer's fingerprint and `ETag` are the mutation's own. `GET` keeps `ReadAsync`, which reads deck and content in one snapshot and then builds the same way.
 - **Precondition.** One shared helper compares `If-Match` right after each body's `ReadContentAsync`, so the deadlock retry repeats it. The generic runner is not changed.
 - **Commander check.** Map the report's built cards (`DeckReportResult.Built.Cards`) through `Internal/Validation/DeckCatalogCardFactsMapping.cs` into the explicit-input form of `IDeckCommanderValidation`, with one banlist-snapshot read (`IDeckCommanderBanlistReader`, inside Decks) and one readiness read (`ICatalogReadiness`). Do not read the catalog a second time. When the banlist read answers unavailable, validate with no snapshot, which gives the `banlist_snapshot_missing` warning; the reader's diagnostics keep its contract transport label.
@@ -257,8 +258,9 @@ Task<DeckConstructionOutcome> AddEntryCopiesAsync(Guid ownerId, Guid deckId, Dec
 // DeckConstructionService keeps the five old public methods, each forwarding `default` (not default interface
 // methods), so PlaytestDeckFreshnessPostgreSqlTests and the DeckServicesTestHost call sites compile unchanged;
 // InMemoryDeckServices (Decks/Http/DeckTransportDoubles.cs) implements the overloads and AddEntryCopiesAsync
-// DeckWorkspaceReader gains BuildAsync(deck, content) used by mutation answers
-internal readonly record struct DeckVersionPrecondition(string? Fingerprint) // null = none, "*" = any
+// IDeckWorkspaceReader gains BuildAsync(deck, content), used by manual mutation answers; InMemoryDeckServices
+// implements it, and the interface's Answers doc comment drops "a deck deleted between the commit and that read"
+internal readonly record struct DeckVersionPrecondition(string? Fingerprint, bool Any) // a bare * sets Any; a quoted "*" is a tag compared as text; neither = none
 // DeckConstructionOutcome gains PreconditionFailed
 // Internal/Http/DeckTransport.cs
 public const string Changed = "urn:grimoire:problem:deck-changed";
@@ -278,9 +280,11 @@ internal static DeckCheck Validate(string format, IReadOnlyList<DeckCheckEntry> 
 
 ```ts
 // api/decks.ts
-addDeckEntryCopies(deckId, { section, oracleCardId, catalogPrintId?, quantity? }, options?: RequestOptions)
-// RequestOptions gains ifMatch?: string; putDeckEntry, updateDeckEntry, removeDeckEntry,
-// designateDeckCommander and removeDeckCommander read it from their existing options
+addDeckEntryCopies(deckId, { section, oracleCardId, catalogPrintId?, quantity? }, options?: DeckMutationOptions)
+// api/decks.ts declares DeckMutationOptions extends RequestOptions { ifMatch?: string }; addDeckEntryCopies,
+// putDeckEntry, updateDeckEntry, removeDeckEntry, designateDeckCommander and removeDeckCommander take it,
+// remove ifMatch before spreading the rest into the transport call, and send it as headers: { 'If-Match': … }.
+// RequestOptions (api/outcome.ts) is not changed.
 // api/problem.ts
 kind: 'deck-changed'; problemTypes.deckChanged
 ```
@@ -297,7 +301,7 @@ kind: 'deck-changed'; problemTypes.deckChanged
 - The precondition is compared under the deck lock, after `ReadContentAsync`, and again on the deadlock retry. A `412` writes nothing and logs `1826` without a fingerprint.
 - The add-copies route can't lose an add under concurrency. It refuses a commander card, as `PUT` does.
 - The deck check reflects the mutation it answers. It matches the contract's default form for a fresh read.
-- The constructed counts: main and sideboard combined, maybeboard ignored, the basic and any-number exemptions, Vintage restricted, and withheld legalities as warnings.
+- The constructed counts: main and sideboard combined, maybeboard ignored, the basic, any-number, and seven-copy exemptions, restricted cards in any format (D12), and withheld legalities as warnings.
 - Undo sends `If-Match` on every reverse request, including `DELETE`. A `412` shows one notice and the current deck.
 - A mutation's answer and `ETag` are its own content, not a later read. The answer order: `400`, deck `404`, `412`, item `404`.
 - Existing direct callers of the construction services still compile.
@@ -311,7 +315,7 @@ kind: 'deck-changed'; problemTypes.deckChanged
 - **The deck check adds work to every workspace read.** A Commander deck reads the banlist snapshot and readiness on each read and each mutation answer. Measure the workspace read before and after in group 3 and record it in the Build Record. If a Commander read slows by more than 25%, stop and report.
 - **"−" and the menu's copies change still send an absolute quantity.** Within one tab, requests are serialized and computed at start from the latest answer. Across tabs, the last write wins, as today.
 - **Oracle-text exemptions are phrase matches.** A wording change by the provider would drop the exemption. That shows as a visible, explainable error, not a silent pass.
-- **The answer reads the deck content once more inside each mutation.** One extra small read per mutation, in exchange for an answer that is exactly what committed.
+- **The answer reads the deck content once more inside each mutation**, plus the banlist and readiness reads for the check. The `entry-change` perf workload has a 200 ms budget (`scripts/perf/decks/workloads.json`); task 3.4 measures it with the workspace read.
 - **The two-column layout is a second layout to keep accessible.** The accessibility matrix covers 390 and 1440 pixels in both colour schemes.
 
 ## Open Questions
@@ -330,6 +334,7 @@ None.
 - **D8:** The Commander check keeps today's singleton rule, which exempts only basic lands, so a card like Relentless Rats shows a singleton error in a Commander deck while the constructed check exempts it. Fixing the Commander rule is a separate change.
 - **D9:** "In deck: {n}" counts copies across every section.
 - **D10:** The workspace still withdraws Undo when a refetch shows the deck changed; the server's `412` covers the rest.
+- **D12:** The restricted-card limit applies in every constructed format whose card legality is `restricted`, not only Vintage, because the catalog marks cards restricted in Timeless too. The owner's Decision 3 named Vintage; this widens it to match the data.
 - **D11:** The Deck Check bar's warning count leaves out `unsupported_card_capabilities`, which a Commander deck often has one per card, so a legal deck reads "Legal In Commander".
 
 ### Assumptions
@@ -345,6 +350,7 @@ None.
 | 1 (12/8/2026) | Independent plan reviewer (general-purpose subagent) | 9 material, 12 minor, 5 defaults to surface | All applied: the mutation answer is built from its own content (Decision 4); the precondition is checked per body with a stated answer order; the parameter is optional; Add To Deck notices carry Undo only; result legality dropped; `shell.e2e.ts`, `terms.json`, the app-level catalog and collection tests, and `README.md` added to the write set; the `check` fixtures move to group 3; the sticky panel is height-bounded; strings, Undo details, accessible names, and lazy loading filled in; D6–D10 added. |
 | 2 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 2 material, 12 minor | All applied: overloads instead of an optional parameter before the token; one construction request per deck at a time in press order (D7); `RunAsync` falls back to `ReadAsync` for answers without content; a named test gate; transport-level shape errors defined for the answer order; commander legality for legality-only checks; restricted cards not double-counted; capability warnings left out of the bar count (D11); class and file names, strings, accessible names, and change 3's tests in the write set corrected. |
 | 3 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 3 material, 11 minor | All applied: D11 written into the Deck Check Bar requirement with a scenario; the request queue covers commander changes and import apply, and Add To Deck skips it and invalidates instead; the answer-race test gate moved to a workspace-reader decorator that blocks before any read; overload placement, the in-memory double, adapter names, the validator's commander input, the format map's file, the dialog's deck rows (no date), wording, and scenario placement corrected. |
+| 4 (12/8/2026) | Independent plan reviewer (fresh general-purpose subagent) | 2 material, 10 minor | All applied: `ifMatch` lives on a deck-only `DeckMutationOptions` sent as a header, leaving `api/outcome.ts` untouched; the restricted limit covers any format with a `restricted` legality (Timeless too, D12, raised for the owner); `BuildAsync` on the interface; DELETE routes described with validation; an explicit any flag for `If-Match: *`; the queue replaces the workspace's busy refusals; the signed-out scenario replaced by a lazy-request one; `ETag` reading dropped from the adapter; wording, shared helpers, perf measurement, and scenario names corrected. |
 
 ## Build Record
 

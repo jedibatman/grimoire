@@ -81,9 +81,9 @@ With nothing remembered the control SHALL be named "Add {card name} To A Deck". 
 - **WHEN** an owner with a remembered deck reloads a catalog page and presses Add To Deck
 - **THEN** the dialog opens, and browser storage holds no deck entry
 
-#### Scenario: Visit the catalog signed out
-- **WHEN** a signed-out visitor opens a catalog search page
-- **THEN** no Add To Deck control renders and no deck request is sent
+#### Scenario: Open the catalog before any Add To Deck
+- **WHEN** a signed-in owner with nothing remembered opens a catalog search page
+- **THEN** Add To Deck controls render and no `/app-api/decks` request is sent until the first press
 
 ## MODIFIED Requirements
 
