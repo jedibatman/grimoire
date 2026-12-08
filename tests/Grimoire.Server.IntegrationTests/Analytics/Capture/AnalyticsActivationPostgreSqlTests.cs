@@ -35,7 +35,7 @@ public sealed class AnalyticsActivationPostgreSqlTests(PostgreSqlFixture fixture
         {
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             using var body = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync(Cancellation));
-            id = body.RootElement.GetProperty("id").GetGuid();
+            id = body.RootElement.GetProperty("data").GetProperty("id").GetGuid();
         }
 
         Assert.Equal((AnalyticsCaptureSources.CollectionCreate, 2), await SnapshotAsync(owner));
