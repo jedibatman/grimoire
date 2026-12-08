@@ -825,13 +825,24 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
   font-size: var(--type-sm);
 }
 
-/* Above the card link's overlay, so an extra can take its own clicks. */
+/* Above the card link's overlay, so an extra takes its own clicks, while a click on the strip
+   between extras still reaches the card link. */
 .result-extras {
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+  pointer-events: none;
+}
+
+.result-extras > * {
+  pointer-events: auto;
+}
+
+/* Extras that render nothing leave only comment nodes, which `:empty` ignores: no gap remains. */
+.result-extras:empty {
+  display: none;
 }
 
 .empty-panel {

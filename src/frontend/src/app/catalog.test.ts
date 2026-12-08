@@ -29,6 +29,7 @@ import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { cardSupport } from './rulesSupportFixtures'
 import { homeReadHandlers } from './shellTesting'
+import { componentStyles } from './styleSources'
 
 const listUrl = '/app-api/catalog/mtg/cards'
 const cardUrl = '/app-api/catalog/mtg/cards/:id'
@@ -143,6 +144,28 @@ const defaultCatalog: Catalog = {
     'print-fire-ice': individualPrint(fireIcePrint),
     'print-herald': individualPrint(heraldPrint),
   },
+}
+
+// Lightning Bolt with one special print beside its families: a memorabilia printing.
+const specialPrint = print({
+  id: 'print-30a',
+  set_code: '30a',
+  set_name: '30th Anniversary Edition',
+  collector_number: '157',
+  released_at: '2022-11-28',
+  released_at_display: 'Nov 28, 2022',
+  set_type: 'memorabilia',
+  standard_release_root_code: null,
+  is_standard_family_print: false,
+  is_special_print: true,
+})
+const withSpecial: Catalog = {
+  ...defaultCatalog,
+  prints: {
+    ...defaultCatalog.prints,
+    [boltId]: grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [specialPrint], 'print-lea'),
+  },
+  printRecords: { ...defaultCatalog.printRecords, 'print-30a': individualPrint(specialPrint) },
 }
 
 type ListRequest = {
@@ -936,6 +959,49 @@ describe('catalog extension slots', () => {
       ]),
     )
   })
+
+  it('renders a print-extras provider once per special-print row, outside its link', async () => {
+    serveDetail(withSpecial)
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    await screen.findByText('Art and memorabilia (1)')
+    const group = document.querySelector('.special-prints') as HTMLElement
+    const rows = [...group.querySelectorAll('a.print-row')]
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual(['/catalog/mtg/prints/print-30a'])
+    const item = rows[0]?.parentElement as HTMLElement
+    const own = [...item.children].filter((child) => child.matches('[data-probe]'))
+    expect(own.map((button) => button.textContent)).toEqual([`Print print-30a ${boltId} Lightning Bolt`])
+    expect(group.querySelectorAll('[data-probe]')).toHaveLength(1)
+    expect(own[0]?.closest('a')).toBeNull()
+  })
+
+  it('gives the featured print-extras the print the print route shows', async () => {
+    serveDetail(withSpecial)
+    await renderWithExtensions('/catalog/mtg/prints/print-30a', {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() =>
+      expect([...featured.querySelectorAll('[data-probe]')].map((button) => button.textContent)).toEqual([
+        `Print print-30a ${boltId} Lightning Bolt`,
+      ]),
+    )
+  })
+
+  it('lets clicks on the result-extras strip reach the card link, and hides a strip with nothing in it', () => {
+    // The declarations of the rule whose whole selector is `selector`, after a rule or a comment.
+    const css = componentStyles.find(([path]) => path === '/src/features/catalog/CatalogListView.vue')?.[1] ?? ''
+    const rule = (selector: string) =>
+      new RegExp(`(^|[}/])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[2] ?? ''
+    expect(rule('.result-stats dt')).toMatch(/color:/u)
+    expect(rule('.result-extras')).toMatch(/pointer-events:\s*none;/u)
+    expect(rule('.result-extras > *')).toMatch(/pointer-events:\s*auto;/u)
+    expect(rule('.result-extras:empty')).toMatch(/display:\s*none;/u)
+  })
 })
 
 describe('catalog Oracle detail route', () => {
@@ -1314,28 +1380,6 @@ describe('catalog keyword filters', () => {
 })
 
 describe('catalog print families', () => {
-  // Lightning Bolt with one special print beside its families: a memorabilia printing.
-  const specialPrint = print({
-    id: 'print-30a',
-    set_code: '30a',
-    set_name: '30th Anniversary Edition',
-    collector_number: '157',
-    released_at: '2022-11-28',
-    released_at_display: 'Nov 28, 2022',
-    set_type: 'memorabilia',
-    standard_release_root_code: null,
-    is_standard_family_print: false,
-    is_special_print: true,
-  })
-  const withSpecial: Catalog = {
-    ...defaultCatalog,
-    prints: {
-      ...defaultCatalog.prints,
-      [boltId]: grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [specialPrint], 'print-lea'),
-    },
-    printRecords: { ...defaultCatalog.printRecords, 'print-30a': individualPrint(specialPrint) },
-  }
-
   function specialGroup(): HTMLDetailsElement {
     const group = screen.getByText('Art and memorabilia (1)').closest('details')
     expect(group).not.toBeNull()
