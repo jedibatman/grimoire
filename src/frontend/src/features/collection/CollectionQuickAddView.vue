@@ -151,8 +151,6 @@ const results = ref<Results | null>(null)
 /** The active card's prints, while Other Prints lists them. */
 const printsOf = ref<{ card: CardOption; cardIndex: number; prints: PrintSummary[] } | null>(null)
 const active = ref(-1)
-/** An add, or an Enter waiting for its results, is in flight. */
-const adding = ref(false)
 /** The latest failure, in the status line. */
 const status = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -193,10 +191,13 @@ function search(key: string): Promise<CardOption[] | null> {
   return pending
 }
 
-/** Loads the results for `key`; when it is still the current search, its first option becomes active. */
+/**
+ * Loads the results for `key`; when it is still the current search, its first option becomes
+ * active. A failed search is replaced by the next one's answer.
+ */
 async function load(key: string): Promise<void> {
   const options = await search(key)
-  if (key === searchKey.value && results.value?.key !== key) {
+  if (key === searchKey.value && (results.value?.key !== key || results.value.options === null)) {
     results.value = { key, options }
     printsOf.value = null
     active.value = options !== null && options.length > 0 ? 0 : -1
@@ -227,6 +228,7 @@ const options = computed<Option[]>(() =>
 const activeOption = computed(() => options.value[active.value] ?? null)
 const expanded = computed(() => options.value.length > 0)
 const noMatch = computed(() => printsOf.value === null && results.value?.key === searchKey.value && results.value.options?.length === 0)
+const searchFailed = computed(() => results.value !== null && results.value.key === searchKey.value && results.value.options === null)
 
 // The owner's copies of each offered card, from the batched owned-counts loader.
 const ownedReads = useQueries({
@@ -319,47 +321,70 @@ function openFullForm(): void {
   }
 }
 
+/** What an Enter adds: the active option's print, or the first option of a search still to answer. */
+type PressedAdd = { kind: 'print'; print: PrintSummary } | { kind: 'search'; key: string; loaded: Promise<void> }
+
+/** Every add runs after the one pressed before it. */
+let addQueue: Promise<void> = Promise.resolve()
+
 /**
- * Adds one copy of the active option's print. With no active option while the current text's
- * results are pending, waits for them and adds the first; never an option from earlier text.
+ * What an Enter adds, taken when it is pressed: the active option's print; or, while the
+ * current text's search is pending, still in its debounce, or failed, that search, started now
+ * (a failed one with a new request). With no option for the current text, nothing.
  */
-async function add(): Promise<void> {
-  if (adding.value) {
-    return
+function pressedAdd(): PressedAdd | null {
+  const option = activeOption.value
+  if (option !== null) {
+    return { kind: 'print', print: option.print }
   }
-  adding.value = true
-  status.value = ''
-  try {
-    let option = activeOption.value
-    if (option === null) {
-      const key = searchKey.value
-      if (key === null || results.value?.key === key) {
-        return
-      }
-      clearTimeout(searchTimer)
-      await load(key)
-      if (key !== searchKey.value) {
-        return
-      }
-      option = activeOption.value
-      if (option === null) {
-        return
-      }
-    }
-    await save(option.print)
-  } finally {
-    adding.value = false
+  const key = searchKey.value
+  if (key === null || printsOf.value !== null || (results.value?.key === key && results.value.options !== null)) {
+    return null
   }
+  clearTimeout(searchTimer)
+  return { kind: 'search', key, loaded: load(key) }
 }
 
-async function save(print: PrintSummary): Promise<void> {
+/**
+ * Queues one add for the Enter or Add One just pressed, after every add pressed before it. A
+ * pressed search waits for its results and adds their first option only if its text is still the
+ * current one, so an add is never made from earlier text.
+ */
+function add(): Promise<void> {
+  const pressed = pressedAdd()
+  if (pressed === null) {
+    return addQueue
+  }
+  const pressedText = text.value
+  const queued = addQueue.then(async () => {
+    let print: PrintSummary
+    if (pressed.kind === 'search') {
+      await pressed.loaded
+      const first = pressed.key === searchKey.value && results.value?.key === pressed.key ? results.value.options?.[0] : undefined
+      if (first === undefined) {
+        return
+      }
+      print = first.print
+    } else {
+      print = pressed.print
+    }
+    await save(print, pressedText)
+  })
+  // A defect in one add surfaces to its caller and never blocks the adds pressed after it.
+  addQueue = queued.catch(() => undefined)
+  return queued
+}
+
+/** Saves one copy of `print`; on success selects the field's text only if it still reads `pressedText`. */
+async function save(print: PrintSummary, pressedText: string): Promise<void> {
+  status.value = ''
   const subject = `${print.name} (${printLabel(print)})`
   const outcome = await addOneCopy(print, { finish: settings.value.finish ?? null, condition: condition.value }, 'quick_add')
   switch (outcome.kind) {
     case 'added': {
       log.value.unshift({ id: nextRow++, entry: outcome.entry, state: 'added', undoing: false })
       void announce(`Added ${subject}. Now ${String(outcome.entry.printCopyCount ?? 1)} owned.`)
-      await focusField(true)
+      await focusField(text.value === pressedText)
       return
     }
     case 'foil-refused':
@@ -417,8 +442,10 @@ async function pressOtherPrints(): Promise<void> {
 }
 
 async function pressAdd(): Promise<void> {
-  await add()
-  await focusField(true)
+  const added = add()
+  // Focus goes back to the field at once; the add selects its text when it saves.
+  await focusField()
+  await added
 }
 
 /** A pointer press on an option makes it active and leaves focus in the field. */
@@ -470,8 +497,8 @@ async function undo(row: LogRow): Promise<void> {
       void announce(`The copy of ${subject} is no longer in your collection.`)
       break
     default:
-      // The row keeps its Undo, and focus stays on it.
-      void announce(`The copy of ${subject} could not be removed. Remove it from the collection page.`)
+      // The row keeps its Undo, and focus stays on it; the status line says why.
+      status.value = `The copy of ${subject} could not be removed. Remove it from the collection page.`
       return
   }
   // The row's Undo is gone, so focus goes back to the Card Name field.
@@ -620,6 +647,9 @@ async function undo(row: LogRow): Promise<void> {
           <template v-if="noMatch">
             No cards match “{{ text.trim() }}”.
           </template>
+          <template v-else-if="searchFailed">
+            The card search failed. Press Enter to try again.
+          </template>
         </p>
       </div>
 
@@ -627,7 +657,6 @@ async function undo(row: LogRow): Promise<void> {
         <button
           type="button"
           class="button"
-          :aria-disabled="adding ? 'true' : undefined"
           @click="pressAdd"
         >
           Add One

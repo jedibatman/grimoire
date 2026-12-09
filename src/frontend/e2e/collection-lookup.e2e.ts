@@ -144,17 +144,20 @@ test.describe('Quick Add, fresh user', () => {
     await expect(page).toHaveURL(/\/cards\/quick-add$/u)
     await expect(page.getByRole('heading', { level: 1, name: 'Quick Add' })).toBeFocused()
 
-    // Settings: Foil by arrow key in the Finish radio group, then Light Played and Secret Lair.
+    // Settings by keyboard: Foil by arrow key in the Finish radio group, then Light Played and SLD.
     const printDefault = page.getByRole('radio', { name: 'Print Default' })
     await tabTo(page, printDefault)
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('radio', { name: 'Foil' })).toBeChecked()
     await expect(page).toHaveURL(/\/cards\/quick-add\?finish=foil$/u)
+    // Each select by typing the start of its option while it has focus.
     await tabTo(page, page.getByRole('combobox', { name: 'Condition' }))
-    await page.getByRole('combobox', { name: 'Condition' }).selectOption('light_played')
-    await tabTo(page, page.getByRole('combobox', { name: 'Set' }))
+    await page.keyboard.type('Light')
+    await expect(page.getByRole('combobox', { name: 'Condition' })).toHaveValue('light_played')
     await expect(page.getByRole('combobox', { name: 'Set' }).locator('option[value="SLD"]')).toHaveCount(1)
-    await page.getByRole('combobox', { name: 'Set' }).selectOption('SLD')
+    await tabTo(page, page.getByRole('combobox', { name: 'Set' }))
+    await page.keyboard.type('SLD')
+    await expect(page.getByRole('combobox', { name: 'Set' })).toHaveValue('SLD')
     await expect(page).toHaveURL(/\/cards\/quick-add\?finish=foil&condition=light_played&set=SLD$/u)
 
     // Three adds: each leaves focus in the field with its text selected, so the next name replaces it.

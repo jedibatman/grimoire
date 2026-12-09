@@ -100,6 +100,10 @@ let holdSearch: Record<string, Promise<void>> = {}
 let creates: { card: Record<string, unknown> }[] = []
 /** When set, answers a create in place of the collection. */
 let createAnswer: (() => Response | Promise<Response>) | null = null
+/** When set, the next create waits for it before answering. */
+let holdCreate: Promise<void> | null = null
+/** How many more searches for a text answer a failure before the catalog answers. */
+let failSearches: Record<string, number> = {}
 let undos: unknown[] = []
 /** What the next undo does with the copies it names. */
 let undoResult: 'removed' | 'changed' | 'missing' | 'error' = 'removed'
@@ -152,6 +156,11 @@ const server = setupServer(
   http.post(cardsUrl, async ({ request }) => {
     const body = (await request.json()) as { card: Record<string, unknown> }
     creates.push(body)
+    const hold = holdCreate
+    holdCreate = null
+    if (hold) {
+      await hold
+    }
     if (createAnswer) {
       return createAnswer()
     }
@@ -180,6 +189,10 @@ const server = setupServer(
     const q = params.get('q') ?? ''
     const sets = params.getAll('sets[]')
     searches.push({ q, sets })
+    if ((failSearches[q] ?? 0) > 0) {
+      failSearches[q] = (failSearches[q] ?? 0) - 1
+      return problemResponse(503, 'urn:grimoire:problem:catalog-unavailable', { catalogState: 'absent' })
+    }
     const hold = holdSearch[q]
     if (hold) {
       await hold
@@ -218,6 +231,8 @@ beforeEach(() => {
   holdSearch = {}
   creates = []
   createAnswer = null
+  holdCreate = null
+  failSearches = {}
   undos = []
   undoResult = 'removed'
   events = []
@@ -714,10 +729,95 @@ describe('Quick Add page', () => {
     undo.focus()
     await fireEvent.click(undo)
     await waitFor(() =>
-      expect(announcement()).toBe('The copy of Lightning Bolt (M10 #146) could not be removed. Remove it from the collection page.'),
+      expect(statusLine()).toBe('The copy of Lightning Bolt (M10 #146) could not be removed. Remove it from the collection page.'),
     )
+    expect(document.querySelector('.quick-add-status')?.getAttribute('role')).toBe('status')
     expect(logRows()).toEqual(['Lightning Bolt · M10 #146 · Nonfoil · Near Mint Now 5 owned Undo'])
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo Lightning Bolt M10 #146' }))
     expect(undo.hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it('queues an Enter pressed while an earlier add saves, and adds both cards in order', async () => {
+    let release = () => {}
+    holdCreate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    input.focus()
+    await typeAndWait(input, 'counter', counterOption)
+    await press(input, 'Enter')
+    await waitFor(() => expect(creates).toHaveLength(1))
+
+    await typeAndWait(input, 'bolt', boltOption)
+    await press(input, 'Enter')
+    await pause(50)
+    expect(creates).toHaveLength(1)
+
+    release()
+    await waitFor(() =>
+      expect(logRows()).toEqual([
+        'Lightning Bolt · M10 #146 · Nonfoil · Near Mint Now 5 owned Undo',
+        'Counterspell · MH2 #267 · Nonfoil · Near Mint Now 1 owned Undo',
+      ]),
+    )
+    expect(creates.map((create) => create.card['catalog_print_id'])).toEqual([counterPrintId, m10PrintId])
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4])
+  })
+
+  it('does not select text typed while an add saves', async () => {
+    let release = () => {}
+    holdCreate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    input.focus()
+    await typeAndWait(input, 'counter', counterOption)
+    await press(input, 'Enter')
+    await waitFor(() => expect(creates).toHaveLength(1))
+    await fireEvent.update(input, 'light')
+    const end = input.value.length
+
+    release()
+    await waitFor(() => expect(logRows()).toHaveLength(1))
+    await pause(50)
+    expect(input.value).toBe('light')
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([end, end])
+  })
+
+  it('says when the card search fails, and Enter searches again with a new request and then adds', async () => {
+    failSearches['counter'] = 1
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    input.focus()
+    await fireEvent.update(input, 'counter')
+    await waitFor(() =>
+      expect(text(document.getElementById('quick-add-results') as Element)).toBe('The card search failed. Press Enter to try again.'),
+    )
+    expect(document.getElementById('quick-add-results')?.getAttribute('role')).toBe('status')
+    expect(input.getAttribute('aria-expanded')).toBe('false')
+    expect(searches).toHaveLength(1)
+
+    await press(input, 'Enter')
+    await waitFor(() => expect(logRows()).toEqual(['Counterspell · MH2 #267 · Nonfoil · Near Mint Now 1 owned Undo']))
+    expect(searches.map((search) => search.q)).toEqual(['counter', 'counter'])
+    expect(text(document.getElementById('quick-add-results') as Element)).toBe('')
+    expect(activeOption(input)).toBe('Counterspell · MH2 #267 Owned: 1')
+  })
+
+  it('adds the second print after Right Arrow and Down Arrow', async () => {
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    await typeAndWait(input, 'bolt', boltOption)
+    await press(input, 'ArrowRight')
+    await waitFor(() => expect(optionTexts()).toHaveLength(3))
+    await press(input, 'ArrowDown')
+    expect(activeOption(input)).toBe('Lightning Bolt · M10 #146★')
+    await press(input, 'Enter')
+    await waitFor(() => expect(creates).toHaveLength(1))
+    expect(creates[0]?.card['catalog_print_id']).toBe(m10VariantId)
   })
 })
