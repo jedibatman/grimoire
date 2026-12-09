@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/vue-query'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { collectionQueryKeys } from '@/shared/ownerQueries'
 
@@ -130,7 +130,43 @@ describe('owned counts loader', () => {
     unsubscribe()
   })
 
-  it('keeps each count fresh for 30 seconds', () => {
-    expect(ownedCountsQuery(owner, oracleId(1)).staleTime).toBe(30_000)
+  it('keeps a read count fresh for 30 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const queryClient = client()
+      await queryClient.fetchQuery(ownedCountsQuery(owner, oracleId(1)))
+
+      vi.advanceTimersByTime(29_999)
+      await queryClient.fetchQuery(ownedCountsQuery(owner, oracleId(1)))
+      expect(requests).toHaveLength(1)
+
+      vi.advanceTimersByTime(2)
+      await queryClient.fetchQuery(ownedCountsQuery(owner, oracleId(1)))
+      expect(requests).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a failed count again the next time it is asked for, leaving it unknown until then', async () => {
+    let fail = true
+    server.use(
+      http.get(ownedCountsUrl, ({ request }) => {
+        const ids = (new URL(request.url).searchParams.get('oracle_card_ids') ?? '').split(',')
+        requests.push(ids)
+        if (fail) return HttpResponse.error()
+        return HttpResponse.json({ data: ids.map((id) => ({ oracle_card_id: id.toLowerCase(), copies: 2, prints: [] })) })
+      }),
+    )
+    const queryClient = client()
+
+    const failed = await queryClient.fetchQuery(ownedCountsQuery(owner, oracleId(1)))
+    expect(failed.ok).toBe(false)
+
+    fail = false
+    const read = await queryClient.fetchQuery(ownedCountsQuery(owner, oracleId(1)))
+
+    expect(requests).toHaveLength(2)
+    expect(read.ok ? read.data.copies : null).toBe(2)
   })
 })

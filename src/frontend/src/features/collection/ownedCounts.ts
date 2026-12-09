@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, type Query } from '@tanstack/vue-query'
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 
 import { getCollectionOwnedCounts, type ApiOutcome, type CollectionOwnedCountEntry } from '@/api'
@@ -7,7 +7,7 @@ import { collectionQueryKeys, useOwner } from '@/shared/ownerQueries'
 /** The most Oracle cards one owned-counts request names; the server refuses more. */
 export const ownedCountsBatchSize = 50
 
-/** How long a count stays fresh; any collection mutation refreshes it sooner. */
+/** How long a read count stays fresh; any collection mutation refreshes it sooner. */
 const ownedCountsStaleTime = 30_000
 
 type OwnedCountOutcome = ApiOutcome<CollectionOwnedCountEntry>
@@ -63,13 +63,15 @@ function loadOwnedCount(oracleCardId: string): Promise<OwnedCountOutcome> {
 /**
  * One Oracle card's owned counts: the owner's copies of it and of each of its prints they hold.
  * Every query asked for in one macrotask is answered by one request per 50 cards. The key starts
- * with the owner's collection key, so every collection mutation's invalidation refreshes it.
+ * with the owner's collection key, so every collection mutation's invalidation refreshes it. A
+ * failed read stays unknown, and is read again the next time it is asked for.
  */
 export function ownedCountsQuery(owner: string, oracleCardId: string) {
   return {
     queryKey: collectionQueryKeys.ownedCounts(owner, oracleCardId),
     queryFn: () => loadOwnedCount(oracleCardId),
-    staleTime: ownedCountsStaleTime,
+    // A failed read is stale at once, so the next page or row that asks reads it again.
+    staleTime: (query: Query<OwnedCountOutcome, Error, OwnedCountOutcome, ReturnType<typeof collectionQueryKeys.ownedCounts>>) => (query.state.data?.ok === false ? 0 : ownedCountsStaleTime),
   }
 }
 

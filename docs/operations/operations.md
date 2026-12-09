@@ -56,6 +56,8 @@ The reason is in the log: event `1720` (`absent`) or `1721` (`incompatible`) car
 | `incompatible` | `collection_catalog_shape_incompatible` | The `catalog` row is missing or names a manifest other than `v1`, so the catalog state is `absent` or `incompatible` as well. | Recover the catalog as [Catalog States](#catalog-states) describes; the collection recovers with it. |
 | `incompatible` | `collection_marker_unverified`, `collection_probe_failed` | The database marker has not been verified for this server and database, or the shape rows could not be read. | Run `migrate`, then check `/health/ready`. |
 
+Reload open browser tabs after deploying or rolling back a build that changes the browser create answer (`{data, added_copy_ids, print_copy_count}`): a tab loaded before the change reads a saved create as failed, and pressing again adds a second copy.
+
 A write that finds the readiness gate shut partway through logs reason `collection_unavailable` and answers the same `503`. Catalog readiness does not matter here: with the catalog `not_ready`, the collection still lists, values unlinked or unpriced groups `missing_price`, and refuses an MTG create with a `catalog_print_id` field error because no print resolves. `pnpm verify` checks that every collection route answers an anonymous caller with `401` and no state, and that the `catalog` and `collection` rows both name `v1`.
 
 ## Collection Shape Refusals

@@ -18,7 +18,7 @@ import {
 } from '@/shared/collectionUrlContext'
 import { useOwner } from '@/shared/ownerQueries'
 
-import { useAddOne, type AddedEntry } from './addOne'
+import { useAddOne, type AddedEntry, type AddOneSettings } from './addOne'
 import { summaryFromCatalogPrint, type PrintSummary } from './formState'
 import { ownedCountsQuery } from './ownedCounts'
 import { conditionLabel, conditions, finishLabel } from './presentation'
@@ -346,9 +346,10 @@ function pressedAdd(): PressedAdd | null {
 }
 
 /**
- * Queues one add for the Enter or Add One just pressed, after every add pressed before it. A
- * pressed search waits for its results and adds their first option only if its text is still the
- * current one, so an add is never made from earlier text.
+ * Queues one add for the Enter or Add One just pressed, after every add pressed before it, with
+ * the finish and condition set at the press. A pressed search waits for its results and adds
+ * their first option only if its text is still the current one, so an add is never made from
+ * earlier text.
  */
 function add(): Promise<void> {
   const pressed = pressedAdd()
@@ -356,6 +357,7 @@ function add(): Promise<void> {
     return addQueue
   }
   const pressedText = text.value
+  const pressedSettings: AddOneSettings = { finish: settings.value.finish ?? null, condition: condition.value }
   const queued = addQueue.then(async () => {
     let print: PrintSummary
     if (pressed.kind === 'search') {
@@ -368,18 +370,18 @@ function add(): Promise<void> {
     } else {
       print = pressed.print
     }
-    await save(print, pressedText)
+    await save(print, pressedText, pressedSettings)
   })
   // A defect in one add surfaces to its caller and never blocks the adds pressed after it.
   addQueue = queued.catch(() => undefined)
   return queued
 }
 
-/** Saves one copy of `print`; on success selects the field's text only if it still reads `pressedText`. */
-async function save(print: PrintSummary, pressedText: string): Promise<void> {
+/** Saves one copy of `print` as `pressedSettings`; on success selects the field's text only if it still reads `pressedText`. */
+async function save(print: PrintSummary, pressedText: string, pressedSettings: AddOneSettings): Promise<void> {
   status.value = ''
   const subject = `${print.name} (${printLabel(print)})`
-  const outcome = await addOneCopy(print, { finish: settings.value.finish ?? null, condition: condition.value }, 'quick_add')
+  const outcome = await addOneCopy(print, pressedSettings, 'quick_add')
   switch (outcome.kind) {
     case 'added': {
       log.value.unshift({ id: nextRow++, entry: outcome.entry, state: 'added', undoing: false })

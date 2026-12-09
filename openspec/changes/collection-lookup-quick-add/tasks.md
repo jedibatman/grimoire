@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026; plan review closed after four rounds on 12/8/2026 with no further material findings (eight material and five minor, two material and ten minor, two material and seven minor, and seven minor findings, all applied; design, Review Record); the list's `q` echo was dropped at the coordinator's request on 12/8/2026. The owner made the five product decisions on 12/8/2026 (design, Owner Decisions) and approved the plan on 12/8/2026, keeping all thirteen Defaults For Owner To Confirm; build pending.
+Status: drafted 12/8/2026; plan review closed after four rounds on 12/8/2026 with no further material findings (eight material and five minor, two material and ten minor, two material and seven minor, and seven minor findings, all applied; design, Review Record); the list's `q` echo was dropped at the coordinator's request on 12/8/2026. The owner made the five product decisions on 12/8/2026 (design, Owner Decisions) and approved the plan on 12/8/2026, keeping all thirteen Defaults For Owner To Confirm; built 12/8/2026; whole-change review in progress.
 
 Rules for every group:
 - Every route, field, limit, string, and event is in the design's Global Constraints. An implementer who finds the code differs from the design's Context, or needs a string the tables do not list, stops and reports it.
@@ -20,7 +20,7 @@ Human approval required: before group 2 merges into the build branch, a person a
 - [x] 1.1 Run `pnpm exec openspec validate collection-lookup-quick-add --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Complete independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the design's Context against the code, the MODIFIED requirements against the main spec text, the four agreed seams against the Deck Builder Loop change's plan, and the write set against a fresh search for every file the tasks name
 - [x] 1.3 The Repository Owner confirms or changes the thirteen Defaults For Owner To Confirm, and approves the plan; record the date and each answer in the design. Where an answer differs from the default, apply it to the design, the spec deltas, `write-set.json`, and these tasks before approval, and review that revision.
-- [ ] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim collection-lookup-quick-add`
+- [x] 1.4 Land the proposal on `main`, set `write-set.json` to `building`, and claim the files with `pnpm change:claim collection-lookup-quick-add`. Claimed on `main` at `4f849d8a` and `6584973d`
 
 ## 2. Backend Lookup Reads
 

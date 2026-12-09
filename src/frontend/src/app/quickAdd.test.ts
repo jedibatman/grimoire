@@ -774,6 +774,35 @@ describe('Quick Add page', () => {
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4])
   })
 
+  it('adds a queued Enter with the finish and condition set when it was pressed', async () => {
+    let release = () => {}
+    holdCreate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    input.focus()
+    await typeAndWait(input, 'counter', counterOption)
+    await press(input, 'Enter')
+    await waitFor(() => expect(creates).toHaveLength(1))
+    await typeAndWait(input, 'bolt', boltOption)
+    await press(input, 'Enter')
+
+    const settings = screen.getByRole('group', { name: 'Settings' })
+    await fireEvent.click(within(settings).getByRole('radio', { name: 'Foil' }))
+    await waitFor(() => expect(currentUrl()).toBe('/cards/quick-add?finish=foil'))
+    await fireEvent.update(within(settings).getByRole('combobox', { name: 'Condition' }), 'light_played')
+    await waitFor(() => expect(currentUrl()).toBe('/cards/quick-add?finish=foil&condition=light_played'))
+    release()
+
+    await waitFor(() => expect(logRows()).toHaveLength(2))
+    expect(creates.map(({ card }) => [card['catalog_print_id'], card['finish'], card['condition']])).toEqual([
+      [counterPrintId, 'nonfoil', 'near_mint'],
+      [m10PrintId, 'nonfoil', 'near_mint'],
+    ])
+    expect(statusLine()).toBe('')
+  })
+
   it('does not select text typed while an add saves', async () => {
     let release = () => {}
     holdCreate = new Promise<void>((resolve) => {

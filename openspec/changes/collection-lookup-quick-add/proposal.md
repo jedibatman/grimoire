@@ -6,7 +6,7 @@ Adding a card is slow. Every add goes through a form: the catalog's add-print di
 
 This is change 3 of the product roadmap, "Collection Lookup And Quick Add". The owner made five decisions for it on 12/8/2026 (design, Owner Decisions).
 
-**Status: drafted 12/8/2026; plan review pending.**
+**Status: drafted 12/8/2026; plan approved 12/8/2026; built 12/8/2026; whole-change review in progress.**
 
 ## What Changes
 
