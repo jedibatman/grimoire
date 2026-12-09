@@ -1,0 +1,52 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/Text/**",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/JSON/**",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/Backup/**",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/ManaBox/**",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/Catalog/**",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/Service/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/Text/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/JSON/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/Backup/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/ManaBox/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/Catalog/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/Service/**",
+    "src/ios/Packages/GrimoirePortability/Tests/GrimoirePortabilityTests/Support/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Overlay/EffectiveCatalog+Transaction.swift",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Overlay/EffectiveCatalogTransactionTests.swift",
+    "src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/PortabilityEvents.swift",
+    "src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/PortabilityEventsTests.swift",
+    "src/ios/Grimoire/Portability/**",
+    "src/ios/GrimoireTests/Portability/**",
+    "src/ios/GrimoireUITests/PortabilityUITests.swift",
+    "src/ios/Config/Grimoire-Info.plist",
+    "src/contracts/manabox-csv/**",
+    "tests/Fixtures/collection/manabox/**",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/ManaBoxContractFixtures.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/ManaBoxContractTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/ManaBoxTextRulesTests.cs"
+  ],
+  "shared": [
+    "src/ios/Packages/GrimoirePortability/Package.swift",
+    "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/GrimoirePortability.swift",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Overlay/EffectiveCatalog.swift",
+    "src/ios/Grimoire.xcodeproj/project.pbxproj",
+    "src/ios/Grimoire/Portability/LabExportRows.swift",
+    "src/ios/Grimoire/GrimoireApp.swift",
+    "src/ios/Grimoire/Settings/SettingsView.swift",
+    "src/ios/Grimoire/Collection/CollectionView.swift",
+    "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportFixturePostgreSqlTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportPreviewBuilderTests.cs",
+    "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportParserTests.cs",
+    "docs/development/development.md",
+    "docs/development/ios.md",
+    "docs/architecture.md",
+    "README.md"
+  ],
+  "exclude": [
+    "src/ios/Grimoire/Portability/LabExportRows.swift"
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Packages/GrimoireCollection/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Search/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Overlay/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Refresh/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Images/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/Migration001*.swift",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Search/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Overlay/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Refresh/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Images/**",
+    "src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/CollectionEvents.swift",
+    "src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/CollectionEventsTests.swift",
+    "src/ios/Grimoire/Collection/**",
+    "src/ios/Grimoire/Search/**",
+    "src/ios/Grimoire/Components/**",
+    "src/ios/Grimoire/Settings/CatalogRefreshSection.swift",
+    "src/ios/Grimoire/Settings/ImageCacheSection.swift",
+    "src/ios/GrimoireTests/Collection/**",
+    "src/ios/GrimoireTests/Search/**",
+    "src/ios/GrimoireTests/Components/**",
+    "src/ios/GrimoireUITests/CollectionTests.swift",
+    "src/ios/GrimoireUITests/QuickAddTests.swift",
+    "src/ios/GrimoireUITests/SearchTests.swift",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Text/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Text/**",
+    "src/contracts/text/**",
+    "scripts/ios/text-tables.mjs",
+    "scripts/ios/text-tables.test.mjs",
+    "tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs"
+  ],
+  "shared": [
+    "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
+    "src/ios/Grimoire/GrimoireApp.swift",
+    "src/ios/Grimoire/AppModel.swift",
+    "src/ios/Grimoire/Shell/RootTabView.swift",
+    "src/ios/Grimoire/Settings/SettingsView.swift",
+    "src/ios/GrimoireTests/AppModelTests.swift",
+    "src/ios/GrimoireUITests/ShellTests.swift",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift",
+    "AGENTS.md",
+    "README.md",
+    "docs/architecture.md",
+    "docs/development/ios.md",
+    "docs/design/design-system.md"
+  ],
+  "exclude": [
+    "src/ios/Grimoire/Collection/CollectionEmptyState.swift"
+  ]
+}

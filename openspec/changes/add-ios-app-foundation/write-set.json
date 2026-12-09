@@ -1,0 +1,23 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/**",
+    "scripts/ios/**",
+    "docs/decisions/0009-native-ios-app.md",
+    "docs/development/ios.md"
+  ],
+  "shared": [
+    "AGENTS.md",
+    "README.md",
+    "package.json",
+    "scripts/naming/terms.json",
+    "scripts/naming/cases.json",
+    "docs/README.md",
+    "docs/architecture.md",
+    "docs/decisions/decision-index.md",
+    "docs/design/design-system.md",
+    "docs/development/development.md",
+    "docs/development/parallel-changes.md"
+  ],
+  "exclude": []
+}
