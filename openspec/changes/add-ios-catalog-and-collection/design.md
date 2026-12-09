@@ -1,0 +1,837 @@
+## Context
+
+On 12/8/2026 the Repository Owner decided the iPhone app's first-version scope (agent-office page `mobile-app-decisions`). The decisions this change acts on:
+
+- **Scope (decision 3).** Catalog search and card detail; the collection with the web's per-copy model; owned counts, quick add, and undo; value.
+- **Catalog (decision 5).** The app ships a full base catalog with build-day prices and no images. Online, it refreshes details and prices from Scryfall for the collection's cards at most daily and in small batches, and for any card the owner looks up or scans. Images download on view and are cached. Each new build brings a fresh base.
+- **Copy fields (decision 8).** The web's; quantity is always 1.
+- **Usage insight (decision 9).** Named semantic events, no card names or free text, a contract table per change.
+
+The screens follow the program's iPhone UX design. The rules this change takes from it are stated here in full, so nothing depends on that document: the Collection screen (Value, Copies, and Unique Cards tiles; search by name, set code, or notes; Name, Highest Value, and Recently Added sorts; Finish, Condition, and Price filters as removable chips; one row per exact group with no image), group detail with Edit Group, Add One More, Delete Group, and per-copy Edit Copy and Delete Copy; Quick Add; Search with a set filter, recently viewed cards when idle, and card detail with images loaded on view; toasts above the tab bar with at most one action; the copy rules of decision record 0008 (Title Case labels, sentence-case messages, one filled action per screen, no ellipses on buttons); and every string in Global Constraints, App Strings. The UX design's "Catalog" tab is this app's Search tab.
+
+What exists when this change starts (change 1, archived first, Decision 1):
+
+| Area | Change 1 Provides |
+| --- | --- |
+| Packages | `GrimoireData` (catalog store, user database, migrations), `GrimoireEvents` (event log), and `GrimoireCollection` as an empty shell depending on `GrimoireData` |
+| Catalog | `catalog.sqlite`, read-only and `immutable=1`: `oracle_cards`, `oracle_faces`, `prints` (six prices as decimal text, three finish flags, `image_front`/`image_back` `normal` links), `sets`, `symbols`, and the contentless FTS5 table `oracle_search(name, type_line, oracle_text)` keyed by `oracle_cards.key` |
+| User database | `user.sqlite` (`DatabasePool`, WAL) with `copies` (`0001`) and `app_state` (`0002`); migration blocks of ten per change, this change `0010`–`0019` |
+| Print links | Binding program amendment (from change 2's review): the phone never clears a `catalog_print_id` because its own catalog lacks that id; it keeps the id as written and shows that the print is not in this catalog. Change 1's reconcile follows that rule; this change's code never clears a link either |
+| Events | `UsageEvent`, `EventPayload` (no `String` setter), a contract test reading every active change's event tables, and the rule that only the app target records events |
+| Shell | Four tabs (Collection, Search, Scan, Settings), Collection first; placeholders for Collection, Search, Scan; `AppModel` owning `CatalogStore`, `UserDatabase`, `EventLog`; generated design tokens and type styles; the system light or dark appearance (no Appearance control) |
+| Network | None. This change makes the app's first requests |
+
+The web rules the phone must match (main specs and the active change `collection-lookup-quick-add`):
+
+| Rule | Source |
+| --- | --- |
+| Grouping on `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, `notes` | `collection-management` "Per-Copy Persistence And Exact Grouping" |
+| Lowest id represents a list group; resize keeps the addressed copy plus the oldest | "Deterministic Representative Copy And Group Resizing" (`CollectionResizingProductRule`) |
+| Print-backed MTG identity; finish availability; `unknown` only retained | "Catalog-Backed MTG Identity", "Catalog Finish Availability And Unknown Finish" |
+| Normalization, conditions, bounds | "Collection Field Normalization And Validation", "Collection Input Bounds" |
+| Finish fallbacks, condition multipliers, `priced` / `missing_finish` / `missing_price` | "Finish-Aware And Condition-Aware Valuation" (`CollectionValuationProductRule`) |
+| Totals and the Name and Highest Value orders | "Collection Aggregates And Ordering" (`CollectionOrderingProductRule`) |
+| An unlinked MTG group needs a valid print before an update saves | "Catalog Replacement Keeps Collection Copies" |
+| Collection search, owned counts, Add One, Quick Add, exact Undo, the `updated_at` invariant | `collection-lookup-quick-add` (`collection-management` and `vue-frontend-application` deltas, design Global Constraints) |
+| Name-only search, print-aware filters, special prints, type options, rarity order, price display | `catalog-management` "Readiness-Gated Concept Search And Browse", "Print-Aware Catalog Filtering", "Catalog Card Presentation Semantics" (`FilterOptionProductRule`) |
+
+Scryfall facts (verified in discovery, 12/8/2026): `/cards/collection` takes at most 75 identifiers per request and allows 2 requests a second; other API endpoints allow 10; a real `User-Agent` and an `Accept` header are required; the image servers (`cards.scryfall.io`) have no rate limit; data should be cached at least 24 hours; images must never be cropped to remove the artist or copyright line.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Search, card detail, and the collection work fully offline from the bundled catalog and `user.sqlite`.
+- The phone's collection rules are the web's, one for one, and tests pin each against the web's examples.
+- Refresh is polite to Scryfall, resumable, never blocks the interface, and never changes a copy.
+- Changes 4 and 5 get one add path, one effective-price source, one image cache, one refresh entry point, and the toast component, fixed here.
+
+**Non-Goals:**
+
+- Typo-tolerant search and the web's keyword filter (Open Questions 1 and 2), legalities on card detail, rulings, and rules text.
+- Refreshing Oracle-level data (Oracle text, type line, legalities, keywords) or learning of prints released after the build: each new build brings them.
+- Manual non-MTG entry, decks, value history, EUR or TIX valuation, sync, background refresh while the app is not active.
+- Import and export (change 4) and scanning (change 5). This change gives them their add path and leaves the Collection toolbar's Import And Export item and the empty state's Scan Cards action to them.
+- Any web change. Recently Added on the web is a separate question (Open Questions 5).
+
+## Decisions
+
+### Decision 1: Claim after change 1 archives, with precise paths
+
+Change 1 owns `src/ios/**` and `scripts/ios/**` while it builds. This change claims only after change 1 is merged and archived, not by asking change 1 to narrow its claim. It also waits for `collection-lookup-quick-add` to be archived (task 1.4), because its spec names that change's requirements.
+
+- This change compiles against change 1's `GrimoireData`, `GrimoireEvents`, `AppModel`, and shell. None of it exists on `main` until change 1 merges, so a narrowed claim would let this change start but not build.
+- Change 1 is built on one branch, groups in order (its Decision 16). Narrowing mid-build means a `pnpm change:claim` round on `main` for each slice and leaves its own later groups (shell, Settings) unable to touch files this change would then hold.
+- Archive follows merge closely (change 1's task 12.4), so waiting costs almost nothing.
+
+When it claims, this change owns precise subpaths (write set), so later changes can claim disjoint paths beside it. Change 5 depends on changes 1 and 3 (it adds copies through this change's add path), so it waits for this change to merge; change 4 likewise. Files that change 1 created and later changes may also edit (`AppModel.swift`, `RootTabView.swift`, the migration list, `SettingsView.swift`, `ShellTests.swift`) are `shared`. Change 5 adds one `AppModel` member after this change merges; it edits nothing of this change's. `src/ios/Grimoire/Collection/CollectionEmptyState.swift` is excluded from this change's `Collection/**` and listed as shared, because change 5 changes the empty state's action to Scan Cards and change 4 adds import to its sentence.
+
+**Alternative considered.** Change 1 narrows to its remaining groups after group 6 merges a slice to `main`. Rejected: change 1 merges once, at the end, and slicing it to unblock this change adds claim churn for a wait of about a day.
+
+### Decision 2: Where the code goes
+
+| Concern | Home | Why |
+| --- | --- | --- |
+| Catalog search, symbols, type options, recently viewed | `GrimoireData/Search/` | Reads `catalog.sqlite` through `CatalogStore.database`; no collection knowledge |
+| Overlay store and effective prints | `GrimoireData/Overlay/` | Joins the catalog and `user.sqlite`; every package that prices a print reads it |
+| Scryfall client, rate limiter, refresher | `GrimoireData/Refresh/` | Writes the overlay; change 5 calls it after a scan |
+| Text case table | `GrimoireData/Text/` | `TextCase`, generated from the shared case table (Decision 22); in `GrimoireData` so search can use it and every package above sees it |
+| Image cache | `GrimoireData/Images/` | Bytes on disk, no UI types, so the package keeps building for macOS |
+| Grouping, valuation, ordering, filters, mutations, owned counts, quick add, undo | `GrimoireCollection` | The brief's home for collection rules |
+| Views, toasts, events | App target | Change 1: only the app target records events |
+
+The refresh and image code use `URLSession` and the `Network` framework (`NWPathMonitor`); no dependency is added. No `Package.swift` changes: SwiftPM picks up new folders, and test fixtures are Swift string constants rather than resources. `GrimoireCollection` uses GRDB directly (`writer.write`, `Database`, `ValueObservation`); change 1's Decision 3 already declares the GRDB product as a `GrimoireCollection` dependency (its task 5.2 pins it), so `GrimoireCollection` sources `import GRDB` explicitly and this change adds no dependency edge.
+
+**Alternatives considered.** A sixth package `GrimoireCatalogRefresh`: a cleaner network boundary, but a new package reference in `project.pbxproj` and the test plan (both change 1's), and the brief fixes the package list. Putting the overlay in `GrimoireCollection`: then change 5's scan panel price would depend on the collection package for a catalog fact.
+
+### Decision 3: Catalog search is name-only, by token prefix and substring
+
+The web searches card and face names only (`catalog-management` "Readiness-Gated Concept Search And Browse"); the phone does too, through the `name` column of `oracle_search`, which holds the Oracle name and so every face name of a multi-face card ("Fire // Ice").
+
+- **Query.** The text is trimmed and capped at 200 code points (the field stops accepting more). It is split into tokens on every character that is not a letter or digit (as `unicode61` does). Each token becomes a quoted prefix term (`"bolt"*`, with `"` doubled), joined by `AND`, under the column filter: `name : ("light"* AND "bolt"*)`. A search starts at 2 code points of text, 300 ms after the last keystroke (Quick Add: 250 ms, as the web's).
+- **Substring matches.** When the text has at least 3 code points, the search also matches `oracle_cards.name LIKE '%' || ? || '%' ESCAPE '\'` (with `%`, `_`, `\` escaped), always, not only when the prefix search is empty, so `bolt` finds Thunderbolt beside Lightning Bolt, as the web's contiguous-substring match does. `LIKE` ignores case for ASCII letters only; a non-ASCII letter in a different case is found by the prefix search (whose tokenizer folds case and diacritics), not by the substring match. 39,412 rows scan in well under 100 ms.
+- **Ranking**, in tiers: 0 the exact name (ASCII case-insensitive); 1 names starting with the text; 2 the other prefix matches, by `bm25(oracle_search, 1.0, 0.0, 0.0)`; 3 names matched only as a substring. Within a tier, `oracle_cards.name` in binary order, then `key`. A card matched both ways takes its prefix tier.
+- **Not matched:** typos (the web's bounded typo tolerance; Open Questions 1), type line, and Oracle text.
+- **Paging.** 50 Oracle cards a page; the list loads the next page when its last row appears.
+- **Set and number mode.** `CatalogSearch.printsBySetAndNumber("m10 146")` reads the first token as the set code and the rest as the collector number, through `CatalogStore.catalogPrints(setCode:collectorNumber:)`. Change 5's Not It? sheet uses it; this change uses it in Quick Add when the text matches `^[A-Za-z0-9]{2,6} [0-9A-Za-z★-]+$`.
+- **Representative print** of a result: among the Oracle card's prints that are not special and satisfy the set and rarity filters, released prints (`released_at` on or before today, UTC) first, then `released_at` descending, then `id`. With no such print the concept is not a result (below).
+
+**Alternatives considered.** A trigram tokenizer: substring matching everywhere, but the catalog file is change 1's and its tokenizer is fixed. Searching type line and Oracle text too: the FTS table allows it, but the web does not, and a phone that finds "flying" cards the web cannot would surprise.
+
+### Decision 4: Filters follow the web's rules as far as the catalog schema allows
+
+| Filter | Rule (as the web) | Schema |
+| --- | --- | --- |
+| Set | A print in that set | `prints.set_code` |
+| Rarity | A print at any selected rarity; set and rarity satisfied by the same print | `prints.rarity` |
+| Colour identity | Every selected colour is in the identity; `C` alone means an empty identity; `C` with a colour matches nothing | `oracle_cards.color_identity` |
+| Card type | Any selected value occurs in the type line, case-insensitive substring | `oracle_cards.type_line` |
+| Special products | A concept with only special prints never appears | `sets.set_type`, `sets.name`, `prints.layout`, Oracle type line, text, mana cost |
+
+- **Special print** (the web's rule): set type `art_series` or `memorabilia`, layout `art_series`, set name containing "art series" in any case, or type line, Oracle text, and mana cost all blank with layout `art_series` or `token`.
+- **Options.** Sets in `released_at` descending, then code; rarities in the web's order (common, uncommon, rare, mythic, special, then the rest in binary order); types by the web's top-level rule (capitalized ASCII words `^[A-Z][a-z]+$` before the first ` — `, distinct, binary order), computed once from `oracle_cards.type_line` and kept in memory.
+- **Browse.** With no text and at least one filter, the result is the filtered concepts in name order. With no text and no filter, the screen shows the idle state (recently viewed cards).
+- **Not offered:** the keyword filter (Open Questions 2).
+
+### Decision 5: Card detail presentation
+
+- **Text.** Name, mana cost, type line, Oracle text (faces in order for multi-face cards), and the representative print's artist. Mana symbols render offline as small capsules holding the symbol's text (`{2}{R}` shows "2" and "R"), with the accessibility label from `symbols.english`; no SVG is fetched. Oracle text keeps interior blank lines and drops leading and trailing ones, as the web.
+- **Prints.** Every print, special ones included, in `released_at` descending then `id` (change 1's `catalogPrints(oracleID:)` order). Each row: `{SET} #{number}`, the set name, the release date (`Jul 16, 2010`), the prices, and the count.
+- **Prices.** USD, foil, and etched as the web's `en-US` display: the USD group when any USD price exists, else the EUR group, else "No Price"; rounded half up to two decimals with comma grouping and a `$` or `€` prefix. Prices come from the effective print (Decision 9).
+- **Price age.** One line under the prints: "Prices as of {date}.", where `{date}` is the oldest `pricesAsOf` among the prints shown; when that is more than 7 days before now, a warning line adds "Prices may be out of date." (7 days exactly shows no warning).
+- **Opening a card** online queues its prints for refresh (Decision 8) and records it in recently viewed.
+
+### Decision 6: Images are cached on disk, capped, least-recently-used
+
+- **Sizes.** Card detail and group detail show `normal` (488×680 pixels); the enlarged viewer shows `large`; Quick Add and lists show no image. Change 5 picks its own size through the same cache.
+- **Where.** `Library/Caches/Grimoire/CardImages/`, one file per image named by the SHA-256 hex of the full URL (so a refreshed link with a new version query is a new file) with the URL's extension. The system may purge `Caches`; a purged image loads again on view.
+- **Cap and eviction.** When the total exceeds 300 MB after a write, files are deleted oldest-access first until at most 240 MB remain. Access is the file's modification date, touched on a read when it is more than an hour old. The total is computed once per launch by listing the folder and kept in memory.
+- **Fetching.** At most 4 downloads at once, 30-second timeout, no retry (the next view tries again). A 404 or a body that is not an image is remembered for 10 minutes in memory, so a list does not refetch it. Decoded images are held in an in-memory cache of at most 50 MB.
+- **Display.** Aspect-fit at the card's 488:680 ratio, never cropped, so the artist and copyright line always show. A missing image is a normal state: a placeholder with the card name, and "Image not downloaded." when offline. Never an error.
+- **Clear Image Cache** in Settings deletes the folder's files and records `image_cache_cleared`.
+
+**Alternatives considered.** `URLCache` with a disk capacity: simpler, but it obeys the server's cache headers, gives no size readout, and cannot be cleared per kind. An index table in `user.sqlite`: exact LRU, but a database write for every image view, and a cache that the system purges would leave stale rows.
+
+### Decision 7: Refresh through `/cards/collection` only
+
+- **Endpoint.** `POST https://api.scryfall.com/cards/collection`, body `{"identifiers":[{"id":"<print id>"},…]}` with 1 to 75 identifiers. One endpoint for every refresh, so one limiter. A single card's prints (usually fewer than 75) are one request.
+- **Headers.** `User-Agent: Grimoire-iOS/<MARKETING_VERSION>`, `Accept: application/json`, `Content-Type: application/json`. Nothing personal: no contact, account, or device value.
+- **Session.** An ephemeral `URLSession` with no cookie storage and no `URLCache`; 30-second request timeout.
+- **Rate.** One request in flight; each request starts at least 600 ms after the previous one started (at most 1.67 a second, under Scryfall's 2).
+- **Response.** `data[]` card objects matched by `id`; `not_found[]` identifiers. Read from each card: `prices.usd`, `usd_foil`, `usd_etched`, `eur`, `eur_foil`, `tix` (decimal strings or null); `finishes` (`nonfoil`, `foil`, `etched` membership); `image_status`; `image_uris.normal` or `card_faces[0].image_uris.normal`, and `card_faces[1].image_uris.normal` when faces carry images (change 1's catalog rule). A card whose `id` was not requested is ignored. A price string that is not a non-negative decimal is stored as null.
+- **Back-off.**
+  - `429`: wait `Retry-After` seconds (clamped to 1–600) or 60, retry the batch once; a second `429` ends the run as `rate_limited`.
+  - `5xx`, timeout, or connection error: retry the batch after 2, 4, and 8 seconds; a fourth failure ends the run as `failed`.
+  - Any other status, or a body that is not the expected list: the run ends as `failed`, no retry.
+  - The network becomes unavailable: the run ends as `offline`.
+  - The app leaves the foreground: the run is cancelled as `interrupted`.
+  - After `rate_limited` or `failed`, no run of any trigger (`schedule`, `view`, or `manual`) starts for 1 hour: a `view` request during that hour sends nothing, and `refreshNow()` returns nil. Settings shows "Scryfall asked Grimoire to slow down. Will try again after {time}." or "Couldn't refresh. Will try again after {time}." and disables Refresh Now until then. After `offline` or `interrupted`, the next activation or network return resumes at once.
+- **Progress** is written per batch (Decision 9), so a stopped run loses at most one batch.
+
+**Alternatives considered.** `GET /cards/:id` per card (10 a second): one request per print, so a 1,200-print collection costs 1,200 requests instead of 17. Scryfall's bulk data files: hundreds of megabytes a day for a phone, against the owner's "small batches".
+
+### Decision 8: When prints refresh
+
+- **Per-print rule.** A print is due when the bundled catalog holds it (`CatalogStore.existingPrintIDs(among:)`) and it has no overlay row or its row's `fetched_at` is more than 24 hours old (7 days for a `missing` row). A print id the catalog lacks is never requested: it has no base print to overlay, and its overlay row would be purged each run, which would make it due forever. No print is successfully fetched twice in 24 hours, whatever triggered it.
+- **Back-off covers every trigger** (Decision 7).
+- **Collection (`schedule`).** Each time the app becomes active (change 1's `sceneBecameActive()`, which also covers a cold launch, so a cold start triggers once), when the network is available and not in Low Data Mode, no run is in progress, and no back-off hour is pending, the refresher starts a run over the collection's due prints (distinct non-null `catalog_print_id` that the catalog holds), oldest `fetched_at` first (never-fetched first of all). Cellular is allowed; a 1,200-print collection is about 17 requests.
+- **On view (`view`).** Opening card detail, group detail, or (change 5) a scan answer queues that card's due prints at the front. If a run is in progress they join it; otherwise a `view` run starts, also in Low Data Mode, since the owner asked for that card. While the network is unavailable or a back-off hour is pending, a `view` request starts no run and records nothing, so viewing cards offline records no `refresh_done`.
+- **Manual (`manual`).** Settings' Refresh Now starts a run over the collection's due prints. It is disabled while a run is in progress, during the back-off hour, or when no collection print is due, with "Next refresh after {time}" (the earliest due time).
+- **Foreground only.** No background task; refresh runs while the app is active.
+
+### Decision 9: Refreshed values live in an overlay table and override per print
+
+The catalog is immutable, so refreshed values go into `catalog_print_overlay` in `user.sqlite` (migration `0010`, Global Constraints). One row per print: `status` (`present` or `missing`), `fetched_at`, the three finish flags, the six prices, and the image fields.
+
+- **Override.** An overlay row applies when its status is `present` and its `fetched_at` is later than the bundled catalog's `seed.source_updated_at`. Then the print's six prices, its finishes, and its image fields are the overlay's, nulls included (a price Scryfall no longer has is no price). Otherwise every value is the catalog's. Identity (name, set, number, Oracle card) always comes from the catalog.
+- **Price date.** `pricesAsOf` is the applied overlay's `fetched_at`, else the catalog's `seed.source_updated_at`.
+- **A new build.** Its catalog's newer source date retires older overlay rows by the rule above, without a write. The refresher deletes overlay rows whose print the catalog lacks or whose `fetched_at` is older than the catalog's source date, at the start of each run.
+- **Who reads it.** `EffectiveCatalog` merges catalog and overlay into `EffectivePrint`. Valuation, finish validation, card detail, and change 5 use it; nothing reads the overlay table directly.
+- **Not in the backup.** The overlay is a cache; change 4's backup format carries copies only.
+
+**Alternatives considered.** A separate `refresh.sqlite` in `Caches`: the system could purge it and silently revert prices to the build's. Overwriting `catalog.sqlite`: it is in the signed bundle and opened `immutable=1`. Keeping only prices: then a print that gains a foil finish after the build could not be added as foil.
+
+### Decision 10: A print Scryfall no longer lists keeps its copies
+
+When `not_found` names a print, its overlay row becomes `status = 'missing'` with `fetched_at` and no values. The print keeps its base catalog values; its card detail row says "Scryfall no longer lists this printing."; it is due again after 7 days instead of 24 hours. Copies are not changed.
+
+The phone never clears a print link (the program's binding print-link rule). When a new build's catalog lacks a copy's print, the copy keeps its `catalog_print_id`; it has no effective print, is valued `missing_price`, shows "Print Not In This Catalog", and offers Choose Printing. A later build that has the print again prices it with no change to the copy.
+
+**Alternative considered.** Unlink the copies at once. Rejected: one transient Scryfall answer would strip links that cannot be restored automatically, the web never unlinks on a refresh, and the binding print-link rule forbids it.
+
+### Decision 11: The collection is grouped and valued in memory
+
+`CollectionService.snapshot(_:)` reads every copy (one query), the effective prints of their distinct print ids (catalog reads in chunks of 500 ids, overlay likewise), and builds groups, valuation, totals, search, filter, and sort in Swift. At the web's import cap of 25,000 copies this is a few megabytes and well under a second on the simulator (Global Constraints, Performance). The snapshot is rebuilt after every commit to `copies` or `catalog_print_overlay` (GRDB `ValueObservation` on both tables, debounced 100 ms).
+
+- **Group key:** the eight fields, compared exactly (a nil and a value differ).
+- **Representative:** the lowest copy id in lower-case text order.
+- **Name order:** the web's identity key: the name lower-cased, then set code, collector number (nil as empty), finish token, condition token, then notes present before absent, lower-cased; strings compared by UTF-8 bytes.
+- **Lower-casing** (Name order and collection search) is `TextCase.lower(_:)` in `GrimoireData`, read from the shared case table generated from the web's `TextCaseMapping.Downcase` (Decision 22): each scalar replaced by its `lower.full` mapping, with no context or locale rule (no final-sigma form), so U+0130 becomes `i̇`. Swift's `String.lowercased()` and `Unicode.Scalar.Properties` are not used in this code, so the phone follows the web's Unicode data, not the device's. The web's collection search lower-cases with `ToLowerInvariant`, which the table's `lower.simple` records and which differs from `Downcase` only for U+0130: `Rune.ToLowerInvariant` leaves U+0130 unchanged in both globalization modes, so its `simple` is 304, while `Downcase` gives `i̇`. Likewise `Rune.ToUpperInvariant` leaves U+0131 unchanged (its `upper.simple` is 305) while `Upcase` gives `I`. The phone uses `full` for both. Tests pin U+0130, `Σ`, `ẞ`, and an ASCII name.
+- **Highest Value:** estimate descending, unavailable last, ties by the name order.
+- **Recently Added** (phone only): the group's newest `inserted_at` descending, ties by the name order.
+
+**Alternative considered.** Grouping in SQL: the catalog and user databases are separate files, and attaching the immutable catalog to the user pool adds a second read-only mode to keep right, for no gain at this size.
+
+### Decision 12: Valuation and totals are the web's, in `Decimal`
+
+- **Base price:** `nonfoil` the USD price; `foil` the foil price, else USD; `etched` the etched price, else foil, else USD; `unknown` none.
+- **Status:** `missing_price` without a print or copies; `missing_finish` for `unknown` with a print; `missing_price` without a base price or a multiplier; otherwise `priced`.
+- **Estimate:** `unit × (copies × multiplier)` in `Decimal`, full scale; rounded half up to two decimals only for display.
+- **Totals:** copies, groups, priced groups, groups missing a finish, groups missing a price, and the sum of priced estimates. Totals always describe the whole collection, whatever the search or filters.
+- **Value caption:** "{n} groups have no price. Prices as of {date}." where `{n}` counts `missing_price` and `missing_finish` groups and `{date}` is the oldest `pricesAsOf` among priced groups; "1 group has no price." singular; the first sentence is dropped when `{n}` is 0; "No group has a price yet." when none is priced.
+
+### Decision 13: Changes are the web's mutations, plus per-copy edit and delete
+
+Every change runs in one `UserDatabase.writer.write` transaction; GRDB serializes writers, which gives the web's "serialized group mutation" on one device. Inside, the service re-reads the addressed copy and its group, validates the result against the effective catalog, writes, and commits; any failure leaves every copy unchanged.
+
+- **Update a group** (Edit Group): a partial change of print, finish, condition, notes, and copies (1 to 5,000) applied to every copy of the addressed group; the web's resize (keep the addressed copy and the oldest others by `inserted_at` then id; delete the rest; insert copies for an increase). A new print sets name, set code, and collector number from the catalog and keeps the finish when the new print offers it, else takes its default. `unknown` may be kept, never introduced. No write clears a `catalog_print_id`. By the group's print state:
+  - **No print** (an MTG group with a null `catalog_print_id`): any update must give a valid print, the web's rule for an unlinked group.
+  - **Not in this catalog** (a print id the bundled catalog lacks, kept by change 1's "Print Links Kept As Written"): condition, notes, and copies may change, keeping the print id and finish as written; a finish change alone is refused with `printRequired`, because no finish list can be checked, and is allowed together with a new valid print (Choose Printing, which is optional).
+  - **Catalog unavailable** (change 1's catalog failed to open), for every group: condition, notes, and copies may change, keeping the print id (or its absence) and finish as written, including MTG groups with no print, since no print can be chosen; a print change is refused with `catalogUnavailable`, and a finish change with `printRequired`.
+- **Update one copy** (Edit Copy, phone only): the same fields except copies, applied to that copy alone, so it leaves its group.
+- **Delete a group** removes every copy of the addressed group; **delete a copy** removes one.
+- **`updated_at` invariant:** every write that changes a copy sets `updated_at` to the later of now and `inserted_at` plus one second, as the web's `GREATEST(@now, inserted_at + interval '1 second')`. Exact Undo depends on it (Decision 16). A test fails when any `UPDATE copies` in `GrimoireCollection` does not go through the one helper that applies it.
+- **Timestamps** are whole seconds (`Timestamp.wholeSeconds`). New ids are lower-case UUIDs.
+- **Non-MTG copies** (from a web backup, change 4) group, value (`missing_price`), and edit (finish, condition, notes, copies) like the web's; this change offers no manual entry.
+
+### Decision 14: One add path, with a source tag, for every surface
+
+`CollectionService.add(_:)` adds 1 to 5,000 copies of one identity and answers the inserted ids (sorted by text), the resulting group, the owner's copies of that print, and whether the finish fell back. `addBatch(_:)` adds several identities in one transaction, all or nothing, for change 4's ManaBox import (at most 25,000 copies, the web's cap). Each request carries a `CopySource` (`search`, `quick_add`, `collection`, `scan`, `import`), which the caller passes to the `copy_added` event; the service stores nothing of it.
+
+- **Identity** is `.print(id)` (MTG, validated against the effective catalog) or `.sameAs(copyID)` (Add One More). `.sameAs` copies all eight grouping fields of that copy (game, name, set code, collector number, print id, finish, condition, notes) and ignores the request's finish, condition, and notes. It is refused when the copy's finish is `unknown` (`unknownFinishNotAllowed`) and when an MTG copy's print is absent or not in this catalog (`printRequired`), because a new copy must meet the create rules. Group detail hides Add One More on those groups.
+- **Catalog unavailable:** every add is refused with `catalogUnavailable`.
+- **Finish** is `.printDefault`, `.exactly(f)` (refused when the print does not offer it: the web's rule and Quick Add's Foil refusal), or `.preferred(f)` (falls back to the print default and reports it: change 5's "No foil finish. Saved as Nonfoil.").
+- **Print default finish:** the first of the effective print's finishes in nonfoil, foil, etched order; `nonfoil` when it declares none (the web's `defaultFinish`).
+- Change 4's backup restore keeps copy ids and timestamps from the file and is exempt from the create rules (change 2), so it writes through its own path, not this one.
+
+### Decision 15: Owned counts come from one in-memory index
+
+`OwnedCountIndex` holds the owner's copies per print id (`SELECT catalog_print_id, count(*) … GROUP BY 1`) and maps prints to Oracle cards through the catalog. It is rebuilt after each commit to `copies` (the same observation as Decision 11). `ownedCounts(oracleIDs:)` and `printCount(printID:)` read it in memory; print-less copies are never counted. Rows show "Owned: {n}" or "Not Owned", and nothing until the index has loaded, so the phone never says "Not Owned" for a count it does not know (the web's rule).
+
+### Decision 16: Quick Add, Add One, and Undo mirror the web
+
+- **Undo** deletes each listed copy whose `updated_at` equals its `inserted_at` and answers `removed`, `changed` (kept), and `missing` counts, in one transaction. A copy whose print is not in this catalog is still removed when untouched (the web's catalog-replacement case). Only adds made by Add One, Add One More, and Quick Add offer Undo; the Add To Collection form does not (the web's non-goal).
+- **Add One** (card detail print row): one copy, print default finish, Near Mint, no notes; a toast "Added 1 {name} ({SET} #{number}). You now own {n}." with Undo, replacing any earlier Add One toast (one toast key, so only the last Add One can be undone from a toast).
+- **Quick Add** (a sheet from the Collection toolbar): settings Finish (Print Default, Foil), Condition (Near Mint default), and Set (Any Set), kept across visits in `UserDefaults`; the Card Name field searches from 2 code points, 250 ms after the last keystroke, up to 8 cards limited to the set, each showing `{name} · {SET} #{number}`, "({n} prints)" when more than one, and the owned count. Return or Add One adds the first (or tapped) option with the settings; the field keeps focus with its text selected. Return while results for the current text are pending waits for them and adds their first option; it never adds an option from earlier text. Other Prints lists the card's prints in the set. Full Form opens Add To Collection for that print. A Foil setting on a print without foil adds nothing and shows "{SET} #{number} has no foil finish. Choose another print, or set Finish to Print Default." Each add goes at the top of Added This Visit, in memory, lost when the sheet closes, with Undo per row; no toast.
+- **Strings** are the web's, listed in Global Constraints.
+
+**Alternative considered.** Keeping Quick Add's settings only for the visit. The web keeps them in the URL so a reload keeps them; a phone has no reload, and a card show session spans many visits. Open Questions 7.
+
+### Decision 17: Toasts are one shared component
+
+`ToastCenter` (an `@Observable` in the app target's `Components/`) shows one toast above the tab bar, with a message and at most one action, keyed so a new toast with the same key replaces the old one. A toast with an action stays until it is dismissed (swipe), replaced, or its screen disappears; others leave after 5 seconds. Under Reduce Motion it fades instead of sliding. VoiceOver announces the message. Change 5 uses the same component.
+
+### Decision 18: Events
+
+The app target records the events of the "Collection Usage Events" requirement (Global Constraints, Event Table) through `CollectionEvents.swift` in `GrimoireEvents`. Search and collection-view events are recorded when results settle (after the debounce), never per keystroke. No payload holds a name, query, set code, note, or id. `copy_added`'s `source` already lists `scan` and `import`, and `copy_edited` and `copy_deleted`'s `source` lists `scan`, so changes 4 and 5 record them without modifying this requirement.
+
+### Decision 19: Views and the UI test mode
+
+- **Collection tab:** `CollectionView` (stat tiles, search, sort menu, filter sheet and chips, group rows, Quick Add), `GroupDetailView`, `EditGroupSheet` (also Edit Copy, without the stepper), `ChoosePrintingSheet`, `QuickAddSheet`, `FilterSheet`. Rows show no images.
+- **Search tab:** `CatalogSearchView` (field, filter sheet, rows, idle recently viewed), `CardDetailView`, `AddToCollectionSheet` (locked to one print, as the web's add-print dialog: the representative print from the filled action, or a print row's own from its context menu, or Quick Add's Full Form option; finish limited to that print, condition, notes, count 1–5,000), `CardImageView`, `ImageViewer`.
+- **Settings:** `CatalogRefreshSection` (status line and Refresh Now) and `ImageCacheSection` (size and Clear Image Cache) join change 1's Settings list, Catalog section first.
+- **App model.** Change 1's `AppModel` Interfaces block names this change's members. They are optional where a store can be missing, so each failure stays local (change 1: "each store fails on its own"):
+  - `effectiveCatalog: EffectiveCatalog?`: present whenever the catalog or the user database is ready, nil only when both failed. `EffectiveCatalog` takes an optional `UserDatabase`: without one there is no overlay and every print shows its bundled values, so card detail still shows prices; it then shows no owned count, no Add One, no Add To Collection, and no refresh, and records no recent view.
+  - `collection: CollectionService?`: nil only when the user database is unavailable; the Collection tab then shows change 1's collection-unavailable state.
+  - `EffectiveCatalog` also takes an optional `CatalogStore`: when the catalog is unavailable, every print resolves to nil, groups are `missing_price` with print state `catalogUnavailable`, the Collection screen shows change 1's catalog problem string above the list, adds are refused, and edits follow Decision 13's catalog-unavailable rule. Browsing, searching, editing condition, notes, and copies, deleting, and Undo still work.
+  - `catalogSearch: CatalogSearch?`: nil when the catalog is unavailable; the Search tab shows change 1's catalog problem string.
+  - `refresher: CatalogRefresher?`: nil unless both the catalog and the user database are ready.
+  - `images: CardImageCache?`: nil when the cache folder cannot be created; images then show their placeholder.
+  - `toasts: ToastCenter`, always present.
+  - `networkStatus: any NetworkStatus`, always present: the same instance the refresher gets (the `networkStatus` init option; `FixedNetworkStatus(available: false)` under the UI test switch), so change 5's Scan screen reads it. It is this change's own member, beyond the six change 1 names.
+  - `sceneBecameActive()` and `sceneEnteredBackground()` also call `refresher?.appBecameActive()` and `appEnteredBackground()`; each completed run records `refresh_done`.
+- **UI tests** extend change 1's `GRIMOIRE_UI_TESTING=1` switch, which `GrimoireApp.swift` reads inside `#if DEBUG` and which already gives an in-memory user database and event log, the real catalog, and Collection as the first tab. Under the same switch, `GrimoireApp` passes this change's `AppModel` init options (Interfaces Produced): `refreshTransport` an `OfflineScryfallTransport` that throws `URLError(.notConnectedToInternet)` for every request, `networkStatus` a `FixedNetworkStatus(available: false)`, and `imageDirectory` a new folder under the temporary directory. Release builds pass nothing and get the defaults: `URLSessionScryfallTransport()`, `SystemNetworkStatus()`, and nil, meaning `Library/Caches/Grimoire/CardImages/`. One transport serves both the refresher and the image cache. The three types live in `GrimoireData/Refresh/`, public, so package tests use them too; only the app's `#if DEBUG` branch passes the offline pair. Tests name real cards (Lightning Bolt, Counterspell).
+- **Cold launch records nothing new.** A `schedule` run starts only when a print is due and the network is available, and records `refresh_done` only when a run started; under the switch the network is unavailable and the collection empty, so no run starts. `collection_view_changed` is recorded only on a change, not on the first load, and no event is recorded on a tab selection. So change 1's "Events 3" in `ShellTests.swift` stays 3; this change's edit to that file only drops the Collection and Search placeholder checks and asserts the count is still 3.
+- **Accessibility:** Dynamic Type to AX5 (rows stack trailing values), 44-point targets, swipe actions named with the card name, one filled action per screen, the design guide's copy rules.
+
+### Decision 20: Migrations `0010` to `0012`
+
+`0010_catalog_print_overlay`, `0011_catalog_refresh_runs`, `0012_recent_card_views` (DDL in Global Constraints), each in its own file under `GrimoireData/Sources/GrimoireData/Migrations/` and one line each in the migration list. They create only this change's tables. `0013`–`0019` stay free for this change's later fixes.
+
+### Decision 21: One build branch, groups in order
+
+One contributor builds on `change/add-ios-catalog-and-collection/a`, groups 2 to 13 in order, each reviewed at its tier before the next. Groups 3, 4, and 5 touch disjoint folders and may be built in any order after group 2.
+
+### Decision 22: The shared case table is this change's
+
+The phone's collection, catalog, and import code (name order, search, set codes, ManaBox keys) must lower-case (and, for change 4, upper-case) exactly as the web's `TextCaseMapping` does, whatever Unicode version the device ships. Code that mirrors the recognition lab's own casing (change 5's recognizer, which follows the lab's Python with Swift's own casing) is outside this rule. This change builds before change 4, so it owns the one shared table, its writer, its Swift generator, and `TextCase`; change 4 consumes them and drops its own `uppercase-v1.json` (the coordinator's decision of 12/8/2026).
+
+- **The table.** `src/contracts/text/case-v1.json` (format in Global Constraints): every scalar whose full or simple lower or upper mapping differs from itself.
+- **The web's casing varies with the host.** `Rune.ToLowerInvariant` and `ToUpperInvariant` read the host's ICU when one is loaded: macOS for `pnpm validate` and Ubuntu 24.04's ICU 74 in CI. Production's `runtime` stage installs no `icu-libs`, so production runs in .NET's invariant globalization mode, whose case data ships inside the .NET runtime, not the OS. The hosts differ: a newer ICU maps letters an older one does not (on the owner's Mac, U+A7CB to U+0264 and U+1C89 to U+1C8A, which ICU 74 leaves alone), and every ICU host upper-cases U+017F `ſ` to `S`, which invariant mode leaves alone and `TextCaseMapping`'s SpecialCasing table does not cover.
+- **Written in invariant mode, on the host (the coordinator's ruling of 12/8/2026).** The writer runs on the developer's machine with the SDK pinned in `global.json` and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true`, which reproduces production because production has no ICU and its case data comes from the same .NET runtime version. No Docker is involved. The command, recorded in task 6.4 and `docs/development/ios.md`:
+
+  ```bash
+  GRIMOIRE_TEXT_CASE_WRITE=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true dotnet test --project tests/Grimoire.Server.Tests -c Release --filter-class Grimoire.Server.Tests.Contracts.TextCaseContractTests
+  ```
+
+  Revisit this if the `runtime` image ever installs `icu-libs`: production would then follow Alpine's ICU, and the writer would have to run there.
+- **Writer.** With `GRIMOIRE_TEXT_CASE_WRITE=1`, `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs` enumerates every Unicode scalar value, applies `TextCaseMapping.Downcase`, `Rune.ToLowerInvariant`, `TextCaseMapping.Upcase`, and `Rune.ToUpperInvariant`, and writes the file in the deterministic format of Global Constraints, so a rewrite diffs line by line.
+- **Check, tolerant of host skew.** Without the variable the test parses the file as JSON (it does not compare bytes) and computes the host's mappings, then: (1) every scalar that both the file and the host map, in either table, has exactly the file's `full` and `simple` values; (2) a scalar that only one side maps is tolerated and counted in the test output when it is at or above U+0250; below U+0250 the one allowed one-sided entry is U+017F's upper case (ICU gives `S`, invariant mode none), and any other fails; (3) `TextCaseMapping`'s own overrides match exactly on every host: U+0130's lower case, every entry of its SpecialCasing upper-case table, and U+0131's upper case. The test runs in `pnpm validate` and CI with the other .NET tests.
+- **Generated into Swift.** `scripts/ios/text-tables.mjs` writes `src/ios/Packages/GrimoireData/Sources/GrimoireData/Text/TextCaseTables.generated.swift` from the table; `--check` exits 1 on drift. `scripts/ios/text-tables.test.mjs` runs the check in `pnpm test:scripts`, so CI holds the chain from the web's code to the Swift file with no Xcode.
+- **`TextCase`** (`GrimoireData/Text/TextCase.swift`) maps scalar by scalar from the generated tables; a scalar not in a table maps to itself.
+
+**Alternatives considered.** Swift's `Unicode.Scalar.Properties` mappings: tied to the device's Unicode data, which can differ from the server's. An exact table check on every host: fails on whichever host's ICU differs from the writer's. Leaving the table to change 4: change 4 builds after this change, so this change would ship a second implementation that change 4 then replaces.
+
+### Plan Approval
+
+Pending. The owner approves the plan and answers the Open Questions' defaults (task 1.3).
+
+## Global Constraints
+
+### Valuation (from `collection-management` "Finish-Aware And Condition-Aware Valuation")
+
+| Finish | Base USD Price, In Order |
+| --- | --- |
+| `nonfoil` | USD |
+| `foil` | USD foil, then USD |
+| `etched` | USD etched, then USD foil, then USD |
+| `unknown` | none (`missing_finish` when the group has a print) |
+
+| Condition | Token | Label | Multiplier |
+| --- | --- | --- | --- |
+| Mint | `mint` | Mint | 1.10 |
+| Near Mint | `near_mint` | Near Mint | 1.00 |
+| Light Played | `light_played` | Light Played | 0.85 |
+| Moderately Played | `moderately_played` | Moderately Played | 0.70 |
+| Heavily Played | `heavily_played` | Heavily Played | 0.50 |
+| Damaged | `damaged` | Damaged | 0.30 |
+
+Estimate = unit × (copies × multiplier), `Decimal`, unrounded; display rounds half up to cents.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Copies per add or group update | 1 to 5,000 |
+| Copies per `addBatch` | at most 25,000 |
+| Notes | at most 255 characters; blank becomes none |
+| Name, set code, collector number | at most 255 characters |
+| Collection search text | trimmed, then at most 200 code points (the field stops accepting more) |
+| Catalog search text | at most 200 code points; searches from 2 |
+| Catalog search page | 50 Oracle cards |
+| Substring matches | from 3 code points, always, ranked after prefix matches |
+| Quick Add options | at most 8; 250 ms debounce; from 2 code points |
+| Search and collection debounce | 300 ms |
+| Recently viewed cards | 20 newest |
+| `updated_at` on any change | the later of now and `inserted_at` + 1 second |
+
+### Scryfall
+
+| Setting | Value |
+| --- | --- |
+| Endpoint | `POST https://api.scryfall.com/cards/collection` |
+| Identifiers per request | 1 to 75 |
+| Requests in flight | 1 |
+| Spacing between request starts | at least 600 ms |
+| Request timeout | 30 s |
+| `User-Agent` | `Grimoire-iOS/<MARKETING_VERSION>` |
+| `Accept` | `application/json` |
+| `429` | wait `Retry-After` (1–600 s) or 60 s; retry once; then stop as `rate_limited` |
+| `5xx`, timeout, connection error | retry after 2, 4, 8 s; then stop as `failed` |
+| Other status or bad body | stop as `failed` |
+| Back-off after `rate_limited` or `failed` | no run of any trigger (`schedule`, `view`, `manual`) for 1 hour; Refresh Now disabled |
+| A print is due | the bundled catalog holds it, and it has no overlay row or `fetched_at` older than 24 h (`missing` rows: 7 days) |
+| Run history kept | 100 newest rows |
+
+### Image Cache
+
+| Setting | Value |
+| --- | --- |
+| Folder | `Library/Caches/Grimoire/CardImages/` |
+| File name | SHA-256 hex of the URL, plus its extension |
+| Cap | 300 MB (314,572,800 bytes) |
+| Trim to | 240 MB (251,658,240 bytes), oldest access first |
+| Access touch | on read, when the modification date is over 1 hour old |
+| Concurrent downloads | 4 |
+| Download timeout | 30 s |
+| Failed image memory | 10 minutes, in memory |
+| Decoded image memory | 50 MB |
+| Detail size | `normal`; enlarged `large` |
+
+### Performance (Recorded In The Build Record; Simulator Bounds Are Test Gates)
+
+| Measure | Simulator Gate | Device Target |
+| --- | --- | --- |
+| `snapshot` of 25,000 synthetic copies over 5,000 prints | under 3 s | under 1 s |
+| Catalog search, two-token prefix, first page | under 500 ms | under 150 ms |
+| Owned count index rebuild, 25,000 copies | under 2 s | under 500 ms |
+
+### `src/contracts/text/case-v1.json`
+
+```json
+{
+  "lower": [
+    { "cp": 65, "full": [97], "simple": 97 },
+    { "cp": 304, "full": [105, 775], "simple": 304 }
+  ],
+  "source": "TextCaseMapping.Downcase, Rune.ToLowerInvariant, TextCaseMapping.Upcase, Rune.ToUpperInvariant",
+  "table": "grimoire-text-case",
+  "upper": [
+    { "cp": 97, "full": [65], "simple": 65 },
+    { "cp": 223, "full": [83, 83], "simple": 223 }
+  ],
+  "version": 1
+}
+```
+
+- One entry per scalar value whose full or simple mapping differs from itself, ordered by `cp`; `full` is the code point list of `Downcase` or `Upcase`, `simple` the code point of `Rune.ToLowerInvariant` or `Rune.ToUpperInvariant`, which is the scalar itself when only the full mapping differs (U+0130 lower, U+0131 upper). The example values illustrate the shape; the test writes the real ones.
+- Sorted keys, two-space indentation, one entry per line, a final newline. No Unicode version field: .NET exposes none, and the writer is fixed by Decision 22.
+- The .NET test compares parsed JSON under Decision 22's tolerance rule; `scripts/ios/text-tables.mjs --check` compares the generated Swift file's bytes.
+- `scripts/ios/text-tables.mjs [--check]`: exit 0 when written or matching, 1 on drift, 2 when the JSON is not `grimoire-text-case` version 1.
+
+### `user.sqlite`, Migration `0010_catalog_print_overlay`
+
+```sql
+CREATE TABLE catalog_print_overlay (
+  print_id         TEXT PRIMARY KEY NOT NULL
+                   CHECK (length(print_id) = 36 AND print_id = lower(print_id)),
+  status           TEXT NOT NULL CHECK (status IN ('present', 'missing')),
+  fetched_at       TEXT NOT NULL
+                   CHECK (fetched_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
+  has_nonfoil      INTEGER CHECK (has_nonfoil IS NULL OR has_nonfoil IN (0, 1)),
+  has_foil         INTEGER CHECK (has_foil IS NULL OR has_foil IN (0, 1)),
+  has_etched       INTEGER CHECK (has_etched IS NULL OR has_etched IN (0, 1)),
+  price_usd        TEXT,
+  price_usd_foil   TEXT,
+  price_usd_etched TEXT,
+  price_eur        TEXT,
+  price_eur_foil   TEXT,
+  price_tix        TEXT,
+  image_status     TEXT,
+  image_front      TEXT,
+  image_back       TEXT,
+  CHECK (
+    (status = 'present' AND has_nonfoil IS NOT NULL AND has_foil IS NOT NULL AND has_etched IS NOT NULL)
+    OR
+    (status = 'missing' AND has_nonfoil IS NULL AND has_foil IS NULL AND has_etched IS NULL
+      AND price_usd IS NULL AND price_usd_foil IS NULL AND price_usd_etched IS NULL
+      AND price_eur IS NULL AND price_eur_foil IS NULL AND price_tix IS NULL
+      AND image_status IS NULL AND image_front IS NULL AND image_back IS NULL)
+  )
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX catalog_print_overlay_fetched_at ON catalog_print_overlay (fetched_at);
+```
+
+Prices are stored as the decimal text Scryfall sends after `Decimal` parsing succeeds; a string that does not parse is stored as `NULL`.
+
+### `user.sqlite`, Migration `0011_catalog_refresh_runs`
+
+```sql
+CREATE TABLE catalog_refresh_runs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  trigger     TEXT NOT NULL CHECK (trigger IN ('schedule', 'manual', 'view')),
+  started_at  TEXT NOT NULL,
+  finished_at TEXT,
+  outcome     TEXT CHECK (outcome IS NULL OR outcome IN ('completed', 'offline', 'rate_limited', 'failed', 'interrupted')),
+  requested   INTEGER NOT NULL DEFAULT 0 CHECK (requested >= 0),
+  updated     INTEGER NOT NULL DEFAULT 0 CHECK (updated >= 0),
+  not_found   INTEGER NOT NULL DEFAULT 0 CHECK (not_found >= 0),
+  CHECK ((finished_at IS NULL) = (outcome IS NULL))
+) STRICT;
+```
+
+A row is inserted when a run starts and finished when it ends. At launch, an unfinished row (the app was killed) is finished as `interrupted`; that clean-up records no `refresh_done`, because no run ended in this process. The back-off survives a relaunch: at startup the refresher reads the newest finished row and, when its outcome is `rate_limited` or `failed`, backs off until its `finished_at` plus 1 hour.
+
+### `user.sqlite`, Migration `0012_recent_card_views`
+
+```sql
+CREATE TABLE recent_card_views (
+  oracle_id TEXT PRIMARY KEY NOT NULL
+            CHECK (length(oracle_id) = 36 AND oracle_id = lower(oracle_id)),
+  viewed_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX recent_card_views_viewed_at ON recent_card_views (viewed_at);
+```
+
+Upsert on view; after each upsert, rows beyond the 20 newest are deleted.
+
+### Event Table
+
+The authority is the `ios-application` requirement "Collection Usage Events"; repeated here for builders:
+
+| Event | Recorded When | Payload |
+| --- | --- | --- |
+| `catalog_search` | Results for a settled search text or filter change are shown | `surface` token: `search`, `quick_add`; `result_count` int; `query_length` int; `filter_count` int; `substring_matches` int; `duration_ms` int |
+| `card_viewed` | Card detail opens | `source` token: `search`, `collection`, `quick_add`, `scan`; `print_count` int; `online` bool |
+| `copy_added` | An add commits | `source` token: `search`, `quick_add`, `collection`, `scan`, `import`; `count` int; `finish` token: `nonfoil`, `foil`, `etched`; `condition` token: the six condition tokens; `finish_fell_back` bool |
+| `copy_edited` | A group or copy edit commits | `scope` token: `group`, `copy`; `source` token: `collection`, `scan`; `copy_count` int; `quantity_delta` int; `print_changed` bool; `finish_changed` bool; `condition_changed` bool; `notes_changed` bool |
+| `copy_deleted` | A group or copy delete commits | `scope` token: `group`, `copy`; `source` token: `collection`, `scan`; `copy_count` int |
+| `undo` | An Undo answers | `source` token: `search`, `quick_add`, `collection`, `scan`; `removed` int; `changed` int; `missing` int |
+| `collection_view_changed` | The collection's sort or filters change, or its search settles | `sort` token: `name`, `value`, `recent`; `filter_count` int; `searching` bool; `group_count` int |
+| `refresh_done` | A refresh run ends | `trigger` token: `schedule`, `manual`, `view`; `outcome` token: `completed`, `offline`, `rate_limited`, `failed`, `interrupted`; `requested` int; `updated` int; `not_found` int; `batches` int; `duration_ms` int |
+| `image_cache_cleared` | The reader clears the image cache | `removed_mb` int |
+
+`copy_added` for a multi-identity `addBatch` (change 4) is recorded once with the total `count`, the first identity's finish and condition, and `finish_fell_back` false.
+
+### App Strings
+
+| Where | String |
+| --- | --- |
+| Collection title | "Collection" |
+| Stat tiles | "Value", "Copies", "Unique Cards" |
+| Value caption | Decision 12 |
+| Search placeholder | "Search Your Collection" |
+| Search status | "{n} of {total} groups match “{q}”." |
+| Sort menu | "Sort", with "Name", "Highest Value", "Recently Added" |
+| Filter sheet | "Filters": "Finish" (All, Nonfoil, Foil, Etched, and Unknown only when a group has it), "Condition" (All and the six labels), "Price" (All, Priced, No Price); "Done", "Clear Filters" |
+| Group row | name; `{SET} #{number} · {Finish} · {Condition}`; notes; `×{n}`; the estimate or "No Price"; "Print Not In This Catalog" for an MTG group whose print id this catalog lacks; "No Printing" for an MTG group with no print id |
+| Toolbar | "Quick Add" |
+| Loading | "Loading your collection" |
+| Empty | "No Cards Yet", "Add cards from Search.", action "Search Cards" (`CollectionEmptyState.swift`; changes 4 and 5 change it) |
+| No matches | "No Matching Cards", "No groups match “{q}”.", action "Clear Search" |
+| Error | "Couldn't Open Your Collection", actions "Try Again" and "Details" |
+| Group detail | "Copies", "Unit Price", "Estimated Value", "Prices As Of", "Added {date}"; actions "Edit Group" (filled), "Add One More", "Card Details", "Delete Group" |
+| Print not in this catalog | "This printing isn't in this catalog. Choose its printing to price it again.", filled action "Choose Printing" |
+| No printing | "This copy has no printing. Choose its printing to price it.", filled action "Choose Printing" |
+| Edit sheet | "Edit Group" / "Edit Copy"; "Printing", "Finish", "Condition", "Notes", "Copies"; "Save" (filled), "Cancel" |
+| Delete group | "Delete {n} Copies Of {name}?" ("Delete 1 Copy Of {name}?"), "This removes them from your collection. It can't be undone." ("…removes it…" for one), "Delete", "Cancel" |
+| Delete copy | "Delete This Copy?", "This removes it from your collection. It can't be undone.", "Delete", "Cancel" |
+| Add One More toast | "Added 1 {name} ({SET} #{number}). This group now has {n}." ("Added 1 {name}. This group now has {n}." without a set), action "Undo" |
+| Search title, placeholder | "Search", "Search The Catalog" |
+| Search row | name, mana cost, type line, "{n} Prints" ("1 Print"), "Owned: {n}" or "Not Owned" |
+| Search idle | "Recently Viewed" list, or "Every Magic card, offline." |
+| Search empty | "No Cards Found", "Nothing matches “{q}”. Check the spelling or clear the filters." |
+| Catalog unavailable | change 1's "The card catalog could not be opened. Reinstall Grimoire from Xcode." |
+| Search filters | "Filters": "Set", "Rarity", "Colors" (W, U, B, R, G, C), "Card Type"; "Done", "Clear Filters" |
+| Card detail | "Prints", "Prices as of {date}.", "Prices may be out of date.", "Scryfall no longer lists this printing.", "No Price", "Image not downloaded."; filled action "Add To Collection"; row button "Add One" (accessible name "Add One {SET} #{number}") |
+| Add One toast | "Added 1 {name} ({SET} #{number}). You now own {n}.", action "Undo" |
+| Add To Collection toast | "Added {count} {name} ({SET} #{number}). You now own {n}." (no action) |
+| Undo, removed | "Removed the copy of {name} ({SET} #{number})." |
+| Undo, changed | "The copy of {name} ({SET} #{number}) was changed after it was added, so it was kept." |
+| Undo, missing | "The copy of {name} ({SET} #{number}) is no longer in your collection." |
+| Undo, error | "The copy of {name} ({SET} #{number}) could not be removed. Remove it from the collection." |
+| Quick Add | title "Quick Add"; "Finish" (Print Default, Foil), "Condition", "Set" (Any Set); field "Card Name"; option `{name} · {SET} #{number}`, "({n} prints)", "Owned: {n}" / "Not Owned"; buttons "Add One", "Other Prints", "Full Form"; log heading "Added This Visit"; row `{name} · {SET} #{number} · {Finish} · {Condition}`, "Now {n} owned", "Undo"; after Undo "Removed", "Kept: changed since it was added", "Already removed" |
+| Quick Add foil refusal | "{SET} #{number} has no foil finish. Choose another print, or set Finish to Print Default." |
+| Settings, refresh | "Refreshed today at {time}. {n} cards updated." / "Refreshed {date} at {time}. {n} cards updated.", "Never refreshed.", "Waiting for a network.", "Refreshing {done} of {total} cards.", "Couldn't refresh. Will try again after {time}.", "Scryfall asked Grimoire to slow down. Will try again after {time}."; button "Refresh Now"; "Next refresh after {time}" |
+| Settings, storage | "Image Cache" ({size}), "Clear Image Cache" (destructive), confirmation "Clear Image Cache?", "Card images will download again when you view them.", "Clear", "Cancel" |
+
+Finish labels: "Nonfoil", "Foil", "Etched", "Unknown". Dates use the medium style of `en-US` (`Dec 4, 2026`); times the short style.
+
+## Interfaces Consumed (Change 1)
+
+Used exactly as change 1's design gives them; nothing of change 1 is modified except the shared files named in the write set:
+
+- `GrimoireData`: `Finish`, `Condition`, `Timestamp`, `Copy` (with `normalized()`), `CatalogManifest` (`seed.sourceUpdatedAt`), `CatalogPrices`, `CatalogCard`, `CatalogFace`, `CatalogPrint` (`availableFinishes`, `imageURL(_:back:)`), `CatalogImageSize`, `CatalogSet`, `CatalogSearchHit`, `CatalogStore` (`database`, `card(id:)`, `catalogPrint(id:)`, `catalogPrints(oracleID:)`, `catalogPrints(setCode:collectorNumber:)`, `set(code:)`, `existingPrintIDs(among:)`), `UserMigration`, `UserDatabaseMigrations.all`, `UserDatabase` (`writer`, `inMemory`).
+- The `catalog.sqlite` schema version 1 (tables `oracle_cards`, `oracle_faces`, `prints`, `sets`, `symbols`, `oracle_search`) and the `copies` DDL of `0001_copies`.
+- `GrimoireEvents`: `EventName`, `EventToken`, `EventPayload`, `UsageEvent`, `EventLog.record(_:)`, `EventLog.inMemory`.
+- The app target: `AppModel` (`@MainActor @Observable`, owning `CatalogStore`, `UserDatabase`, `EventLog`, `CatalogState`), `RootTabView`, `AppTab`, `SettingsView`, and the generated design tokens and type styles under the identifiers change 1's Interfaces fix (the program names them `Color.grimoire.<name>`, `typeTitle` to `typeMicro`, and `Motion.fast`). This change adds no token.
+- The print-link rule: no code clears a `catalog_print_id` because the catalog lacks it.
+- The event contract test `scripts/ios/event-contract.test.mjs` and the `// payload:` comment convention.
+- Migration block `0010`–`0019`.
+- The requirements of the active change `collection-lookup-quick-add` ("Collection Search", "Owned Count Lookup", "Exact Add Undo") that this change's spec names. That change is `building`; it archives before this change claims (task 1.4), so the names resolve in the main specs.
+
+- The migration list file change 1 names: `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`, holding `UserDatabaseMigrations.all` (write set, shared).
+
+## Interfaces Produced (For Changes 4 And 5)
+
+### `GrimoireData`
+
+```swift
+// Overlay/
+public enum PrintRefreshState: Sendable, Equatable { case base, refreshed(at: Date), missingOnScryfall(checkedAt: Date) }
+public struct EffectivePrint: Sendable, Equatable, Identifiable {
+    public var id: UUID { base.id }
+    public let base: CatalogPrint                  // identity: name, set, number, Oracle id
+    public let prices: CatalogPrices               // overlay's when applied, else base's
+    public let availableFinishes: [Finish]         // nonfoil, foil, etched order; empty when none declared
+    public let imageFront: URL?, imageBack: URL?
+    public let pricesAsOf: Date
+    public let refreshState: PrintRefreshState
+    public var defaultFinish: Finish { get }       // first available, else .nonfoil
+    public func offers(_ finish: Finish) -> Bool   // true for any concrete finish when none declared
+    public func imageURL(_ size: CatalogImageSize, back: Bool = false) -> URL?
+}
+public final class EffectiveCatalog: Sendable {
+    public init(catalog: CatalogStore?, user: UserDatabase?)  // nil catalog: every print resolves to nil; nil user: no overlay, bundled values
+    public var catalog: CatalogStore? { get }
+    public var isCatalogAvailable: Bool { get }
+    public func existingPrintIDs(among ids: Set<UUID>) async throws -> Set<UUID>   // empty when unavailable
+    public func print(id: UUID) async throws -> EffectivePrint?
+    public func prints(ids: Set<UUID>) async throws -> [UUID: EffectivePrint]
+    public func prints(oracleID: UUID) async throws -> [EffectivePrint]   // catalogPrints(oracleID:) order
+}
+
+// Search/
+public struct CatalogSearchFilters: Sendable, Equatable {
+    public var setCode: String?; public var rarities: Set<String>
+    public var colors: Set<String>; public var types: [String]
+    public var count: Int { get }
+}
+public struct CatalogSearchRow: Sendable, Equatable, Identifiable {
+    public var id: UUID { oracleID }
+    public let oracleID: UUID, name: String, manaCost: String?, typeLine: String?
+    public let printCount: Int, representativePrintID: UUID
+}
+public struct CatalogSearchPage: Sendable, Equatable {
+    public let rows: [CatalogSearchRow], hasMore: Bool, substringOnlyCount: Int   // rows in tier 3 on this page
+}
+public final class CatalogSearch: Sendable {
+    public init(catalog: CatalogStore)
+    public func search(text: String, filters: CatalogSearchFilters, limit: Int = 50, offset: Int = 0) async throws -> CatalogSearchPage
+    public func printsBySetAndNumber(_ text: String) async throws -> [CatalogPrint]     // "m10 146"
+    public func setOptions() async throws -> [CatalogSet]
+    public func rarityOptions() async throws -> [String]
+    public func typeOptions() async throws -> [String]
+    public func symbols() async throws -> [String: String]                              // "{R}" → English
+}
+public final class RecentCardViews: Sendable {
+    public init(user: UserDatabase, now: @escaping @Sendable () -> Date = { Date() })
+    public func recordView(oracleID: UUID) async throws
+    public func recent() async throws -> [UUID]                                         // newest first, at most 20
+}
+
+// Refresh/
+public enum RefreshTrigger: String, Sendable { case schedule, manual, view }
+public enum RefreshOutcome: String, Sendable { case completed, offline, rateLimited = "rate_limited", failed, interrupted }
+public struct RefreshRunSummary: Sendable, Equatable {
+    public let trigger: RefreshTrigger, outcome: RefreshOutcome
+    public let requested: Int, updated: Int, notFound: Int, batches: Int
+    public let startedAt: Date, finishedAt: Date
+}
+public enum RefreshStatus: Sendable, Equatable {
+    case neverRefreshed
+    case idle(lastCompleted: Date?, updated: Int, nextDue: Date?)
+    case running(done: Int, total: Int)
+    case waitingForNetwork
+    case backingOff(until: Date, rateLimited: Bool)
+}
+public protocol ScryfallTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+public protocol NetworkStatus: Sendable {
+    var isAvailable: Bool { get async }
+    var isConstrained: Bool { get async }
+    func changes() -> AsyncStream<Void>
+}
+public struct URLSessionScryfallTransport: ScryfallTransport {   // Refresh/URLSessionScryfallTransport.swift
+    public init()                                       // ephemeral session, no cookies or URLCache, 30 s timeout (Decision 7)
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+public struct OfflineScryfallTransport: ScryfallTransport {      // Refresh/OfflineScryfallTransport.swift
+    public init()
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)   // always throws URLError(.notConnectedToInternet)
+}
+public final class SystemNetworkStatus: NetworkStatus, @unchecked Sendable {   // Refresh/SystemNetworkStatus.swift
+    public init()   // one NWPathMonitor, started in init on a private serial queue and never reassigned;
+                    // the latest path flags and the stream continuations live in a Mutex (Synchronization),
+                    // so every read and write is serialized; that is what makes @unchecked Sendable sound
+}
+public struct FixedNetworkStatus: NetworkStatus {               // Refresh/FixedNetworkStatus.swift
+    public init(available: Bool, constrained: Bool = false)    // changes() never yields
+}
+public actor CatalogRefresher {
+    public init(catalog: EffectiveCatalog, user: UserDatabase, transport: any ScryfallTransport,
+                network: any NetworkStatus, appVersion: String,
+                now: @escaping @Sendable () -> Date = { Date() },
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) })
+    public func appBecameActive() async                       // may start a schedule run
+    public func appEnteredBackground()                        // cancels a run as interrupted
+    public func refreshNow() async -> RefreshRunSummary?      // manual; nil when nothing is due
+    public func refresh(printIDs: Set<UUID>, trigger: RefreshTrigger) async   // view; due prints only, at the front
+    public var status: RefreshStatus { get }
+    public func statusUpdates() -> AsyncStream<RefreshStatus>
+    public func completedRuns() -> AsyncStream<RefreshRunSummary>   // the app records refresh_done
+}
+
+// Images/
+public actor CardImageCache {
+    public static func openDefault(transport: any ScryfallTransport, appVersion: String) throws -> CardImageCache
+    public init(directory: URL, capBytes: Int64 = 314_572_800, trimToBytes: Int64 = 251_658_240,
+                transport: any ScryfallTransport, appVersion: String,
+                now: @escaping @Sendable () -> Date = { Date() })
+    public func data(for url: URL) async -> Data?             // cache, else download; nil when unavailable
+    public func cachedData(for url: URL) -> Data?             // never downloads
+    public func totalBytes() -> Int64
+    public func clear() -> Int64                              // bytes removed
+}
+```
+
+### `GrimoireData`, Text
+
+```swift
+public enum TextCase {
+    public static func lower(_ text: String) -> String        // TextCaseMapping.Downcase (lower.full)
+    public static func lowerSimple(_ text: String) -> String  // Rune.ToLowerInvariant per scalar (lower.simple)
+    public static func upper(_ text: String) -> String        // TextCaseMapping.Upcase (upper.full)
+    public static func upperSimple(_ text: String) -> String  // Rune.ToUpperInvariant per scalar (upper.simple)
+}
+```
+
+The contract is `src/contracts/text/case-v1.json` (Global Constraints) and the generator `scripts/ios/text-tables.mjs`; change 4 uses `TextCase.upper` for set codes.
+
+### `GrimoireCollection`
+
+```swift
+public enum CopySource: String, Sendable, CaseIterable { case search, quickAdd = "quick_add", collection, scan, `import` }
+public enum CopyIdentity: Sendable, Equatable { case print(UUID); case sameAs(copyID: UUID) }
+public enum FinishChoice: Sendable, Equatable { case printDefault; case exactly(Finish); case preferred(Finish) }
+public struct AddCopiesRequest: Sendable, Equatable {
+    public init(identity: CopyIdentity, finish: FinishChoice = .printDefault, condition: Condition = .nearMint,
+                notes: String? = nil, count: Int = 1, source: CopySource)
+}
+public struct AddCopiesResult: Sendable, Equatable {
+    public let addedCopyIDs: [UUID]            // sorted by lower-case text
+    public let group: CollectionGroup
+    public let printCopyCount: Int?            // owner's copies of the print in any finish; nil without a print
+    public let finish: Finish, finishFellBack: Bool
+}
+public enum GroupPrintState: Sendable, Equatable { case inCatalog, notInCatalog, noPrint, manual, catalogUnavailable }   // manual: game other than mtg
+public enum ValuationStatus: String, Sendable { case priced, missingFinish = "missing_finish", missingPrice = "missing_price" }
+public struct Valuation: Sendable, Equatable { public let status: ValuationStatus; public let unitPriceUSD, estimatedValueUSD: Decimal? }
+public struct CollectionGroup: Sendable, Equatable, Identifiable {
+    public var id: UUID { representativeID }
+    public let representativeID: UUID, copies: [Copy]            // insertion order, then id
+    public let game: String, name: String, setCode: String?, collectorNumber: String?
+    public let catalogPrintID: UUID?, finish: Finish, condition: Condition, notes: String?
+    public let print: EffectivePrint?, valuation: Valuation, newestInsertedAt: Date
+    public var copyCount: Int { get }
+    public var printState: GroupPrintState { get }
+}
+public struct CollectionTotals: Sendable, Equatable {
+    public let copies: Int, groups: Int, priced: Int, missingFinish: Int, missingPrice: Int
+    public let valueUSD: Decimal, oldestPriceDate: Date?
+}
+public enum CollectionSort: String, Sendable { case name, value, recent }
+public enum PriceFilter: Sendable { case all, priced, noPrice }
+public struct CollectionQuery: Sendable, Equatable {
+    public var text: String; public var sort: CollectionSort
+    public var finishes: Set<Finish>; public var conditions: Set<Condition>; public var price: PriceFilter
+}
+public struct CollectionSnapshot: Sendable, Equatable {
+    public let groups: [CollectionGroup]       // after query
+    public let totals: CollectionTotals        // whole collection
+    public let matchingGroupCount: Int
+}
+public struct GroupChanges: Sendable, Equatable {
+    public var printID: UUID?; public var finish: Finish?; public var condition: Condition?
+    public var notes: String??; public var copies: Int?
+}
+public struct CopyChanges: Sendable, Equatable {
+    public var printID: UUID?; public var finish: Finish?; public var condition: Condition?; public var notes: String??
+}
+public struct UndoOutcome: Sendable, Equatable { public let removed: Int, changed: Int, missing: Int }
+public struct OwnedCount: Sendable, Equatable { public let copies: Int; public let byPrint: [UUID: Int] }
+public enum CollectionError: Error, Equatable {
+    case printNotFound, printRequired, finishNotOffered(Finish), unknownFinishNotAllowed
+    case invalidCount, fieldTooLong(String), notFound, batchTooLarge, catalogUnavailable
+}
+public final class CollectionService: Sendable {
+    public init(user: UserDatabase, catalog: EffectiveCatalog,
+                now: @escaping @Sendable () -> Date = { Date() },
+                newID: @escaping @Sendable () -> UUID = { UUID() })
+    public func add(_ request: AddCopiesRequest) async throws -> AddCopiesResult
+    public func addBatch(_ requests: [AddCopiesRequest]) async throws -> [AddCopiesResult]   // one transaction
+    public func updateGroup(addressedCopyID: UUID, _ changes: GroupChanges) async throws -> CollectionGroup
+    public func updateCopy(copyID: UUID, _ changes: CopyChanges) async throws -> CollectionGroup
+    public func deleteGroup(addressedCopyID: UUID) async throws -> Int
+    public func deleteCopy(copyID: UUID) async throws
+    public func undoAdd(copyIDs: [UUID]) async throws -> UndoOutcome
+    public func snapshot(_ query: CollectionQuery) async throws -> CollectionSnapshot
+    public func group(containing copyID: UUID) async throws -> CollectionGroup?
+    public func ownedCounts(oracleIDs: [UUID]) async throws -> [UUID: OwnedCount]
+    public func printCount(printID: UUID) async throws -> Int
+    public func changes() -> AsyncStream<Void>    // after each commit to copies or the overlay
+}
+public enum USDFormat { public static func string(_ value: Decimal) -> String }   // "$1,234.56", half up
+```
+
+### `GrimoireEvents`
+
+`CollectionEvents.swift`: `CatalogSearched` (event name `catalog_search`; the struct is named apart from `GrimoireData`'s `CatalogSearch` class), `CardViewed`, `CopyAdded`, `CopyEdited`, `CopyDeleted`, `Undo`, `CollectionViewChanged`, `RefreshDone`, `ImageCacheCleared`, each a `UsageEvent` with the Event Table's name and payload, and the token enums nested in them (`CopyAdded.Source` has all five sources).
+
+### App Target
+
+- `ToastCenter` and `ToastHost` in `src/ios/Grimoire/Components/` (Decision 17).
+- `CardImageView(url:placeholderName:)` in `src/ios/Grimoire/Components/`, aspect-fit and never cropped.
+- `AppModel` gains the members change 1 names: `effectiveCatalog: EffectiveCatalog?`, `collection: CollectionService?`, `catalogSearch: CatalogSearch?`, `refresher: CatalogRefresher?`, `images: CardImageCache?`, and `toasts: ToastCenter` (Decision 19), plus `let networkStatus: any NetworkStatus`, the instance passed to the refresher, which change 5's Scan screen reads.
+- `AppModel` reads `appVersion` for the refresher and image cache (the `User-Agent` of Decision 7) from the app bundle's `CFBundleShortVersionString`, set from `MARKETING_VERSION`; it is not an init parameter.
+- `AppModel.init` gains three trailing parameters with defaults after change 1's, so change 1's callers compile unchanged:
+
+```swift
+init(catalog: () throws -> CatalogStore = { try .bundled() },
+     userDatabase: () throws -> UserDatabase = { try .openDefault() },
+     eventLog: () throws -> EventLog,
+     uiTesting: Bool = false,
+     refreshTransport: any ScryfallTransport = URLSessionScryfallTransport(),   // refresher and image cache
+     networkStatus: any NetworkStatus = SystemNetworkStatus(),
+     imageDirectory: URL? = nil)                                               // nil: Library/Caches/Grimoire/CardImages/
+```
+
+## Risks / Trade-offs
+
+- **The web's own casing varies with the host.** macOS and CI load ICU; production runs in invariant mode. They differ for recent letters (U+A7CB, U+1C89) and for one old one in upper case: production's `Upcase("ſ")` is `ſ`, while the Mac and CI give `S`. So the web's Name order, search, and set-code upper-casing can differ across its own hosts for those letters (the reviewer's run found 57 one-sided scalars and no scalar mapped differently by both sides). The table follows production (Decision 22); the .NET check tolerates one-sided scalars at or above U+0250 and U+017F's upper case, and stays exact for everything both sides map and for `TextCaseMapping`'s own overrides. The phone matches production, not the developer's Mac.
+- **The first network code in the app.** A bug could hammer Scryfall. One limiter, one in-flight request, the 600 ms spacing, the back-off hour, and the per-print 24-hour rule are each tested with an injected clock; the transport is a protocol, so no test touches the network.
+- **Scryfall sees which prints the owner holds.** Print ids only, no account or device value, and only for refresh, which the owner decided. `docs/architecture.md` says so.
+- **Search differs from the web.** No typo tolerance; the web also drops stop words and, for queries of 3 or more tokens, needs only n−1 of them to match, where the phone needs every token (Open Questions 1). The substring match ignores case for ASCII letters only. Prefix and contiguous-substring matches are the web's.
+- **In-memory grouping at scale.** Above 25,000 copies the snapshot slows; the gate test measures it, and the import cap keeps a collection near that size.
+- **`updated_at` moves up to a second ahead** for an edit within a second of its add, as on the web. Nothing displays `updated_at`.
+- **Overlay rows outlive their usefulness** until the next run deletes them; the override rule ignores them meanwhile.
+- **Shared files.** `AppModel.swift`, `RootTabView.swift`, `SettingsView.swift`, `ShellTests.swift`, and the migration list are change 1's files. `AGENTS.md` is shared with `add-collection-backup-format` (change 2), which makes the same one-line layout edit (its task 9.4); whichever change lands first makes it, and the other finds it present and leaves it. Changes 4 and 5 build after this change merges (change 5 then adds one `AppModel` member), so no `building` change edits them alongside this one; each edit here is additive, and the branch merges `main` first (Parallel Changes).
+- **Low Data Mode and cellular.** Automatic runs skip Low Data Mode but use cellular; about 7 MB for a 1,200-print run. Open Questions 4.
+
+## Review Focus
+
+- **The rules match the web.** Grouping key, representative, resize, finish availability and `unknown`, normalization, the valuation table and fallbacks, totals, both orders, the `updated_at` invariant, Undo's untouched-copy rule, and every copied string, against `collection-management`, `catalog-management`, `collection-lookup-quick-add`, and the backend rule classes named in Context.
+- **Refresh is polite and bounded.** 75 ids, one in flight, 600 ms spacing, the back-off hour over every trigger, the 24-hour and 7-day due rules, only catalog-held ids requested, the headers, and no personal value in any request.
+- **Refresh never changes a copy.** Not on success, not on `not_found`.
+- **The override rule.** An overlay older than the catalog's source date never applies; nulls in an applied overlay mean no price.
+- **Migrations** create only this change's tables, match the DDL here, and never alter `copies` or `app_state`.
+- **No free text in events.** Each payload against the Event Table; the contract test passes.
+- **The write set** names every path the tasks touch, overlaps no `building` change's owned path, and yields `CollectionEmptyState.swift`.
+- **Docs describe only what exists:** the app now makes network requests, to Scryfall only.
+
+## Open Questions
+
+Each has a default this design uses; the owner confirms or changes it at approval (task 1.3).
+
+1. **Typo-tolerant and partial-token search.** The web matches bounded misspellings, drops stop words, and for 3 or more tokens needs only n−1 of them; the phone does prefix and substring only and needs every token. Default: ship without; revisit if the event log shows many zero-result searches.
+2. **Keyword filter and legalities.** The catalog holds both; the UX design shows neither. Default: leave both out of this change.
+3. **Image cache cap.** Default 300 MB, trimmed to 240 MB, with no setting to change it.
+4. **Refresh on cellular.** Default: automatic runs use cellular but skip Low Data Mode.
+5. **Recently Added on the web** (UX open question 6). Default: phone only; `collection_view_changed` measures its use.
+6. **A print Scryfall drops.** Default: keep the copies' links and base values and mark the print "Scryfall no longer lists this printing." (Decision 10). Nothing ever unlinks a copy.
+7. **Quick Add settings across visits.** Default: kept in `UserDefaults` until changed.
+8. **The empty Collection's action before scanning exists.** Default: "Search Cards"; change 5 changes it to "Scan Cards".
+9. **Oracle-level refresh.** Default: Oracle text, type line, and legalities wait for the next build; only print-level values refresh.
+
+## Owner Approval
+
+The Repository Owner approved the plan on 12/8/2026 on the plan approval page (version 2), with no changes. Open Questions 1 to 9 keep their defaults as written.
+
+## Review Record
+
+| Round | Reviewer | Material findings | Changes |
+| --- | --- | --- | --- |
+| Plan 1 (12/8/2026) | Independent subagent plan reviewer, via the coordinator | Six material, nine minor. Material: (1) print ids the catalog lacks were due every run, because each run purged their overlay rows; (2) editing a not-in-catalog group forced a new print, against change 1's "Print Links Kept As Written"; (3) the back-off hour covered only automatic runs; (4) the substring match ran only when the prefix search was empty, so `bolt` missed Thunderbolt; (5) card detail's price rules had no test; (6) an unavailable catalog could not build `CollectionService`. Minor: `CatalogSearch` named both a class and an event struct; `.sameAs` field rule and Add One More on refused groups; the `updated_at` guard missed GRDB record calls; groups 4 and 5 under-tiered; change 5's dependency misstated; Add To Collection invented a reset rule instead of locking the print; `CopyValidator` unwanted by change 4; the proposal overstated refresh, and several recording points lacked tests; the UX reference pointed at a scratch document, and lower-casing was unspecified. Checked and fine: valuation, sort orders, owned counts, Quick Add strings, change 1 interface use, migrations, and Scryfall etiquette | All applied. (1) Due prints are intersected with `existingPrintIDs(among:)` (Decisions 8, the Scryfall table, the spec, task 5.4). (2) Decision 13's print-state rules: no-print groups need a print; not-in-catalog and catalog-unavailable groups edit condition, notes, and copies keeping the id and finish, refuse a finish change, and may choose a print (spec, task 7.2). (3) The hour covers `schedule`, `view`, and `manual`; Settings shows the try-again time and disables Refresh Now (Decision 7, spec scenario, tasks 5.4 and 9.4). (4) Substring matches always join from 3 code points, ranked after prefix matches; event key `substring_matches` int (Decision 3, spec, task 3.2). (5) Task 10.2 `CardDetailModelTests`; the spec names the oldest price date among the prints shown. (6) `EffectiveCatalog` takes an optional catalog; `AppModel` members are optional per store, typed in Decision 19, following change 1's App Model block (task 9.1). Minors: event struct `CatalogSearched`; `.sameAs` copies all eight fields and is refused on `unknown` and print-less groups, which hide Add One More; task 7.3 covers GRDB record calls; groups 4 and 5 at T3; Decision 1 says change 5 waits for this change; Add To Collection is locked to one print; `CopyValidator` dropped; the proposal and spec say refresh covers prices, finishes, and image links and "successfully fetched", with recording-point tests in tasks 9.4, 10.2, 11.1, and 11.2; Context states the UX rules inline, and `TextCase.lower` is specified (Decision 11, task 6.4). Coordinator follow-ups: refresh hooks into change 1's `sceneBecameActive()` and `sceneEnteredBackground()`, so a cold start triggers one run (Decision 8, task 9.1); change 5 only reads `AppModel` (Decision 1, Risks); the migration list file is change 1's `UserDatabaseMigrations.swift`, closing the former Open Question 9 |
+| Plan 2 (12/8/2026) | Same reviewer, via the coordinator | All six round-1 fixes verified. One material: card detail had no price source when the user database failed, because `EffectiveCatalog` required it. Minor (7): change 5 adds one `AppModel` member; catalog-unavailable edit rules were not stated apart from not-in-catalog; back-off was lost on relaunch; collection search did not trim before the cap; the web's stop words and n−1 token rule were unnamed, and the spec's substring sentence lacked ASCII-only case; the proposal status lacked the `collection-lookup-quick-add` gate; text slips ("groups 2 to 12", "changes 5 calls it"). Cross-change (3): the UI test switch is change 1's; "import" in the add path was ambiguous with backup restore; the case table needed one owner | `EffectiveCatalog.init(catalog:user:)` takes an optional user database (nil: bundled values, no overlay); `effectiveCatalog` is nil only when both stores failed; tasks 9.1 and 10.2 test bundled prices and nothing to add. Decision 1 and Risks say change 5 adds one member after this change merges. Decision 13, the spec, and task 7.2 split the rules: not in catalog allows a finish change only with a new valid print; catalog unavailable allows condition, notes, and copies on every group (print-less included) and refuses print (`catalogUnavailable`) and finish (`printRequired`) changes. Back-off derived at startup from the newest finished run row (task 5.4). Collection search trims, then caps at 200. Risks and Open Questions 1 name stop words and n−1 tokens; the spec says ASCII-only. Proposal and tasks status name both archive gates; text fixed. Decision 19 extends change 1's `GRIMOIRE_UI_TESTING` through `AppModel` init options set in `GrimoireApp.swift` (now shared); cold launch records nothing new, so "Events 3" stays and task 11.4 asserts it. The add path says ManaBox import; backup restores follow the phone's backup requirements. Decision 22 (coordinator's ruling): this change owns `src/contracts/text/case-v1.json`, its .NET contract test, `scripts/ios/text-tables.mjs` with its drift check, and `TextCase` in `GrimoireData`; new requirement "Web Text Case Table For The Phone", task 6.4, write set, and Interfaces updated |
+| Plan 3 (12/8/2026) | Same reviewer, via the coordinator | All round-2 fixes verified. Two material: (1) the web's casing follows the host's ICU (macOS, CI's ICU 74, production's Alpine), so an exact table check fails on some host, and the `unicode` field had no .NET source; (2) the UI test options had no interfaces or tasks. Minor (5): the write variable broke the repo's `GRIMOIRE_<SUBJECT>_WRITE` pattern; JSON-versus-bytes comparison unstated; group 6 lacked the .NET test and format gate; offline `view` triggers and launch clean-up of an unfinished run did not say whether they record `refresh_done`; `AGENTS.md` needed the `src/contracts/` layout line | Decision 22: the table is written on the production image's .NET (the `publish` stage SDK with the `runtime` image's globalization mode) by a one-off `docker run`; the test compares parsed JSON, exact where both the file and the host map a scalar, tolerant where only one side does (never below U+0250), and exact for `TextCaseMapping`'s own overrides; `unicode` field dropped; spec requirement reworded with a newer-ICU scenario; a Risks bullet names the web's host-dependent casing. `URLSessionScryfallTransport`, `OfflineScryfallTransport`, `SystemNetworkStatus`, and `FixedNetworkStatus` in `GrimoireData/Refresh/` and the `AppModel.init` signature with defaults added to Interfaces Produced, created in tasks 5.4 and 9.1. `GRIMOIRE_TEXT_CASE_WRITE`; group 6 runs `pnpm validate`; Decision 8 and the run-row note say an offline `view` request and launch clean-up record nothing; `AGENTS.md` shared with change 2's identical line (task 12.5) |
+| Plan 4 (12/8/2026) | Same reviewer, via the coordinator | M2 and all five round-3 minors verified. Two material in the M1 fix: (1) "nothing below U+0250 tolerated" fails on every ICU host, because ICU upper-cases U+017F `ſ` to `S` while production's invariant mode (its runtime stage has no `icu-libs`) and `TextCaseMapping`'s SpecialCasing table leave it; (2) the writer command did not run under Microsoft.Testing.Platform. Minor (2): `SystemNetworkStatus` was not soundly `Sendable`; `appVersion`'s source for the refresher and image cache was unstated | Coordinator's ruling: Docker dropped; the table is written on the host with the `global.json` SDK and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true`, which reproduces production because production has no ICU, with a note to revisit if the runtime image adds `icu-libs`. U+017F's upper case is the one allowed one-sided entry below U+0250 (Decision 22, the spec, task 6.4 with test cases, `TextCase` test `ſ` to `ſ`); the Risks bullet names it. Writer command `GRIMOIRE_TEXT_CASE_WRITE=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true dotnet test --project tests/Grimoire.Server.Tests -c Release --filter-class Grimoire.Server.Tests.Contracts.TextCaseContractTests` in Decision 22, task 6.4, and task 12.3. `SystemNetworkStatus` is `@unchecked Sendable` with its monitor on a private serial queue and state in a `Mutex`; `AppModel` reads `appVersion` from `CFBundleShortVersionString` |
+| Plan 5 (12/8/2026) | Same reviewer, via the coordinator | Invariant mode and all round-4 fixes verified. One material: `Rune.ToLowerInvariant(U+0130)` returns U+0130 unchanged in both globalization modes (and `ToUpperInvariant(U+0131)` returns U+0131), but task 6.4 said `lowerSimple` gives `i` and the format example gave U+0130 a `simple` of 105. With that fixed, the reviewer reported no other material findings | Task 6.4(c): `lowerSimple` leaves `İ` unchanged, and `ı` upper-cases to `I` while `upperSimple` leaves it. Format example: U+0130's `simple` is 304, and the format notes `simple` is the scalar itself when only the full mapping differs. Decision 11's lower-casing note says `ToLowerInvariant` leaves U+0130 unchanged and `ToUpperInvariant` leaves U+0131. Searched the change: nothing else claims a simple mapping for U+0130 or U+0131 |
+| Plan 6 (12/8/2026) | Program zoom-out review, via the coordinator | Cross-change note: `GrimoireCollection` uses GRDB directly, but change 1's package graph let it depend only on `GrimoireData`. Fixed in change 1 (its Decision 3 now declares GRDB for `GrimoireCollection`; its task 5.2 pins it). No further material findings | Decision 2 says change 1 already declares the GRDB product for `GrimoireCollection`, so its sources `import GRDB` explicitly and this change still makes no `Package.swift` change |
+| Plan 7 (12/8/2026) | Program zoom-out confirmation, via the coordinator | Cross-change (2): the case-table rule applied to the whole phone, though change 5's recognizer deliberately mirrors the lab's Python casing with Swift's own; change 5's Scan screen had no network status to read from `AppModel` | The spec requirement and Decision 22 scope the rule to the collection, catalog, and import code (name order, search, set codes, ManaBox keys) and put code that mirrors the recognition lab's casing outside it; Decision 11's note says "in this code". `AppModel` gains `let networkStatus: any NetworkStatus`, the refresher's instance (Decision 19, Interfaces Produced, task 9.1) |
+
+## Build Record
+
+Empty until the build. The builder records here: the performance measures (simulator and device), the image cache size after a week of use, the first real refresh run's request count and duration, and each acceptance result.
