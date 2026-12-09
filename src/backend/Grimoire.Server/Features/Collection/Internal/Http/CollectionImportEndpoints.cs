@@ -142,7 +142,8 @@ internal static class CollectionImportEndpoints
         };
     }
 
-    private static IResult PayloadTooLarge() =>
+    /// <summary>The <c>413</c> answer of a body over its route's limit.</summary>
+    internal static IResult PayloadTooLarge() =>
         ProblemResults.Problem(
             StatusCodes.Status413PayloadTooLarge,
             CollectionFailureText.PayloadTooLargeTitle,
@@ -163,7 +164,7 @@ internal static class CollectionImportEndpoints
     /// The route's request size limit, which the server enforces while the body is read,
     /// and its <c>413</c>.
     /// </summary>
-    private static RouteHandlerBuilder WithBodyLimit(this RouteHandlerBuilder builder, int limit) =>
+    internal static RouteHandlerBuilder WithBodyLimit(this RouteHandlerBuilder builder, int limit) =>
         builder
             .WithMetadata(new RequestSizeLimitAttribute(limit))
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge, ProblemContentType)

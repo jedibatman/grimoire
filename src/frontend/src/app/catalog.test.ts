@@ -3,9 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createWebHistory, type RouterHistory } from 'vue-router'
+import { type Component, type FunctionalComponent, h } from 'vue'
+import { createWebHistory, RouterView, type RouterHistory } from 'vue-router'
 
 import type { CatalogGroupedPrints, CatalogIndividualPrint, CatalogOracleCardDetail } from '@/api'
+import {
+  catalogPrintExtrasSlotKey,
+  type CatalogPrintExtrasSlotProps,
+  catalogResultExtrasSlotKey,
+  type CatalogResultExtrasSlotProps,
+} from '@/shared/catalogExtensions'
 
 import AppShell from './AppShell.vue'
 import {
@@ -18,10 +25,12 @@ import {
   searchPage,
   summary,
 } from './catalogFixtures'
+import { ownedCountsHandler } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { cardSupport } from './rulesSupportFixtures'
 import { homeReadHandlers } from './shellTesting'
+import { componentStyles } from './styleSources'
 
 const listUrl = '/app-api/catalog/mtg/cards'
 const cardUrl = '/app-api/catalog/mtg/cards/:id'
@@ -138,6 +147,28 @@ const defaultCatalog: Catalog = {
   },
 }
 
+// Lightning Bolt with one special print beside its families: a memorabilia printing.
+const specialPrint = print({
+  id: 'print-30a',
+  set_code: '30a',
+  set_name: '30th Anniversary Edition',
+  collector_number: '157',
+  released_at: '2022-11-28',
+  released_at_display: 'Nov 28, 2022',
+  set_type: 'memorabilia',
+  standard_release_root_code: null,
+  is_standard_family_print: false,
+  is_special_print: true,
+})
+const withSpecial: Catalog = {
+  ...defaultCatalog,
+  prints: {
+    ...defaultCatalog.prints,
+    [boltId]: grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [specialPrint], 'print-lea'),
+  },
+  printRecords: { ...defaultCatalog.printRecords, 'print-30a': individualPrint(specialPrint) },
+}
+
 type ListRequest = {
   q: string | null
   page: string | null
@@ -174,6 +205,8 @@ const server = setupServer(
   // Product events are on; answer them like the server does so they never count as unhandled.
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
   ...homeReadHandlers(),
+  // The collection's extras read the owner's counts on every signed-in catalog page.
+  ownedCountsHandler(),
 )
 const histories: RouterHistory[] = []
 
@@ -276,6 +309,41 @@ async function renderApp(path: string) {
 
 function currentUrl() {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
+}
+
+/**
+ * Mounts the catalog routes with the extension slots filled, as the shell would fill them from
+ * feature manifests. The shell itself provides only what the manifests declare, so these mount
+ * the router view without it.
+ */
+async function renderWithExtensions(
+  path: string,
+  extensions: {
+    result?: readonly Component<CatalogResultExtrasSlotProps>[]
+    print?: readonly Component<CatalogPrintExtrasSlotProps>[]
+  },
+) {
+  window.history.replaceState(null, '', path)
+  const history = createWebHistory('/')
+  histories.push(history)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createAppRouter(history, queryClient)
+  const provide = {
+    [catalogResultExtrasSlotKey as symbol]: extensions.result ?? [],
+    [catalogPrintExtrasSlotKey as symbol]: extensions.print ?? [],
+  }
+
+  render(RouterView, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide } })
+  await router.isReady()
+  return router
+}
+
+/** A slot component that renders a button naming its props in order, so a test can find it and read them. */
+function probe<Props extends object>(label: string, keys: readonly (keyof Props & string)[]): FunctionalComponent<Props> {
+  const component: FunctionalComponent<Props> = (props) =>
+    h('button', { type: 'button', 'data-probe': label }, [label, ...keys.map((key) => String(props[key]))].join(' '))
+  component.props = [...keys]
+  return component
 }
 
 /** The page's status line; the rules support region on a detail page has its own. */
@@ -810,6 +878,159 @@ describe('catalog list route', () => {
   })
 })
 
+describe('catalog extension slots', () => {
+  const boltWithPrint = summary({ display_print_id: 'print-lea' })
+
+  it('renders the list and a detail page with no extras and no wrapper when no feature fills a slot', async () => {
+    // The shell fills the slots from the collection's manifest, so this mounts the views without it.
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    await renderWithExtensions('/catalog/mtg/cards?q=bolt', {})
+
+    const results = await screen.findByRole('list', { name: '' })
+    for (const item of within(results).getAllByRole('listitem')) {
+      expect([...item.children].map((child) => child.className)).toEqual(['result-art', 'result-name', 'result-stats'])
+    }
+    cleanup()
+
+    serveDetail()
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {})
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('link')).toHaveLength(3))
+    for (const row of within(prints).getAllByRole('link')) {
+      const siblings = [...(row.parentElement?.children ?? [])].filter((child) => child !== row)
+      expect(siblings.every((child) => child.matches('ul.print-variations')), row.getAttribute('href') ?? '').toBe(true)
+    }
+    // The featured panel holds its own pieces and nothing else: no print action is provided either.
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() => expect(featured.querySelector('.featured-facts')).not.toBeNull())
+    expect([...featured.children].map((child) => child.className)).toEqual(['eyebrow', 'featured-image-button', 'featured-facts'])
+  })
+
+  it('shows the collection’s owned counts and Add One through the shell, outside every catalog link', async () => {
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    await renderApp('/catalog/mtg/cards?q=bolt')
+
+    const results = await screen.findByRole('list', { name: '' })
+    const [boltItem, fireIceItem] = within(results).getAllByRole('listitem') as [HTMLElement, HTMLElement]
+    await waitFor(() => expect(boltItem.querySelector('.result-extras')?.textContent?.trim()).toBe('Not Owned'))
+    expect(boltItem.querySelector('.result-extras')?.closest('a')).toBeNull()
+    expect(fireIceItem.querySelector('.result-extras')).toBeNull()
+    cleanup()
+
+    serveDetail()
+    await renderApp(`/catalog/mtg/cards/${boltId}`)
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('button', { name: /^Add One / })).toHaveLength(3))
+    expect(within(prints).getAllByText('Not Owned')).toHaveLength(3)
+    expect(
+      within(prints)
+        .getAllByRole('button', { name: /^Add One / })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Add One M10 #146', 'Add One M10 #146★', 'Add One LEA #161'])
+    for (const control of prints.querySelectorAll('.print-ownership')) {
+      expect(control.closest('a')).toBeNull()
+    }
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() => expect(within(featured).getByRole('button', { name: 'Add One LEA #161' })).toBeTruthy())
+  })
+
+  it('renders each result-extras component in order after the stats, only for a result with a display print', async () => {
+    serveList(() => HttpResponse.json(searchPage([boltWithPrint, fireIce])))
+    const keys = ['oracleCardId', 'name', 'displayPrintId'] as const
+    await renderWithExtensions('/catalog/mtg/cards?q=bolt', {
+      result: [probe<CatalogResultExtrasSlotProps>('First', keys), probe<CatalogResultExtrasSlotProps>('Second', keys)],
+    })
+
+    const results = await screen.findByRole('list', { name: '' })
+    const [boltItem, fireIceItem] = within(results).getAllByRole('listitem')
+    expect(within(boltItem as HTMLElement).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      `First ${boltId} Lightning Bolt print-lea`,
+      `Second ${boltId} Lightning Bolt print-lea`,
+    ])
+    const stats = (boltItem as HTMLElement).querySelector('.result-stats')
+    for (const button of within(boltItem as HTMLElement).getAllByRole('button')) {
+      expect(stats?.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(button.closest('a')).toBeNull()
+    }
+    expect(within(fireIceItem as HTMLElement).queryAllByRole('button')).toEqual([])
+    expect([...(fireIceItem as HTMLElement).children].map((child) => child.className)).toEqual([
+      'result-art',
+      'result-name',
+      'result-stats',
+    ])
+  })
+
+  it('renders a print-extras provider once per print row, outside its link, and once on the featured print', async () => {
+    serveDetail()
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    const prints = await screen.findByRole('region', { name: 'Prints' })
+    await waitFor(() => expect(within(prints).getAllByRole('button')).toHaveLength(3))
+    for (const row of within(prints).getAllByRole('link')) {
+      const printId = row.getAttribute('href')?.split('/').pop()?.split('?')[0]
+      const item = row.parentElement as HTMLElement
+      const own = [...item.children].filter((child) => child.matches('button'))
+      expect(own.map((button) => button.textContent)).toEqual([`Print ${printId} ${boltId} Lightning Bolt`])
+      expect(row.compareDocumentPosition(own[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    for (const button of screen.getAllByRole('button').filter((element) => element.matches('[data-probe]'))) {
+      expect(button.closest('a')).toBeNull()
+    }
+
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() =>
+      expect(within(featured).getAllByRole('button').filter((button) => button.matches('[data-probe]')).map((button) => button.textContent)).toEqual([
+        `Print print-lea ${boltId} Lightning Bolt`,
+      ]),
+    )
+  })
+
+  it('renders a print-extras provider once per special-print row, outside its link', async () => {
+    serveDetail(withSpecial)
+    await renderWithExtensions(`/catalog/mtg/cards/${boltId}`, {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    await screen.findByText('Art and memorabilia (1)')
+    const group = document.querySelector('.special-prints') as HTMLElement
+    const rows = [...group.querySelectorAll('a.print-row')]
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual(['/catalog/mtg/prints/print-30a'])
+    const item = rows[0]?.parentElement as HTMLElement
+    const own = [...item.children].filter((child) => child.matches('[data-probe]'))
+    expect(own.map((button) => button.textContent)).toEqual([`Print print-30a ${boltId} Lightning Bolt`])
+    expect(group.querySelectorAll('[data-probe]')).toHaveLength(1)
+    expect(own[0]?.closest('a')).toBeNull()
+  })
+
+  it('gives the featured print-extras the print the print route shows', async () => {
+    serveDetail(withSpecial)
+    await renderWithExtensions('/catalog/mtg/prints/print-30a', {
+      print: [probe<CatalogPrintExtrasSlotProps>('Print', ['printId', 'oracleCardId', 'name'])],
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })
+    const featured = document.querySelector('.featured-panel') as HTMLElement
+    await waitFor(() =>
+      expect([...featured.querySelectorAll('[data-probe]')].map((button) => button.textContent)).toEqual([
+        `Print print-30a ${boltId} Lightning Bolt`,
+      ]),
+    )
+  })
+
+  it('lets clicks on the result-extras strip reach the card link, and hides a strip with nothing in it', () => {
+    // The declarations of the rule whose whole selector is `selector`, after a rule or a comment.
+    const css = componentStyles.find(([path]) => path === '/src/features/catalog/CatalogListView.vue')?.[1] ?? ''
+    const rule = (selector: string) =>
+      new RegExp(`(^|[}/])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[2] ?? ''
+    expect(rule('.result-stats dt')).toMatch(/color:/u)
+    expect(rule('.result-extras')).toMatch(/pointer-events:\s*none;/u)
+    expect(rule('.result-extras > *')).toMatch(/pointer-events:\s*auto;/u)
+    expect(rule('.result-extras:empty')).toMatch(/display:\s*none;/u)
+  })
+})
+
 describe('catalog Oracle detail route', () => {
   it('loads a card, its prints, and its featured print on direct load', async () => {
     serveDetail()
@@ -818,8 +1039,10 @@ describe('catalog Oracle detail route', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Lightning Bolt' })).toBeTruthy()
     await waitFor(() => expect(status()).toBe('Showing Lightning Bolt.'))
+    // The second prints read is the collection's print extras, which read the set, number, and
+    // finishes of each print under their own key.
     await waitFor(() =>
-      expect([...detailRequests].sort()).toEqual([`card ${boltId}`, 'print print-lea', `prints ${boltId}`]),
+      expect([...detailRequests].sort()).toEqual([`card ${boltId}`, 'print print-lea', `prints ${boltId}`, `prints ${boltId}`]),
     )
     expect(screen.getByRole('link', { name: 'Back To Search' }).getAttribute('href')).toBe('/catalog/mtg/cards')
     expect(screen.getByRole('heading', { level: 2, name: 'Lightning Bolt' })).toBeTruthy()
@@ -1186,28 +1409,6 @@ describe('catalog keyword filters', () => {
 })
 
 describe('catalog print families', () => {
-  // Lightning Bolt with one special print beside its families: a memorabilia printing.
-  const specialPrint = print({
-    id: 'print-30a',
-    set_code: '30a',
-    set_name: '30th Anniversary Edition',
-    collector_number: '157',
-    released_at: '2022-11-28',
-    released_at_display: 'Nov 28, 2022',
-    set_type: 'memorabilia',
-    standard_release_root_code: null,
-    is_standard_family_print: false,
-    is_special_print: true,
-  })
-  const withSpecial: Catalog = {
-    ...defaultCatalog,
-    prints: {
-      ...defaultCatalog.prints,
-      [boltId]: grouped([{ base: m10Print, variations: [m10Variant] }, { base: leaPrint }], [specialPrint], 'print-lea'),
-    },
-    printRecords: { ...defaultCatalog.printRecords, 'print-30a': individualPrint(specialPrint) },
-  }
-
   function specialGroup(): HTMLDetailsElement {
     const group = screen.getByText('Art and memorabilia (1)').closest('details')
     expect(group).not.toBeNull()

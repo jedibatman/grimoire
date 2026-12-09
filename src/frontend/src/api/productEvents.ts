@@ -13,6 +13,9 @@ interface SavedGroup {
   quantity: number
 }
 
+/** How a save was made: the card form's two buttons, or one press of Add One. */
+type SaveMode = 'save' | 'save_and_add_another' | 'add_one'
+
 /** The product events the pages submit, each with the surface, context, and metadata it allows. */
 export type ProductEvent =
   | { eventName: 'value_surface_engaged'; surface: 'collection_index'; valueIntent: 'collection_overview' }
@@ -42,9 +45,14 @@ export type ProductEvent =
   | { eventName: 'pack_set_selected'; surface: 'catalog_index'; metadata: { setCode: string } }
   | {
       eventName: 'collection_card_created'
-      surface: 'card_form' | 'catalog_show'
+      surface: 'card_form' | 'catalog_show' | 'quick_add'
       acquisitionContext?: ProductEventAcquisitionContext | undefined
-      metadata: SavedGroup & { saveMode: 'save' | 'save_and_add_another' }
+      metadata: SavedGroup & { saveMode: SaveMode }
+    }
+  | {
+      eventName: 'collection_add_undone'
+      surface: 'quick_add' | 'catalog_show'
+      acquisitionContext?: ProductEventAcquisitionContext | undefined
     }
   | {
       eventName: 'repeat_maintenance_saved'

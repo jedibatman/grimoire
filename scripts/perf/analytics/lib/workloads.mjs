@@ -83,8 +83,8 @@ export function requestSource(workload, dataset) {
             finish: 'nonfoil',
           }
           const after = (response) => {
-            if (response.status === 201 && typeof response.body?.id === 'string') {
-              dataset.created.push(response.body.id)
+            if (response.status === 201 && typeof response.body?.data?.id === 'string') {
+              dataset.created.push(response.body.data.id)
             }
           }
           return { method: 'POST', path: COLLECTION_CARDS, body: JSON.stringify({ card }), after }

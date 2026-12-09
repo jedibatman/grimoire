@@ -9,6 +9,7 @@ import type { CatalogCardRulesSupport, CatalogGroupedPrints, CatalogIndividualPr
 
 import AppShell from './AppShell.vue'
 import { card, face, grouped, individualPrint, print } from './catalogFixtures'
+import { ownedCountsHandler } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { homeReadHandlers, openAccountMenu } from './shellTesting'
@@ -86,6 +87,8 @@ const server = setupServer(
   http.get(printsUrl, ({ params }) => HttpResponse.json({ data: printGroups[String(params['id'])] })),
   http.get(printUrl, ({ params }) => HttpResponse.json({ data: printRecords[String(params['id'])] })),
   ...homeReadHandlers(),
+  // The collection's extras read the owner's counts on a signed-in catalog page.
+  ownedCountsHandler(),
 )
 const histories: RouterHistory[] = []
 

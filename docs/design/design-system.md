@@ -271,6 +271,13 @@ The app has no shared component library. The global classes below live in `src/f
 - A field is a `.field` wrapper holding a `label`, the control, an optional `.field-hint`, and a `.field-error` linked with `aria-describedby`.
 - A box for a pasted list keeps the shared look and uses `--font-mono`.
 
+### Comboboxes
+
+- One combobox exists: Quick Add's Card Name field (`src/frontend/src/features/collection/CollectionQuickAddView.vue`). It follows the ARIA combobox pattern with its listbox under the field, not floating. The input carries `role="combobox"`, `aria-autocomplete="list"`, `aria-controls`, `aria-expanded`, and `aria-activedescendant`.
+- Options are never focused. The active option carries `aria-selected="true"` and the focus ring drawn inside its edge, and a pointer press on an option makes it active and keeps focus in the field.
+- Up and Down Arrow choose, Enter adds the active option and Shift+Enter opens its full form, Right Arrow at the end of the text lists the card's other prints, and Escape leaves that list for the card options. A hint under the field lists the keys, and a `role="status"` line below it says when nothing matches or the search failed.
+- Quick Add's Add One queues each press in order rather than going busy, so it does not set `aria-disabled`.
+
 ### Choice Controls
 
 - Checkboxes and radio buttons are native inputs tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
@@ -285,6 +292,16 @@ The app has no shared component library. The global classes below live in `src/f
 
 - A badge is a short, non-interactive label: an engine coverage state, a mechanic status, a job state, a set code, a finish, a release date.
 - Each feature styles its own badges, chips, and tags. They share small type (`--type-xs` or `--type-sm`) and a small or pill radius, and little else.
+
+### Owned Counts
+
+- An owned count is a pill from `src/frontend/src/features/collection/OwnedCount.vue`. A held count reads "Owned: {n}" in link colour with an accent border and links to the collection search for the card; a count of zero reads "Not Owned" as muted text.
+- It shows nothing while the count loads, when the read fails, and while the collection is unavailable, so it never says "Not Owned" for a count it does not know.
+- A catalog result counts the Oracle card's copies. A catalog detail print row and the featured print count that print's copies, sit outside the row's link, and add a secondary Add One button. The Add One shows only with a known count. Quick Add's options show the same text as plain text, never a link.
+
+### Search Matches
+
+- A search match in the collection list is a `mark` with the class `search-match`, styled in `src/frontend/src/features/collection/HighlightedText.vue` rather than the global styles: the filled-button pair (`--accent` behind `--on-accent`), and the system `Mark` and `MarkText` colours under forced colours.
 
 ### Dialogs
 
@@ -310,7 +327,7 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 - **Two tones.** `success` has a stripe in the success colour and `failure` one in the danger colour. There is no neutral tone: a message that is neither belongs in the view.
 - **What stays.** A success leaves by itself after five seconds, or ten when it carries a link. A failure, a success with Undo, and a success raised with `stays` remain until dismissed or replaced. At most three timed notices show; a fourth pushes out the oldest. Timers wait while the pointer is over the stack, while focus is inside it, while the window is hidden, and while a dialog is open.
 - **Replacing.** A notice raised with a `key` replaces the one showing under that key. A notice with no key replaces one with the same tone and text, so a repeated failure shows once.
-- **One action.** A notice carries at most one action: a link to the thing it names (View Card, View In Collection) or Undo. Undo is offered only where one existing call reverses the change exactly, which today is removing a card from a deck and changing a card's copies. Undo keeps its label while it works; its answer replaces the notice.
+- **One action.** A notice carries at most one action: a link to the thing it names (View Card, View In Collection) or Undo. Undo is offered only where one call reverses the change exactly, which is a deck removal, a deck copies change, and an Add One. Undo keeps its label while it works; its answer replaces the notice.
 - **Dismiss.** Every notice has a Dismiss button, and Escape dismisses the notice that holds focus. When the notice holding keyboard focus leaves, focus moves to the next notice, then the previous one, then back to where it came from, then to the view's heading. After a pointer press it goes straight back where it came from, without scrolling the page.
 - **No filled control.** Undo and Dismiss are secondary buttons and a link is a text link, so a notice never adds a filled action to a view.
 - **Reaching it.** The stack is a region named Notices, after the page content in the tab order, so a screen reader finds it among the landmarks and Tab reaches it after the last control of the page. The spoken text of a notice with an action ends by naming it: "Undo is available in Notices." The stack itself is not a live region. While notices show, the page's bottom scroll padding grows by the stack's height, so a control focused by keyboard scrolls clear of it.
@@ -394,8 +411,8 @@ Each item is something the app does not do today.
 
 **Feedback And Safety**
 
-- Undo exists for two changes only: removing a card from a deck and changing a card's copies. Deleting a collection entry, deleting a deck, setting or removing a commander, adding a card from search, and saving an import cannot be undone.
-- Undo covers the last deck change only. A second removal or copies change replaces the first one's Undo, and any other change to the deck withdraws it.
+- Undo exists for three changes only: removing a card from a deck, changing a card's copies, and an Add One from the catalog or Quick Add. Deleting a collection entry, deleting a deck, setting or removing a commander, adding a card from search, a collection add from the card form or the add-print dialog, and saving an import cannot be undone.
+- Undo covers the last deck change only. A second removal or copies change replaces the first one's Undo, and any other change to the deck withdraws it. In the catalog, a second Add One replaces the first one's Undo the same way; Quick Add's log keeps an Undo on every row of the visit.
 - A sign-in through an external provider shows no confirmation: the page reloads from the provider with nothing to say it worked. A sign-in from an emailed link does.
 - A session recheck or a retry that fails again changes nothing visible.
 - There is no unsaved-work guard on leaving a page. Edits are dropped without a question when the reader follows a link.

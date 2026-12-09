@@ -88,6 +88,42 @@ describe('product events', () => {
     ])
   })
 
+  it('posts an Add One from Quick Add and the catalog, and each Undo, with no metadata on an Undo', async () => {
+    setProductEventsEnabled(true)
+    const metadata = {
+      cardId: '71000000-0000-4000-8000-0000000000ff',
+      catalogPrintId: '72000000-0000-4000-8000-0000000000ff',
+      quantity: 2,
+      saveMode: 'add_one',
+    } as const
+    const events: ProductEvent[] = [
+      { eventName: 'collection_card_created', surface: 'quick_add', metadata },
+      { eventName: 'collection_add_undone', surface: 'quick_add' },
+      { eventName: 'collection_card_created', surface: 'catalog_show', acquisitionContext: 'single_card', metadata },
+      { eventName: 'collection_add_undone', surface: 'catalog_show', acquisitionContext: 'single_card' },
+    ]
+    // @ts-expect-error An Undo is recorded only on Quick Add and the catalog page.
+    const refused: ProductEvent = { eventName: 'collection_add_undone', surface: 'card_form' }
+    expect(refused.surface).toBe('card_form')
+
+    for (const event of events) {
+      await submitProductEvent(event, 'desktop')
+    }
+
+    expect(received.map(({ body }) => body)).toEqual([
+      { eventName: 'collection_card_created', surface: 'quick_add', deviceClass: 'desktop', metadata },
+      { eventName: 'collection_add_undone', surface: 'quick_add', deviceClass: 'desktop' },
+      {
+        eventName: 'collection_card_created',
+        surface: 'catalog_show',
+        acquisitionContext: 'single_card',
+        deviceClass: 'desktop',
+        metadata,
+      },
+      { eventName: 'collection_add_undone', surface: 'catalog_show', acquisitionContext: 'single_card', deviceClass: 'desktop' },
+    ])
+  })
+
   it.each([
     ['a validation problem', () => HttpResponse.json({ type: 'urn:grimoire:problem:validation' }, { status: 400 })],
     ['an unavailable route', () => HttpResponse.json({ type: 'urn:grimoire:problem:analytics-unavailable' }, { status: 503 })],

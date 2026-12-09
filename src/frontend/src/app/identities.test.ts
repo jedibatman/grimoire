@@ -12,6 +12,7 @@ import { notices, notify } from '@/shared/notices'
 import { fullPageNavigation, withoutReason } from '@/shared/returnNavigation'
 
 import AppShell from './AppShell.vue'
+import { ownedCountsHandler } from './collectionFixtures'
 import { stripColdLoadLinkToken } from './linkTokens'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
@@ -89,6 +90,8 @@ const server = setupServer(
   http.get('/app-api/catalog/mtg/cards', () =>
     HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } }),
   ),
+  // The collection's extras read the owner's counts on a signed-in catalog page.
+  ownedCountsHandler(),
 )
 
 /** Records an unsafe account call and answers it. */

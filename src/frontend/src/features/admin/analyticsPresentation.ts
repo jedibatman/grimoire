@@ -143,6 +143,7 @@ const eventLabels: Readonly<Record<string, string>> = {
   collection_add_context_selected: 'Add context selected',
   pack_set_selected: 'Pack set selected',
   collection_card_created: 'Collection card saved',
+  collection_add_undone: 'Collection add undone',
   repeat_maintenance_saved: 'Repeat maintenance saved',
   value_surface_engaged: 'Value surface engaged',
 }
@@ -153,6 +154,7 @@ const surfaceLabels: Readonly<Record<string, string>> = {
   catalog_show: 'Catalog detail',
   card_form: 'Card form',
   card_show: 'Card detail',
+  quick_add: 'Quick add',
 }
 
 const acquisitionContextLabels: Readonly<Record<string, string>> = {

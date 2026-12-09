@@ -3,11 +3,16 @@
  * generated contract's shape, so a test overrides only the fields it is about. No app code
  * imports this module.
  */
+import { http, HttpResponse } from 'msw'
+
 import type {
   CollectionCardSummary,
+  CollectionCreateResult,
   CollectionItemResponse,
   CollectionListMeta,
   CollectionListResponse,
+  CollectionOwnedCounts,
+  CollectionOwnedPrintCount,
   CollectionPrint,
 } from '@/api'
 
@@ -120,4 +125,35 @@ export function itemResponse(
   print: CollectionPrint | null = card.catalog_print_id === null ? null : collectionPrint(),
 ): CollectionItemResponse {
   return { data: card, print }
+}
+
+/**
+ * The browser create's answer for `card`: its own id as the one added copy unless others are
+ * given, and the print's copy count when the group has a print.
+ */
+export function createResponse(
+  card: CollectionCardSummary,
+  addedCopyIds: string[] = [card.id],
+  printCopyCount: number | null = card.catalog_print_id === null ? null : card.copy_count,
+): CollectionCreateResult {
+  return { data: card, added_copy_ids: addedCopyIds, print_copy_count: printCopyCount }
+}
+
+/**
+ * Answers the owned-counts read as the server does: one entry per distinct requested Oracle card,
+ * lower-case, in request order, holding the prints `held` lists for it (none by default, so every
+ * card answers `copies` 0). A suite whose server refuses unhandled requests adds this when it
+ * renders a signed-in catalog page, whose collection extras read the counts.
+ */
+export function ownedCountsHandler(held: Readonly<Record<string, readonly CollectionOwnedPrintCount[]>> = {}) {
+  return http.get('/app-api/collection/owned-counts', ({ request }) => {
+    const ids = (new URL(request.url).searchParams.get('oracle_card_ids') ?? '').split(',')
+    const body: CollectionOwnedCounts = {
+      data: [...new Set(ids.map((id) => id.trim().toLowerCase()))].map((id) => {
+        const prints = [...(held[id] ?? [])]
+        return { oracle_card_id: id, copies: prints.reduce((sum, print) => sum + print.copies, 0), prints }
+      }),
+    }
+    return HttpResponse.json(body)
+  })
 }

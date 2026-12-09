@@ -16,6 +16,10 @@ export type ReturnTo = 'show' | 'index'
 export type AddPrint = 'true' | '1'
 export type CollectionGame = 'pokemon' | 'lorcana' | 'yugioh' | 'other'
 export type CollectionSort = 'value_desc'
+/** Quick Add's finish setting; Print Default is the absent value. */
+export type QuickAddFinish = 'foil'
+/** Quick Add's condition setting; Near Mint is the absent value. */
+export type QuickAddCondition = 'mint' | 'light_played' | 'moderately_played' | 'heavily_played' | 'damaged'
 
 /** Parameters the catalog list URL and every catalog link keep. */
 export const collectionCatalogKeys = ['acquisition_context', 'return_to_card_id', 'return_to'] as const
@@ -34,17 +38,27 @@ export type CatalogCollectionValues = {
 
 /** The collection route parameters a `/cards` URL can carry. */
 export type CollectionRouteValues = {
+  /** The list's search, trimmed; any length, since the view itself refuses one too long to send. */
+  q?: string
   sort?: CollectionSort
   acquisition_context?: FormAcquisitionContext
   game?: CollectionGame
   catalog_print_id?: string
   return_to?: ReturnTo
+  finish?: QuickAddFinish
+  condition?: QuickAddCondition
+  /** Quick Add's set setting, upper-cased; Any Set is the absent value. */
+  set?: string
 }
 
-/** The collection route whose parameters are read: `/cards`, `/cards/new`, or `/cards/:id/edit`. */
-export type CollectionRoute = 'list' | 'new' | 'edit'
+/**
+ * The collection route whose parameters are read: `/cards`, `/cards/new`, `/cards/:id/edit`, or
+ * `/cards/quick-add`.
+ */
+export type CollectionRoute = 'list' | 'new' | 'edit' | 'quick-add'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+const setCodePattern = /^[A-Z0-9]{1,32}$/u
 
 function first(value: LocationQuery[string] | undefined): string | null {
   if (value === undefined || value === null) {
@@ -87,6 +101,31 @@ export function normalizeSort(raw: string | null): CollectionSort | null {
   return oneOf<CollectionSort>(['value_desc'], raw)
 }
 
+/** The collection list's search, trimmed; a blank search is dropped. */
+export function normalizeSearch(raw: string | null): string | null {
+  const search = raw?.trim() ?? ''
+  return search === '' ? null : search
+}
+
+/** `foil`; anything else, Print Default included, is dropped. */
+export function normalizeFinish(raw: string | null): QuickAddFinish | null {
+  return oneOf<QuickAddFinish>(['foil'], raw)
+}
+
+/** A condition other than Near Mint, the default, which is dropped like any other value. */
+export function normalizeCondition(raw: string | null): QuickAddCondition | null {
+  return oneOf<QuickAddCondition>(['mint', 'light_played', 'moderately_played', 'heavily_played', 'damaged'], raw)
+}
+
+/**
+ * A set code, trimmed and upper-cased, of 1 to 32 letters or digits; anything else is dropped. The
+ * Quick Add page also drops one the catalog's set options do not hold, once they load.
+ */
+export function normalizeSetCode(raw: string | null): string | null {
+  const code = raw?.trim().toUpperCase() ?? ''
+  return setCodePattern.test(code) ? code : null
+}
+
 /**
  * The collection values to keep from a catalog URL. With `pagePrintIds`, a `catalog_print_id` must
  * also name one of the prints on the current detail page.
@@ -125,6 +164,10 @@ export function normalizeCollectionQuery(query: LocationQuery, route: Collection
   const values: CollectionRouteValues = {}
   switch (route) {
     case 'list': {
+      const search = normalizeSearch(first(query['q']))
+      if (search) {
+        values.q = search
+      }
       const sort = normalizeSort(first(query['sort']))
       if (sort) {
         values.sort = sort
@@ -154,6 +197,21 @@ export function normalizeCollectionQuery(query: LocationQuery, route: Collection
       const acquisitionContext = normalizeAcquisitionContext(first(query['acquisition_context']))
       if (acquisitionContext) {
         values.acquisition_context = acquisitionContext
+      }
+      break
+    }
+    case 'quick-add': {
+      const finish = normalizeFinish(first(query['finish']))
+      if (finish) {
+        values.finish = finish
+      }
+      const condition = normalizeCondition(first(query['condition']))
+      if (condition) {
+        values.condition = condition
+      }
+      const set = normalizeSetCode(first(query['set']))
+      if (set) {
+        values.set = set
       }
       break
     }

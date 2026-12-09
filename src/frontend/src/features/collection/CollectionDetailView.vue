@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, inject, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
+import { collectionCardActionsSlotKey } from '@/shared/collectionExtensions'
 import { normalizeUuid } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 
@@ -15,6 +16,8 @@ import { collectionItemQuery, useOwner } from './queries'
 const route = useRoute()
 const router = useRouter()
 const owner = useOwner()
+// What other features add to the action row, in order; nothing when none do.
+const cardActions = inject(collectionCardActionsSlotKey, [])
 
 const rawId = computed(() => String(route.params['id'] ?? ''))
 /** Only the hyphenated UUID form reaches the server; anything else is not found here. */
@@ -145,6 +148,15 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
         >
           Edit card
         </RouterLink>
+        <component
+          :is="action"
+          v-for="(action, index) in cardActions"
+          :key="index"
+          :group-id="card.id"
+          :catalog-print-id="card.catalog_print_id"
+          :oracle-card-id="print?.oracle_card_id ?? null"
+          :name="card.name"
+        />
       </div>
 
       <dl class="detail-list">

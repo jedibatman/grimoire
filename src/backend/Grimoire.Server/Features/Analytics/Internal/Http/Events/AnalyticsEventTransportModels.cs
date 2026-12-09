@@ -12,7 +12,7 @@ namespace Grimoire.Server.Features.Analytics.Internal.Http.Events;
 /// non-object <c>metadata</c> is refused under <c>metadata</c>. This record documents the
 /// schema.
 /// </summary>
-/// <param name="EventName">One of the five vocabulary events.</param>
+/// <param name="EventName">One of the six vocabulary events.</param>
 /// <param name="Surface">A surface the event allows.</param>
 /// <param name="DeviceClass"><c>mobile</c>, <c>tablet</c>, or <c>desktop</c>; any other value is stored as <c>unknown</c>.</param>
 /// <param name="AcquisitionContext"><c>single_card</c>, <c>pack</c>, or <c>manual</c>; required by some events.</param>

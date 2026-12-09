@@ -143,6 +143,36 @@ test.describe('product events', () => {
   })
 })
 
+test.describe('Add One events', () => {
+  test('an Add One and its Undo record the add_one creation and the undo on the catalog page', async ({ page }) => {
+    await signIn(page, server('accounts'), { email: uniqueEmail('events-add-one') })
+    const events = recordEvents(page)
+    const answers = recordEventAnswers(page)
+
+    await page.goto(freshAt(`/catalog/mtg/cards/${boltCardId}?acquisition_context=single_card`))
+    await page.locator('.featured-panel').getByRole('button', { name: /^Add One / }).click()
+    await expect(noticeStack(page)).toContainText(/^.*Added 1 Lightning Bolt \(.+\)\. You now own 1\./u)
+    await noticeStack(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(noticeStack(page)).toContainText('Removed the copy of Lightning Bolt')
+
+    await expect.poll(() => events.length).toBe(2)
+    await expect.poll(() => answers).toEqual([204, 204])
+    expect(events[0]).toMatchObject({
+      eventName: 'collection_card_created',
+      surface: 'catalog_show',
+      acquisitionContext: 'single_card',
+      metadata: { quantity: 1, saveMode: 'add_one' },
+    })
+    expect((events[0]?.['metadata'] as Record<string, unknown>)['catalogPrintId']).toMatch(/^[0-9a-f-]{36}$/u)
+    expect(events[1]).toEqual({
+      eventName: 'collection_add_undone',
+      surface: 'catalog_show',
+      acquisitionContext: 'single_card',
+      deviceClass: expect.any(String),
+    })
+  })
+})
+
 test.describe('premium analytics panel, free user', () => {
   test('shows the locked message and a non-interactive label', async ({ page }) => {
     await signIn(page, server('accounts'), { email: uniqueEmail('panel-free') })

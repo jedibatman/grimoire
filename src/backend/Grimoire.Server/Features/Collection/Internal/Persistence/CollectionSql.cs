@@ -39,6 +39,14 @@ internal sealed class CollectionPrintCountRow
     public long Copies { get; set; }
 }
 
+/// <summary>One of the owner's listed copies, locked, and whether it is unedited since its insert.</summary>
+internal sealed class CollectionUndoRow
+{
+    public Guid Id { get; set; }
+
+    public bool Untouched { get; set; }
+}
+
 /// <summary>The eight grouping fields of a copy.</summary>
 internal sealed record CollectionGroupIdentity(
     string Game,
@@ -160,8 +168,19 @@ internal static class CollectionSql
         FOR UPDATE
         """;
 
-    /// <summary>Rewrites every kept copy with the resulting fields and a fresh <c>updated_at</c>.</summary>
-    public const string UpdateCopiesSql = """
+    /// <summary>
+    /// The one <c>updated_at</c> every statement that changes a copy writes: the mutation time,
+    /// but at least one second after the copy's insert. The columns keep whole seconds, so an
+    /// edit in the same second as the insert would otherwise leave <c>updated_at</c> equal to
+    /// <c>inserted_at</c>, and exact add undo would take the edited copy for an untouched one.
+    /// </summary>
+    public const string UpdatedAtExpression = "GREATEST(@now, inserted_at + interval '1 second')";
+
+    /// <summary>
+    /// Rewrites every kept copy with the resulting fields and a fresh <c>updated_at</c>, always
+    /// later than the copy's <c>inserted_at</c> (<see cref="UpdatedAtExpression"/>).
+    /// </summary>
+    public const string UpdateCopiesSql = $"""
         UPDATE public.cards
         SET game = @game,
             name = @name,
@@ -173,13 +192,32 @@ internal static class CollectionSql
             notes = @notes,
             catalog_print_id = @catalog_print_id,
             user_id = @owner,
-            updated_at = @now
+            updated_at = {UpdatedAtExpression}
         WHERE id = ANY(@ids) AND user_id = @owner
         """;
 
     public const string DeleteCopiesSql = """
         DELETE FROM public.cards
         WHERE id = ANY(@ids) AND user_id = @owner
+        """;
+
+    /// <summary>
+    /// Exact add undo, step one: the owner's copies among <c>@ids</c>, locked in identifier
+    /// order, each with whether it is unedited since its insert. Another owner's identifier
+    /// matches nothing.
+    /// </summary>
+    public const string LockListedCopiesSql = """
+        SELECT id AS "Id", updated_at = inserted_at AS "Untouched"
+        FROM public.cards
+        WHERE id = ANY(@ids) AND user_id = @owner
+        ORDER BY id
+        FOR UPDATE
+        """;
+
+    /// <summary>Exact add undo, step two: delete the owner's listed copies that are unedited since their insert.</summary>
+    public const string DeleteUntouchedCopiesSql = """
+        DELETE FROM public.cards
+        WHERE id = ANY(@ids) AND user_id = @owner AND updated_at = inserted_at
         """;
 
     /// <summary>One multi-row insert of new copies, each with <c>quantity = 1</c> and one shared timestamp.</summary>
@@ -197,6 +235,14 @@ internal static class CollectionSql
         SELECT c.catalog_print_id AS "PrintId", pg_catalog.count(c.id) AS "Copies"
         FROM public.cards AS c
         WHERE c.user_id = @owner AND c.catalog_print_id IS NOT NULL
+        GROUP BY c.catalog_print_id
+        """;
+
+    /// <summary>The owner's copies of each listed print (<c>@prints</c>), for the owned count route.</summary>
+    public const string OwnedPrintCountsSql = """
+        SELECT c.catalog_print_id AS "PrintId", pg_catalog.count(c.id) AS "Copies"
+        FROM public.cards AS c
+        WHERE c.user_id = @owner AND c.catalog_print_id = ANY(@prints)
         GROUP BY c.catalog_print_id
         """;
 
@@ -296,6 +342,23 @@ internal static class CollectionSql
             .ToListAsync(cancellationToken);
     }
 
+    public static Task<List<CollectionPrintCountRow>> ReadOwnedPrintCountsAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> printIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(printIds);
+
+        return context.Database
+            .SqlQueryRaw<CollectionPrintCountRow>(
+                OwnedPrintCountsSql,
+                Owner(ownerId),
+                new NpgsqlParameter("prints", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = printIds.ToArray() })
+            .ToListAsync(cancellationToken);
+    }
+
     public static Task<int> UpdateCopiesAsync(
         CollectionDbContext context,
         Guid ownerId,
@@ -322,6 +385,33 @@ internal static class CollectionSql
 
         return context.Database.ExecuteSqlRawAsync(
             DeleteCopiesSql,
+            [Owner(ownerId), Ids(ids)],
+            cancellationToken);
+    }
+
+    public static Task<List<CollectionUndoRow>> LockListedCopiesAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return context.Database
+            .SqlQueryRaw<CollectionUndoRow>(LockListedCopiesSql, Owner(ownerId), Ids(ids))
+            .ToListAsync(cancellationToken);
+    }
+
+    public static Task<int> DeleteUntouchedCopiesAsync(
+        CollectionDbContext context,
+        Guid ownerId,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        return context.Database.ExecuteSqlRawAsync(
+            DeleteUntouchedCopiesSql,
             [Owner(ownerId), Ids(ids)],
             cancellationToken);
     }

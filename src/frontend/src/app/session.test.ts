@@ -13,6 +13,7 @@ import { fullPageNavigation } from '@/shared/returnNavigation'
 import { reportPrincipalChanged } from '@/shared/session'
 
 import AppShell from './AppShell.vue'
+import { ownedCountsHandler } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
 import { findSignedIn, homeReadHandlers, openAccountMenu, pressSignOut } from './shellTesting'
@@ -57,6 +58,8 @@ const server = setupServer(
     return HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_entries: 0, total_pages: 0, has_more: false, next_page: null, mode: 'browse' } })
   }),
   ...homeReadHandlers(),
+  // The collection's extras read the owner's counts on a signed-in catalog page.
+  ownedCountsHandler(),
 )
 
 /** Records an unsafe account call and answers it. */

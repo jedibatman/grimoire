@@ -1,6 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 import {
+  type FeatureExtension,
+  type FeatureExtensionSlot,
+  featureExtensionSlots,
   type FeatureManifest,
   type FeatureNavEntry,
   featureNavPlacements,
@@ -101,8 +104,28 @@ export function placeNav(
   }
 }
 
+/**
+ * Each shared extension slot's loaders across features, by order, then by feature directory; an
+ * empty list for a slot no feature fills.
+ */
+export function collectExtensions(
+  collected: readonly CollectedFeature[],
+): Record<FeatureExtensionSlot, FeatureExtension['load'][]> {
+  const slots = {} as Record<FeatureExtensionSlot, FeatureExtension['load'][]>
+  for (const slot of featureExtensionSlots) {
+    slots[slot] = collected
+      .flatMap(({ name, manifest }) => (manifest.extensions?.[slot] ?? []).map((extension) => ({ name, extension })))
+      .sort((left, right) => left.extension.order - right.extension.order || compareText(left.name, right.name))
+      .map(({ extension }) => extension.load)
+  }
+  return slots
+}
+
 export const features: readonly CollectedFeature[] = collectFeatures(modules)
 export const featureRoutes: RouteRecordRaw[] = features.flatMap(({ manifest }) => [...manifest.routes])
+/** The loaders `AppShell.vue` provides for each shared extension slot. */
+export const extensionLoaders: Readonly<Record<FeatureExtensionSlot, readonly FeatureExtension['load'][]>> =
+  collectExtensions(features)
 
 const placed = placeNav(features, shellMenuLinks)
 /** Entries placed `primary`, by order then route name. */
@@ -155,6 +178,36 @@ function* walkRoutes(
   }
 }
 
+/** The problems with one manifest's `extensions`, which is optional. */
+function extensionProblems(feature: string, extensions: unknown): string[] {
+  if (extensions === undefined) {
+    return []
+  }
+  if (!isRecord(extensions) || Array.isArray(extensions)) {
+    return [`${feature}: \`extensions\` is not an object of slot lists`]
+  }
+  const problems: string[] = []
+  for (const [slot, list] of Object.entries(extensions)) {
+    if (!(featureExtensionSlots as readonly string[]).includes(slot)) {
+      problems.push(`${feature}: an extension names an unknown slot (${slot})`)
+    } else if (!Array.isArray(list)) {
+      problems.push(`${feature}: extensions for ${slot} are not a list`)
+    } else {
+      for (const extension of list) {
+        if (
+          !isRecord(extension) ||
+          typeof extension['load'] !== 'function' ||
+          typeof extension['order'] !== 'number' ||
+          !Number.isFinite(extension['order'])
+        ) {
+          problems.push(`${feature}: an extension for ${slot} is malformed: ${JSON.stringify(extension)}`)
+        }
+      }
+    }
+  }
+  return problems
+}
+
 function claim(claims: Map<string, string[]>, key: string, feature: string): void {
   claims.set(key, [...(claims.get(key) ?? []), feature])
 }
@@ -163,8 +216,9 @@ function claim(claims: Map<string, string[]>, key: string, feature: string): voi
  * Every problem with a set of glob results: a missing or malformed manifest, a route component
  * that is not an `import()` loader, a route name or path two features declare, a navigation
  * entry that is malformed (a missing or unknown visibility or placement included), names no
- * declared route, or repeats another entry's route, or a route whose section names no navigation
- * entry. Empty when the set is sound.
+ * declared route, or repeats another entry's route, a route whose section names no navigation
+ * entry, or an extension that names an unknown slot or has no loader or numeric order. Empty when
+ * the set is sound.
  */
 export function featureProblems(found: Record<string, unknown>): string[] {
   const problems: string[] = []
@@ -207,6 +261,7 @@ export function featureProblems(found: Record<string, unknown>): string[] {
     for (const entry of manifest['nav']) {
       navEntries.push({ feature, entry })
     }
+    problems.push(...extensionProblems(feature, manifest['extensions']))
   }
 
   for (const [label, claims] of [

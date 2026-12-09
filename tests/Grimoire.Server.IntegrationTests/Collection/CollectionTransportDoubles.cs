@@ -67,6 +67,23 @@ internal static class CollectionSamples
         [CollectionFinish.Nonfoil, CollectionFinish.Foil, CollectionFinish.Etched],
         CollectionFinish.Nonfoil);
 
+    /// <summary>
+    /// <c>quantity</c> new identifiers in ordinal text order, as a create reports them: the
+    /// card's numeric or base-10 string <c>quantity</c>, else one.
+    /// </summary>
+    public static IReadOnlyList<Guid> NewCopyIds(JsonElement card)
+    {
+        var quantity = card.ValueKind == JsonValueKind.Object && card.TryGetProperty("quantity", out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.Number when value.TryGetInt32(out var number) => number,
+                JsonValueKind.String when int.TryParse(value.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) => number,
+                _ => 1
+            }
+            : 1;
+        return [.. Enumerable.Range(0, Math.Max(quantity, 1)).Select(static _ => Guid.NewGuid()).OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)];
+    }
+
     public static CollectionListResult List(CollectionSort sort) => new(
         [Priced(), Manual()],
         new CollectionListMeta(
@@ -120,6 +137,87 @@ internal sealed class ScriptedCollectionReadService : ICollectionReadService
 }
 
 /// <summary>
+/// Search reads that answer what a test scripts, by default no groups under the sample
+/// <c>meta</c>, and record what the endpoints pass them: the owner, the order, the query,
+/// and the display locale.
+/// </summary>
+internal sealed class ScriptedCollectionSearchReads : ICollectionSearchReads
+{
+    private int calls;
+
+    public Func<CollectionSort, string, CollectionListResult> Search { get; init; } =
+        static (sort, _) => CollectionSamples.List(sort) with { Cards = [] };
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, CollectionSort Sort, string Query, string Locale)> Received { get; } = new();
+
+    public Task<CollectionListResult> SearchAsync(
+        Guid owner,
+        CollectionSort sort,
+        string query,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, sort, query, displayLocale));
+        return Task.FromResult(Search(sort, query));
+    }
+}
+
+/// <summary>
+/// Owned count reads that answer what a test scripts, by default zero copies and no prints
+/// for each distinct requested identifier, and record the owner and the identifiers the
+/// endpoint passes them.
+/// </summary>
+internal sealed class ScriptedCollectionOwnedCountReads : ICollectionOwnedCountReads
+{
+    private int calls;
+
+    public Func<IReadOnlyList<Guid>, CollectionOwnedCountsResult> Answer { get; init; } =
+        static ids => new CollectionOwnedCountsResult.Counted(
+            [.. ids.Distinct().Select(static id => new CollectionOwnedCountEntry(id, 0, []))]);
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, Guid[] OracleCardIds)> Received { get; } = new();
+
+    public Task<CollectionOwnedCountsResult> GetOwnedCountsAsync(
+        Guid owner,
+        IReadOnlyList<Guid> oracleCardIds,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, [.. oracleCardIds]));
+        return Task.FromResult(Answer(oracleCardIds));
+    }
+}
+
+/// <summary>
+/// An add undo that answers what a test scripts, by default nothing removed or changed and
+/// every distinct identifier missing, and records the owner and the identifiers the endpoint
+/// passes it.
+/// </summary>
+internal sealed class RecordingCollectionAddUndo : ICollectionAddUndo
+{
+    private int calls;
+
+    public Func<IReadOnlyCollection<Guid>, CollectionUndoOutcome> Answer { get; init; } =
+        static ids => new CollectionUndoOutcome.Undone(0, 0, ids.Distinct().Count());
+
+    public int Calls => Volatile.Read(ref calls);
+
+    public ConcurrentQueue<(Guid Owner, Guid[] CopyIds)> Received { get; } = new();
+
+    public Task<CollectionUndoOutcome> UndoAddAsync(Guid owner, IReadOnlyCollection<Guid> copyIds, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Received.Enqueue((owner, [.. copyIds]));
+        return Task.FromResult(Answer(copyIds));
+    }
+}
+
+/// <summary>
 /// A mutation service that answers the scripted outcome for each kind and records what the
 /// endpoints pass it. The card is recorded as raw JSON only to assert what reached it.
 /// </summary>
@@ -138,13 +236,19 @@ internal sealed class ScriptedCollectionMutationService : ICollectionMutationSer
 
     public ConcurrentQueue<(string Kind, Guid Owner, Guid? CardId, string? Card, string Transport, string? Locale)> Received { get; } = new();
 
-    public Task<CollectionMutationOutcome> CreateAsync(
+    /// <summary>A created group with no scripted <c>AddedCopyIds</c> reports <c>quantity</c> new identifiers, as a create does.</summary>
+    public async Task<CollectionMutationOutcome> CreateAsync(
         Guid ownerId,
         JsonElement card,
         string transport,
         string displayLocale,
-        CancellationToken cancellationToken) =>
-        Answer("create", ownerId, null, card.GetRawText(), transport, displayLocale);
+        CancellationToken cancellationToken)
+    {
+        var outcome = await Answer("create", ownerId, null, card.GetRawText(), transport, displayLocale);
+        return outcome is CollectionMutationOutcome.Succeeded { AddedCopyIds.Count: 0 } created
+            ? created with { AddedCopyIds = CollectionSamples.NewCopyIds(card) }
+            : outcome;
+    }
 
     public Task<CollectionMutationOutcome> UpdateAsync(
         Guid ownerId,
@@ -186,7 +290,7 @@ internal sealed class ScriptedCollectionMutationService : ICollectionMutationSer
 /// <c>card</c> member's type. It groups by name, finish, condition, and notes only and
 /// values nothing, which is all the transport suites need.
 /// </summary>
-internal sealed class InMemoryCollectionServices : ICollectionReadService, ICollectionMutationService
+internal sealed class InMemoryCollectionServices : ICollectionReadService, ICollectionSearchReads, ICollectionMutationService
 {
     private readonly Lock sync = new();
     private readonly Dictionary<Guid, Group> groups = [];
@@ -245,6 +349,28 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
         }
     }
 
+    /// <summary>The list, narrowed to the groups whose name, set code, or notes contain <paramref name="query"/>; the meta counts every group.</summary>
+    public async Task<CollectionListResult> SearchAsync(
+        Guid owner,
+        CollectionSort sort,
+        string query,
+        string displayLocale,
+        CancellationToken cancellationToken)
+    {
+        var list = await ListAsync(owner, sort, displayLocale, cancellationToken);
+        var needle = query.ToLowerInvariant();
+        return list with
+        {
+            Cards =
+            [
+                .. list.Cards.Where(card => Contains(card.Name, needle) || Contains(card.SetCode, needle) || Contains(card.Notes, needle))
+            ]
+        };
+
+        static bool Contains(string? field, string needle) =>
+            field is not null && field.ToLowerInvariant().Contains(needle, StringComparison.Ordinal);
+    }
+
     public Task<CollectionItemResult?> GetAsync(
         Guid ownerId,
         Guid cardId,
@@ -288,7 +414,10 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
             var id = existing.Value is null ? Guid.NewGuid() : existing.Key;
             var group = existing.Value is null ? candidate : existing.Value with { Copies = existing.Value.Copies + quantity };
             groups[id] = group;
-            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(id, group)));
+            return Task.FromResult<CollectionMutationOutcome>(new CollectionMutationOutcome.Succeeded(Summary(id, group))
+            {
+                AddedCopyIds = CollectionSamples.NewCopyIds(card),
+            });
         }
     }
 

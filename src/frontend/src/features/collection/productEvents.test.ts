@@ -17,9 +17,11 @@ import {
   boltPrintId,
   collectionCard,
   collectionPrint,
+  createResponse,
   itemResponse,
   listResponse,
   manualCard,
+  ownedCountsHandler,
 } from '@/app/collectionFixtures'
 import { createAppRouter } from '@/app/router'
 import { loadRouteViews, loadShellSlots } from '@/app/routeViews'
@@ -77,7 +79,7 @@ const server = setupServer(
   http.post(cardsUrl, () => {
     const created = manualCard({ id: createdId, copy_count: 4, quantity: 1 })
     groups = [...groups, created]
-    return HttpResponse.json(created, { status: 201 })
+    return HttpResponse.json(createResponse(created), { status: 201 })
   }),
   http.patch(cardUrl, ({ params }) => {
     const found = groups.find((group) => group.id === params['id'])
@@ -96,6 +98,8 @@ const server = setupServer(
   http.get('/app-api/catalog/mtg/filter-options', () => HttpResponse.json({ data: filterOptions() })),
   // The catalog detail reads rules support beside the card.
   http.get('/app-api/catalog/mtg/cards/:id/rules-support', () => HttpResponse.json({ data: cardSupport() })),
+  // The collection's extras read the owner's counts on the catalog pages.
+  ownedCountsHandler(),
 )
 
 // Every lazy module these tests render, loaded while Vitest collects this file, outside every test

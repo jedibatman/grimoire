@@ -1,4 +1,5 @@
 using System.Reflection;
+using Grimoire.Server.Features.Analytics.Internal.Rules;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -134,6 +135,39 @@ public sealed partial class DiagnosticEventRegistryTests
         }
 
         Assert.Equal(identifiers.Order(), seenIdentifiers.Order());
+    }
+
+    /// <summary>
+    /// Every event name and surface the product-event rule accepts is logged as itself, so the
+    /// recorded event's token arrays and the rule's vocabulary change together.
+    /// </summary>
+    [Fact]
+    public void AnalyticsProductEventRecordedLogsEveryAcceptedEventAndSurface()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Analytics");
+        var accepted = AnalyticsProductEventVocabulary.AllowedSurfaces
+            .SelectMany(static pair => pair.Value.Select(surface => (EventName: pair.Key, Surface: surface)))
+            .OrderBy(static pair => pair.EventName, StringComparer.Ordinal)
+            .ThenBy(static pair => pair.Surface, StringComparer.Ordinal)
+            .ToList();
+        Assert.Contains(("collection_add_undone", "quick_add"), accepted);
+        Assert.Contains(("collection_add_undone", "catalog_show"), accepted);
+        Assert.Contains(("collection_card_created", "quick_add"), accepted);
+
+        foreach (var (eventName, surface) in accepted)
+        {
+            DiagnosticEvents.AnalyticsProductEventRecorded(logger, eventName, surface, "desktop", null, null, 1.5);
+        }
+
+        Assert.Equal(
+            accepted.Select(static pair => $"eventName={pair.EventName} surface={pair.Surface} "),
+            logs.Entries.Select(static entry =>
+            {
+                var start = entry.Message.IndexOf("eventName=", StringComparison.Ordinal);
+                var end = entry.Message.IndexOf("deviceClass=", StringComparison.Ordinal);
+                return entry.Message[start..end];
+            }));
     }
 
     /// <summary>The analytics wrappers reduce every value outside its closed set to a token.</summary>

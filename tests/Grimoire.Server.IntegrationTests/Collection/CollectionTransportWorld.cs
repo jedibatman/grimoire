@@ -77,7 +77,7 @@ internal sealed partial class InMemoryCollectionTransportWorld : CollectionTrans
     public InMemoryCollectionTransportWorld()
     {
         services = new InMemoryCollectionServices();
-        host = CollectionTransportTestHost.Create(reads: services, mutationService: services);
+        host = CollectionTransportTestHost.Create(reads: services, mutationService: services, searchReads: services);
         client = host.CreateClient();
     }
 

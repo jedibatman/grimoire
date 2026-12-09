@@ -32,3 +32,38 @@ internal interface ICollectionReadService
         string displayLocale,
         CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The browser list narrowed by search text. Callers have already passed the collection gate
+/// and bound a non-blank, trimmed query; the owner is always the caller's own user id.
+/// </summary>
+internal interface ICollectionSearchReads
+{
+    /// <summary>
+    /// The groups whose card name, set code, or notes contain <paramref name="query"/>, both
+    /// sides lower-cased by the invariant culture and compared ordinally, in the requested
+    /// order; the <c>meta</c> describes the whole collection, as <see cref="ICollectionReadService.ListAsync"/> does.
+    /// </summary>
+    Task<CollectionListResult> SearchAsync(
+        Guid owner, CollectionSort sort, string query, string displayLocale, CancellationToken cancellationToken);
+}
+
+/// <summary>The owner's copies per requested Oracle card and per print of it.</summary>
+internal interface ICollectionOwnedCountReads
+{
+    Task<CollectionOwnedCountsResult> GetOwnedCountsAsync(
+        Guid owner, IReadOnlyList<Guid> oracleCardIds, CancellationToken cancellationToken);
+}
+
+/// <summary>Owned counts, or the collection-unavailable outcome with its state.</summary>
+internal abstract record CollectionOwnedCountsResult
+{
+    private CollectionOwnedCountsResult()
+    {
+    }
+
+    /// <summary>One entry per distinct requested identifier, in request order.</summary>
+    public sealed record Counted(IReadOnlyList<CollectionOwnedCountEntry> Entries) : CollectionOwnedCountsResult;
+
+    public sealed record Unavailable(CollectionState State) : CollectionOwnedCountsResult;
+}

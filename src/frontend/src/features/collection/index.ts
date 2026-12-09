@@ -1,7 +1,12 @@
 import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
-import type { CatalogListContextSlotProps, CatalogPrintActionSlotProps } from '@/shared/catalogExtensions'
+import type {
+  CatalogListContextSlotProps,
+  CatalogPrintActionSlotProps,
+  CatalogPrintExtrasSlotProps,
+  CatalogResultExtrasSlotProps,
+} from '@/shared/catalogExtensions'
 import type { FeatureManifest } from '@/shared/featureManifest'
 
 /**
@@ -30,6 +35,12 @@ export const collectionRoutes: RouteRecordRaw[] = [
     meta: { title: 'Import Cards', navSection: 'collection', requiresSession: true },
   },
   {
+    path: '/cards/quick-add',
+    name: 'collection-quick-add',
+    component: () => import('./CollectionQuickAddView.vue'),
+    meta: { title: 'Quick Add', navSection: 'collection', requiresSession: true },
+  },
+  {
     path: '/cards/:id',
     name: 'collection-card',
     component: () => import('./CollectionDetailView.vue'),
@@ -43,10 +54,27 @@ export const collectionRoutes: RouteRecordRaw[] = [
   },
 ]
 
-/** This feature's routes and navigation entries, collected by `src/app/features.ts`. */
+/** The result-extras component: the owner's copies of a catalog result's card. */
+function loadCatalogOwnedChip(): Promise<Component<CatalogResultExtrasSlotProps>> {
+  return import('./CatalogOwnedChip.vue').then((module) => module.default as Component<CatalogResultExtrasSlotProps>)
+}
+
+/** The print-extras component: the owner's copies of a catalog print, with Add One. */
+function loadCatalogPrintOwnership(): Promise<Component<CatalogPrintExtrasSlotProps>> {
+  return import('./CatalogPrintOwnership.vue').then((module) => module.default as Component<CatalogPrintExtrasSlotProps>)
+}
+
+/**
+ * This feature's routes, navigation entries, and the components it adds to the catalog's
+ * extension slots, collected by `src/app/features.ts`.
+ */
 export const feature: FeatureManifest = {
   routes: collectionRoutes,
   nav: [{ label: 'Collection', to: { name: 'collection' }, visibility: 'signedIn', placement: 'primary', order: 10 }],
+  extensions: {
+    catalogResultExtras: [{ order: 10, load: loadCatalogOwnedChip }],
+    catalogPrintExtras: [{ order: 10, load: loadCatalogPrintOwnership }],
+  },
 }
 
 /** The list-context slot: add contexts, the opened-set selector, and the manual-entry fallback. */

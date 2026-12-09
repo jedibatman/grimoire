@@ -4,11 +4,14 @@ import { dirname, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { RouteRecordRaw } from 'vue-router'
 
-import { featureNavPlacements, featureNavVisibilities } from '@/shared/featureManifest'
+import { featureExtensionSlots, featureNavPlacements, featureNavVisibilities } from '@/shared/featureManifest'
 
 import {
+  collectExtensions,
   collectFeatures,
+  extensionLoaders,
   featureProblems,
+  features,
   featureRoutes,
   type MenuItem,
   menuNav,
@@ -28,6 +31,10 @@ const loader = () => Promise.resolve({})
 
 function manifest(routes: unknown[], nav: unknown[] = []) {
   return { feature: { routes, nav } }
+}
+
+function extending(extensions: unknown) {
+  return { feature: { routes: [], nav: [], extensions } }
 }
 
 describe('feature collection', () => {
@@ -225,7 +232,7 @@ describe('feature collection', () => {
       names.sort()
     }
     expect(sections).toEqual({
-      collection: ['collection-card', 'collection-edit', 'collection-import', 'collection-new'],
+      collection: ['collection-card', 'collection-edit', 'collection-import', 'collection-new', 'collection-quick-add'],
       decks: ['deck', 'deck-edit', 'deck-new', 'playtest'],
       catalog: ['catalog-card', 'catalog-print'],
       'rules-support': ['rules-support-format'],
@@ -278,6 +285,88 @@ describe('feature collection', () => {
         '../features/one/index.ts': manifest([{ path: '/one', name: 'one', component: { name: 'OneView' } }]),
       }),
     ).toEqual(['one: route /one has a component that is not an import() loader'])
+  })
+})
+
+describe('feature extensions', () => {
+  it('names the three shared extension slots', () => {
+    expect(featureExtensionSlots).toEqual(['catalogResultExtras', 'catalogPrintExtras', 'collectionCardActions'])
+  })
+
+  it('fills a slot from two features by order, then by feature directory, without editing the shell', () => {
+    const first = () => Promise.resolve({})
+    const second = () => Promise.resolve({})
+    const third = () => Promise.resolve({})
+    const collected = collectFeatures({
+      '../features/zeta/index.ts': { feature: { routes: [], nav: [], extensions: { catalogResultExtras: [{ order: 20, load: third }] } } },
+      '../features/alpha/index.ts': {
+        feature: {
+          routes: [],
+          nav: [],
+          extensions: {
+            catalogResultExtras: [
+              { order: 20, load: second },
+              { order: 10, load: first },
+            ],
+          },
+        },
+      },
+    })
+    expect(collectExtensions(collected)).toEqual({
+      catalogResultExtras: [first, second, third],
+      catalogPrintExtras: [],
+      collectionCardActions: [],
+    })
+  })
+
+  it('holds an empty list for every slot no manifest fills', () => {
+    expect(
+      collectExtensions(collectFeatures({ '../features/one/index.ts': { feature: { routes: [], nav: [] } } })),
+    ).toEqual({ catalogResultExtras: [], catalogPrintExtras: [], collectionCardActions: [] })
+
+    expect(Object.keys(extensionLoaders)).toEqual([...featureExtensionSlots])
+    for (const slot of featureExtensionSlots) {
+      const filled = features.some(({ manifest }) => (manifest.extensions?.[slot]?.length ?? 0) > 0)
+      if (!filled) {
+        expect(extensionLoaders[slot], slot).toEqual([])
+      }
+    }
+  })
+
+  it('accepts sound extensions', () => {
+    expect(
+      featureProblems({
+        '../features/one/index.ts': extending({
+          catalogResultExtras: [{ order: 10, load: loader }],
+          catalogPrintExtras: [],
+        }),
+      }),
+    ).toEqual([])
+  })
+
+  it('refuses an extension for an unknown slot, naming the feature', () => {
+    expect(
+      featureProblems({
+        '../features/one/index.ts': extending({ catalogFooter: [{ order: 10, load: loader }] }),
+      }),
+    ).toEqual(['one: an extension names an unknown slot (catalogFooter)'])
+  })
+
+  it('refuses an extension with no loader or no numeric order, and extensions that are not slot lists', () => {
+    const problems = featureProblems({
+      '../features/one/index.ts': extending({
+        catalogPrintExtras: [{ order: 10 }, { order: '10', load: loader }, { order: Number.NaN, load: loader }, { order: 10, load: {} }],
+      }),
+      '../features/two/index.ts': extending([]),
+      '../features/three/index.ts': extending({ collectionCardActions: { order: 10, load: loader } }),
+    })
+    expect(problems).toHaveLength(6)
+    expect(problems[0]).toMatch(/^one: an extension for catalogPrintExtras is malformed: \{"order":10\}$/)
+    expect(problems[1]).toMatch(/^one: an extension for catalogPrintExtras is malformed: .*"order":"10"/)
+    expect(problems[2]).toMatch(/^one: an extension for catalogPrintExtras is malformed/)
+    expect(problems[3]).toMatch(/^one: an extension for catalogPrintExtras is malformed/)
+    expect(problems[4]).toBe('three: extensions for collectionCardActions are not a list')
+    expect(problems[5]).toBe('two: `extensions` is not an object of slot lists')
   })
 })
 
