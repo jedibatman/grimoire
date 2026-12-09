@@ -427,6 +427,10 @@ function onKeydown(event: KeyboardEvent): void {
       return
     case 'Enter':
       event.preventDefault()
+      // A held Enter repeats; only the press itself adds.
+      if (event.repeat) {
+        return
+      }
       if (event.shiftKey) {
         openFullForm()
       } else {
@@ -480,6 +484,8 @@ async function undo(row: LogRow): Promise<void> {
     return
   }
   row.undoing = true
+  // Cleared now, so a repeated failure is said again when it returns.
+  status.value = ''
   const subject = `${row.entry.print.name} (${printLabel(row.entry.print)})`
   const outcome = await undoAdd(row.entry)
   row.undoing = false

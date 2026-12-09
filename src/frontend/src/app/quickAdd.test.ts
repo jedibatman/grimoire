@@ -107,6 +107,8 @@ let failSearches: Record<string, number> = {}
 let undos: unknown[] = []
 /** What the next undo does with the copies it names. */
 let undoResult: 'removed' | 'changed' | 'missing' | 'error' = 'removed'
+/** When set, the next undo waits for it before answering. */
+let holdUndo: Promise<void> | null = null
 let events: Record<string, unknown>[] = []
 
 function problemResponse(status: number, type: string, extra: Record<string, unknown> = {}) {
@@ -174,6 +176,11 @@ const server = setupServer(
   http.post(undoUrl, async ({ request }) => {
     const body = (await request.json()) as { copy_ids: string[] }
     undos.push(body)
+    const hold = holdUndo
+    holdUndo = null
+    if (hold) {
+      await hold
+    }
     if (undoResult === 'error') {
       return problemResponse(409, 'urn:grimoire:problem:collection-conflict')
     }
@@ -235,6 +242,7 @@ beforeEach(() => {
   failSearches = {}
   undos = []
   undoResult = 'removed'
+  holdUndo = null
   events = []
 })
 afterEach(() => {
@@ -820,4 +828,44 @@ describe('Quick Add page', () => {
     await waitFor(() => expect(creates).toHaveLength(1))
     expect(creates[0]?.card['catalog_print_id']).toBe(m10VariantId)
   })
+
+  it('ignores a held Enter’s repeats, and the next press still adds one copy', async () => {
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    input.focus()
+    await typeAndWait(input, 'counter', counterOption)
+    await press(input, 'Enter', { repeat: true })
+    await press(input, 'Enter', { repeat: true })
+    await pause(50)
+    expect(creates).toEqual([])
+
+    await press(input, 'Enter')
+    await waitFor(() => expect(logRows()).toHaveLength(1))
+    await pause(50)
+    expect(creates).toHaveLength(1)
+  })
+
+  it('clears the status line when an Undo starts, so a repeated failure is said again', async () => {
+    undoResult = 'error'
+    let release = () => {}
+    await renderApp('/cards/quick-add')
+    const input = await field()
+    await typeAndWait(input, 'bolt', boltOption)
+    await press(input, 'Enter')
+    await waitFor(() => expect(logRows()).toHaveLength(1))
+    const undo = screen.getByRole('button', { name: 'Undo Lightning Bolt M10 #146' })
+    const failure = 'The copy of Lightning Bolt (M10 #146) could not be removed. Remove it from the collection page.'
+    await fireEvent.click(undo)
+    await waitFor(() => expect(statusLine()).toBe(failure))
+
+    holdUndo = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await fireEvent.click(undo)
+    await waitFor(() => expect(undos).toHaveLength(2))
+    expect(statusLine()).toBe('')
+    release()
+    await waitFor(() => expect(statusLine()).toBe(failure))
+  })
 })
+
