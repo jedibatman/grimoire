@@ -683,12 +683,13 @@ The application SHALL record product events through `POST /app-api/analytics/eve
 | --- | --- | --- |
 | `collection_add_context_selected` | `collection_index`, `catalog_index` | acquisition context required |
 | `pack_set_selected` | `catalog_index` | acquisition context stored as `pack` |
-| `collection_card_created` | `card_form`, `catalog_show` | acquisition context optional |
+| `collection_card_created` | `card_form`, `catalog_show`, `quick_add` | acquisition context optional |
+| `collection_add_undone` | `quick_add`, `catalog_show` | acquisition context optional |
 | `repeat_maintenance_saved` | `card_form` | acquisition context optional |
 | `value_surface_engaged` | `collection_index`, `card_show` | value intent required; acquisition context optional |
 
 - **Normalization:** device class SHALL normalize to `mobile`, `tablet`, `desktop`, or `unknown`, with any other value stored as `unknown`; acquisition context to `single_card`, `pack`, `manual`, or none; value intent to `collection_overview`, `highest_value_sort`, `card_detail`, or none.
-- **Metadata:** only typed metadata members SHALL be stored, under snake_case keys: `from` (`catalog_index`), `setCode` as `set_code` (trimmed, uppercased, 1–32 characters), `cardId` as `card_id`, `catalogPrintId` as `catalog_print_id` (JSON `null` when absent), `quantity` (the whole group's copy count, positive), `saveMode` as `save_mode` (`save` or `save_and_add_another`, default `save`), and `sort` (`value_desc`). Unknown metadata members MUST be dropped.
+- **Metadata:** only typed metadata members SHALL be stored, under snake_case keys: `from` (`catalog_index`), `setCode` as `set_code` (trimmed, uppercased, 1–32 characters), `cardId` as `card_id`, `catalogPrintId` as `catalog_print_id` (JSON `null` when absent), `quantity` (the whole group's copy count, positive), `saveMode` as `save_mode` (`save`, `save_and_add_another`, or `add_one`, default `save`), and `sort` (`value_desc`). Unknown metadata members MUST be dropped. `collection_add_undone` SHALL store no metadata.
 - **Refusal:** an unknown event name, a surface not allowed for the event, a missing required context, or an invalid known metadata value MUST answer `400` validation naming the field and store nothing. A body over 4 KiB MUST answer `413`. While the analytics gate fails the route MUST answer `503` `analytics-unavailable`.
 - **Success:** an accepted event MUST answer `204` and record a non-payload diagnostic carrying only its categorical fields.
 
@@ -707,9 +708,14 @@ The application SHALL record product events through `POST /app-api/analytics/eve
 - **WHEN** a user saves a new card from the card form reached in the manual add context, and the page posts `collection_card_created` with `acquisitionContext` `manual`
 - **THEN** the stored event has acquisition context `manual`
 
+#### Scenario: Record a quick add and its undo
+
+- **WHEN** a user posts `collection_card_created` on `quick_add` with `saveMode` `add_one` and `quantity` 2, and then `collection_add_undone` on `quick_add`
+- **THEN** both events are stored, the first with `save_mode` `add_one` and `quantity` 2, the second with no metadata
+
 #### Scenario: Refuse a surface the event does not allow
 
-- **WHEN** a user posts `pack_set_selected` on `card_show`
+- **WHEN** a user posts `pack_set_selected` on `card_show`, or `collection_add_undone` on `card_form`
 - **THEN** the response is `400` naming `surface`, and no event is stored
 
 #### Scenario: Ignore a body-supplied owner

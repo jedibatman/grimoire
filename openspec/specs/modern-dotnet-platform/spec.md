@@ -294,7 +294,7 @@ The application SHALL use eight separately owned database contexts, all connecte
 
 ### Requirement: Collection Feature And Collection Table
 
-The application backend SHALL implement the collection in one `Collection` feature with one collection service serving two transports: `/api/v1/cards/**` for bearer clients, under the `cards:read` and `cards:write` scope policies and the public `errors` envelope, `/app-api/collection/cards/**` for the Vue application, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. The same feature SHALL serve the browser-only import routes `/app-api/collection/import/**`, which have no bearer transport, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. Both card transports MUST take the owner only from the current-user contract and MUST return identical card representations. The feature MUST reach catalog data only through published Catalog contracts; for an import, the print lookup contract SHALL resolve every requested print identifier and every requested set-code-and-collector-number pair, and the import resolver's reference lock SHALL hold every referenced print against concurrent removal, each with a bounded number of queries independent of the row count. The feature SHALL publish a collection reader contract, a post-commit mutation observer contract whose failures never undo a committed mutation, and an owned-copy count contract for the deck report.
+The application backend SHALL implement the collection in one `Collection` feature with one collection service serving two transports: `/api/v1/cards/**` for bearer clients, under the `cards:read` and `cards:write` scope policies and the public `errors` envelope, `/app-api/collection/cards/**` for the Vue application, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. The same feature SHALL serve the browser-only import routes `/app-api/collection/import/**`, the owned count route `GET /app-api/collection/owned-counts`, and the exact add undo route `POST /app-api/collection/undo-add`, which have no bearer transport, under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details. Both card transports MUST take the owner only from the current-user contract and MUST return identical card representations; the browser create MAY carry the inserted copy identifiers and the print's copy count beside its representation. The feature MUST reach catalog data only through published Catalog contracts; for an import, the print lookup contract SHALL resolve every requested print identifier and every requested set-code-and-collector-number pair, and the import resolver's reference lock SHALL hold every referenced print against concurrent removal, each with a bounded number of queries independent of the row count. For the owned count route, a catalog contract named for the collection SHALL answer every print of the requested Oracle cards in one query. The feature SHALL publish a collection reader contract, a post-commit mutation observer contract whose failures never undo a committed mutation, and an owned-copy count contract for the deck report.
 
 - **Mapping:** the feature SHALL map `public.cards` in its own database context, excluded from EF Core migrations.
 - **Manifest:** an exact collection shape manifest, version 1, SHALL describe `public.cards`: every column, type, default, and nullability; the `user_id` key to `users` with `ON DELETE CASCADE`; the `catalog_print_id` key to `catalog_prints` with `ON DELETE SET NULL`; and the exact `cards_*` constraint and index names.
@@ -352,6 +352,16 @@ The application backend SHALL implement the collection in one `Collection` featu
 
 - **WHEN** a bearer client calls `POST /api/v1/cards/import/preview`
 - **THEN** no import route answers it, and the import is reachable only through `/app-api/collection/import/**` with an authenticated session
+
+#### Scenario: Lookup and undo routes have no bearer transport
+
+- **WHEN** a bearer client calls `GET /api/v1/cards/owned-counts` or `POST /api/v1/cards/undo-add`
+- **THEN** no owned count or undo route answers it, and both are reachable only under `/app-api/collection/` with an authenticated session
+
+#### Scenario: Count owned prints with one catalog query
+
+- **WHEN** the owned count route is asked for 50 Oracle cards
+- **THEN** the collection's catalog contract answers their prints with one catalog query, and the owner's copies are counted with one more
 
 #### Scenario: Resolve a maximum-size import with bounded catalog queries
 
