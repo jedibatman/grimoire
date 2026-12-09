@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.Server/Features/Decks/**",
     "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs",
