@@ -270,7 +270,6 @@ The app has no shared component library. The global classes below live in `src/f
 - `aria-invalid="true"` gives the control a `--danger` border, which stays while the pointer is over it. A read-only input has a dashed border and muted text.
 - A field is a `.field` wrapper holding a `label`, the control, an optional `.field-hint`, and a `.field-error` linked with `aria-describedby`.
 - A box for a pasted list keeps the shared look and uses `--font-mono`.
-- A search match inside the collection list is a `mark` with the class `search-match`, in the filled-button pair (`--accent` behind `--on-accent`), and in the system `Mark` and `MarkText` colours under forced colours.
 
 ### Comboboxes
 
@@ -298,7 +297,11 @@ The app has no shared component library. The global classes below live in `src/f
 
 - An owned count is a pill from `src/frontend/src/features/collection/OwnedCount.vue`. A held count reads "Owned: {n}" in link colour with an accent border and links to the collection search for the card; a count of zero reads "Not Owned" as muted text.
 - It shows nothing while the count loads, when the read fails, and while the collection is unavailable, so it never says "Not Owned" for a count it does not know.
-- A catalog result counts the Oracle card's copies. A catalog detail print row and the featured print count that print's copies, sit outside the row's link, and add a secondary Add One button. Quick Add's options show the same text as plain text, never a link.
+- A catalog result counts the Oracle card's copies. A catalog detail print row and the featured print count that print's copies, sit outside the row's link, and add a secondary Add One button. The Add One shows only with a known count. Quick Add's options show the same text as plain text, never a link.
+
+### Search Matches
+
+- A search match in the collection list is a `mark` with the class `search-match`, styled in `src/frontend/src/features/collection/HighlightedText.vue` rather than the global styles: the filled-button pair (`--accent` behind `--on-accent`), and the system `Mark` and `MarkText` colours under forced colours.
 
 ### Dialogs
 
