@@ -94,6 +94,14 @@ Build on `change/fix-dotnet-crypto-advisory/1`, cut from `main` at `fcd86b57`, 2
 - `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports no vulnerable package in any of the six projects.
 - `git grep -n -i -E "NuGetAudit|NU190[1-4]|NoWarn|WarningsNotAsErrors"` outside `openspec/` finds only the property lists in `tests/Grimoire.GameRules.Tests/Architecture/LibraryProjectTests.cs` and three test method names containing `NoWarning`: no audit setting anywhere.
 
+Gate on the build commit `7f80c133`, 2026-12-14 (task 3.1):
+
+- `pnpm validate` passed end to end in one run, 8m24s wall time, starting at a 1-minute load of 4.45 (15-minute load 22.80, from other work on the machine). Every prefix step passed, `dotnet format --verify-no-changes` (whose restore failed on `main`) included. `Grimoire.GameRules.Tests` 1,710 passed, `Grimoire.Server.IntegrationTests` 5,173 passed, `Grimoire.Server.Tests` 445 passed, with 0 failed and only the explicit tests not run. The frontend check and e2e lane, script tests, the four EF model checks, the image build on the new base images, and the clean-volume stack start, verify, and restart gates passed. The run's summary flagged the frontend and stack lanes as slower than their baselines (+33% and +27%), consistent with the load.
+- `docker run --rm --entrypoint dotnet grimoire-validate:local --list-runtimes` lists `Microsoft.AspNetCore.App 11.0.1` and `Microsoft.NETCore.App 11.0.1`.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: 6 committed changed paths, all inside the declared set.
+
+Glossary performance check, 2026-12-14 (task 3.2), on a clean `grimoire-validate` stack with the committed seed bootstrapped, the owner's 2026-11-06 edition ingested (3,339 rules, 157 headings), and `db` and `web` limited to 2 CPUs and 2 GiB: `node scripts/perf/glossary/perf.mjs --only first-list` passed. The three restart rounds' `1510` snapshot builds took 4,180, 4,120, and 4,146 ms for 33,383 cards, about 4 seconds as the operations guide expects. A fourth entry, 39,454 ms, is the build started by the manual `web` restart before the client ran, under a 1-minute load near 20, which the guide says does not count. First reads took 3,726, 3,644, and 3,607 ms against the 5,000 ms budget, in line with the README's 3,536 to 3,632 ms. The stack was stopped afterwards.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
