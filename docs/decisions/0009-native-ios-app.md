@@ -1,8 +1,9 @@
 # 0009. Native iOS App
 
 - Status: Accepted
-- Current state: Not current
+- Current state: Current
 - Date: 2026-12-08
+- Current since: 2026-12-14
 - Related: [decision record 0001](0001-scryfall-current-catalog-source.md), [decision record 0003](0003-vue-frontend.md), [decision record 0006](0006-local-rule-text-in-the-app.md), [Per-Copy Persistence And Exact Grouping](../../openspec/specs/collection-management/spec.md#requirement-per-copy-persistence-and-exact-grouping), [Full Default-Cards Dataset Selection](../../openspec/specs/catalog-management/spec.md#requirement-full-default-cards-dataset-selection), [add-app-icons archive](../../openspec/changes/archive/2026-12-08-add-app-icons/design.md)
 
 ## Context
@@ -63,11 +64,9 @@ This decision does not cover decks on the phone, entries for games other than Ma
 - iOS stays outside CI and `pnpm validate`. Linux runners have no Xcode, and CI minutes are metered. The Node tests under `scripts/ios/` need no Xcode, so they still run in `pnpm test:scripts`. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` before it merges.
 - The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data. Until change 4's backup export lands, nothing outside the app holds a copy.
 
-## Becomes Current When
+## Became Current
 
-`add-ios-app-foundation` is merged and archived, so the app shell, its stores, and the repository rules exist on `main`.
-
-When that is so, this record's current state changes in place with a dated line.
+[`add-ios-app-foundation`](../../openspec/changes/archive/2026-12-14-add-ios-app-foundation/design.md) was merged and archived on 2026-12-14, so the app shell, its stores, and the repository rules exist on `main`; the [`ios-application` spec](../../openspec/specs/ios-application/spec.md) holds its requirements.
 
 ## Reassessment Trigger
 

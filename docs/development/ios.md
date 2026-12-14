@@ -112,7 +112,7 @@ In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts th
 
 ## User Database Migrations
 
-The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules:
+The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules, which [Append-Only User Database Migrations](../../openspec/specs/ios-application/spec.md#requirement-append-only-user-database-migrations) states as requirements:
 
 - A migration is one file, `Migrations/Migration<NNNN><Name>.swift` in `GrimoireData`, with identifier `<NNNN>_<snake_name>`, and one line in the ordered list in `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`. That list is the one file iPhone changes share to register a migration; each change appends only its own lines.
 - Each change takes its own block of ten identifiers, named in its design and in the list's comment, so changes built at the same time never reuse one. This app's first change uses `0001` to `0009`. A migration registered before ones already applied is still applied, and the others are not run again.
@@ -124,7 +124,7 @@ The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, bo
 
 ## Usage Log
 
-The app records named events in its Usage Log on the phone. Nothing leaves the phone unless you export it.
+The app records named events in its Usage Log on the phone. Nothing leaves the phone unless you export it. [Local Usage Log](../../openspec/specs/ios-application/spec.md#requirement-local-usage-log), [Usage Event Contract](../../openspec/specs/ios-application/spec.md#requirement-usage-event-contract), and [Usage Log Export And Clear](../../openspec/specs/ios-application/spec.md#requirement-usage-log-export-and-clear) hold the requirements.
 
 - An event's payload holds only whole numbers, finite numbers, booleans, and tokens from a fixed list declared with the event: no card names, searches, notes, or other free text. `EventPayload` has no setter for a string.
 - Only the app target records events, always through `AppModel.record(_:)`. No package other than `GrimoireEvents` itself depends on `GrimoireEvents`; `scripts/ios/package-graph.test.mjs` checks that.

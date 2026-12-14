@@ -30,7 +30,7 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 - **THEN** the generated document governs the wire syntax and the prose is corrected
 
 ### Requirement: Honest Implemented-State And Local-Topology Status
-`README.md` and `docs/architecture.md` SHALL describe the one application the repository contains: its runtime, its database, its local topology, and its implemented scope, in the application's own terms and without describing an earlier implementation. Documents SHALL state the local-only scope: no hosted environment, deployment pipeline, or external users, and CI validates without deploying. Accepted or planned work SHALL NOT be described as implemented; a capability that exists only as an approved or pending OpenSpec change SHALL be described as not implemented. A change that alters implemented behavior, topology, commands, recovery steps, or implemented scope SHALL update the owning current document in the same slice. Current documents SHALL describe host-local download caches as non-authoritative data that is refilled on demand from the provider's current bulk file, never as a bootstrap or recovery input.
+`README.md` and `docs/architecture.md` SHALL describe the applications the repository contains, the web application and the native iPhone app under `src/ios`: each one's runtime, its storage, its local topology or install path, and its implemented scope, in the application's own terms and without describing an earlier implementation. Documents SHALL state the local-only scope: no hosted environment, deployment pipeline, app store distribution, or external users; the iPhone app is installed only from Xcode with the owner's own signing; and CI validates without deploying. Accepted or planned work SHALL NOT be described as implemented; a capability that exists only as an approved or pending OpenSpec change SHALL be described as not implemented. A change that alters implemented behavior, topology, commands, recovery steps, or implemented scope SHALL update the owning current document in the same slice. Current documents SHALL describe host-local download caches as non-authoritative data that is refilled on demand from the provider's current bulk file, never as a bootstrap or recovery input.
 
 #### Scenario: A capability is planned but not implemented
 - **WHEN** a capability exists only as an approved or pending OpenSpec change
@@ -47,6 +47,10 @@ When a current document conflicts with a synced main spec or a generated OpenAPI
 #### Scenario: A reader asks what is running locally
 - **WHEN** a reader opens `README.md`
 - **THEN** it names the application's local origin, database, Compose project, and implemented scope without implying a hosted service
+
+#### Scenario: A reader asks how the iPhone app runs
+- **WHEN** a reader opens `README.md` or `docs/architecture.md`
+- **THEN** they learn that the iPhone app lives under `src/ios`, is installed from Xcode with the owner's own signing, keeps its data on the phone, and which of its tools are built and which are not
 
 ### Requirement: Relevance-Based History
 Current documents SHALL contain only information a reader needs to understand, run, or change the current repository. They SHALL NOT contain plan or work ledgers, milestone, slice, or task identifiers, review logs, progress narratives, or dated counts and measurements, except where the date is part of the fact, such as a decision date or a pinned version. History SHALL remain in Git and authentic OpenSpec archives, and the repository SHALL NOT keep a `docs/archive` directory or recreate a retired planning corpus.
