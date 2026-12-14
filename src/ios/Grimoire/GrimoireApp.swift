@@ -1,0 +1,56 @@
+// The app's composition (design, Interfaces, "App Model"): one AppModel for the process,
+// launched from the root view's task and told about each scene phase change.
+import GrimoireData
+import GrimoireEvents
+import SwiftUI
+
+@main
+struct GrimoireApp: App {
+    @State private var appModel: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        NavigationTitleStyle.apply()
+        let version = Bundle.main.appVersion
+        #if DEBUG
+        // Read once, here only: later code reads appModel.uiTesting. A Release build holds
+        // neither the switch nor this branch.
+        let environment = ProcessInfo.processInfo.environment
+        if environment["GRIMOIRE_UI_TESTING"] == "1" {
+            // Empty stores in memory and the real bundled catalog, so every UI-test launch
+            // starts from the same state. GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY, honoured only
+            // here, names the folder Export Usage Log writes to, so a UI test can make the
+            // write fail.
+            let exportDirectory = environment["GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY"]
+                .map { URL(filePath: $0, directoryHint: .isDirectory) } ?? FileManager.default.temporaryDirectory
+            _appModel = State(initialValue: AppModel(
+                userDatabase: { try .inMemory() },
+                eventLog: { try .inMemory(appVersion: version) },
+                uiTesting: true,
+                exportDirectory: exportDirectory))
+            return
+        }
+        #endif
+        _appModel = State(initialValue: AppModel(eventLog: { try .openDefault(appVersion: version) }))
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootTabView()
+                .environment(appModel)
+                .task { await appModel.launch() }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    appModel.scenePhaseChanged(to: phase)
+                }
+        }
+    }
+}
+
+extension Bundle {
+    /// "<CFBundleShortVersionString> (<CFBundleVersion>)", as the usage log and Settings show it.
+    var appVersion: String {
+        let short = object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}

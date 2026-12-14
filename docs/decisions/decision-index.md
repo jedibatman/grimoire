@@ -44,3 +44,4 @@ Among repository files, a record links only main specs (`openspec/specs/`), arch
 | [0006](0006-local-rule-text-in-the-app.md) | Local rule text in the app | Accepted | Current |
 | [0007](0007-frontend-design-system.md) | Frontend design system | Accepted | Current |
 | [0008](0008-interface-copy-conventions.md) | Interface copy conventions | Accepted | Not current |
+| [0009](0009-native-ios-app.md) | Native iOS app | Accepted | Not current |

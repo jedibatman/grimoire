@@ -26,8 +26,12 @@ The project SHALL take its build settings from the committed `src/ios/Config/Sha
 The repository SHALL provide `pnpm ios:catalog`, which reads the committed seed bundle in `src/catalog-seed/mtg` and writes `catalog.sqlite` and `catalog-manifest.json` to the Git-ignored `src/ios/Build/` folder. It SHALL keep a card row by the row rule of `catalog-management` "Full Default-Cards Dataset Selection", and SHALL fail without writing when its kept print, Oracle card, set, or symbol count differs from the seed manifest. It SHALL create the tables from the one schema file that `GrimoireData` also bundles, with an FTS5 table over Oracle names, type lines, and Oracle text. The catalog SHALL hold every kept print's identity, set, collector number, finishes, rarity, artist, Oracle text, legalities, and all six seed prices as the seed's decimal text, and the card's image URLs; it MUST NOT hold image data, rulings, Comprehensive Rules text, or the rules support manifest. Given the same seed bytes, schema file, builder version, and SQLite version, the command MUST write byte-identical files, and no clock, random value, or locale MAY affect them. The manifest SHALL record the seed date, the source date, the SHA-256 of each seed file, the schema's SHA-256 and version, the builder version, the SQLite version, the counts, and the catalog's SHA-256 and size. The command SHALL skip the build when the existing manifest matches those inputs, unless forced.
 
 #### Scenario: Build twice
-- **WHEN** the command builds the catalog twice from the same seed, or from a seed with the same rows in another order
+- **WHEN** the command builds the catalog twice from the same seed
 - **THEN** both builds give the same `catalog.sqlite` bytes and the same manifest
+
+#### Scenario: Build from shuffled rows
+- **WHEN** the command builds the catalog from a seed with the same rows in another order
+- **THEN** the build gives the same `catalog.sqlite` bytes, and the same manifest apart from `seed.cards_sha256`
 
 #### Scenario: A reversible print's faces share an Oracle id
 - **WHEN** a `reversible_card` row has no top-level `oracle_id` and all its faces carry the same one
@@ -57,26 +61,30 @@ The app SHALL ship `catalog.sqlite` and `catalog-manifest.json` in its bundle, c
 - **THEN** the app reports the catalog as unavailable instead of reading it
 
 ### Requirement: On-Device Collection Store
-The app SHALL keep the owner's copies in `user.sqlite` in its Application Support folder, one row per physical copy, with the fields `id` (a lower-case UUID), `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, `notes`, `inserted_at`, and `updated_at`, and no quantity or owner column. The store SHALL enforce the web's values and limits: `finish` one of `nonfoil`, `foil`, `etched`, or the stored-only `unknown`; `condition` one of the six conditions of `collection-management` "Collection Field Normalization And Validation", defaulting to `near_mint`; `name` and `game` of 1 to 255 characters; `notes` absent or 1 to 255 characters; `set_code` upper case; and timestamps as UTC text in whole seconds. Values SHALL be normalized by the same rules as that requirement before they are stored.
+The app SHALL keep the owner's copies in `user.sqlite` in its Application Support folder, one row per physical copy, with the fields `id` (a lower-case UUID), `game`, `name`, `set_code`, `collector_number`, `catalog_print_id`, `finish`, `condition`, `notes`, `inserted_at`, and `updated_at`, and no quantity or owner column. The store SHALL enforce the web's values and limits: `finish` one of `nonfoil`, `foil`, `etched`, or the stored-only `unknown`; `condition` one of the six conditions of `collection-management` "Collection Field Normalization And Validation", defaulting to `near_mint`; `game` one of `mtg`, `pokemon`, `lorcana`, `yugioh`, or `other`, the values the web accepts, defaulting to `mtg`; `name` of 1 to 255 characters; `notes` absent or 1 to 255 characters; `set_code` upper case; timestamps as UTC text in whole seconds; and no text value holding a NUL character. Values SHALL be normalized by the same rules as that requirement before they are stored, and every write through the app's copy record SHALL store normalized values.
 
 #### Scenario: Store a copy
 - **WHEN** a copy with a lower-case set code, a trimmed name, and blank notes is normalized and saved
 - **THEN** the row holds the upper-case set code, the trimmed name, no notes, and whole-second UTC timestamps
 
 #### Scenario: Reject an invalid value
-- **WHEN** any code writes a copy with an unsupported finish or condition, notes longer than 255 characters, or a lower-case set code
+- **WHEN** any code writes a copy row with an unsupported game, finish, or condition, notes longer than 255 characters, or a lower-case set code
 - **THEN** the database refuses the write
 
 ### Requirement: Append-Only User Database Migrations
-The user database SHALL be created and changed only by migrations registered in one ordered list, each identified as `NNNN_name`. A migration SHALL create only tables, indexes, and rows its own change owns and MUST NOT alter or drop another change's table, and a shipped migration MUST NOT change. Identifier blocks of ten SHALL be reserved per change in its design, so changes built in parallel never reuse an identifier; a migration registered before migrations already applied SHALL still be applied. The app MUST NOT erase or recreate the database on a schema change in any build configuration. When the database has a migration the build does not register, or opening or migrating it fails, the app SHALL refuse to open it, SHALL leave the file unchanged, and SHALL say so in place of the collection.
+The user database SHALL be created and changed only by migrations registered in one ordered list, each identified as `NNNN_name`. A migration SHALL create only tables, indexes, and rows its own change owns and MUST NOT alter or drop another change's table, and a shipped migration MUST NOT change. Identifier blocks of ten SHALL be reserved per change in its design, so changes built in parallel never reuse an identifier; a migration registered before migrations already applied SHALL still be applied. The app MUST NOT erase or recreate the database on a schema change in any build configuration. Each migration SHALL apply atomically. When the database has a migration the build does not register, or it cannot be opened, or a pending migration fails before the real file is changed, the app SHALL refuse to open it, SHALL leave the file as it found it, and SHALL say so in place of the collection. When a migration fails while the real file is being migrated, the file SHALL be left at a valid earlier state that the next open continues from, and the app SHALL say so in place of the collection.
 
 #### Scenario: Changes merge in a different order than their numbers
 - **WHEN** a database has migrations `0001` and `0030` applied and a later build also registers `0010`
 - **THEN** opening the database applies `0010` and leaves the others and their data unchanged
 
 #### Scenario: An older build opens a newer store
-- **WHEN** a build opens a user database that carries a migration the build does not register, or the open or migration throws
+- **WHEN** a build opens a user database that carries a migration the build does not register, or that cannot be opened, or whose pending migration fails before the file is changed
 - **THEN** the app refuses to open the store, shows on the Collection tab that the collection could not be opened and was not changed, keeps the other tabs working, and leaves the file exactly as it was
+
+#### Scenario: A migration fails partway through the real file
+- **WHEN** a migration fails while the real file is being migrated, as on a full disk
+- **THEN** every migration applied before it stays committed, the file is a valid earlier state, the app shows that the collection could not be opened, and the next open applies what is still pending
 
 #### Scenario: A Debug build never erases
 - **WHEN** a Debug build finds a schema it does not expect

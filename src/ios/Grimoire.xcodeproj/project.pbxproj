@@ -1,0 +1,567 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		E3630B3934019BE4C461FF8D /* GrimoireData in Frameworks */ = {isa = PBXBuildFile; productRef = D3D9FFF538A23CDC3B22738E /* GrimoireData */; };
+		BA02E1BA7F51ACDA5A3BF849 /* GrimoireEvents in Frameworks */ = {isa = PBXBuildFile; productRef = 1574A967AE8955FEC225E7D0 /* GrimoireEvents */; };
+		90D0E71D80B7802E7744305C /* GrimoireCollection in Frameworks */ = {isa = PBXBuildFile; productRef = D20DA2469A11709FE0D4AE3D /* GrimoireCollection */; };
+		53BCDA374D07D77CAD04440C /* GrimoirePortability in Frameworks */ = {isa = PBXBuildFile; productRef = F3C2E388EC54D75D188D3ED1 /* GrimoirePortability */; };
+		1C6219FBEEFF70F83CAE5775 /* GrimoireRecognition in Frameworks */ = {isa = PBXBuildFile; productRef = ADF5D2CAACB2AA74D22CEE90 /* GrimoireRecognition */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		367EC382B0DD435AD3300CDA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 487E3F7A0AE9B057157F13AF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A45926B7D9840FEE07A3CDED;
+			remoteInfo = Grimoire;
+		};
+		58DB77C95785D0815260634F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 487E3F7A0AE9B057157F13AF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A45926B7D9840FEE07A3CDED;
+			remoteInfo = Grimoire;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		25F1E57CBD51C01DAA5BA8AF /* Grimoire.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Grimoire.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CAE93759621D6DCB5C8DE0BB /* GrimoireTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GrimoireTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A542BB3FC310C17B047C90D /* GrimoireUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GrimoireUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3F9D031153BAD06B103154B6 /* Local.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.example.xcconfig; sourceTree = "<group>"; };
+		4981452759F476C4781BDBDE /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		426257C492D4A684EF2C3DDD /* GrimoireData */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = GrimoireData; sourceTree = "<group>"; };
+		EAC83945CEA3BAF3D0595A8D /* GrimoireEvents */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = GrimoireEvents; sourceTree = "<group>"; };
+		C16C7C801845B68BA78C93DD /* GrimoireCollection */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = GrimoireCollection; sourceTree = "<group>"; };
+		A4301385073D1EFB4247277E /* GrimoirePortability */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = GrimoirePortability; sourceTree = "<group>"; };
+		36DB21693E27E48F720D7651 /* GrimoireRecognition */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = GrimoireRecognition; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		30285ADE220947EFF41EF2A8 /* Grimoire */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Grimoire;
+			sourceTree = "<group>";
+		};
+		F4295EB854DDE96552A90B87 /* GrimoireTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = GrimoireTests;
+			sourceTree = "<group>";
+		};
+		9B7C3CBD89E52A22574DBF2E /* GrimoireUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = GrimoireUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		62AE8F9DB1861BF03C7CEC3D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E3630B3934019BE4C461FF8D /* GrimoireData in Frameworks */,
+				BA02E1BA7F51ACDA5A3BF849 /* GrimoireEvents in Frameworks */,
+				90D0E71D80B7802E7744305C /* GrimoireCollection in Frameworks */,
+				53BCDA374D07D77CAD04440C /* GrimoirePortability in Frameworks */,
+				1C6219FBEEFF70F83CAE5775 /* GrimoireRecognition in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		32C86F598D7FE4CB93D7E03D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C8642B3908FE713F21D99810 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA73EEA3A18A7ACA0728708A = {
+			isa = PBXGroup;
+			children = (
+				FDC44706A964567C8277FD87 /* Config */,
+				75FC6F69F7790BA93F4D01E6 /* Packages */,
+				30285ADE220947EFF41EF2A8 /* Grimoire */,
+				F4295EB854DDE96552A90B87 /* GrimoireTests */,
+				9B7C3CBD89E52A22574DBF2E /* GrimoireUITests */,
+				3F2F2A5D06CA3D6D28B5DF92 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FDC44706A964567C8277FD87 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				4981452759F476C4781BDBDE /* Shared.xcconfig */,
+				3F9D031153BAD06B103154B6 /* Local.example.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		3F2F2A5D06CA3D6D28B5DF92 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				25F1E57CBD51C01DAA5BA8AF /* Grimoire.app */,
+				CAE93759621D6DCB5C8DE0BB /* GrimoireTests.xctest */,
+				7A542BB3FC310C17B047C90D /* GrimoireUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		75FC6F69F7790BA93F4D01E6 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				426257C492D4A684EF2C3DDD /* GrimoireData */,
+				EAC83945CEA3BAF3D0595A8D /* GrimoireEvents */,
+				C16C7C801845B68BA78C93DD /* GrimoireCollection */,
+				A4301385073D1EFB4247277E /* GrimoirePortability */,
+				36DB21693E27E48F720D7651 /* GrimoireRecognition */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A45926B7D9840FEE07A3CDED /* Grimoire */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 89E70EE09BAE40F17869A006 /* Build configuration list for PBXNativeTarget "Grimoire" */;
+			buildPhases = (
+				57228DE7D23C01BD1C12B019 /* Sources */,
+				62AE8F9DB1861BF03C7CEC3D /* Frameworks */,
+				8B572859D03CC27E54F1D5DF /* Bundle Catalog */,
+				B453ED8262C772112E9AA09E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				30285ADE220947EFF41EF2A8 /* Grimoire */,
+			);
+			name = Grimoire;
+			packageProductDependencies = (
+				D3D9FFF538A23CDC3B22738E /* GrimoireData */,
+				1574A967AE8955FEC225E7D0 /* GrimoireEvents */,
+				D20DA2469A11709FE0D4AE3D /* GrimoireCollection */,
+				F3C2E388EC54D75D188D3ED1 /* GrimoirePortability */,
+				ADF5D2CAACB2AA74D22CEE90 /* GrimoireRecognition */,
+			);
+			productName = Grimoire;
+			productReference = 25F1E57CBD51C01DAA5BA8AF /* Grimoire.app */;
+			productType = "com.apple.product-type.application";
+		};
+		1B93EE199FA3744ACB9E70CB /* GrimoireTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 52EB7CFFA166AE1A13A0910C /* Build configuration list for PBXNativeTarget "GrimoireTests" */;
+			buildPhases = (
+				BD31F770EA864333948C008B /* Sources */,
+				32C86F598D7FE4CB93D7E03D /* Frameworks */,
+				CD5A4D38981077E8722F9C01 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E5A7B3489B2E5D93CD0280C /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F4295EB854DDE96552A90B87 /* GrimoireTests */,
+			);
+			name = GrimoireTests;
+			packageProductDependencies = (
+			);
+			productName = GrimoireTests;
+			productReference = CAE93759621D6DCB5C8DE0BB /* GrimoireTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B0BF9DF35CA3339C1BD9D2DB /* GrimoireUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 054668E4B84EC8B78788B4E7 /* Build configuration list for PBXNativeTarget "GrimoireUITests" */;
+			buildPhases = (
+				E8401FC161B5014F3F5D9EDF /* Sources */,
+				C8642B3908FE713F21D99810 /* Frameworks */,
+				C207F23B32EB15BC1F304A54 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B8C4742F02B737BBD1A4299D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				9B7C3CBD89E52A22574DBF2E /* GrimoireUITests */,
+			);
+			name = GrimoireUITests;
+			packageProductDependencies = (
+			);
+			productName = GrimoireUITests;
+			productReference = 7A542BB3FC310C17B047C90D /* GrimoireUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		487E3F7A0AE9B057157F13AF /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					A45926B7D9840FEE07A3CDED = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					1B93EE199FA3744ACB9E70CB = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = A45926B7D9840FEE07A3CDED;
+					};
+					B0BF9DF35CA3339C1BD9D2DB = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = A45926B7D9840FEE07A3CDED;
+					};
+				};
+			};
+			buildConfigurationList = 16E90F99A41A7BB6E563FD34 /* Build configuration list for PBXProject "Grimoire" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA73EEA3A18A7ACA0728708A;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				393BFDF8F299AD0E54E83990 /* XCLocalSwiftPackageReference "Packages/GrimoireData" */,
+				9DD3B06916C9454CD3100402 /* XCLocalSwiftPackageReference "Packages/GrimoireEvents" */,
+				7E2B343278D1FC310FBC81E8 /* XCLocalSwiftPackageReference "Packages/GrimoireCollection" */,
+				F53197E53A4D8F7AD2600BAD /* XCLocalSwiftPackageReference "Packages/GrimoirePortability" */,
+				F12265E36A21064CC32B6B2E /* XCLocalSwiftPackageReference "Packages/GrimoireRecognition" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3F2F2A5D06CA3D6D28B5DF92 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A45926B7D9840FEE07A3CDED /* Grimoire */,
+				1B93EE199FA3744ACB9E70CB /* GrimoireTests */,
+				B0BF9DF35CA3339C1BD9D2DB /* GrimoireUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B453ED8262C772112E9AA09E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CD5A4D38981077E8722F9C01 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C207F23B32EB15BC1F304A54 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		8B572859D03CC27E54F1D5DF /* Bundle Catalog */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Build/catalog.sqlite",
+				"$(SRCROOT)/Build/catalog-manifest.json",
+				"$(SRCROOT)/../catalog-seed/mtg/default_cards_seed_manifest.json",
+				"$(SRCROOT)/Packages/GrimoireData/Sources/GrimoireData/Resources/catalog-schema.sql",
+			);
+			name = "Bundle Catalog";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/catalog.sqlite",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/catalog-manifest.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Copies the catalog that pnpm ios:catalog built into the app, after checking that it was\n# built from the current seed manifest and catalog schema and has not changed since\n# (design, Decision 7). Xcode\n# runs this phase even when a declared input is missing, so the script checks first.\nset -u\nmanifest=\"${SCRIPT_INPUT_FILE_1}\"\n\nfor input in \"${SCRIPT_INPUT_FILE_0}\" \"$manifest\" \"${SCRIPT_INPUT_FILE_2}\" \"${SCRIPT_INPUT_FILE_3}\"; do\n  if [ ! -f \"$input\" ]; then\n    echo \"error: Grimoire catalog input not found: $input. Run pnpm ios:catalog.\"\n    exit 1\n  fi\ndone\n\nstale() {\n  echo \"error: Grimoire catalog is stale. Run pnpm ios:catalog.\"\n  exit 1\n}\n\n# check <manifest key> <file>: the file's SHA-256 must equal the manifest's value. The\n# file is hashed from standard input, so its name never appears in shasum's output.\ncheck() {\n  expected=$(/usr/bin/plutil -extract \"$1\" raw -o - \"$manifest\") || stale\n  actual=$(/usr/bin/shasum -a 256 < \"$2\") || exit 1\n  [ \"${actual%% *}\" = \"$expected\" ] || stale\n}\n\ncheck seed.manifest_sha256 \"${SCRIPT_INPUT_FILE_2}\"\ncheck schema_sha256 \"${SCRIPT_INPUT_FILE_3}\"\ncheck catalog_sha256 \"${SCRIPT_INPUT_FILE_0}\"\n/bin/cp \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\" || exit 1\n/bin/cp \"$manifest\" \"${SCRIPT_OUTPUT_FILE_1}\" || exit 1\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		57228DE7D23C01BD1C12B019 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD31F770EA864333948C008B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E8401FC161B5014F3F5D9EDF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7E5A7B3489B2E5D93CD0280C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A45926B7D9840FEE07A3CDED /* Grimoire */;
+			targetProxy = 367EC382B0DD435AD3300CDA /* PBXContainerItemProxy */;
+		};
+		B8C4742F02B737BBD1A4299D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A45926B7D9840FEE07A3CDED /* Grimoire */;
+			targetProxy = 58DB77C95785D0815260634F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		63DA300AC85393B77359A764 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4981452759F476C4781BDBDE /* Shared.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SDKROOT = iphoneos;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		BBC912956BCE058C1DEBC731 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4981452759F476C4781BDBDE /* Shared.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SDKROOT = iphoneos;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		8D62227A4CD6B3C4A8B3E451 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		BEE360208D72C2AEBFE3C77A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		220DB4DA2B4DD2A40BEB4661 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GRIMOIRE_BUNDLE_ID_PREFIX).grimoire.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Grimoire.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Grimoire";
+			};
+			name = Debug;
+		};
+		A242B02507CBC347ADFDD631 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GRIMOIRE_BUNDLE_ID_PREFIX).grimoire.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Grimoire.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Grimoire";
+			};
+			name = Release;
+		};
+		024A5E343121CE85E1C4884B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GRIMOIRE_BUNDLE_ID_PREFIX).grimoire.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_TARGET_NAME = Grimoire;
+			};
+			name = Debug;
+		};
+		3B04EE2612C6F03B1D3D6758 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GRIMOIRE_BUNDLE_ID_PREFIX).grimoire.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TEST_TARGET_NAME = Grimoire;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		16E90F99A41A7BB6E563FD34 /* Build configuration list for PBXProject "Grimoire" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				63DA300AC85393B77359A764 /* Debug */,
+				BBC912956BCE058C1DEBC731 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		89E70EE09BAE40F17869A006 /* Build configuration list for PBXNativeTarget "Grimoire" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8D62227A4CD6B3C4A8B3E451 /* Debug */,
+				BEE360208D72C2AEBFE3C77A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		52EB7CFFA166AE1A13A0910C /* Build configuration list for PBXNativeTarget "GrimoireTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				220DB4DA2B4DD2A40BEB4661 /* Debug */,
+				A242B02507CBC347ADFDD631 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		054668E4B84EC8B78788B4E7 /* Build configuration list for PBXNativeTarget "GrimoireUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				024A5E343121CE85E1C4884B /* Debug */,
+				3B04EE2612C6F03B1D3D6758 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		393BFDF8F299AD0E54E83990 /* XCLocalSwiftPackageReference "Packages/GrimoireData" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GrimoireData;
+		};
+		9DD3B06916C9454CD3100402 /* XCLocalSwiftPackageReference "Packages/GrimoireEvents" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GrimoireEvents;
+		};
+		7E2B343278D1FC310FBC81E8 /* XCLocalSwiftPackageReference "Packages/GrimoireCollection" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GrimoireCollection;
+		};
+		F53197E53A4D8F7AD2600BAD /* XCLocalSwiftPackageReference "Packages/GrimoirePortability" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GrimoirePortability;
+		};
+		F12265E36A21064CC32B6B2E /* XCLocalSwiftPackageReference "Packages/GrimoireRecognition" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/GrimoireRecognition;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D3D9FFF538A23CDC3B22738E /* GrimoireData */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 393BFDF8F299AD0E54E83990 /* XCLocalSwiftPackageReference "Packages/GrimoireData" */;
+			productName = GrimoireData;
+		};
+		1574A967AE8955FEC225E7D0 /* GrimoireEvents */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9DD3B06916C9454CD3100402 /* XCLocalSwiftPackageReference "Packages/GrimoireEvents" */;
+			productName = GrimoireEvents;
+		};
+		D20DA2469A11709FE0D4AE3D /* GrimoireCollection */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E2B343278D1FC310FBC81E8 /* XCLocalSwiftPackageReference "Packages/GrimoireCollection" */;
+			productName = GrimoireCollection;
+		};
+		F3C2E388EC54D75D188D3ED1 /* GrimoirePortability */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F53197E53A4D8F7AD2600BAD /* XCLocalSwiftPackageReference "Packages/GrimoirePortability" */;
+			productName = GrimoirePortability;
+		};
+		ADF5D2CAACB2AA74D22CEE90 /* GrimoireRecognition */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F12265E36A21064CC32B6B2E /* XCLocalSwiftPackageReference "Packages/GrimoireRecognition" */;
+			productName = GrimoireRecognition;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 487E3F7A0AE9B057157F13AF /* Project object */;
+}

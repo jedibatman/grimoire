@@ -1,0 +1,68 @@
+{
+  "configurations" : [
+    {
+      "id" : "7A993E87-7E6A-4F17-8C89-0E5BCDA7372A",
+      "name" : "Configuration 1",
+      "options" : {}
+    }
+  ],
+  "defaultOptions" : {
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:Grimoire.xcodeproj",
+      "identifier" : "A45926B7D9840FEE07A3CDED",
+      "name" : "Grimoire"
+    }
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Grimoire.xcodeproj",
+        "identifier" : "1B93EE199FA3744ACB9E70CB",
+        "name" : "GrimoireTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Grimoire.xcodeproj",
+        "identifier" : "B0BF9DF35CA3339C1BD9D2DB",
+        "name" : "GrimoireUITests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages/GrimoireData",
+        "identifier" : "GrimoireDataTests",
+        "name" : "GrimoireDataTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages/GrimoireEvents",
+        "identifier" : "GrimoireEventsTests",
+        "name" : "GrimoireEventsTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages/GrimoireCollection",
+        "identifier" : "GrimoireCollectionTests",
+        "name" : "GrimoireCollectionTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages/GrimoirePortability",
+        "identifier" : "GrimoirePortabilityTests",
+        "name" : "GrimoirePortabilityTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Packages/GrimoireRecognition",
+        "identifier" : "GrimoireRecognitionTests",
+        "name" : "GrimoireRecognitionTests"
+      }
+    }
+  ],
+  "version" : 1
+}

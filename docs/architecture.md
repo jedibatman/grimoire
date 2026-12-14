@@ -1,10 +1,10 @@
 # Architecture Overview
 
-Grimoire is one ASP.NET Core application with a Vue 3 frontend and one PostgreSQL 16 database, run locally through Docker Compose. A web process serves the browser app, the REST API, and an OAuth2/OIDC provider; a worker process from the same image runs catalog imports and scheduled jobs. This document describes how the application is built and laid out today. Behavior rules live in the main specs under [`openspec/specs/`](../openspec/specs/); each section here summarizes and links them.
+Grimoire's web application is one ASP.NET Core application with a Vue 3 frontend and one PostgreSQL 16 database, run locally through Docker Compose. A web process serves the browser app, the REST API, and an OAuth2/OIDC provider; a worker process from the same image runs catalog imports and scheduled jobs. A native iPhone app under `src/ios`, installed from Xcode, stands apart from it ([iPhone App](#iphone-app)). This document describes how both are built and laid out today. Behavior rules live in the main specs under [`openspec/specs/`](../openspec/specs/); each section here summarizes and links them.
 
 ## Status And Scope
 
-The application serves sign-in and account settings, its own OAuth2/OIDC provider, catalog search, detail, and rules support in the browser and over `/api/v1`, the collection in the browser and over `/api/v1/cards`, decks in the browser, premium collection analytics in the browser, the Commander playtester in the browser, the administrator catalog import and operator console, and an API documentation page. The [README status table](../README.md#status) is the one summary of the implemented scope, and [Known Gaps](../README.md#known-gaps) lists what is not built. Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything.
+The application serves sign-in and account settings, its own OAuth2/OIDC provider, catalog search, detail, and rules support in the browser and over `/api/v1`, the collection in the browser and over `/api/v1/cards`, decks in the browser, premium collection analytics in the browser, the Commander playtester in the browser, the administrator catalog import and operator console, and an API documentation page. The [README status table](../README.md#status) is the one summary of the implemented scope, and [Known Gaps](../README.md#known-gaps) lists what is not built. Grimoire is local-only: there is no hosted environment, deployment pipeline, app store distribution, or external user, and CI validates without deploying anything. The iPhone app is installed only from Xcode with the owner's own signing ([iPhone App](#iphone-app)).
 
 Principles:
 
@@ -44,8 +44,10 @@ flowchart LR
 - `tests/`: the .NET unit, architecture, and PostgreSQL integration tests, and the rules library's tests.
 - `src/frontend`: the Vue app and its Playwright suite.
 - `src/catalog-seed/mtg`: the committed catalog seed bundle, and the rules support manifest derived from it (`rules_support_manifest.jsonl`).
+- `src/ios`: the iPhone app: the Xcode project, the app's sources and tests, the five local Swift packages under `src/ios/Packages/`, and the build settings under `src/ios/Config/`.
 - `scripts/stack`: the stack script and its restart gates; `scripts/postgres-init`: the database's first-boot script.
 - `scripts/perf`: catalog, collection, deck, analytics, and playtest performance tools; `scripts/operations-evidence`: worker fault injection, a limited live import, and a recovery rehearsal against a started stack.
+- `scripts/ios`: the iPhone app's catalog build, test command, design token generator, and usage report, and their tests.
 - `scripts/`: the OpenSpec governance, documentation, and naming checkers.
 - `openspec/`: main specs and changes; `docs/`: current documentation, indexed by [`docs/README.md`](README.md).
 
@@ -58,10 +60,12 @@ GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull r
 | `backend` | .NET format, Release build with the OpenAPI drift gate, the rules and server test assemblies one after the other (unit and architecture tests), and the EF Core pending-model check |
 | `integration` | The PostgreSQL integration tests in five shards by namespace root: `Playtesting`; `Catalog`; `Accounts` and `Operations`; `Decks`, `Persistence`, and `Http`; and everything else, so a new namespace lands in the last. Each shard builds only the integration tests and what they reference, in Release, and uploads its xUnit report; shard 1 also lists every test |
 | `integration-shards` | `scripts/ci/check-integration-shards.mjs`: fails unless the five reports together ran every listed integration test exactly once |
-| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, 120 KiB for the lazy deck routes, 80 KiB for the lazy playtest route, 60 KiB each for the lazy account, admin, collection, and analytics routes, and 40 KiB for the lazy glossary routes) and `pnpm test:scripts` (the stack script, performance tool, operations-evidence, and integration shard check tests) |
+| `frontend` | `pnpm frontend:check` (contract drift, lint, import boundaries, strict types, unit and component tests, build, and gzip budgets of 250 KiB for the initial load, 150 KiB for the lazy catalog routes, 120 KiB for the lazy deck routes, 80 KiB for the lazy playtest route, 60 KiB each for the lazy account, admin, collection, and analytics routes, and 40 KiB for the lazy glossary routes) and `pnpm test:scripts` (the stack script, performance tool, operations-evidence, integration shard check, and `scripts/ios` tests) |
 | `browser` | Release-mode Playwright at 390 px and 1440 px with keyboard and axe checks, against absent, incompatible, not-ready, and available catalogs, each set up in its own database. Four shards (`playwright test --shard=N/4`), each staging the release and starting its own stack |
 | `image` | Builds `Dockerfile`, starts the `grimoire-validate` stack, and runs `verify` and the restart gates |
 | `openspec-governance` | OpenSpec governance tests and checks, the documentation checker's tests and checks, and the naming checker's tests and check |
+
+No job runs Xcode, since the runners have no Xcode and CI minutes are metered: the iPhone app's Swift build and tests run only through `pnpm ios:test` on a Mac, which a branch that changes `src/ios` or `scripts/ios` passes before it merges ([iOS Development](development/ios.md#tests)). Its Node tests under `scripts/ios` need no Xcode and run in `pnpm test:scripts`.
 
 The local gate is `pnpm validate`; [Development](development/development.md#validation) describes it.
 
@@ -493,3 +497,31 @@ Any other path under `/oauth`, `/openid`, or `/.well-known` gets the redacted `4
 - The native loop runs the `grimoire-validate` database, the backend with `dotnet run` (`migrate` and `http` launch profiles, on `http://localhost:4110`), and Vite on `127.0.0.1:5173`, which proxies `/app-api`, `/health`, `/dev/mailbox`, and the `/api/`, `/auth/`, `/openid/`, `/oauth/`, and `/.well-known/` prefixes to `GRIMOIRE_DEV_PROXY_ORIGIN` (default `http://localhost:4110`). The native backend and the `grimoire-validate` web container share port 4110, so only one runs at a time.
 
 [Development](development/development.md) has the commands, and [Reset And Recovery](operations/operations.md#reset-and-recovery) the reset, backup, and restore steps. Spec: the local topology requirement in [`delivery-and-operability`](../openspec/specs/delivery-and-operability/spec.md).
+
+## iPhone App
+
+A native iPhone app lives under `src/ios`, apart from the web application: it shares no process, database, or network connection with it, and it makes no network request of its own. It is SwiftUI, iPhone only, iOS 27 or later, in the Swift 6 language mode with complete strict concurrency checking. The owner installs it from Xcode with free Apple signing; there is no App Store or TestFlight build. Today it is a shell: four tabs (Collection, Search, Scan, Settings), of which Collection, Search, and Scan say their tool is not built yet, and a Settings screen with the catalog facts, the Usage Log, and About. [iOS Development](development/ios.md) has the commands, and decision record [0009](decisions/0009-native-ios-app.md) the reasons.
+
+- **Packages.** The app target, `Grimoire`, holds the SwiftUI views, the app model, the design mapping, and the assets. Everything else lives in five local Swift packages under `src/ios/Packages/`, each with its own `Package.swift` and Swift Testing target. GRDB 7, pinned to one exact version, is the only third-party dependency. Only the app target depends on `GrimoireEvents`, so the other packages return results and the app target records the events; `scripts/ios/package-graph.test.mjs` holds the graph.
+
+  | Package | Depends On | Holds |
+  | --- | --- | --- |
+  | `GrimoireData` | GRDB | The catalog store, and the user database with its migrations |
+  | `GrimoireEvents` | GRDB | The usage event log and its event types |
+  | `GrimoireCollection` | `GrimoireData`, GRDB | A shell with no code yet |
+  | `GrimoirePortability` | `GrimoireData`, `GrimoireCollection`, GRDB | A shell with no code yet |
+  | `GrimoireRecognition` | System frameworks only | A shell with no code yet |
+
+- **Three databases.** Each opens on its own at launch through one `AppModel`, and each fails on its own:
+
+  | File | Where | Opened | Holds | When It Cannot Open |
+  | --- | --- | --- | --- | --- |
+  | `catalog.sqlite` | The app bundle | Read-only with `immutable=1`, so nothing is written beside it | The base catalog | Settings says the catalog could not be opened |
+  | `user.sqlite` | `Application Support/Grimoire/` | A WAL-mode `DatabasePool` | Copies, one row per physical copy with the web's fields and limits but no quantity or owner, and app state | The Collection tab says the collection could not be opened and was not changed; the other tabs work |
+  | `events.sqlite` | `Application Support/Grimoire/` | A WAL-mode `DatabaseQueue` | The usage events | The app runs without a log and Settings says so |
+
+  The user database changes only through append-only migrations, in blocks of identifiers reserved per change, and is never erased on a schema change. A store holding a migration the build does not know, or one that cannot be opened or migrated, is refused and left exactly as found. The phone never clears a copy's print link because its own catalog lacks that print, since the link may name a print newer than the phone's catalog.
+- **Catalog build and bundling.** `pnpm ios:catalog` (`scripts/ios/build-catalog.mjs`) streams the committed seed bundle and writes `catalog.sqlite` and `catalog-manifest.json` to the ignored `src/ios/Build/`, with Node's built-in SQLite and the schema file that `GrimoireData` also bundles, `src/ios/Packages/GrimoireData/Sources/GrimoireData/Resources/catalog-schema.sql`. It keeps rows by the web's dataset selection rule and fails when its counts differ from the seed manifest's. The catalog holds Oracle cards, their faces, and printings, with prices as the seed's decimal text, one legality letter per format, and image links but no images, plus an FTS5 table over names, type lines, and Oracle text; it holds no rulings or rules text. The same inputs give the same bytes. The app's "Bundle Catalog" build phase fails the build when a file is missing or its hash differs from the manifest, and otherwise copies both files into the app. At launch the app checks the catalog's schema version and the manifest's counts against the catalog. When the catalog's hash differs from the one the user database recorded, the app counts the copies whose print it cannot resolve, changes no copy, records the new hash, and records `catalog_updated`.
+- **Usage log.** Events are recorded only by the app target, through `AppModel.record(_:)`, into one stream that a single task writes in call order, never blocking the interface or reporting an error to the reader. An event has an id, a name, its time in milliseconds, the app version, a session id, its schema version, and a payload of at most 8 keys and 512 bytes whose values can only be numbers, booleans, or tokens from a fixed list, so it cannot hold free text. A session starts on a cold launch and after 30 minutes in the background. Past 50,000 events the oldest are deleted until 45,000 remain. The events today are `app_opened`, `tab_selected`, `export_done`, `usage_log_cleared`, and `catalog_updated`; `scripts/ios/event-contract.test.mjs` holds them to the specs' event tables. Settings exports the log as a JSON Lines file through the share sheet and clears it after a confirmation; `pnpm ios:events-report` reads an export on a Mac.
+- **Design.** The colours and spacing constants are generated from the web's palette and foundation tokens, and type uses Dynamic Type ([iPhone Mapping](design/design-system.md#iphone-mapping) in the design system guide). The app follows the system light or dark setting and has no appearance control.
+- **Validation.** `pnpm ios:test` runs the test plan on an iOS simulator, on a Mac only. `pnpm validate` and CI never run Xcode ([Delivery Gates](#delivery-gates)).

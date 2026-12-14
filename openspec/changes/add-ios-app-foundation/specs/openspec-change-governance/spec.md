@@ -8,7 +8,7 @@ Concurrent changes SHALL each be built on a short-lived topic branch in its own 
 - **THEN** its builder cuts `change/<name>/<part>` from the trunk in a new worktree and builds only there
 
 #### Scenario: A topic branch is ready to merge
-- **WHEN** the branch has merged the current trunk, `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass, and its implementation review is closed
+- **WHEN** the branch has merged the current trunk; `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, and, for a branch that changes `src/ios/` or `scripts/ios/`, `pnpm ios:test` pass; and its implementation review is closed
 - **THEN** it merges into the trunk, the change is archived on the trunk afterwards, and the branch is kept until the owner approves retiring it
 
 #### Scenario: Two validations start together

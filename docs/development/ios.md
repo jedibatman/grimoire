@@ -1,0 +1,164 @@
+# iOS Development
+
+The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build its bundled catalog with `pnpm ios:catalog`, run its tests with `pnpm ios:test`, and install it on your own iPhone from Xcode with free Apple signing, after copying `Local.example.xcconfig` to `Local.xcconfig`. The app today is a shell: four tabs, a Settings screen with the catalog facts and the Usage Log, and an About screen. The collection, catalog search, and scanning are not built yet. `pnpm validate` and CI never run Xcode, so a change to `src/ios` or `scripts/ios` also passes `pnpm ios:test` before it merges.
+
+[Architecture Overview](../architecture.md#iphone-app) describes how the app is built, and decision record [0009](../decisions/0009-native-ios-app.md) why.
+
+## Prerequisites
+
+- A Mac with Xcode and its iOS 27 SDK, selected with `xcode-select`.
+- An iPhone simulator on iOS 27.0 or later. Add one in Xcode if `pnpm ios:test` says there is none.
+- Node and pnpm, as for the web app ([Development](development.md#prerequisites)). The iOS scripts use only Node's built-in modules.
+- To install on a phone: an Apple ID signed in to Xcode, which gives you a free personal team, and an iPhone on iOS 27 or later.
+
+## Where Things Live
+
+| Path | Holds |
+| --- | --- |
+| `src/ios/Grimoire.xcodeproj` | The project: the app target `Grimoire`, the test targets `GrimoireTests` and `GrimoireUITests`, and the shared scheme `Grimoire` |
+| `src/ios/Grimoire.xctestplan` | The test plan `Grimoire`: the app's unit and UI tests and the five package test targets |
+| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Settings/`, `Design/`, and `Resources/Assets.xcassets` |
+| `src/ios/Packages/` | Five local Swift packages: `GrimoireData`, `GrimoireEvents`, `GrimoireCollection`, `GrimoirePortability`, and `GrimoireRecognition` |
+| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity) and `Local.example.xcconfig`; your `Local.xcconfig` goes here and is ignored |
+| `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, both ignored; only the folder's `.gitignore` is tracked |
+| `scripts/ios/` | The catalog build, the test command, the design token generator, the usage report, and their Node tests |
+| `.tmp/ios/` | Build products and test result bundles from `pnpm ios:test` (ignored) |
+
+The app, unit test, and UI test targets use folder-synchronized groups, so adding, renaming, or deleting a Swift file in them does not change `project.pbxproj`. Each package is in the project twice, as a local package reference and as a folder reference under `Packages`. Keep both: with the package references alone, Xcode skips the package test targets in the test plan. `scripts/ios/xcode-project.test.mjs` checks both are there.
+
+On macOS, which ignores case in file names by default, the root `.gitignore` rule `build/` also matches `src/ios/Build/`. `src/ios/.gitignore` undoes that for `src/ios/Build/` alone with `!/Build/`, so that folder's own `.gitignore` decides what in it is tracked.
+
+## The Bundled Catalog
+
+```bash
+pnpm ios:catalog
+```
+
+This reads the committed seed bundle in `src/catalog-seed/mtg` and writes `catalog.sqlite` and `catalog-manifest.json` to `src/ios/Build/`. The catalog holds every printing's details, its six prices as of the seed's date, and its image links, but no images, and has a full-text search table. From today's seed it is about 74 MB and takes about 5 seconds.
+
+- **Up to date.** When the manifest already matches the seed files, the schema file, the builder version, and Node's SQLite version, and the catalog's hash matches the manifest, it prints "Catalog is up to date." and writes nothing. `--force` rebuilds anyway.
+- **Builder version.** A change to `scripts/ios/build-catalog.mjs` that can change the catalog's or the manifest's bytes bumps its `BUILDER_VERSION` in the same commit, so an older catalog is rebuilt rather than passed as up to date. `build-catalog.test.mjs` pins the script's SHA-256 next to its `BUILDER_VERSION` and fails on any edit until you pin the new pair, bumping the version first when the output can change.
+- **Same input, same bytes.** Two builds from the same seed with the same Node give byte-identical files. A different Node may bundle a different SQLite and so write different bytes; the manifest records the SQLite version, and a change rebuilds the catalog.
+- **Counts.** The build fails when the printings, Oracle cards, sets, or symbols it keeps differ from the seed manifest's counts, and leaves any existing catalog and manifest unchanged.
+- **Options.** `--seed <dir>` reads another seed folder and `--out <dir>` writes elsewhere. Exit codes: 0 built or up to date; 1 a seed or count error; 2 bad arguments.
+
+### The Bundle Catalog Phase
+
+Xcode does not run `pnpm ios:catalog`. The "Bundle Catalog" build phase of the `Grimoire` app checks the files in `src/ios/Build/` and copies them into the app. It fails the build with one of two messages:
+
+| Message | Meaning | What To Do |
+| --- | --- | --- |
+| `error: Grimoire catalog input not found: <path>. Run pnpm ios:catalog.` | A file the phase reads is missing: the catalog, its manifest, the seed manifest, or the schema file. The path is absolute | Run `pnpm ios:catalog`, then build again. If the path is the seed manifest or the schema file, restore that committed file from Git |
+| `error: Grimoire catalog is stale. Run pnpm ios:catalog.` | The seed manifest, the catalog schema, or `catalog.sqlite` no longer matches the hash in `catalog-manifest.json`, as after pulling a new seed | Run `pnpm ios:catalog`, which sees the same mismatch and rebuilds, then build again |
+
+## Running In Xcode
+
+Open `src/ios/Grimoire.xcodeproj`, pick the `Grimoire` scheme and an iPhone simulator, and run. A simulator build needs no signing team and no local file: `Shared.xcconfig` builds with the placeholder bundle id prefix `org.example`. Run `pnpm ios:catalog` first, or the Bundle Catalog phase stops the build.
+
+## Installing On Your iPhone
+
+### Signing With Local.xcconfig
+
+Copy `src/ios/Config/Local.example.xcconfig` to `Local.xcconfig` in the same folder and fill in:
+
+- `GRIMOIRE_DEVELOPMENT_TEAM`: your personal team's id.
+- `GRIMOIRE_BUNDLE_ID_PREFIX`: a reverse-DNS prefix of your own, such as `com.yourname`. The app's bundle id is `<prefix>.grimoire`.
+- `GRIMOIRE_RECOGNITION_ASSETS_DIR`: leave it empty; nothing reads it yet.
+
+`Shared.xcconfig` includes `Local.xcconfig` when it exists, and Git ignores it. Never commit a team id, Apple ID, personal bundle prefix, or device id. Then connect the phone, pick it as the run destination in Xcode, and run. The first time a build from your personal team reaches the phone, iOS refuses to open it until you trust the developer: on the phone, open Settings → General → VPN & Device Management, tap your Apple Development entry under Developer App, and tap Trust. Developer Mode (Settings → Privacy & Security) must also be on.
+
+### Free Signing And Your Data
+
+A build signed by a free personal team runs for 7 days. After that, run the app from Xcode again to install a fresh build. The app's data stays across reinstalls as long as the bundle id stays the same, but deleting the app from the phone deletes its data: the collection store and the usage log. The app has no backup export yet.
+
+### Only Builds From Main
+
+Install only builds of `main` on the phone that holds your data. Otherwise a migration from an unmerged branch could reach the real database, and a `main` build that does not know it would then refuse the store (see [User Database Migrations](#user-database-migrations)).
+
+## Tests
+
+```bash
+pnpm ios:test
+```
+
+It runs on macOS only, and in this order:
+
+1. Checks that Xcode is selected (`xcrun --find xcodebuild`).
+2. Runs the catalog build, which skips itself when the catalog is up to date. A catalog build failure stops the run with its exit code.
+3. Picks a simulator: the one named by `GRIMOIRE_IOS_SIMULATOR` when set (an exact name or a UDID in any case, on any iOS runtime), otherwise the first iPhone by name on the newest iOS runtime at or above 27.0.
+4. Runs `xcodebuild test` with the `Grimoire` scheme and test plan, with build products in `.tmp/ios/DerivedData` and the result bundle at `.tmp/ios/results/Grimoire-<UTC time>.xcresult`, and exits with its code.
+
+| Message | Exit | What To Do |
+| --- | --- | --- |
+| `pnpm ios:test runs only on a Mac with Xcode.` | 2 | Run it on a Mac |
+| `Xcode is not installed or not selected; run xcode-select.` | 2 | Install Xcode, or select it with `xcode-select` |
+| `No available iPhone simulator runs iOS 27.0 or later; add one in Xcode, or set GRIMOIRE_IOS_SIMULATOR to a simulator name or UDID.` | 2 | Add an iOS 27 iPhone simulator in Xcode, or name one |
+| `GRIMOIRE_IOS_SIMULATOR is "<value>", which names no available iOS simulator.` | 2 | Fix the name or UDID; `xcrun simctl list devices available` lists them |
+| `Could not start <command line>: <error>` | 2 | The catalog build, the simulator listing, or `xcodebuild` could not start |
+
+### Package Tests With Swift Test
+
+For a faster loop on one package, run `swift test` in its folder, such as `src/ios/Packages/GrimoireData`. The packages also build for macOS so that this works. It writes the package's own `.build/` and `Package.resolved`, both ignored. `pnpm ios:test` is still the check before a merge.
+
+### The UI Test Switch
+
+In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts the app with an empty user database and usage log in memory, the real bundled catalog, and the Collection tab selected. The tests in `src/ios/GrimoireUITests/ShellTests.swift` launch with it. `GrimoireApp.swift` reads it once, inside `#if DEBUG`, and passes it to `AppModel` as `uiTesting`, so a Release build does not contain the switch. Later code reads `appModel.uiTesting`, never the environment. Under the switch only, `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY` names the folder Export Usage Log writes to; the UI tests set it to a path that cannot be a folder to see the export fail.
+
+`ShellTests.swift` expects the usage log to hold 3 events after a cold launch and one tap on Settings. A change that records an event during a cold launch or on a tab selection updates that count.
+
+### What Validate And CI Run
+
+`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the test command, the design tokens, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
+
+## User Database Migrations
+
+The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules:
+
+- A migration is one file, `Migrations/Migration<NNNN><Name>.swift` in `GrimoireData`, with identifier `<NNNN>_<snake_name>`, and one line in the ordered list in `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`. That list is the one file iPhone changes share to register a migration; each change appends only its own lines.
+- Each change takes its own block of ten identifiers, named in its design and in the list's comment, so changes built at the same time never reuse one. This app's first change uses `0001` to `0009`. A migration registered before ones already applied is still applied, and the others are not run again.
+- A migration creates only tables, indexes, and rows its own change owns, and never alters or drops another change's table. A shipped migration never changes; a fix is a new migration. `ShippedMigrationTests.swift`, in the `GrimoireData` and `GrimoireEvents` package tests, pins every shipped migration's resulting schema by its SHA-256 and fails when one is edited.
+- The database is never erased on a schema change, in any build configuration.
+- A store holding a migration this build does not know, as after installing an older build over a newer one, or a store that cannot be opened or whose pending migrations fail a rehearsal on a copy in memory, is refused and left exactly as found. Each migration is atomic: if one fails while the real file is being migrated, as on a full disk, the migrations before it stay applied, the store is refused for this launch, and the next open continues from there. The Collection tab then shows "Your collection could not be opened. Nothing in it was changed. Install the newest Grimoire build from Xcode." Install a build of the current `main`; do not delete the app, which deletes the store.
+
+`events.sqlite` has its own migration list in `GrimoireEvents`, and only that package adds to it.
+
+## Usage Log
+
+The app records named events in its Usage Log on the phone. Nothing leaves the phone unless you export it.
+
+- An event's payload holds only whole numbers, finite numbers, booleans, and tokens from a fixed list declared with the event: no card names, searches, notes, or other free text. `EventPayload` has no setter for a string.
+- Only the app target records events, always through `AppModel.record(_:)`. No package other than `GrimoireEvents` itself depends on `GrimoireEvents`; `scripts/ios/package-graph.test.mjs` checks that.
+- The log keeps at most 50,000 events; past that, the oldest are deleted until 45,000 remain.
+
+### The Event Contract
+
+Each event is a type in `GrimoireEvents` conforming to `UsageEvent`, with one `static let name: EventName = "<name>"` and a `// payload:` comment on the line above it in the same grammar as the event tables in the `ios-application` specs: `` `key` int ``, `` `key` number ``, `` `key` bool ``, or `` `key` token: `a`, `b` ``, separated by `;`, or `none`. Its payload sets each key with a string literal, `payload.set("<key>", value)`, inside the type. `scripts/ios/event-contract.test.mjs` checks:
+
+- Every type under `GrimoireEvents/Sources` that conforms to `UsageEvent` (as a struct, enum, class, or actor, through an extension, a typealias, or a refining protocol, whatever its modifiers or generic parameters) declares one readable name with its comment, and no name is declared outside such a type.
+- The keys each event's payload sets equal its comment's keys. Where the value shows its kind (a literal, or a stored property of type `Int`, `Double`, `Bool`, or a token enum declared in the same file), the kind and token values equal the comment's too. A key that is not a string literal, or one set outside an event type, fails, whether the call is `payload.set(` or a bare `set(`. Only `UsageEvent.swift` may extend `EventPayload`, so no helper can set a key the event's type does not show.
+- An event in code is in a main spec or an active change, an event in a main spec is in code, and where both list an event they agree on keys, kinds, and token values. An event listed only in an active change may be missing from code, because a change lands as planned before it is built.
+- No Swift file under `src/ios` outside `GrimoireEvents` conforms to `UsageEvent` or `EventToken`, refines either, or names either in a typealias. Comments and strings are ignored.
+
+`AppEventsTests.swift` also checks this change's five events' comments against what each struct encodes. To add an event, add its row to your change's own event table and the type with its comment together.
+
+### Reading An Export
+
+In the app, open Settings and choose Export Usage Log. The app writes `grimoire-usage-events-<UTC time>.jsonl` to its temporary folder, removing earlier exports there, then the share sheet offers it; send it to the Mac. If the file cannot be written, the app says "The usage log could not be exported." and offers nothing. Clear Usage Log also removes the export files. Then, on the Mac:
+
+```bash
+pnpm ios:events-report <file>
+```
+
+It prints the date range, the number of sessions, each event's count, the events per day, and the median and 90th percentile of each numeric payload field. `--json` prints the same as JSON. It reads only the file it is given, and exits 1 on a usage error, an unreadable file, or a file that is not a usage events export.
+
+## Design Tokens And Icon
+
+The app's colours and spacing constants are generated from the web's `src/frontend/src/app/styles.css` by `node scripts/ios/design-tokens.mjs`. After a palette or foundation token changes, run it and commit what it writes; `pnpm test:scripts` fails until you do. [iPhone Mapping](../design/design-system.md#iphone-mapping) in the design system guide has the rules, and its App Icon bullet names the icon files.
+
+## Messages In The App
+
+| Message | Meaning | What To Do |
+| --- | --- | --- |
+| "The card catalog could not be opened. Reinstall Grimoire from Xcode." | The bundled catalog is missing, has the wrong schema version, or its counts differ from its manifest | Run `pnpm ios:catalog --force`, then run the app from Xcode again |
+| "Your collection could not be opened. Nothing in it was changed. Install the newest Grimoire build from Xcode." | The user database was refused (see [User Database Migrations](#user-database-migrations)). When a migration failed partway through the real file, as on a full disk, no copy changed, but the pending migrations before it may have applied; the next open continues from there | Install a build of the current `main`. A migration that has reached the phone cannot be reverted: a later build that does not register its identifier refuses the store, so fix forward by registering that migration again in the build you install |
+| "The usage log could not be opened. Grimoire keeps working without it." | `events.sqlite` could not be opened or was refused; events are dropped | Relaunch once; a passing failure, such as a locked file, clears. A log refused as written by a newer build stays unavailable on every launch until you install that build or a newer one. A damaged log also stays unavailable on every launch: the app has no way to reset it yet, and only deleting the app, which also deletes the collection, removes it |

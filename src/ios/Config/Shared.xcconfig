@@ -1,0 +1,32 @@
+// Build settings for every configuration of the Grimoire project. A fresh clone builds
+// and tests for the simulator with this file alone; to sign for an iPhone, copy
+// Local.example.xcconfig to Local.xcconfig (git-ignored) and fill it in.
+
+IPHONEOS_DEPLOYMENT_TARGET = 27.0
+TARGETED_DEVICE_FAMILY = 1
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO
+
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+INFOPLIST_KEY_CFBundleDisplayName = Grimoire
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+
+GRIMOIRE_BUNDLE_ID_PREFIX = org.example
+GRIMOIRE_DEVELOPMENT_TEAM =
+GRIMOIRE_RECOGNITION_ASSETS_DIR =
+
+PRODUCT_BUNDLE_IDENTIFIER = $(GRIMOIRE_BUNDLE_ID_PREFIX).grimoire
+DEVELOPMENT_TEAM = $(GRIMOIRE_DEVELOPMENT_TEAM)
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"
