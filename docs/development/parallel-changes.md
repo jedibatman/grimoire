@@ -15,7 +15,7 @@ The rules are requirements of the [`openspec-change-governance`](../../openspec/
    ```
 
    `<part>` is a slice letter (`a`, `b`, …) or a sequence number (`1`, `2`, …) for an unsliced change's successive branches. Merge `main` into the branch often; merge, never rebase, because sibling worktrees may hold its commits.
-4. **Merge back.** With the current `main` merged in, run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` on the branch, and regenerate the contracts if they conflicted. Then, on `main`:
+4. **Merge back.** With the current `main` merged in, run `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` on the branch, and regenerate the contracts if they conflicted. A branch that changes any path under `src/ios/` or `scripts/ios/` also passes `pnpm ios:test` on a Mac ([iOS Development](ios.md#tests)), because `pnpm validate` does not run Xcode. Then, on `main`:
 
    ```bash
    git merge --no-ff change/<name>/<part> -m "Merge the built <name> change"
@@ -87,4 +87,3 @@ These files still hold per-feature lists. When a change must share one with a `b
 - `src/frontend/src/api/problem.ts`, into per-feature state types
 - `tests/Grimoire.Server.IntegrationTests/Persistence/PostgreSqlFixture.cs`
 - `src/backend/Grimoire.Server/Program.cs` and `src/backend/Grimoire.Server/Grimoire.Server.csproj`
-- `scripts/naming/terms.json`

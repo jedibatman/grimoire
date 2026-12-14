@@ -10,7 +10,7 @@ The web process is one ASP.NET Core process that serves the Vue build, its brows
 - Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
 - For the native loop and `pnpm validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
 
-The Compose loop needs only the first two; the SDK and Node build tools run inside the image build.
+The Compose loop needs only the first two; the SDK and Node build tools run inside the image build. The iPhone app needs a Mac with Xcode instead; [iOS Development](ios.md#prerequisites) lists what it needs.
 
 ## Compose Loop
 
@@ -56,7 +56,7 @@ Repository checks that need no stack:
 
 | Command | What It Does |
 | --- | --- |
-| `pnpm test:scripts` | Runs every `*.test.mjs` under a `scripts/` subfolder (`scripts/*/**/*.test.mjs`): the stack script and its feature checks, restart gate, performance tool, operations-evidence, rules coverage tracking, and contract merge tests. A new test file there joins the run with no list to edit. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
+| `pnpm test:scripts` | Runs every `*.test.mjs` under a `scripts/` subfolder (`scripts/*/**/*.test.mjs`): the stack script and its feature checks, restart gate, performance tool, operations-evidence, rules coverage tracking, contract merge, and iPhone app script (`scripts/ios`) tests. A new test file there joins the run with no list to edit. They start no containers; when Docker is available, some cases render the Compose config with `docker compose config`, and `GRIMOIRE_SKIP_DOCKER_TESTS=1` skips them. |
 | `pnpm check:naming` | Scans the repository for retired names and terms, using `scripts/naming/terms.json`. |
 | `pnpm test:naming` | Runs the naming checker's own tests. |
 | `pnpm check:docs` and `pnpm test:docs` | Run the documentation checker and its tests. |
@@ -376,7 +376,7 @@ The history only reads what the gate already writes: the lane results, the xUnit
 
 ### Narrower Checks
 
-While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/stack/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the `grimoire-validate` volumes, as `validate` does.
+While iterating, run one part of the gate: `pnpm frontend:check`, `pnpm frontend:e2e`, `pnpm test:scripts`, or `dotnet test --solution src/backend/Grimoire.slnx`. `node scripts/stack/stack.mjs validate-lane dotnet` or `validate-lane frontend` runs one lane as the gate does, after its prefix has run; like the gate, it ignores `GRIMOIRE_E2E_BASE_URL`. Running the `stack` lane on its own wipes the `grimoire-validate` volumes, as `validate` does. The iPhone app's Swift tests are outside the gate: run `pnpm ios:test` on a Mac ([iOS Development](ios.md#tests)).
 
 ### Rules Library Tests
 

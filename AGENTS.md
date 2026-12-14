@@ -5,10 +5,11 @@ TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core 
 ## Working Rules
 
 - Use `pnpm validate` for backend and frontend changes and before repository-wide handoff. Fix failures instead of bypassing them.
+- Run `pnpm ios:test` on a Mac for changes under `src/ios` or `scripts/ios`; `pnpm validate` and CI do not run Xcode. The [iOS development guide](docs/development/ios.md) has the commands.
 - Keep documentation and infra in sync with the app shape.
 - Do not revert unrelated changes made by the user or another agent.
 - Keep repository references relative in docs and comments. Do not publish local machine paths.
-- Keep .NET source under `src/backend`, Vue source under `src/frontend`, the committed catalog seed bundle under `src/catalog-seed/mtg`, and .NET tests under root `tests/`. Repository-level build and package configuration may live at the root.
+- Keep .NET source under `src/backend`, Vue source under `src/frontend`, Swift source under `src/ios`, the committed catalog seed bundle under `src/catalog-seed/mtg`, and .NET tests under root `tests/`. Repository-level build and package configuration may live at the root.
 - The `grimoire-app` Compose project holds the owner's real data. Use the disposable `grimoire-validate` project (`--profile validate`) for tests, experiments, and tools, and never reset `grimoire-app` without the owner's approval.
 
 ## OpenSpec Governance
@@ -36,6 +37,7 @@ TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core 
 - Use the pinned .NET 11 SDK, ASP.NET Core, EF Core with Npgsql, and PostgreSQL 16. Keep EF Core and Npgsql on the 10.x line until a stable Npgsql EF Core 11 provider ships; [decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md) records that exception.
 - Keep the backend as a feature-first modular monolith. Prefer explicit feature services and contracts over MediatR, generic repositories, AutoMapper, or a project per feature.
 - The app creates and verifies only its own schema. `migrate` creates a table shape on a database without it, or verifies it exactly against the checked-in manifest, and never alters a shape it finds. The database guard refuses a database whose marker names another server or database, or an unmarked database whose `public` schema is not empty, and `migrate` refuses to run as a superuser. Do not use `EnsureCreated`.
+- Build the iPhone app under `src/ios` with SwiftUI, in the Swift 6 language mode, for iOS 27. GRDB is its only third-party dependency; adding another needs a decision in an OpenSpec change's design. Keep code that is not a view or the app's composition in the local packages under `src/ios/Packages/`, and record usage events only from the app target.
 - Use Vue 3 single-file components, Composition API, Vite, strict TypeScript, Vue Router for URL state, TanStack Query for server state, and generated OpenAPI types behind an app-owned API adapter.
 - Add frontend state, form, styling, or component-system dependencies only when an approved feature demonstrates the need.
 - Follow the [design system guide](docs/design/design-system.md) for interface work. Governed style values come from the foundation tokens or the allowed literals the guide lists; add a token to the foundations block of `src/frontend/src/app/styles.css` and to the guide together.

@@ -21,7 +21,7 @@ This guide is guidance. Where a rule is enforced, the [`frontend-design-system` 
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the introduction and sign-in panel (`.content-panel`) take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
 - **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and are tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
-- **App icon.** The owner's Grimoire emblem, a gold-trimmed book ringed by five coloured gems, is the app's icon and its brand mark. The sizes live in `src/frontend/src/assets/brand/`: `grimoire-emblem-32.png` (tab), `grimoire-emblem-180.png` (Apple touch icon), `grimoire-emblem.png` (192 pixels: icon, manifest, and the header mark), `grimoire-emblem-320.png` (signed-out home image), and `grimoire-emblem-512.png` (manifest). They are made from the owner's 1024-pixel source, which is kept outside the repository; the archived `add-app-icons` change has the commands.
+- **App icon.** The owner's Grimoire emblem, a gold-trimmed book ringed by five coloured gems, is the app's icon and its brand mark. The sizes live in `src/frontend/src/assets/brand/`: `grimoire-emblem-32.png` (tab), `grimoire-emblem-180.png` (Apple touch icon), `grimoire-emblem.png` (192 pixels: icon, manifest, and the header mark), `grimoire-emblem-320.png` (signed-out home image), and `grimoire-emblem-512.png` (manifest). They are made from the owner's 1024-pixel source, which is kept outside the repository; the archived `add-app-icons` change has the commands. The iPhone app's icon is `src/ios/Grimoire/Resources/Assets.xcassets/AppIcon.appiconset/grimoire-emblem-1024.png`, one opaque 1024-pixel image from which iOS derives every size and look, and its About screen's brand mark is `src/ios/Grimoire/Resources/Assets.xcassets/BrandMark.imageset/grimoire-emblem-240.png`. Both are made from the same source; the `add-ios-app-foundation` change's design has the commands.
 - **Motion.** There is one duration (`--duration-fast`) and one easing (`--ease-standard`). The app has six transitions: the skip link sliding in, four result lists fading while they refresh, and an action notice fading in and out. None runs for a reader who asks for reduced motion.
 
 ## Foundations
@@ -172,6 +172,35 @@ Type size tokens use the `--type-` prefix so they are not mistaken for the palet
 | `--breakpoint-xwide` | `75rem` | Engine coverage's three-column grid starts |
 
 A breakpoint token cannot be read inside `@media`. The breakpoint tokens exist so the check and this guide share one source for the widths; see [Width Breakpoints](#width-breakpoints).
+
+## iPhone Mapping
+
+The iPhone app under `src/ios` reads the same tokens. `scripts/ios/design-tokens.mjs` reads the `palette: light` and `palette: dark` blocks and the foundations block of `src/frontend/src/app/styles.css`, and writes the app's colour sets and constants. With `--check` it writes nothing and fails when a committed file differs from what it would write; `scripts/ios/design-tokens.test.mjs` runs that check in `pnpm test:scripts`. After a palette or foundation token changes, run `node scripts/ios/design-tokens.mjs` and commit what it writes with the change.
+
+- **Colours.** Every token of the light and dark palette blocks becomes a colour set `Grimoire/<camelName>` under `src/ios/Grimoire/Resources/Assets.xcassets/Grimoire/`, with the light value for the Any appearance and the dark value for Dark. Swift reads it as `Color.grimoire.<camelName>`, so `--surface-raised` is `Color.grimoire.surfaceRaised`. The generator accepts only `#rrggbb` and `rgb(r g b / a%)` values. Two colours exist only on the phone, for a scan screen that is not built yet, and have the same value in both appearances: `scanBoxTracking` (the dark palette's `--text`) and `scanBoxReady` (the dark palette's `--accent`). `accent` is the app's tint.
+- **Constants.** Spacing, padding, radii, the stripe and focus widths, the control and bottom bar heights, and the elevations become `CGFloat` points in `src/ios/Grimoire/Design/DesignTokens.generated.swift`, in `Spacing`, `Padding`, `Radius`, `Size`, and `Elevation`:
+  - A `rem` value is multiplied by 16 and rounded to the nearest whole point, halves up: `0.45rem` is 7 and `0.3rem` is 5.
+  - A `clamp()` value, as the padding tokens use, takes its first bound.
+  - A `px` value is taken as points, except `--radius-pill`, which is not generated: pills use `Capsule()`.
+  - An elevation becomes a y offset and a radius of half its blur, drawn in `Color.grimoire.shadow`.
+  - `--duration-fast` and `--ease-standard` become `Motion.fast`, `.easeOut(duration: 0.15)`.
+
+  Font families, type sizes, weights, line heights, letter spacing, layers, and breakpoints are not generated.
+- **Type.** Text uses Dynamic Type text styles, so the reader's text size setting applies everywhere. `src/ios/Grimoire/Design/Typography.swift` maps the type tokens by hand:
+
+  | Swift | Style | Web |
+  | --- | --- | --- |
+  | `Font.typeTitle` | `.system(.largeTitle, design: .serif, weight: .medium)` | `--type-title`, `--type-hero` |
+  | `Font.typeHeading` | `.system(.title2, design: .serif, weight: .medium)` | `--type-heading` |
+  | `Font.typeStat` | `.system(.title, weight: .bold).monospacedDigit()` | `--type-stat` |
+  | `Font.typeHeadline` | `.headline` | `--type-lg`, `--type-md` |
+  | `Font.typeBody` | `.body` | `--type-base`, `--type-lede` |
+  | `Font.typeSmall` | `.subheadline` | `--type-sm` |
+  | `Font.typeCaption` | `.caption` | `--type-xs` |
+  | `Font.typeMicro` | `.caption2` | `--type-micro` |
+
+  Display headings use `design: .serif`, the system serif (New York), at medium weight, as the web's `h1` and `h2` use `--font-serif` at the display weight. The app ships no font file.
+- **Appearance.** The app follows the system's light or dark setting and has no Appearance control. A scan screen, once one is built, is always dark.
 
 ## Allowed Literals And System Fonts
 
