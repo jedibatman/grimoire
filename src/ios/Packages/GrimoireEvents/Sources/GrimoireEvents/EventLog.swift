@@ -116,19 +116,25 @@ public actor EventLog {
     /// Stamps `event` with the time and session and queues it for the drain task. An invalid
     /// event is counted in `writeFailures` and dropped. Never throws or waits.
     public nonisolated func record(_ event: some UsageEvent) {
-        let occurredAt = now()
-        let sessionID = session.withLock { $0.id }
         guard event.isValid, let payload = try? event.payload.jsonText() else {
             store.countFailure()
             return
         }
-        let pending = PendingEvent(
-            id: UUID(), name: type(of: event).name.rawValue, occurredAt: occurredAt, sessionID: sessionID,
-            schemaVersion: type(of: event).schemaVersion, payload: payload)
-        if case .terminated = continuation.yield(.event(pending)) { store.countFailure() }
+        let name = type(of: event).name.rawValue, schemaVersion = type(of: event).schemaVersion
+        // The time, the session, and the place in the queue are taken under one lock, so the
+        // stored order is the timestamp order across callers.
+        let queued = session.withLock { state in
+            let pending = PendingEvent(
+                id: UUID(), name: name, occurredAt: now(), sessionID: state.id, schemaVersion: schemaVersion,
+                payload: payload)
+            return continuation.yield(.event(pending))
+        }
+        if case .terminated = queued { store.countFailure() }
     }
 
-    /// Waits until every event recorded before the call has been written or dropped.
+    /// Waits until every event recorded before the call has been written or dropped. The app
+    /// calls it when it enters the background, so a process the system ends there loses no
+    /// recorded event; `clear()` and `export(to:)` call it first themselves.
     public func flush() async {
         await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
             if case .terminated = continuation.yield(.flush(waiter)) { waiter.resume() }
@@ -179,9 +185,12 @@ public actor EventLog {
 
     /// Writes every stored event, in `seq` order, to a JSON Lines file in `directory` named
     /// `grimoire-usage-events-<UTC yyyyMMddTHHmmssZ>.jsonl` (design, Usage Log Export).
-    public func export(to directory: URL) throws -> EventExport {
+    /// Events recorded before the call are written first. A second export in the same second
+    /// replaces the first file.
+    public func export(to directory: URL) async throws -> EventExport {
+        await flush()
         let date = now()
-        let events = try store.queue.read { db in
+        let events = try await store.queue.read { db in
             try Row.fetchAll(db, sql: "SELECT * FROM events ORDER BY seq").map(EventStore.storedEvent)
         }
         let header = ExportHeader(
@@ -196,9 +205,11 @@ public actor EventLog {
         return EventExport(fileURL: url, eventCount: events.count)
     }
 
-    /// Deletes every event and returns how many were removed. It touches only events.sqlite.
-    public func clear() throws -> Int {
-        try store.queue.write { db in
+    /// Deletes every event, those recorded before the call included, and returns how many were
+    /// removed. It touches only events.sqlite.
+    public func clear() async throws -> Int {
+        await flush()
+        return try await store.queue.write { db in
             try db.execute(sql: "DELETE FROM events")
             return db.changesCount
         }

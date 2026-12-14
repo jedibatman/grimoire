@@ -24,8 +24,9 @@ public struct EventName: RawRepresentable, Hashable, Sendable, ExpressibleByStri
 public protocol EventToken: RawRepresentable, CaseIterable, Sendable where RawValue == String {}
 
 /// An event's payload: at most 8 keys matching `^[a-z][a-z0-9_]{0,31}$`, encoded as one JSON
-/// object with sorted keys of at most 512 bytes. A key or token outside the pattern or a
-/// non-finite number is not stored and leaves the payload invalid, so the event is dropped.
+/// object with sorted keys of at most 512 bytes. A key or token outside the pattern, a token
+/// that is not one of its type's cases, or a non-finite number is not stored and leaves the
+/// payload invalid, so the event is dropped.
 public struct EventPayload: Sendable, Equatable, Encodable {
     enum Value: Sendable, Equatable {
         case int(Int), number(Double), bool(Bool), token(String)
@@ -49,9 +50,13 @@ public struct EventPayload: Sendable, Equatable, Encodable {
         store(key, .bool(value), valid: true)
     }
 
+    /// A value that is not one of `T.allCases`, or whose raw value is outside the pattern,
+    /// invalidates the event. A type whose `allCases` is computed from free text could still
+    /// pass; review keeps every `EventToken` a fixed enum in this package (design, Decision 9).
     public mutating func set<T: EventToken>(_ key: String, _ value: T) {
         let raw = value.rawValue
-        store(key, .token(raw), valid: EventLimits.matchesPattern(raw, maxLength: EventLimits.keyLength))
+        let listed = T.allCases.contains { $0.rawValue == raw }
+        store(key, .token(raw), valid: listed && EventLimits.matchesPattern(raw, maxLength: EventLimits.keyLength))
     }
 
     /// The keys, sorted.

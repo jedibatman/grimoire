@@ -14,6 +14,9 @@ private enum TooLongToken: String, EventToken {
     case tooLong = "t_23456789012345678901234567890ab"  // 33 characters
 }
 
+// A token type with a free-text raw value and no cases: what the allCases check refuses.
+private struct Sneaky: EventToken { var rawValue: String; static var allCases: [Sneaky] { [] } }
+
 private struct Probe: UsageEvent {
     static let name: EventName = "probe_event"
     var payload: EventPayload
@@ -91,6 +94,19 @@ struct EventPayloadTests {
         #expect(longest.isValid)
     }
 
+    @Test func aTokenThatIsNotOneOfItsTypesCasesMakesTheEventInvalid() async throws {
+        var payload = EventPayload()
+        payload.set("card", Sneaky(rawValue: "lightning_bolt"))
+        #expect(!payload.isValid)
+        #expect(payload.values.isEmpty)
+
+        let log = try EventLog.inMemory(appVersion: "0.1.0 (1)")
+        log.record(Probe(payload: payload))
+        await log.flush()
+        #expect(await log.writeFailures == 1)
+        #expect(try await log.count() == 0)
+    }
+
     @Test func anInvalidKeyStaysInvalidAfterItIsSetAgainWithAValidValue() {
         var payload = EventPayload()
         payload.set("Bad", 1)
@@ -126,6 +142,17 @@ struct EventPayloadTests {
         payload.set("k8", Int(String(repeating: "9", count: digits))!)
         #expect(try payload.jsonText().utf8.count == 512)
         #expect(payload.isValid)
+    }
+
+    @Test func anEncodedPayloadOfFiveHundredThirteenBytesIsInvalid() throws {
+        // As above, with a 16-digit number.
+        var payload = EventPayload()
+        for index in 1...7 { payload.set("k\(index)_3456789012345678901234567890a", LongToken.long) }
+        let base = try payload.jsonText().utf8.count
+        let digits = 513 - base - #","k8":"#.utf8.count
+        payload.set("k8", Int(String(repeating: "9", count: digits))!)
+        #expect(try payload.jsonText().utf8.count == 513)
+        #expect(!payload.isValid)
     }
 
     @Test(arguments: [Double.nan, Double.infinity, -Double.infinity])

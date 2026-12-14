@@ -5,7 +5,8 @@
 // with its `// payload:` comment on the line above. An event in code must appear in a main
 // spec or an active change; an event in a main spec must be in code; an event only in an
 // active change may be missing from code; and an event on both sides must have the same
-// payload keys, kinds, and token values.
+// payload keys, kinds, and token values. And no Swift file under src/ios outside
+// GrimoireEvents (its sources, and its own tests) conforms to UsageEvent or EventToken.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +26,13 @@ const EVENT_CELL = /^`([a-z][a-z0-9_]{0,63})`$/;
 const NAME_LINE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*"([^"]*)"\s*$/;
 const PAYLOAD_COMMENT = /^\s*\/\/ payload: (.*)$/;
 const USAGE_EVENT_STRUCT = /\bstruct\s+\w+\s*:[^{]*\bUsageEvent\b/g;
+// A type or extension declaration through its opening brace: keyword, name, and the
+// inheritance clause (with any where clause).
+const DECLARATION =
+  /^[ \t]*(?:@[\w.()]+\s+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect)\s+)*(?:struct|enum|class|actor|extension)\s+([\w.]+)(?:<[^>{]*>)?\s*:([^{]*)\{/gm;
+const EVENT_PROTOCOL = /\b(?:UsageEvent|EventToken)\b/;
+// Only these folders under src/ios may conform to UsageEvent or EventToken.
+const CONFORMANCE_HOMES = ["src/ios/Packages/GrimoireEvents/Sources", "src/ios/Packages/GrimoireEvents/Tests"];
 
 // Parses a Payload cell or `// payload:` comment in the grammar of Decision 9 into a Map
 // of key to { kind, tokens }. Throws an Error naming what breaks the grammar.
@@ -180,6 +188,32 @@ function readCodeEvents(root, problems) {
   return events;
 }
 
+// Every Swift file under src/ios outside the conformance homes and hidden folders (such as
+// .build, which holds dependency checkouts) that declares a UsageEvent or EventToken
+// conformance: free text could enter a payload through a token type declared there.
+function checkConformanceHomes(root, problems) {
+  const visit = (directory) => {
+    const relative = relativePath(root, directory);
+    if (!existsSync(directory) || CONFORMANCE_HOMES.includes(relative)) return;
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (entry.name.startsWith(".")) continue;
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.name.endsWith(".swift")) {
+        const text = readFileSync(full, "utf8");
+        for (const match of text.matchAll(DECLARATION)) {
+          if (!EVENT_PROTOCOL.test(match[2])) continue;
+          const line = text.slice(0, match.index).split("\n").length;
+          problems.push(
+            `${relativePath(root, full)}:${line}: ${match[1]} conforms outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.`,
+          );
+        }
+      }
+    }
+  };
+  visit(path.join(root, "src", "ios"));
+}
+
 function describeKind(item) {
   return item.kind === "token" ? `token values ${[...item.tokens].sort().join(", ")}` : item.kind;
 }
@@ -190,6 +224,7 @@ function checkEventContract(root) {
   const rows = [];
   for (const [file, isMain] of specFiles(root)) readSpecTables(root, file, isMain, rows, problems);
   const code = readCodeEvents(root, problems);
+  checkConformanceHomes(root, problems);
 
   for (const [event, declared] of code) {
     const listed = rows.filter((row) => row.event === event);
@@ -487,6 +522,30 @@ describe("usage event contract", () => {
     withTree(files, (problems) => {
       assert.deepEqual(problems, [
         `Event "app_opened" is declared twice: ${SOURCES}/AppEvents.swift:3 and ${SOURCES}/MoreEvents.swift:3.`,
+      ]);
+    });
+  });
+
+  test("a UsageEvent or EventToken conformance outside GrimoireEvents fails", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: swift([OPENED]),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+      "src/ios/Grimoire/Shell/Sneaky.swift":
+        "import GrimoireEvents\n\nstruct Sneaky: EventToken {\n    var rawValue: String\n    static var allCases: [Sneaky] { [] }\n}\n",
+      "src/ios/Grimoire/Shell/Later.swift": "public struct Later:\n    Equatable, UsageEvent {}\n",
+      "src/ios/Packages/GrimoireData/Sources/GrimoireData/Kinds.swift": "enum Kind: String {}\n\nextension Kind: CaseIterable, EventToken {}\n",
+      "src/ios/GrimoireTests/Fake.swift": "private enum Fake: String, GrimoireEvents.EventToken { case one }\n",
+      "src/ios/Grimoire/Shell/Generic.swift": "func send<T: EventToken>(_ value: T) {}\nfunc log(_ event: some UsageEvent) {}\n",
+      "src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/Probe.swift": "private enum Shade: String, EventToken { case dark }\n",
+      "src/ios/Packages/GrimoireData/.build/checkouts/Other/Sources/Other.swift": "struct Elsewhere: UsageEvent {}\n",
+    };
+    withTree(files, (problems) => {
+      const outside = "conforms outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.";
+      assert.deepEqual(problems.sort(), [
+        `src/ios/Grimoire/Shell/Later.swift:1: Later ${outside}`,
+        `src/ios/Grimoire/Shell/Sneaky.swift:3: Sneaky ${outside}`,
+        `src/ios/GrimoireTests/Fake.swift:1: Fake ${outside}`,
+        `src/ios/Packages/GrimoireData/Sources/GrimoireData/Kinds.swift:3: Kind ${outside}`,
       ]);
     });
   });

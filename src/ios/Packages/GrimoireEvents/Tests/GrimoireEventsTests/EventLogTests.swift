@@ -96,6 +96,33 @@ struct EventLogTests {
         }
     }
 
+    @Test func storedOrderMatchesTimestampOrderAcrossConcurrentCallers() async throws {
+        // Each reading of the clock is one millisecond later, and the clock pauses a little
+        // after it is read, so a caller stamped first could otherwise be queued second.
+        let ticks = Mutex(0)
+        let clock: @Sendable () -> Date = {
+            let tick = ticks.withLock { tick in
+                tick += 1
+                return tick
+            }
+            usleep(UInt32.random(in: 0...200))
+            return Date(timeIntervalSince1970: 1_796_724_900 + Double(tick) / 1000)
+        }
+        let log = try EventLog.inMemory(appVersion: Self.appVersion, now: clock)
+        await withTaskGroup(of: Void.self) { group in
+            for caller in 0..<6 {
+                group.addTask {
+                    for index in 0..<30 { log.record(Numbered(caller: caller, index: index)) }
+                }
+            }
+        }
+        await log.flush()
+        let times = try await log.events(limit: 1_000).reversed().map(\.occurredAt)
+        #expect(times.count == 180)
+        #expect(times == times.sorted())
+        #expect(Set(times).count == 180)
+    }
+
     @Test func eachEventIsStampedWithTheTimeItWasRecordedInMilliseconds() async throws {
         let clock = TestClock(Date(timeIntervalSince1970: 1_796_724_900.120))
         let log = try EventLog.inMemory(appVersion: Self.appVersion, now: clock.now)
@@ -189,6 +216,37 @@ struct EventLogTests {
         #expect(try await log.clear() == 5)
         #expect(try await log.count() == 0)
         #expect(try await log.clear() == 0)
+    }
+
+    @Test func clearWaitsForEventsRecordedBeforeIt() async throws {
+        let log = try EventLog.inMemory(appVersion: Self.appVersion)
+        for index in 0..<200 { log.record(Numbered(caller: 0, index: index)) }
+        #expect(try await log.clear() == 200)
+        #expect(try await log.count() == 0)
+    }
+
+    @Test func exportIncludesEventsRecordedBeforeIt() async throws {
+        let folder = try TemporaryFolder()
+        let log = try EventLog.inMemory(appVersion: Self.appVersion)
+        for index in 0..<200 { log.record(Numbered(caller: 0, index: index)) }
+        let export = try await log.export(to: folder.url)
+        #expect(export.eventCount == 200)
+        let lines = try String(contentsOf: export.fileURL, encoding: .utf8).split(separator: "\n")
+        #expect(lines.count == 201)
+    }
+
+    @Test func aSecondExportInTheSameSecondReplacesTheFirstFile() async throws {
+        let folder = try TemporaryFolder()
+        let log = try EventLog.inMemory(appVersion: Self.appVersion, now: TestClock().now)
+        log.record(Versioned())
+        let first = try await log.export(to: folder.url)
+        log.record(Versioned())
+        let second = try await log.export(to: folder.url)
+        #expect(second.fileURL == first.fileURL)
+        #expect(try folder.fileNames() == ["grimoire-usage-events-20261208T101500Z.jsonl"])
+        #expect(second.eventCount == 2)
+        let lines = try String(contentsOf: second.fileURL, encoding: .utf8).split(separator: "\n")
+        #expect(lines.count == 3)
     }
 
     @Test func exportWritesTheHeaderAndOneLinePerEventAsTheDesignsExample() async throws {
