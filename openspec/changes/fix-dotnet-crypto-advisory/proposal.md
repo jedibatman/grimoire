@@ -4,7 +4,7 @@ On 2026-12-10 GitHub published GHSA-jhxf-6qff-p2jg (CVE-2026-128145, high, a .NE
 
 Since then every restore of `src/backend/Grimoire.slnx` stops on NuGet audit error NU1903 for `Microsoft.Bcl.Cryptography` 10.0.2, so `pnpm validate` fails on `main` at its first .NET step (`dotnet format`, which restores first), CI's .NET jobs fail at their `dotnet restore` step, and the `Dockerfile`'s restore fails too, so no image builds for `pnpm start` either. Nothing in the repository changed; the advisory did. The package comes in transitively: the IdentityModel family at 8.23.0, which the OpenID Connect handler and OpenIddict reach, declares `Microsoft.Bcl.Cryptography` 10.0.2 or later. The release image also runs the affected runtime: `mcr.microsoft.com/dotnet/aspnet:11.0.0-alpine3.24`. Further advisories published the same day name only the ASP.NET Core shared framework 11.0.0 (for example GHSA-47mj-p88x-hjwc), also fixed in 11.0.1; the restore audit never sees those, because the app is framework-dependent.
 
-**Status: plan review closed after two rounds, 2026-12-14.**
+**Status: plan review closed after two rounds, implementation review closed after one, 2026-12-14.**
 
 ## What Changes
 
