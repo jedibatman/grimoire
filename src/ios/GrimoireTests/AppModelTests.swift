@@ -378,7 +378,7 @@ struct AppModelTests {
     /// Hosts Settings in a window and lays it out. This can fail only by trapping: a unit test
     /// gets no accessibility tree from a hosted SwiftUI view, so it cannot read the text shown.
     /// What Settings says in each state is checked through `UsageLogSection.notice(for:)` and
-    /// `AppTab.message(in:)`, and on screen by ShellTests.
+    /// `AppTab.message(in:)`, and the normal state on screen by ShellTests.
     private func hostSettings(_ model: AppModel) throws {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let controller = UIHostingController(rootView: NavigationStack { SettingsView() }.environment(model))
