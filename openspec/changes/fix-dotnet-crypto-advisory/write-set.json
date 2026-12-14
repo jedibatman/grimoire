@@ -1,0 +1,12 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/backend/Directory.Packages.props",
+    "global.json",
+    "Dockerfile"
+  ],
+  "shared": [
+    "docs/development/development.md"
+  ],
+  "exclude": []
+}
