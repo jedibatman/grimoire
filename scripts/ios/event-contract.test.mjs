@@ -26,11 +26,17 @@ const EVENT_CELL = /^`([a-z][a-z0-9_]{0,63})`$/;
 const NAME_LINE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*"([^"]*)"\s*$/;
 const PAYLOAD_COMMENT = /^\s*\/\/ payload: (.*)$/;
 const USAGE_EVENT_STRUCT = /\bstruct\s+\w+\s*:[^{]*\bUsageEvent\b/g;
-// A type or extension declaration through its opening brace: keyword, name, and the
-// inheritance clause (with any where clause).
-const DECLARATION =
-  /^[ \t]*(?:@[\w.()]+\s+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect)\s+)*(?:struct|enum|class|actor|extension)\s+([\w.]+)(?:<[^>{]*>)?\s*:([^{]*)\{/gm;
-const EVENT_PROTOCOL = /\b(?:UsageEvent|EventToken)\b/;
+// Attributes (with any arguments, such as `@available(iOS 27, *)`) and modifiers before a
+// declaration keyword.
+const PREFIX =
+  String.raw`^[ \t]*(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect)\s+)*`;
+// A type or extension declaration through its opening brace: name, then the inheritance
+// clause (with any where clause).
+const DECLARATION = new RegExp(String.raw`${PREFIX}(?:struct|enum|class|actor|extension)\s+([\w.]+)(?:<[^>{]*>)?\s*:([^{]*)\{`, "gm");
+// A protocol declaration through its opening brace, and a typealias through its line end.
+const PROTOCOL_DECLARATION = new RegExp(String.raw`${PREFIX}protocol\s+(\w+)([^{]*)\{`, "gm");
+const TYPEALIAS_DECLARATION = new RegExp(String.raw`${PREFIX}typealias\s+(\w+)(?:<[^>=]*>)?\s*=([^\n]*)`, "gm");
+const EVENT_PROTOCOL = /\b(UsageEvent|EventToken)\b/;
 // Only these folders under src/ios may conform to UsageEvent or EventToken.
 const CONFORMANCE_HOMES = ["src/ios/Packages/GrimoireEvents/Sources", "src/ios/Packages/GrimoireEvents/Tests"];
 
@@ -190,7 +196,8 @@ function readCodeEvents(root, problems) {
 
 // Every Swift file under src/ios outside the conformance homes and hidden folders (such as
 // .build, which holds dependency checkouts) that declares a UsageEvent or EventToken
-// conformance: free text could enter a payload through a token type declared there.
+// conformance, a protocol refining either, or a typealias naming either: free text could
+// enter a payload through a token type declared there.
 function checkConformanceHomes(root, problems) {
   const visit = (directory) => {
     const relative = relativePath(root, directory);
@@ -201,12 +208,20 @@ function checkConformanceHomes(root, problems) {
       if (entry.isDirectory()) visit(full);
       else if (entry.name.endsWith(".swift")) {
         const text = readFileSync(full, "utf8");
-        for (const match of text.matchAll(DECLARATION)) {
-          if (!EVENT_PROTOCOL.test(match[2])) continue;
-          const line = text.slice(0, match.index).split("\n").length;
-          problems.push(
-            `${relativePath(root, full)}:${line}: ${match[1]} conforms outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.`,
-          );
+        const forms = [
+          [DECLARATION, () => "conforms"],
+          [PROTOCOL_DECLARATION, (name) => `refines ${name}`],
+          [TYPEALIAS_DECLARATION, (name) => `names ${name}`],
+        ];
+        for (const [pattern, verb] of forms) {
+          for (const match of text.matchAll(pattern)) {
+            const named = EVENT_PROTOCOL.exec(match[2])?.[1];
+            if (named === undefined) continue;
+            const line = text.slice(0, match.index).split("\n").length;
+            problems.push(
+              `${relativePath(root, full)}:${line}: ${match[1]} ${verb(named)} outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.`,
+            );
+          }
         }
       }
     }
@@ -546,6 +561,31 @@ describe("usage event contract", () => {
         `src/ios/Grimoire/Shell/Sneaky.swift:3: Sneaky ${outside}`,
         `src/ios/GrimoireTests/Fake.swift:1: Fake ${outside}`,
         `src/ios/Packages/GrimoireData/Sources/GrimoireData/Kinds.swift:3: Kind ${outside}`,
+      ]);
+    });
+  });
+
+  test("a refining protocol, a typealias, or an attributed declaration outside GrimoireEvents fails", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: swift([OPENED]),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+      "src/ios/Grimoire/Shell/Protocols.swift":
+        "protocol FreeToken: EventToken {}\n\npublic protocol LaterEvent: Sendable, UsageEvent {\n    var note: String { get }\n}\n",
+      "src/ios/Grimoire/Shell/Aliases.swift": "typealias Token = EventToken\npublic typealias Event = Sendable & UsageEvent\n",
+      "src/ios/Grimoire/Shell/Attributed.swift":
+        "@available(iOS 27, *) struct Available: EventToken {}\n@MainActor @available(iOS 27, *)\nfinal class Marked: UsageEvent {}\n",
+      "src/ios/Grimoire/Shell/Unrelated.swift": "protocol Plain: Sendable {}\ntypealias Count = Int\n",
+      "src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/Alias.swift": "typealias Token = EventToken\n",
+    };
+    withTree(files, (problems) => {
+      const outside = "outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.";
+      assert.deepEqual(problems.sort(), [
+        `src/ios/Grimoire/Shell/Aliases.swift:1: Token names EventToken ${outside}`,
+        `src/ios/Grimoire/Shell/Aliases.swift:2: Event names UsageEvent ${outside}`,
+        `src/ios/Grimoire/Shell/Attributed.swift:1: Available conforms ${outside}`,
+        `src/ios/Grimoire/Shell/Attributed.swift:2: Marked conforms ${outside}`,
+        `src/ios/Grimoire/Shell/Protocols.swift:1: FreeToken refines EventToken ${outside}`,
+        `src/ios/Grimoire/Shell/Protocols.swift:3: LaterEvent refines UsageEvent ${outside}`,
       ]);
     });
   });

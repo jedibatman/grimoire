@@ -133,8 +133,9 @@ public actor EventLog {
     }
 
     /// Waits until every event recorded before the call has been written or dropped. The app
-    /// calls it when it enters the background, so a process the system ends there loses no
-    /// recorded event; `clear()` and `export(to:)` call it first themselves.
+    /// calls it when it enters the background, so a process the system ends there is very
+    /// unlikely to lose a recorded event (no background-task assertion holds it open yet);
+    /// `clear()` and `export(to:)` call it first themselves.
     public func flush() async {
         await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
             if case .terminated = continuation.yield(.flush(waiter)) { waiter.resume() }
