@@ -23,7 +23,7 @@ No route, contract, schema, or application code changes. EF Core and Npgsql stay
 
 ### Modified Capabilities
 
-- `delivery-and-operability`: gains "NuGet Dependency Security Fixes" (audit never suppressed; direct upgrade first, then a commented central transitive pin within the package's current major version; an advisory against the shared runtime moves the SDK and release image to the fixed servicing release).
+- `delivery-and-operability`: gains "NuGet Dependency Security Fixes" (the audit stays on, silenced only by an owner-approved single-advisory suppression when no route fixes it; a direct or parent-family raise first, then a commented central transitive pin within the package's current major version; an advisory against either shared framework moves the SDK and release image to the fixed servicing release).
 
 ## Impact
 
