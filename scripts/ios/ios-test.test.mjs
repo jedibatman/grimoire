@@ -41,9 +41,12 @@ function runWith({ platform = "darwin", env = {}, answers = {} } = {}) {
     "xcrun simctl": { status: 0, stdout: SAMPLE_TEXT },
     ...answers,
   });
-  const code = runIosTest({ platform, env, now: () => CLOCK, run, report: (line) => messages.push(line) });
+  const makeDirectory = (directory) => calls.push({ command: "mkdir", args: [directory], capture: false });
+  const code = runIosTest({ platform, env, now: () => CLOCK, run, makeDirectory, report: (line) => messages.push(line) });
   return { code, calls, messages, commands: calls.map((call) => [call.command, ...call.args].join(" ")) };
 }
+
+const spawnFailure = (code) => ({ status: null, stdout: "", error: Object.assign(new Error(`spawn failed ${code}`), { code }) });
 
 describe("platform and Xcode checks", () => {
   test("a non-macOS platform exits 2 with the message and runs nothing", () => {
@@ -63,11 +66,13 @@ describe("platform and Xcode checks", () => {
     assert.equal(result.calls[0].capture, true);
   });
 
-  test("an xcrun that cannot start counts as missing Xcode", () => {
-    const result = runWith({ answers: { "xcrun --find": { status: null, stdout: "" } } });
-    assert.equal(result.code, 2);
-    assert.deepEqual(result.messages, [XCODE_MISSING]);
-    assert.equal(result.calls.length, 1);
+  test("an xcrun that cannot start or ends by a signal counts as missing Xcode", () => {
+    for (const answer of [spawnFailure("ENOENT"), { status: null, stdout: "" }]) {
+      const result = runWith({ answers: { "xcrun --find": answer } });
+      assert.equal(result.code, 2);
+      assert.deepEqual(result.messages, [XCODE_MISSING]);
+      assert.equal(result.calls.length, 1);
+    }
   });
 });
 
@@ -80,9 +85,33 @@ describe("command sequence", () => {
       "xcrun --find xcodebuild",
       `${process.execPath} scripts/ios/build-catalog.mjs`,
       "xcrun simctl list devices available --json",
+      "mkdir .tmp/ios/results",
       ["xcodebuild", ...xcodebuildArguments(IPHONE_17, CLOCK)].join(" "),
     ]);
-    assert.deepEqual(result.calls.map((call) => call.capture), [true, false, true, false]);
+    assert.deepEqual(result.calls.map((call) => call.capture), [true, false, true, false, false]);
+  });
+
+  test("the results folder is made only when xcodebuild is about to run", () => {
+    const stopped = runWith({ answers: { catalog: { status: 1, stdout: "" } } });
+    assert.ok(!stopped.commands.includes("mkdir .tmp/ios/results"));
+    const unpicked = runWith({ env: { [SIMULATOR_VARIABLE]: "iPhone 3G" } });
+    assert.ok(!unpicked.commands.includes("mkdir .tmp/ios/results"));
+  });
+
+  test("a child that cannot start exits 2 and says what failed", () => {
+    const cases = [
+      ["catalog", `${process.execPath} scripts/ios/build-catalog.mjs`],
+      ["xcrun simctl", "xcrun simctl list devices available --json"],
+      ["xcodebuild test", "xcodebuild test"],
+    ];
+    for (const [key, commandLine] of cases) {
+      const result = runWith({ answers: { [key]: spawnFailure("EACCES") } });
+      assert.equal(result.code, 2, key);
+      assert.equal(result.messages.length, 1, key);
+      assert.ok(result.messages[0].startsWith(`Could not start ${commandLine}`), result.messages[0]);
+      assert.match(result.messages[0], /spawn failed EACCES/);
+      assert.equal(result.commands.at(-1).startsWith(commandLine), true, key);
+    }
   });
 
   test("a passing run exits 0", () => {
@@ -180,6 +209,10 @@ describe("simulator choice", () => {
       "com.apple.CoreSimulator.SimRuntime.iOS-28-0": [{ udid: "NEW", name: "iPhone 17", isAvailable: true }],
     } };
     assert.equal(chooseSimulator(twice, "iPhone 17").udid, "NEW");
+  });
+
+  test("a requested name matches case-sensitively", () => {
+    assert.match(chooseSimulator(SAMPLE, "iphone air").error, new RegExp(`${SIMULATOR_VARIABLE}.*iphone air`));
   });
 
   test("a requested UDID matches in any case", () => {

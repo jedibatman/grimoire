@@ -2,10 +2,12 @@
 // Decision 14). It needs macOS with Xcode, always runs build-catalog.mjs first (that
 // script alone decides whether the catalog is up to date), picks a simulator, and runs
 // `xcodebuild test` with its build products and result bundles under `.tmp/ios/`.
-// Exit codes: xcodebuild's code, the catalog build's nonzero code, or 2 when it cannot
-// run. Every step goes through an injected runner, so the tests run anywhere.
+// Exit codes: xcodebuild's code, the catalog build's nonzero code, 1 when either ends
+// by a signal, or 2 when it cannot run. Every step goes through an injected runner, so
+// the tests run anywhere.
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const UNSUPPORTED_PLATFORM = "pnpm ios:test runs only on a Mac with Xcode.";
@@ -13,6 +15,7 @@ export const XCODE_MISSING = "Xcode is not installed or not selected; run xcode-
 export const SIMULATOR_VARIABLE = "GRIMOIRE_IOS_SIMULATOR";
 
 const MINIMUM_IOS = [27, 0, 0];
+const RESULTS_DIRECTORY = ".tmp/ios/results";
 const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 // [major, minor, patch] of an iOS runtime identifier such as
@@ -86,13 +89,19 @@ export function xcodebuildArguments(udid, date) {
     "-testPlan", "Grimoire",
     "-destination", `id=${udid}`,
     "-derivedDataPath", ".tmp/ios/DerivedData",
-    "-resultBundlePath", `.tmp/ios/results/${resultBundleName(date)}`,
+    "-resultBundlePath", `${RESULTS_DIRECTORY}/${resultBundleName(date)}`,
   ];
 }
 
-// `run(command, args, { capture })` answers { status, stdout }: status is null when the
-// command could not start or ended by a signal; with `capture`, stdout is its text.
-export function runIosTest({ platform, env, now, run, report }) {
+function notStarted(command, args, result) {
+  return `Could not start ${[command, ...args].join(" ")}: ${result.error.message}`;
+}
+
+// `run(command, args, { capture })` answers { status, stdout, error }: `error` is set
+// when the command could not start, and status is null then or when it ended by a
+// signal; with `capture`, stdout is its text. `makeDirectory` makes a folder, with its
+// parents, under the repository root.
+export function runIosTest({ platform, env, now, run, makeDirectory, report }) {
   if (platform !== "darwin") {
     report(UNSUPPORTED_PLATFORM);
     return 2;
@@ -102,10 +111,20 @@ export function runIosTest({ platform, env, now, run, report }) {
     return 2;
   }
 
-  const catalog = run(process.execPath, ["scripts/ios/build-catalog.mjs"]);
+  const catalogArgs = ["scripts/ios/build-catalog.mjs"];
+  const catalog = run(process.execPath, catalogArgs);
+  if (catalog.error) {
+    report(notStarted(process.execPath, catalogArgs, catalog));
+    return 2;
+  }
   if (catalog.status !== 0) return catalog.status ?? 1;
 
-  const listing = run("xcrun", ["simctl", "list", "devices", "available", "--json"], { capture: true });
+  const listArgs = ["simctl", "list", "devices", "available", "--json"];
+  const listing = run("xcrun", listArgs, { capture: true });
+  if (listing.error) {
+    report(notStarted("xcrun", listArgs, listing));
+    return 2;
+  }
   let simctl = null;
   if (listing.status === 0) {
     try {
@@ -120,7 +139,14 @@ export function runIosTest({ platform, env, now, run, report }) {
     return 2;
   }
 
-  return run("xcodebuild", xcodebuildArguments(simulator.udid, now())).status ?? 1;
+  makeDirectory(RESULTS_DIRECTORY);
+  const testArgs = xcodebuildArguments(simulator.udid, now());
+  const result = run("xcodebuild", testArgs);
+  if (result.error) {
+    report(notStarted("xcodebuild", testArgs, result));
+    return 2;
+  }
+  return result.status ?? 1;
 }
 
 function runCommand(command, args, { capture = false } = {}) {
@@ -130,7 +156,7 @@ function runCommand(command, args, { capture = false } = {}) {
     maxBuffer: 64 * 1024 * 1024,
     stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
   });
-  return { status: result.error ? null : result.status, stdout: result.stdout ?? "" };
+  return { status: result.error ? null : result.status, stdout: result.stdout ?? "", error: result.error };
 }
 
 function invokedDirectly() {
@@ -148,6 +174,7 @@ if (invokedDirectly()) {
     env: process.env,
     now: () => new Date(),
     run: runCommand,
+    makeDirectory: (directory) => mkdirSync(path.join(REPOSITORY_ROOT, directory), { recursive: true }),
     report: (line) => console.error(line),
   });
 }
