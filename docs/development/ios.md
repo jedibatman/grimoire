@@ -65,7 +65,7 @@ Copy `src/ios/Config/Local.example.xcconfig` to `Local.xcconfig` in the same fol
 - `GRIMOIRE_BUNDLE_ID_PREFIX`: a reverse-DNS prefix of your own, such as `com.yourname`. The app's bundle id is `<prefix>.grimoire`.
 - `GRIMOIRE_RECOGNITION_ASSETS_DIR`: leave it empty; nothing reads it yet.
 
-`Shared.xcconfig` includes `Local.xcconfig` when it exists, and Git ignores it. Never commit a team id, Apple ID, personal bundle prefix, or device id. Then connect the phone, pick it as the run destination in Xcode, and run.
+`Shared.xcconfig` includes `Local.xcconfig` when it exists, and Git ignores it. Never commit a team id, Apple ID, personal bundle prefix, or device id. Then connect the phone, pick it as the run destination in Xcode, and run. The first time a build from your personal team reaches the phone, iOS refuses to open it until you trust the developer: on the phone, open Settings → General → VPN & Device Management, tap your Apple Development entry under Developer App, and tap Trust. Developer Mode (Settings → Privacy & Security) must also be on.
 
 ### Free Signing And Your Data
 
