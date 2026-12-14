@@ -19,7 +19,7 @@ The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build it
 | `src/ios/Grimoire.xctestplan` | The test plan `Grimoire`: the app's unit and UI tests and the five package test targets |
 | `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Settings/`, `Design/`, and `Resources/Assets.xcassets` |
 | `src/ios/Packages/` | Five local Swift packages: `GrimoireData`, `GrimoireEvents`, `GrimoireCollection`, `GrimoirePortability`, and `GrimoireRecognition` |
-| `src/ios/Config/` | `Shared.xcconfig` (every build setting) and `Local.example.xcconfig`; your `Local.xcconfig` goes here and is ignored |
+| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity) and `Local.example.xcconfig`; your `Local.xcconfig` goes here and is ignored |
 | `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, both ignored; only the folder's `.gitignore` is tracked |
 | `scripts/ios/` | The catalog build, the test command, the design token generator, the usage report, and their Node tests |
 | `.tmp/ios/` | Build products and test result bundles from `pnpm ios:test` (ignored) |
@@ -113,7 +113,7 @@ In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts th
 
 The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules:
 
-- A migration is one file, `Migrations/Migration<NNNN><Name>.swift` in `GrimoireData`, with identifier `<NNNN>_<snake_name>`, and one line in the ordered list in `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`. That list is the one file iPhone changes share; each change appends only its own lines.
+- A migration is one file, `Migrations/Migration<NNNN><Name>.swift` in `GrimoireData`, with identifier `<NNNN>_<snake_name>`, and one line in the ordered list in `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`. That list is the one file iPhone changes share to register a migration; each change appends only its own lines.
 - Each change takes its own block of ten identifiers, named in its design and in the list's comment, so changes built at the same time never reuse one. This app's first change uses `0001` to `0009`. A migration registered before ones already applied is still applied, and the others are not run again.
 - A migration creates only tables, indexes, and rows its own change owns, and never alters or drops another change's table. A shipped migration never changes; a fix is a new migration.
 - The database is never erased on a schema change, in any build configuration.
@@ -145,7 +145,7 @@ It prints the date range, the number of sessions, each event's count, the events
 
 ## Design Tokens And Icon
 
-The app's colours and spacing constants are generated from the web's `src/frontend/src/app/styles.css` by `node scripts/ios/design-tokens.mjs`. After a palette or foundation token changes, run it and commit what it writes; `pnpm test:scripts` fails until you do. The iPhone Mapping section of the [Design System](../design/design-system.md) guide has the rules, and its App Icon bullet names the icon files.
+The app's colours and spacing constants are generated from the web's `src/frontend/src/app/styles.css` by `node scripts/ios/design-tokens.mjs`. After a palette or foundation token changes, run it and commit what it writes; `pnpm test:scripts` fails until you do. [iPhone Mapping](../design/design-system.md#iphone-mapping) in the design system guide has the rules, and its App Icon bullet names the icon files.
 
 ## Messages In The App
 

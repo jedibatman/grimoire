@@ -1,6 +1,6 @@
 # Grimoire
 
-TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The Gathering first. It is one ASP.NET Core and Vue 3 app on PostgreSQL 16 that runs locally through Docker Compose. Run `pnpm install`, `pnpm start`, and `pnpm catalog:bootstrap`, then open `http://localhost:4100`.
+TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The Gathering first. Its web app is ASP.NET Core and Vue 3 on PostgreSQL 16 and runs locally through Docker Compose, and a native iPhone app under `src/ios` is installed from Xcode. Run `pnpm install`, `pnpm start`, and `pnpm catalog:bootstrap`, then open `http://localhost:4100`.
 
 ## Status
 

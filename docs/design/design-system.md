@@ -200,7 +200,7 @@ The iPhone app under `src/ios` reads the same tokens. `scripts/ios/design-tokens
   | `Font.typeMicro` | `.caption2` | `--type-micro` |
 
   Display headings use `design: .serif`, the system serif (New York), at medium weight, as the web's `h1` and `h2` use `--font-serif` at the display weight. The app ships no font file.
-- **Appearance.** The app follows the system's light or dark setting and has no Appearance control. A scan screen, once one is built, is always dark.
+- **Appearance.** The app follows the system's light or dark setting and has no Appearance control. The scanner planned in the `add-ios-card-scanning` change always uses the dark appearance; that change's specs hold the rule.
 
 ## Allowed Literals And System Fonts
 

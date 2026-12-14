@@ -1,6 +1,6 @@
 # Grimoire Working Notes
 
-TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core app with a Vue 3 frontend and PostgreSQL 16, run locally through Docker Compose and governed by OpenSpec. Run `pnpm validate` before handoff, keep docs in step with the code, and never touch the `grimoire-app` project's data without the owner's say-so.
+TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core web app with a Vue 3 frontend and PostgreSQL 16, run locally through Docker Compose, and a native iPhone app under `src/ios`, built and installed from Xcode, both governed by OpenSpec. Run `pnpm validate` before handoff, keep docs in step with the code, and never touch the `grimoire-app` project's data without the owner's say-so.
 
 ## Working Rules
 

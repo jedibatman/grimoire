@@ -10,7 +10,7 @@ The web process is one ASP.NET Core process that serves the Vue build, its brows
 - Node 24.11 or later and pnpm 10.17.1 (`corepack enable pnpm`). Run `pnpm install` once at the repository root.
 - For the native loop and `pnpm validate` only: the .NET SDK pinned in `global.json` (11.0.100, latest patch), then `dotnet tool restore`.
 
-The Compose loop needs only the first two; the SDK and Node build tools run inside the image build. The iPhone app needs a Mac with Xcode instead; [iOS Development](ios.md#prerequisites) lists what it needs.
+The Compose loop needs only the first two; the SDK and Node build tools run inside the image build. The iPhone app also needs a Mac with Xcode; [iOS Development](ios.md#prerequisites) lists what it needs.
 
 ## Compose Loop
 
