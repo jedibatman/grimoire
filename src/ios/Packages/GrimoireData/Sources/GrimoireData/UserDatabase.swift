@@ -47,15 +47,12 @@ public final class UserDatabase: Sendable {
     /// name, and `.unreadable` when it cannot be opened or migrated.
     public init(url: URL, migrations: [UserMigration] = UserDatabaseMigrations.all) throws {
         let migrator = Self.migrator(for: migrations)
-        let files = FileManager.default
-        let existed = files.fileExists(atPath: url.path)
-        if existed {
+        if FileManager.default.fileExists(atPath: url.path) {
             // Check an existing file read-only, and rehearse its pending migrations on a copy
             // in memory: GRDB commits each migration on its own, so a failure partway through
             // the real file would leave it changed. A file this build refuses is never written.
             try Self.checkAndRehearse(url: url, migrator: migrator)
         }
-        let sidecars = ["-wal", "-shm", "-journal"].map { url.path + $0 }.filter { !files.fileExists(atPath: $0) }
         do {
             // A pool puts a new file in WAL mode before its first migration, so a crash partway
             // leaves an unfinished WAL transaction SQLite ignores, never a hot rollback journal
@@ -69,12 +66,11 @@ public final class UserDatabase: Sendable {
             }
             writer = pool
         } catch {
-            if !existed {
-                // Nothing was there before: remove what this attempt created.
-                for path in [url.path] + sidecars { try? files.removeItem(atPath: path) }
-            }
-            // Every failure, transient ones (a locked file, a full disk) included, is reported
-            // as .unreadable on purpose for now: the app shows the collection as unavailable.
+            // A new file whose migration failed is kept, not deleted: a second open at the same
+            // moment could be using it. It holds no copy, and the next open rehearses what is
+            // still pending. Every failure, transient ones (a locked file, a full disk)
+            // included, is reported as .unreadable on purpose for now: the app shows the
+            // collection as unavailable.
             throw UserDatabaseError.unreadable
         }
     }
@@ -130,24 +126,46 @@ public final class UserDatabase: Sendable {
     /// Throws `.newerSchema` when the file holds a migration `migrator` does not know, and
     /// `.unreadable` when it cannot be read or its pending migrations fail on a copy in memory.
     private static func checkAndRehearse(url: URL, migrator: DatabaseMigrator) throws {
-        let superseded: Bool
+        let opened: (queue: DatabaseQueue, superseded: Bool, complete: Bool)
         do {
-            var configuration = Configuration()
-            configuration.readonly = true
-            let queue = try DatabaseQueue(path: url.path, configuration: configuration)
-            defer { try? queue.close() }
-            let (newer, complete) = try queue.read { db in
-                (try migrator.hasBeenSuperseded(db), try migrator.hasCompletedMigrations(db))
+            opened = try inspect(path: url.path, migrator: migrator)
+        } catch {
+            // A read-only connection cannot open a WAL store whose -wal and -shm files are gone.
+            // With no -wal file there is no WAL content to miss, so read the file as immutable.
+            guard !FileManager.default.fileExists(atPath: url.path + "-wal") else { throw UserDatabaseError.unreadable }
+            do {
+                opened = try inspect(path: CatalogStore.immutableURI(url), migrator: migrator)
+            } catch {
+                throw UserDatabaseError.unreadable
             }
-            superseded = newer
-            if !newer && !complete {
-                let rehearsal = try DatabaseQueue()
-                try queue.backup(to: rehearsal)
-                try migrator.migrate(rehearsal)
-            }
+        }
+        defer { try? opened.queue.close() }
+        if opened.superseded { throw UserDatabaseError.newerSchema }
+        guard !opened.complete else { return }
+        do {
+            let rehearsal = try DatabaseQueue()
+            try opened.queue.backup(to: rehearsal)
+            try migrator.migrate(rehearsal)
         } catch {
             throw UserDatabaseError.unreadable
         }
-        if superseded { throw UserDatabaseError.newerSchema }
+    }
+
+    /// Opens `path` read-only and reads the migration state; closes the connection on failure.
+    private static func inspect(
+        path: String, migrator: DatabaseMigrator
+    ) throws -> (queue: DatabaseQueue, superseded: Bool, complete: Bool) {
+        var configuration = Configuration()
+        configuration.readonly = true
+        let queue = try DatabaseQueue(path: path, configuration: configuration)
+        do {
+            let (superseded, complete) = try queue.read { db in
+                (try migrator.hasBeenSuperseded(db), try migrator.hasCompletedMigrations(db))
+            }
+            return (queue, superseded, complete)
+        } catch {
+            try? queue.close()
+            throw error
+        }
     }
 }

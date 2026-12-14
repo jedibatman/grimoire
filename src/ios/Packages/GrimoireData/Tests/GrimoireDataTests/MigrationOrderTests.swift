@@ -120,14 +120,60 @@ struct MigrationOrderTests {
         try #expect(folder.snapshot() == ["user.sqlite": Data()])
     }
 
-    @Test func aNewFileWhoseMigrationFailsIsRemoved() throws {
+    @Test func aNewFileWhoseMigrationFailsIsKeptWithNoDataAndOpensLater() async throws {
+        // The file is not deleted: a second open at the same moment could be using it. It
+        // holds no copy, and the next open rehearses its pending migrations.
         let folder = try TemporaryFolder()
         let url = folder.url.appending(path: "user.sqlite")
 
         #expect(throws: UserDatabaseError.unreadable) {
             try UserDatabase(url: url, migrations: UserDatabaseMigrations.all + [Self.failing])
         }
-        try #expect(folder.fileNames() == [])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        let database = try UserDatabase(url: url)
+        let copies = try await database.writer.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM copies") }
+        #expect(copies == 0)
+        try database.writer.close()
+    }
+
+    private static func storeWithoutSidecars(_ folder: TemporaryFolder) async throws -> URL {
+        let url = folder.url.appending(path: "user.sqlite")
+        let database = try UserDatabase(url: url, migrations: [UserDatabaseMigrations.all[0]])
+        try await database.writer.write { try CopyFixture.copy().insert($0) }
+        try database.writer.close()
+        for suffix in ["-wal", "-shm"] { try FileManager.default.removeItem(atPath: url.path + suffix) }
+        try #require(folder.fileNames() == ["user.sqlite"])
+        return url
+    }
+
+    @Test func aWALStoreWithoutItsSidecarsOpensWithNothingPending() async throws {
+        let folder = try TemporaryFolder()
+        let url = try await Self.storeWithoutSidecars(folder)
+        let database = try UserDatabase(url: url, migrations: [UserDatabaseMigrations.all[0]])
+        let copies = try await database.writer.read { try Copy.fetchAll($0) }
+        #expect(copies == [CopyFixture.copy()])
+        try database.writer.close()
+    }
+
+    @Test func aWALStoreWithoutItsSidecarsOpensWithAMigrationPending() async throws {
+        let folder = try TemporaryFolder()
+        let url = try await Self.storeWithoutSidecars(folder)
+        let database = try UserDatabase(url: url)
+        let copies = try await database.writer.read { try Copy.fetchAll($0) }
+        #expect(copies == [CopyFixture.copy()])
+        let applied = try await database.writer.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
+        #expect(Set(applied) == ["0001_copies", "0002_app_state"])
+        try database.writer.close()
+    }
+
+    @Test func aNonSQLiteFileWithoutSidecarsIsStillUnreadable() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appending(path: "user.sqlite")
+        try Data(String(repeating: "Not a database.\n", count: 512).utf8).write(to: url)
+        let before = try folder.snapshot()
+        #expect(throws: UserDatabaseError.unreadable) { try UserDatabase(url: url) }
+        try #expect(folder.snapshot() == before)
     }
 
     @Test func aNewFileIsInWALModeBeforeItsFirstMigration() throws {

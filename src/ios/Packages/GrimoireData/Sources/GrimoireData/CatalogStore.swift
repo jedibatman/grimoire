@@ -89,8 +89,8 @@ public final class CatalogStore: Sendable {
     }
 
     /// `file:<path>?immutable=1`: SQLite then takes no locks and writes no journal, WAL, or
-    /// shared-memory file, and the connection cannot write.
-    private static func immutableURI(_ url: URL) -> String {
+    /// shared-memory file, and the connection cannot write. `UserDatabase` uses it too.
+    static func immutableURI(_ url: URL) -> String {
         var components = URLComponents()
         components.scheme = "file"
         components.path = url.standardizedFileURL.path
