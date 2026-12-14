@@ -362,6 +362,26 @@ struct AppModelTests {
         #expect(try Fixture.payload(try #require(opened.last))["cold_start"] as? Bool == false)
     }
 
+    @Test func aBackgroundAndAnActivationInOneTurnRecordAnAppOpened() async throws {
+        // The scene phase handler starts sceneEnteredBackground() in a Task; an activation that
+        // arrives before that Task runs must still see the background.
+        let log = try Fixture.eventLog()
+        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        model.scenePhaseChanged(to: .active)                 // the cold start
+        try await waitUntil { model.usageLogRevision >= 1 }
+        model.scenePhaseChanged(to: .background)
+        model.scenePhaseChanged(to: .active)                 // in the same main-actor turn
+        try await waitUntil { model.usageLogRevision >= 2 }
+        let opened = try await Fixture.events(log).filter { $0.name == "app_opened" }
+        #expect(opened.count == 2)
+        #expect(try Fixture.payload(try #require(opened.last))["cold_start"] as? Bool == false)
+    }
+
+    @Test func theExportDirectoryDefaultsToTheTemporaryDirectory() {
+        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
+        #expect(model.exportDirectory == FileManager.default.temporaryDirectory)
+    }
+
     @Test func enteringTheBackgroundWritesWhatWasRecorded() async throws {
         let log = try Fixture.eventLog()
         let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })

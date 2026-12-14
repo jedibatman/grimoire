@@ -51,6 +51,24 @@ struct DesignTokensTests {
         #expect([Elevation.overlay.y, Elevation.overlay.radius, Elevation.popover.y, Elevation.popover.radius] == [20, 28, 12, 16])
     }
 
+    @Test @MainActor func navigationTitlesUseTheSystemSerifAtMediumWeight() throws {
+        // Screen titles are display headings (Decision 10): the navigation bar's large and
+        // inline titles take the system serif, as Font.typeTitle does.
+        NavigationTitleStyle.apply()
+        let serif = try #require(UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle).withDesign(.serif))
+        let serifFamily = UIFont(descriptor: serif, size: 0).familyName
+        let appearance = UINavigationBar.appearance()
+        for attributes in [appearance.largeTitleTextAttributes, appearance.titleTextAttributes] {
+            let font = try #require(attributes?[.font] as? UIFont)
+            #expect(font.familyName == serifFamily)
+            let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+            let weight = try #require(traits?[.weight] as? CGFloat)
+            #expect(abs(weight - UIFont.Weight.medium.rawValue) < 0.01)
+        }
+        let largeTitle = try #require(appearance.largeTitleTextAttributes?[.font] as? UIFont)
+        #expect(largeTitle.pointSize == UIFont.preferredFont(forTextStyle: .largeTitle).pointSize)
+    }
+
     @Test func typeFollowsTheTypeMapping() {
         #expect(Font.typeTitle == .system(.largeTitle, design: .serif, weight: .medium))
         #expect(Font.typeHeading == .system(.title2, design: .serif, weight: .medium))

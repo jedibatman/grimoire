@@ -5,6 +5,7 @@ import Foundation
 import GrimoireData
 import GrimoireEvents
 import Observation
+import SwiftUI
 
 enum CatalogState: Equatable { case ready(CatalogManifest), unavailable }
 enum CollectionStoreState: Equatable { case ready, unavailable(UserDatabaseError) }
@@ -20,6 +21,9 @@ final class AppModel {
 
     /// GrimoireApp's one reading of GRIMOIRE_UI_TESTING; always false in Release.
     let uiTesting: Bool
+    /// Where Export Usage Log writes its file: the temporary directory, or under the UI test
+    /// switch the folder GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY names.
+    let exportDirectory: URL
 
     @ObservationIgnored private let catalogStore: CatalogStore?
     @ObservationIgnored private let userStore: UserDatabase?
@@ -42,8 +46,10 @@ final class AppModel {
     init(catalog: () throws -> CatalogStore = { try .bundled() },
          userDatabase: () throws -> UserDatabase = { try .openDefault() },
          eventLog: () throws -> EventLog,
-         uiTesting: Bool = false) {
+         uiTesting: Bool = false,
+         exportDirectory: URL = FileManager.default.temporaryDirectory) {
         self.uiTesting = uiTesting
+        self.exportDirectory = exportDirectory
 
         if let store = try? catalog() {
             catalogStore = store
@@ -101,6 +107,21 @@ final class AppModel {
         Task {
             let newSession = await log.appBecameActive(coldStart: coldStart)
             record(AppOpened(coldStart: coldStart, newSession: newSession))
+        }
+    }
+
+    /// GrimoireApp's scene phase handler: `.active` calls `sceneBecameActive()`, and
+    /// `.background` notes the background at once, then starts `sceneEnteredBackground()` in a
+    /// Task, so an activation that arrives before that Task runs still records `app_opened`.
+    func scenePhaseChanged(to phase: ScenePhase) {
+        switch phase {
+        case .active:
+            sceneBecameActive()
+        case .background:
+            backgroundedSinceActive = true
+            Task { await sceneEnteredBackground() }
+        default:
+            break
         }
     }
 

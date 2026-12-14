@@ -3,17 +3,20 @@
 // through AppModel.record(_:).
 import GrimoireEvents
 import SwiftUI
-import UniformTypeIdentifiers
+import UIKit
 
 struct UsageLogSection: View {
     @Environment(AppModel.self) private var appModel
     @State private var count: Int?
     @State private var confirmingClear = false
+    @State private var exporting = false
     @State private var exportFailed = false
+    @State private var exported: ExportedFile?
 
     static let unavailable = "The usage log could not be opened. Grimoire keeps working without it."
     static let footer =
         "Grimoire records what you do in the app on this iPhone, never card names, searches, or notes. Nothing leaves the phone unless you export it."
+    static let exportFailure = "The usage log could not be exported."
 
     /// The sentence shown in place of the log's rows, when it could not be opened.
     static func notice(for model: AppModel) -> String? {
@@ -39,16 +42,34 @@ struct UsageLogSection: View {
                     }
                     .alert("Clear Usage Log?", isPresented: $confirmingClear) {
                         Button("Clear Usage Log", role: .destructive) {
-                            Task { await clear(log) }
+                            Task { await Self.clear(log, model: appModel) }
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
                         Text(Self.clearMessage(count ?? 0))
                     }
-                    .alert("The usage log could not be exported.", isPresented: $exportFailed) {}
 
-                ShareLink(item: UsageLogFile(log: log, finished: exportFinished), preview: SharePreview("Usage Log")) {
-                    Text("Export Usage Log")
+                // The file is written first; the share sheet opens only on a written file, and
+                // a failed write shows its message instead.
+                Button("Export Usage Log") {
+                    exporting = true
+                    exportFailed = false
+                    Task {
+                        if let file = await Self.export(log, model: appModel) {
+                            exported = ExportedFile(url: file)
+                        } else {
+                            exportFailed = true
+                        }
+                        exporting = false
+                    }
+                }
+                .disabled(exporting || exported != nil)
+                .alert(Self.exportFailure, isPresented: $exportFailed) {
+                    Button("OK", role: .cancel) {}
+                }
+                .sheet(item: $exported) { file in
+                    ShareSheet(url: file.url) { exported = nil }
+                        .ignoresSafeArea()
                 }
 
                 Button("Clear Usage Log", role: .destructive) {
@@ -68,59 +89,54 @@ struct UsageLogSection: View {
         count == 1 ? "This deletes 1 event from this iPhone." : "This deletes \(count.formatted()) events from this iPhone."
     }
 
-    private func clear(_ log: EventLog) async {
-        // A clear that fails records nothing; the count still shows what is stored.
-        guard let removed = try? await log.clear() else { return }
-        appModel.record(UsageLogCleared(removedCount: removed))
+    /// Removes earlier export files, writes the export to the model's export directory, and
+    /// records `export_done` once the file is written. Nil, with nothing recorded, when the
+    /// write fails.
+    static func export(_ log: EventLog, model: AppModel) async -> URL? {
+        UsageLogExports.removeEarlier(in: model.exportDirectory)
+        guard let export = try? await log.export(to: model.exportDirectory) else { return nil }
+        model.record(ExportDone(kind: .usageEvents, itemCount: export.eventCount))
+        return export.fileURL
     }
 
-    private func exportFinished(_ export: EventExport?) {
-        if let export {
-            appModel.record(ExportDone(kind: .usageEvents, itemCount: export.eventCount))
-        } else {
-            exportFailed = true
+    /// Clears the log, records `usage_log_cleared` with the number removed, and removes the
+    /// export files. A clear that fails records nothing; the count still shows what is stored.
+    static func clear(_ log: EventLog, model: AppModel) async {
+        guard let removed = try? await log.clear() else { return }
+        model.record(UsageLogCleared(removedCount: removed))
+        UsageLogExports.removeEarlier(in: model.exportDirectory)
+    }
+}
+
+/// The export files Export Usage Log leaves in its directory.
+enum UsageLogExports {
+    /// Deletes every `grimoire-usage-events-*.jsonl` file in `directory`, and nothing else. A
+    /// directory that cannot be read, or a file that cannot be removed, is left as it is.
+    static func removeEarlier(in directory: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix("grimoire-usage-events-") && name.hasSuffix(".jsonl") {
+            try? FileManager.default.removeItem(at: directory.appending(path: name))
         }
     }
 }
 
-/// The usage log as a file for ShareLink. The file is written when the share sheet asks for
-/// it, at most once per share, then offered; `finished` hears of each write or failure.
-struct UsageLogFile: Transferable {
-    let log: EventLog
-    let finished: @MainActor (EventExport?) -> Void
-    private let written = WrittenOnce()
+/// A written export, for the share sheet.
+struct ExportedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
 
-    init(log: EventLog, finished: @escaping @MainActor (EventExport?) -> Void) {
-        self.log = log
-        self.finished = finished
+/// The system share sheet offering one file; `finished` runs when the reader shares or
+/// cancels.
+struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    let finished: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in finished() }
+        return controller
     }
 
-    static let contentType = UTType(filenameExtension: "jsonl", conformingTo: .utf8PlainText) ?? .utf8PlainText
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: contentType) { file in
-            SentTransferredFile(try await file.written.export(file.log, finished: file.finished).fileURL)
-        }
-    }
-
-    /// Writes the export once and hands every later request the same file.
-    actor WrittenOnce {
-        private var export: Task<EventExport, any Error>?
-
-        func export(_ log: EventLog, finished: @escaping @MainActor (EventExport?) -> Void) async throws -> EventExport {
-            if let export { return try await export.value }
-            let task = Task {
-                do {
-                    let written = try await log.export(to: FileManager.default.temporaryDirectory)
-                    await finished(written)
-                    return written
-                } catch {
-                    await finished(nil)
-                    throw error
-                }
-            }
-            export = task
-            return try await task.value
-        }
-    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

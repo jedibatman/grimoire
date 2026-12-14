@@ -11,9 +11,10 @@ final class ShellTests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["GRIMOIRE_UI_TESTING"] = "1"
+        app.launchEnvironment.merge(environment) { $1 }
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: timeout))
         return app
@@ -54,6 +55,9 @@ final class ShellTests: XCTestCase {
         XCTAssertTrue(collection.isSelected)
         let count = openSettings(app)
         waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
+        // Exactly: no late event raises it after a short settle.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(count.value as? String, Self.eventsAfterColdLaunchAndSettingsTap)
     }
 
     @MainActor
@@ -109,5 +113,56 @@ final class ShellTests: XCTestCase {
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: timeout))
         waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
+    }
+
+    @MainActor
+    func testConfirmingClearStatesTheCountClearsTheLogAndRecordsTheClear() {
+        let app = launch()
+        let count = openSettings(app)
+        waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
+        app.buttons["Clear Usage Log"].tap()
+        let alert = app.alerts["Clear Usage Log?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: timeout))
+        XCTAssertTrue(alert.staticTexts["This deletes 3 events from this iPhone."].exists)
+        alert.buttons["Clear Usage Log"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: timeout))
+        waitForValue(count, "1")                             // usage_log_cleared alone
+    }
+
+    @MainActor
+    func testAFailedExportShowsItsMessageAndOffersNothing() {
+        // A path under /dev/null cannot be a folder, so the export cannot be written.
+        let app = launch(environment: ["GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY": "/dev/null/exports"])
+        let count = openSettings(app)
+        waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
+        app.buttons["Export Usage Log"].tap()
+        let alert = app.alerts["The usage log could not be exported."]
+        XCTAssertTrue(alert.waitForExistence(timeout: timeout))
+        XCTAssertFalse(app.otherElements["ActivityListView"].exists, "A share sheet was offered")
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: timeout))
+        waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)   // no export_done
+    }
+
+    @MainActor
+    func testExportOffersTheWrittenFileAndRecordsTheExport() {
+        let app = launch()
+        let count = openSettings(app)
+        waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
+        app.buttons["Export Usage Log"].tap()
+        let shareSheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(shareSheet.waitForExistence(timeout: timeout))
+        XCTAssertFalse(app.alerts["The usage log could not be exported."].exists)
+        dismissShareSheet(app)
+        XCTAssertTrue(shareSheet.waitForNonExistence(timeout: timeout))
+        waitForValue(count, "4")                             // export_done, recorded once the file was written
+    }
+
+    /// Taps the share sheet's close button.
+    @MainActor
+    private func dismissShareSheet(_ app: XCUIApplication) {
+        let close = app.buttons["header.closeButton"]
+        XCTAssertTrue(close.waitForExistence(timeout: timeout))
+        close.tap()
     }
 }

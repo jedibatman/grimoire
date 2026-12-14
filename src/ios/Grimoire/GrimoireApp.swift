@@ -10,17 +10,24 @@ struct GrimoireApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        NavigationTitleStyle.apply()
         let version = Bundle.main.appVersion
         #if DEBUG
         // Read once, here only: later code reads appModel.uiTesting. A Release build holds
         // neither the switch nor this branch.
-        if ProcessInfo.processInfo.environment["GRIMOIRE_UI_TESTING"] == "1" {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["GRIMOIRE_UI_TESTING"] == "1" {
             // Empty stores in memory and the real bundled catalog, so every UI-test launch
-            // starts from the same state.
+            // starts from the same state. GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY, honoured only
+            // here, names the folder Export Usage Log writes to, so a UI test can make the
+            // write fail.
+            let exportDirectory = environment["GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY"]
+                .map { URL(filePath: $0, directoryHint: .isDirectory) } ?? FileManager.default.temporaryDirectory
             _appModel = State(initialValue: AppModel(
                 userDatabase: { try .inMemory() },
                 eventLog: { try .inMemory(appVersion: version) },
-                uiTesting: true))
+                uiTesting: true,
+                exportDirectory: exportDirectory))
             return
         }
         #endif
@@ -33,14 +40,7 @@ struct GrimoireApp: App {
                 .environment(appModel)
                 .task { await appModel.launch() }
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    switch phase {
-                    case .active:
-                        appModel.sceneBecameActive()
-                    case .background:
-                        Task { await appModel.sceneEnteredBackground() }
-                    default:
-                        break
-                    }
+                    appModel.scenePhaseChanged(to: phase)
                 }
         }
     }
