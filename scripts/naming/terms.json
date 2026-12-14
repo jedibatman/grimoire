@@ -4,6 +4,7 @@
     "include": [
       "src/backend/**",
       "src/frontend/**",
+      "src/ios/**",
       "tests/**",
       "scripts/**",
       "compose.yml",
@@ -19,6 +20,8 @@
     "exclude": [
       "**/node_modules/**",
       "src/frontend/src/api/generated/schema.ts",
+      "src/ios/Grimoire.xcodeproj/**",
+      "src/ios/*.xctestplan",
       "openspec/changes/**",
       ".codex/**"
     ],
@@ -114,7 +117,9 @@
       ],
       "reason": "the rules library's own vocabulary guard: its word list, its probe, and the probe's expected findings"
     },
-    { "pattern": "(?<![A-Za-z0-9])legacy-planning-manifest(?![A-Za-z0-9])", "reason": "frozen retired-planning manifest the governance and docs checks must spell" }
+    { "pattern": "(?<![A-Za-z0-9])legacy-planning-manifest(?![A-Za-z0-9])", "reason": "frozen retired-planning manifest the governance and docs checks must spell" },
+    { "names": ["IPHONEOS_DEPLOYMENT_TARGET", "TARGET_BUILD_DIR"], "reason": "Xcode build settings" },
+    { "names": ["testTarget"], "reason": "Swift Package Manager manifest API" }
   ],
   "formatNames": {
     "description": "The MTG Legacy format, allowed only as the standalone word Legacy or the quoted \"legacy\" or 'legacy' token in these files. Owning changes add their format files.",

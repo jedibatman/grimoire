@@ -107,7 +107,14 @@
     { "name": "deck diagnostics with the deck exemption gone", "path": "src/backend/Grimoire.Server/Infrastructure/Diagnostics/DiagnosticEvents.Decks.cs", "text": "// Phoenix", "hits": ["Phoenix"] },
     { "name": "deck format token in a listed format file", "path": "src/frontend/src/features/decks/presentation.ts", "text": "  'legacy',", "hits": [] },
     { "name": "single-quoted format token outside a listed format file", "path": "src/frontend/src/features/decks/DeckListView.vue", "text": "  'legacy',", "hits": ["legacy"] },
-    { "name": "analytics paths with the analytics exemption gone", "path": "src/backend/Grimoire.Server/Features/Analytics/Internal/Rules/Text.cs", "text": "// Elixir", "hits": ["Elixir"] }
+    { "name": "analytics paths with the analytics exemption gone", "path": "src/backend/Grimoire.Server/Features/Analytics/Internal/Rules/Text.cs", "text": "// Elixir", "hits": ["Elixir"] },
+    { "name": "iOS Swift file is scanned", "path": "src/ios/Grimoire/GrimoireApp.swift", "text": "// Matches the Phoenix screen.", "hits": ["Phoenix"], "locations": ["1:16"] },
+    { "name": "Xcode project is not scanned", "path": "src/ios/Grimoire.xcodeproj/project.pbxproj", "text": "// Matches the Phoenix screen.", "hits": [] },
+    { "name": "Xcode test plan is not scanned", "path": "src/ios/Grimoire.xctestplan", "text": "    \"targetForVariableExpansion\" : {", "hits": [] },
+    { "name": "Xcode deployment build setting", "path": "src/ios/Config/Shared.xcconfig", "text": "IPHONEOS_DEPLOYMENT_TARGET = 27.0", "hits": [] },
+    { "name": "Xcode build directory setting in a doc", "path": "docs/development/ios.md", "text": "The phase copies the catalog into $(TARGET_BUILD_DIR).", "hits": [] },
+    { "name": "Swift Package Manager test target", "path": "src/ios/Packages/GrimoireData/Package.swift", "text": "        .testTarget(name: \"GrimoireDataTests\", dependencies: [\"GrimoireData\"]),", "hits": [] },
+    { "name": "iOS compound target identifier", "path": "src/ios/Grimoire/AppModel.swift", "text": "struct TargetGrimoireApp {}", "hits": ["TargetGrimoireApp"], "locations": ["1:8"] }
   ],
   "exemptions": [
     {
