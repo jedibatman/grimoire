@@ -255,6 +255,10 @@ This commits a quantized 1024-pixel derivative of art whose source the `add-app-
 
 The change is built by one contributor on `change/add-ios-app-foundation/a`, groups 2 to 11 in order, each reviewed at its tier before the next; group 12 is acceptance, the whole-change review, and the merge.
 
+### Decision 16a: The naming term list is not split (12/14/2026)
+
+Task 3.1 first planned to split `scripts/naming/terms.json` per Split On Second Touch, because `deck-builder-loop` is `building` and shares it. The build found that a split cannot hold: the main spec's "Canonical Naming Guard" says the scan reads one term list and that `scripts/naming/terms.json` is the only definition of the terms, the allowlist, and the exemptions, and `scripts/check_naming.mjs` reads that one file. The spec governs, so the guide's listing of `terms.json` is a defect. This change edits only `scan.include`, `scan.exclude`, and `allow`, while `deck-builder-loop` appends to `formatNames.paths`, so the two edits merge without conflict. Task 11.5 removes `scripts/naming/terms.json` from the guide's Split On Second Touch list. Alternative rejected: fragment files with a changed loader and a changed requirement, which widens a CI guard for no gain.
+
 ### Decision 17: What decision record 0009 says
 
 `docs/decisions/0009-native-ios-app.md`, "Native iOS App", `Status: Accepted`, `Current state: Not current` until this change lands (then `Current`, with a dated line), dated 2026-12-08. It links only main specs, archived changes, and other records, and names active changes in plain text.
