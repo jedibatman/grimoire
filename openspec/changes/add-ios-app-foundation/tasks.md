@@ -132,7 +132,7 @@ Review tier: T3 for the whole change.
 
 - [x] 12.1 Merge `main` into the build branch, then run the Acceptance commands below; record the results in the design's Build Record
 - [ ] 12.2 The owner, with the builder, signs with `Local.xcconfig`, installs the app on the owner's iPhone from Xcode, and confirms: it launches, the four tabs show, Settings shows the catalog counts and date, About shows the notices, and Export Usage Log offers a file that `pnpm ios:events-report` reads on the Mac. Record the result (no device id) in the Build Record
-- [ ] 12.3 Independent whole-change review at tier T3 against the design's Review Focus until no material findings remain; record it in the Review Record
+- [x] 12.3 Independent whole-change review at tier T3 against the design's Review Focus until no material findings remain; record it in the Review Record
 - [ ] 12.4 Merge the build branch into `main` with `--no-ff`; archive the change on `main` with spec sync; run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`. In the same merge slice: finish task 11.6 (record 0009's `Current state: Current` with a dated line, and its decision-index row), and, once the archive has made the `ios-application` main spec, link it from `docs/development/ios.md` (User Database Migrations and Usage Log) and from the iPhone App section of `docs/architecture.md`
 - [ ] 12.5 Ask the owner before any upload of `main` or any retirement of the change's branch
 
