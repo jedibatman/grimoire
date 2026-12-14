@@ -1,0 +1,108 @@
+// The app model (design, Decision 12 and Interfaces, "App Model"): it owns the bundled
+// catalog, the user database, and the usage log, each opened at creation and each failing on
+// its own, and it is the only place app code records a usage event.
+import Foundation
+import GrimoireData
+import GrimoireEvents
+import Observation
+
+enum CatalogState: Equatable { case ready(CatalogManifest), unavailable }
+enum CollectionStoreState: Equatable { case ready, unavailable(UserDatabaseError) }
+
+@MainActor @Observable
+final class AppModel {
+    private(set) var catalogState: CatalogState
+    private(set) var collectionState: CollectionStoreState
+    private(set) var usageLogAvailable: Bool
+    /// Rises after each `record(_:)` and when `launch()` finishes; `UsageLogSection` reloads
+    /// its count on it.
+    private(set) var usageLogRevision = 0
+
+    /// GrimoireApp's one reading of GRIMOIRE_UI_TESTING; always false in Release.
+    let uiTesting: Bool
+
+    @ObservationIgnored private let catalogStore: CatalogStore?
+    @ObservationIgnored private let userStore: UserDatabase?
+    @ObservationIgnored private let log: EventLog?
+    @ObservationIgnored private var launched = false
+    @ObservationIgnored private var becameActive = false
+
+    /// Nil unless `catalogState` is `.ready`.
+    var catalog: CatalogStore? { catalogStore }
+    /// Nil unless `collectionState` is `.ready`.
+    var userDatabase: UserDatabase? { userStore }
+    /// Nil unless `usageLogAvailable`.
+    var eventLog: EventLog? { log }
+
+    /// Opens each store with its factory. A factory that throws leaves its store unavailable
+    /// and the others working.
+    init(catalog: () throws -> CatalogStore = { try .bundled() },
+         userDatabase: () throws -> UserDatabase = { try .openDefault() },
+         eventLog: () throws -> EventLog,
+         uiTesting: Bool = false) {
+        self.uiTesting = uiTesting
+
+        if let store = try? catalog() {
+            catalogStore = store
+            catalogState = .ready(store.manifest)
+        } else {
+            catalogStore = nil
+            catalogState = .unavailable
+        }
+
+        do {
+            userStore = try userDatabase()
+            collectionState = .ready
+        } catch {
+            userStore = nil
+            collectionState = .unavailable(error as? UserDatabaseError ?? .unreadable)
+        }
+
+        log = try? eventLog()
+        usageLogAvailable = log != nil
+    }
+
+    /// Records `event` in the usage log and raises `usageLogRevision`. The only way app code
+    /// records an event; does nothing when the log is unavailable.
+    func record(_ event: some UsageEvent) {
+        guard let log else { return }
+        log.record(event)
+        usageLogRevision += 1
+    }
+
+    /// Once per process: when the catalog and the user database are both ready, reconciles
+    /// them and records `catalog_updated` if the catalog changed. Never records `app_opened`.
+    func launch() async {
+        guard !launched else { return }
+        launched = true
+        defer { usageLogRevision += 1 }
+        guard let catalogStore, let userStore else { return }
+        // A reconcile that throws records nothing; the next launch tries again, since the
+        // new hash is recorded only after the copies are counted.
+        guard let result = try? await userStore.reconcile(with: catalogStore), result.catalogChanged else { return }
+        record(CatalogUpdated(
+            printCount: catalogStore.manifest.counts.prints,
+            unresolvedCopies: result.unresolvedCopies,
+            firstInstall: result.firstInstall))
+    }
+
+    /// Records `app_opened`: `cold_start` is true on the first activation in this process,
+    /// whether or not `launch()` has finished, and false after; `new_session` comes from the log.
+    func sceneBecameActive() {
+        let coldStart = !becameActive
+        becameActive = true
+        guard let log else { return }
+        Task {
+            let newSession = await log.appBecameActive(coldStart: coldStart)
+            record(AppOpened(coldStart: coldStart, newSession: newSession))
+        }
+    }
+
+    /// Notes the background time for sessions, then waits until every event recorded so far
+    /// is written.
+    func sceneEnteredBackground() async {
+        guard let log else { return }
+        await log.appEnteredBackground()
+        await log.flush()
+    }
+}
