@@ -51,19 +51,11 @@ The app arrives in five changes, in this order:
 | 4 | `add-ios-collection-portability`: backup export and import and ManaBox CSV import on the phone | 2, 3 |
 | 5 | `add-ios-card-scanning`: the Scan tab, recognition, and scan records | 1, 3, 4 (for its export only), and the recognition lab's G-pack, G-device, and G-intake-format gates |
 
-The recognition lab's phone recognizer plan runs beside them in the lab's own repository. Its milestones are M1, measure first; M2, a phone variant only if the measurements need one; M3, the handoff contract; M4, agreement on the device; and M5, the learning-loop intake.
+The recognition lab's phone recognizer work lives in the lab's own repository, not in these changes.
 
-## Later Roadmap
+## Not Covered
 
-Each of these needs its own change:
-
-- Decks on the phone.
-- Manual entries for games other than Magic: The Gathering.
-- Value history.
-- A full catalog refresh inside the app.
-- Cloud sync: hosting, a native OAuth client with a custom-scheme or universal-link redirect, and copy-level API reads with a change cursor and versions.
-- The Apple Developer Program and TestFlight.
-- Sharing the app or releasing it publicly, after a review of the Wizards of the Coast Fan Content Policy, Scryfall's terms, and [decision record 0006](0006-local-rule-text-in-the-app.md).
+This decision does not cover decks on the phone, entries for games other than Magic: The Gathering, value history, a full catalog refresh inside the app, cloud sync, the Apple Developer Program or TestFlight, or a public release of the app. Any of them would need its own decision and OpenSpec change.
 
 ## Consequences
 
