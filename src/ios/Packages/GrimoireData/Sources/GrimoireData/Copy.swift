@@ -93,6 +93,25 @@ public struct Copy: Codable, Sendable, Equatable, Identifiable, FetchableRecord,
     public var insertedAt: Date
     public var updatedAt: Date
 
+    /// Parameters in stored-property order; `game` and `condition` default as `copies` does.
+    public init(
+        id: UUID, game: String = "mtg", name: String, setCode: String?, collectorNumber: String?,
+        catalogPrintID: UUID?, finish: Finish, condition: Condition = .nearMint, notes: String?,
+        insertedAt: Date, updatedAt: Date
+    ) {
+        self.id = id
+        self.game = game
+        self.name = name
+        self.setCode = setCode
+        self.collectorNumber = collectorNumber
+        self.catalogPrintID = catalogPrintID
+        self.finish = finish
+        self.condition = condition
+        self.notes = notes
+        self.insertedAt = insertedAt
+        self.updatedAt = updatedAt
+    }
+
     // `catalogPrintId` is the key snake case converts back from `catalog_print_id`.
     private enum CodingKeys: String, CodingKey {
         case id, game, name, setCode, collectorNumber, catalogPrintID = "catalogPrintId", finish, condition, notes

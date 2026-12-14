@@ -106,7 +106,9 @@ struct PrintLinkSourceScanTests {
     private static var patterns: [(String, Regex<AnyRegexOutput>)] { [
         ("an SQL UPDATE that sets catalog_print_id", try! Regex(#"(?is)\bupdate\b[^;"]*?\bset\b[^;"]*?\bcatalog_print_id\b"#)),
         ("a GRDB assignment to catalog_print_id", try! Regex(#"(?i)catalog_print_id"\s*\)\s*\.set\s*\("#)),
-        ("an assignment to catalogPrintID", try! Regex(#"\.catalogPrintID\s*=(?!=)"#)),
+        // Copy's initializer stores its own argument (`self.catalogPrintID = catalogPrintID`);
+        // any other assignment is a rewrite.
+        ("an assignment to catalogPrintID", try! Regex(#"\.catalogPrintID\s*=(?!=)(?!\s*catalogPrintID\b)"#)),
         ("a record update", try! Regex(#"\.(?:update|updateAll|updateChanges|save|upsert|upsertAndFetch)\s*\("#)),
     ] }
 
@@ -119,6 +121,7 @@ struct PrintLinkSourceScanTests {
         "try db.execute(sql: \"\"\"\n  update copies\n  set name = ?, catalog_print_id = ?\n  \"\"\")",
         "try Copy.updateAll(db, Column(\"catalog_print_id\").set(to: nil))",
         "copy.catalogPrintID = nil",
+        "copy.catalogPrintID = other.catalogPrintID",
         "try copy.update(db)",
         "try copy.save(db)",
     ])
@@ -130,6 +133,7 @@ struct PrintLinkSourceScanTests {
         "INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         "SELECT catalog_print_id FROM copies WHERE catalog_print_id IS NOT NULL",
         "#expect(kept?.catalogPrintID == expected)",
+        "self.catalogPrintID = catalogPrintID",
     ])
     func thePatternsLeaveReadsAlone(_ sample: String) {
         #expect(Self.violations(in: sample).isEmpty)
