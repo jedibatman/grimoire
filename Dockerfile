@@ -22,7 +22,7 @@ RUN pnpm --filter @grimoire/frontend run build \
  && node src/frontend/scripts/release.mjs stage src/frontend/dist /out/wwwroot
 
 # --- .NET publish ----------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100-alpine3.24 AS publish
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101-alpine3.24 AS publish
 WORKDIR /src
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1
@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=grimoire-nuget,target=/root/.nuget/packages \
 # --- Runtime ---------------------------------------------------------------
 # ASP.NET Core runtime only: no SDK, no Node. Files stay root-owned and read-only
 # to the non-root app user ($APP_UID, 1654, provided by the base image).
-FROM mcr.microsoft.com/dotnet/aspnet:11.0.0-alpine3.24 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1-alpine3.24 AS runtime
 WORKDIR /app
 # DOTNET_TC_CallCountingDelayMs=0: the runtime normally holds back tiered recompilation while
 # new methods are still being compiled, which at startup is the whole rules support snapshot

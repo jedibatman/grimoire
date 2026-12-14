@@ -86,7 +86,13 @@ The move also takes in the ASP.NET Core shared-framework advisories in Context, 
 
 ## Evidence
 
-(Filled in during the build.)
+Build on `change/fix-dotnet-crypto-advisory/1`, cut from `main` at `fcd86b57`, 2026-12-14 (tasks 2.1 to 2.3):
+
+- `dotnet --version` in the repository prints 11.0.101.
+- `dotnet restore src/backend/Grimoire.slnx` restores all six projects with no NU19xx warning or error.
+- `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` names only `Microsoft.Bcl.Cryptography@10.0.16`, on all 70 paths.
+- `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports no vulnerable package in any of the six projects.
+- `git grep -n -i -E "NuGetAudit|NU190[1-4]|NoWarn|WarningsNotAsErrors"` outside `openspec/` finds only the property lists in `tests/Grimoire.GameRules.Tests/Architecture/LibraryProjectTests.cs` and three test method names containing `NoWarning`: no audit setting anywhere.
 
 ## Review Record
 

@@ -7,13 +7,13 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate fix-dotnet-crypto-advisory --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design (two rounds, closed 2026-12-14)
-- [ ] 1.3 Land the plan on `main`, set `write-set.json` to `building`, and claim it with `pnpm change:claim fix-dotnet-crypto-advisory`
+- [x] 1.3 Land the plan on `main`, set `write-set.json` to `building`, and claim it with `pnpm change:claim fix-dotnet-crypto-advisory`. Landed as `409e9ff7`, claimed as `fcd86b57`
 
 ## 2. Pins (review tier T1)
 
-- [ ] 2.1 `src/backend/Directory.Packages.props`: add the `Microsoft.Bcl.Cryptography` 10.0.16 pin with its comment (design Decision 2); `dotnet restore src/backend/Grimoire.slnx` reports no NU19xx
-- [ ] 2.2 `global.json`, `Dockerfile`, and `docs/development/development.md`: move to SDK 11.0.101 and runtime image 11.0.1 (design Decision 3). Check: `dotnet --version` in the repository prints 11.0.101; the image check runs in task 3.1
-- [ ] 2.3 Check: `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` names only 10.0.16; `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports none; `git grep -n -i -E "NuGetAudit|NU190[1-4]|NoWarn|WarningsNotAsErrors"` finds nothing new: outside `openspec/`, only the existing architecture test's property lists and two test method names that contain `NoWarning`. Record the output in the design's Evidence
+- [x] 2.1 `src/backend/Directory.Packages.props`: add the `Microsoft.Bcl.Cryptography` 10.0.16 pin with its comment (design Decision 2); `dotnet restore src/backend/Grimoire.slnx` reports no NU19xx
+- [x] 2.2 `global.json`, `Dockerfile`, and `docs/development/development.md`: move to SDK 11.0.101 and runtime image 11.0.1 (design Decision 3). Check: `dotnet --version` in the repository prints 11.0.101; the image check runs in task 3.1
+- [x] 2.3 Check: `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` names only 10.0.16; `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports none; `git grep -n -i -E "NuGetAudit|NU190[1-4]|NoWarn|WarningsNotAsErrors"` finds nothing new: outside `openspec/`, only the existing architecture test's property lists and three test method names that contain `NoWarning`. Record the output in the design's Evidence
 
 ## 3. Evidence And Review
 
