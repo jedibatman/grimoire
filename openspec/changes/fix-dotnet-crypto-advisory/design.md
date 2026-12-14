@@ -6,7 +6,7 @@
 error NU1903: Warning As Error: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
 ```
 
-`src/backend/Directory.Build.props` sets `TreatWarningsAsErrors`, so the audit warning stops the restore. `Grimoire.GameRules` and its tests do not reach the package.
+`src/backend/Directory.Build.props` sets `TreatWarningsAsErrors`, so the audit warning stops the restore. `Grimoire.GameRules` and its tests do not reach the package. The same restore runs first in `pnpm validate`'s `dotnet format` step, in CI's `Restore solution` step (`dotnet format` there runs with `--no-restore`), and in the `Dockerfile`'s publish stage, so all three fail. No file in the repository sets `NuGetAudit`, `NuGetAuditMode`, `NuGetAuditLevel`, `NuGetAuditSuppress`, `NoWarn`, or `WarningsNotAsErrors` for audit codes, and there is no `nuget.config` or `Directory.Build.targets`; the SDK's defaults (audit on, all packages, level low) apply.
 
 `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` shows one source: `Microsoft.IdentityModel.Tokens` 8.23.0, reached through `Microsoft.AspNetCore.Authentication.OpenIdConnect` 11.0.0 → `Microsoft.IdentityModel.Protocols.OpenIdConnect`, and through OpenIddict 7.8.0's server, validation, and abstractions packages. `src/backend/Directory.Packages.props` already pins the IdentityModel family at 8.23.0 with `CentralPackageTransitivePinningEnabled`.
 
@@ -16,6 +16,8 @@ The advisory (`gh api /advisories/GHSA-jhxf-6qff-p2jg`): high severity, publishe
 | --- | --- | --- |
 | `Microsoft.Bcl.Cryptography`, `System.Text.Json`, `System.Formats.Cbor` | 10.0.0 to 10.0.15; 11.0.0 | 10.0.16; 11.0.1 |
 | `Microsoft.NETCore.App.Runtime.*` (the shared runtime) | 10.0.0 to 10.0.15; 11.0.0 | 10.0.16; 11.0.1 |
+
+Other advisories published 2026-12-10 name only `Microsoft.AspNetCore.App.Runtime.*` 11.0.0, fixed in 11.0.1 (for example GHSA-47mj-p88x-hjwc, medium, and GHSA-c5hg-8685-jpp7, low). The app is framework-dependent, so its restore never audits runtime packs and never reports these.
 
 The .NET release metadata lists CVE-2026-128145 among the 24 CVEs fixed by the 11.0.1 servicing release (SDK 11.0.101), 2026-12-08.
 
@@ -56,14 +58,27 @@ The advisory names the shared runtime, and the release image ships it. In the sa
 
 Both image tags exist (`docker manifest inspect`, 2026-12-14). `rollForward: latestPatch` stays, so a later 11.0.1xx SDK still satisfies `global.json`. CI's four `setup-dotnet` steps read `global-json-file: global.json`, so CI installs the new SDK without a workflow edit, and its tests run on runtime 11.0.1. Raising `global.json` also keeps the image's SDK and the pinned SDK the same, as they are today.
 
-The `Microsoft.AspNetCore.*` and `Microsoft.Extensions.*` packages pinned at 11.0.0 keep their versions. No advisory names them, they compile against reference assemblies, and at run time the shared framework the image provides wins.
+The `Microsoft.AspNetCore.*` and `Microsoft.Extensions.*` packages pinned at 11.0.0 keep their versions because no advisory names them (the GitHub advisory API lists none for `Microsoft.AspNetCore.Authentication.OpenIdConnect`, `Microsoft.AspNetCore.OpenApi`, `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.Extensions.ApiDescription.Server`, or `Microsoft.Extensions.TimeProvider.Testing` at 11.0.0). The OpenID Connect handler and OpenAPI packages ship their own `lib/net11.0` assemblies, which publish with the app, so a later advisory against them would need their own raise; this change does not take one.
+
+The move also takes in the ASP.NET Core shared-framework advisories in Context, which the image's `aspnet:11.0.1` fixes.
 
 ### 4. Record the route as a requirement
 
-"NuGet Dependency Security Fixes" in `delivery-and-operability` mirrors "npm Dependency Security Fixes": the audit stays on and fails the restore; a fix takes a direct upgrade when one reaches the fixed version, and otherwise a commented central pin within the package's current major version; a new major version, or a move that would break decision record 0004's EF Core and Npgsql line, comes through its own change; and an advisory against the shared runtime moves the SDK pin and both image stages to the fixed servicing release.
+"NuGet Dependency Security Fixes" in `delivery-and-operability` mirrors "npm Dependency Security Fixes":
+
+- The audit stays on, for all packages, and fails the restore. Nothing in an MSBuild file, NuGet configuration, script, or CI step silences it. The one exception is a `NuGetAuditSuppress` entry for a single advisory, added only by an owner-approved OpenSpec change that records why no fix route exists and when the entry goes. Without that door, an advisory with no in-major fix would stop every restore on `main` until a major upgrade lands; the npm rule lets such an advisory stay open in the same way.
+- A fix first raises a direct package, or an existing central pin of the parent family (as the IdentityModel family is here), when a release in its current major version brings the fixed version. Otherwise it adds a commented central pin within the transitive package's current major version.
+- A new major version, or a move off decision record 0004's EF Core and Npgsql line, comes through its own change.
+- The restore audit does not see the shared frameworks. An advisory naming the `Microsoft.NETCore.App` or `Microsoft.AspNetCore.App` version that the image or pinned SDK carries moves `global.json` and both image stages to the fixed servicing release. Nothing detects those automatically today; adding a detector is not in scope.
+- `.config/dotnet-tools.json` (`dotnet-ef`) is outside central package management and the audit, so the requirement excludes it.
+
+### 5. Run the documented post-bump check
+
+`docs/operations/operations.md` (Rules Support Snapshot, Build time) asks for the glossary performance client with `--only first-list` after any bump of the `aspnet` runtime image or the .NET SDK, and expects each restart round's `1510` in `snapshotBuilds` to be about 4 seconds. That run needs the owner's Comprehensive Rules edition ingested into the `grimoire-validate` stack (`scripts/perf/README.md`, Mechanic Glossary). The owner's edition is in the main checkout's ignored `.tmp/catalog-imports/`; the build copies it (never links or stages it) into the build worktree's `.tmp/catalog-imports/`, ingests it with `pnpm rules:ingest --profile validate`, and runs the client there after `pnpm validate`. A round well above 4 seconds stops the change for the owner.
 
 ## Risks / Trade-offs
 
+- **CI confirms only after the upload.** The local gate runs the same restore, format, build, and tests; CI's own run waits for the owner to approve uploading `main`.
 - **SDK 11.0.101 is required locally.** The owner's machine has 11.0.101. A machine with only 11.0.100 now fails `global.json` resolution and must install the patch.
 - **The image build pulls two new base images.** `pnpm validate`'s image build and clean-volume stack gates exercise them.
 - **Runtime 11.0.1 carries other servicing fixes.** The full gate is the proof: unit, integration, browser, and stack-restart lanes all run on it.
@@ -77,3 +92,4 @@ The `Microsoft.AspNetCore.*` and `Microsoft.Extensions.*` packages pinned at 11.
 
 | Round | Reviewer | Material findings | Changes |
 | --- | --- | --- | --- |
+| 1 (plan) | Independent general-purpose reviewer, 2026-12-14 | (1) The operations guide's post-bump glossary perf check was missing. (2) The requirement's first route named only direct packages, not a centrally pinned parent family like IdentityModel. (3) The runtime clause and its scenario disagreed, and named only the .NET runtime, not the ASP.NET Core shared framework. Minor: wrong reason for keeping the 11.0.0 packages; CI fails at restore, and the image build fails too; the suppression ban had gaps (audit mode, NuGet config, scripts, CI); task 2.2 had no check; a no-fix advisory would block `main` forever; no post-upload CI confirmation; the tool manifest's status | Task 3.2 and Decision 5 add the perf check; the requirement names parent-family pins, both shared frameworks, and the audit's blind spot, with matching scenarios; the ban covers every place and allows only an owner-approved single-advisory suppression; Context, Decision 3, and task 2.2's checks corrected; post-upload CI recorded as outside the tasks; the tool manifest excluded |

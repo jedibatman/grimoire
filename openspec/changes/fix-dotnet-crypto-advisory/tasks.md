@@ -12,11 +12,12 @@ Rules:
 ## 2. Pins (review tier T1)
 
 - [ ] 2.1 `src/backend/Directory.Packages.props`: add the `Microsoft.Bcl.Cryptography` 10.0.16 pin with its comment (design Decision 2); `dotnet restore src/backend/Grimoire.slnx` reports no NU19xx
-- [ ] 2.2 `global.json`, `Dockerfile`, and `docs/development/development.md`: move to SDK 11.0.101 and runtime image 11.0.1 (design Decision 3)
-- [ ] 2.3 Check: `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` names only 10.0.16; `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports none; no audit suppression appears in any props or project file. Record the output in the design's Evidence
+- [ ] 2.2 `global.json`, `Dockerfile`, and `docs/development/development.md`: move to SDK 11.0.101 and runtime image 11.0.1 (design Decision 3). Check: `dotnet --version` in the repository prints 11.0.101, and after the image build `docker run --rm --entrypoint dotnet grimoire-validate:local --list-runtimes` shows `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` at 11.0.1
+- [ ] 2.3 Check: `dotnet nuget why src/backend/Grimoire.slnx Microsoft.Bcl.Cryptography` names only 10.0.16; `dotnet list src/backend/Grimoire.slnx package --vulnerable --include-transitive` reports none; `git grep -n -i -E "NuGetAudit|NU190[1-4]|NoWarn|WarningsNotAsErrors"` finds nothing new outside `openspec/` and the existing architecture test. Record the output in the design's Evidence
 
 ## 3. Evidence And Review
 
 - [ ] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design
-- [ ] 3.2 Independent implementation review until no material findings remain, recorded in the design. Commit
-- [ ] 3.3 Merge the branch into `main` with `--no-ff`, then archive with spec sync on `main`
+- [ ] 3.2 Glossary performance check (design Decision 5): copy the owner's Comprehensive Rules edition into this worktree's ignored `.tmp/catalog-imports/`, ingest it with `pnpm rules:ingest --profile validate`, run `node scripts/perf/glossary/perf.mjs --only first-list`, and record each restart round's `1510` build time in the design
+- [ ] 3.3 Independent implementation review until no material findings remain, recorded in the design. Commit
+- [ ] 3.4 Merge the branch into `main` with `--no-ff`, then archive with spec sync on `main`
