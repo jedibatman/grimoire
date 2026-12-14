@@ -15,7 +15,14 @@ let package = Package(
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]
         ),
-        .testTarget(name: "GrimoireEventsTests", dependencies: ["GrimoireEvents"]),
+        .testTarget(
+            name: "GrimoireEventsTests",
+            dependencies: [
+                "GrimoireEvents",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ],
+            resources: [.copy("Fixtures/usage-events-export.jsonl")]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,0 +1,3 @@
+{"app_version":"0.1.0 (1)","event_count":2,"exported_at":"2026-12-08T10:15:30Z","format":"grimoire-usage-events","version":1}
+{"app_version":"0.1.0 (1)","id":"0b6f5c1e-3f0a-4d6e-9a51-2c8f7e4d1a01","name":"app_opened","occurred_at":"2026-12-08T10:15:00.120Z","payload":{"cold_start":true,"new_session":true},"schema_version":1,"session_id":"5d2c9a7e-8b14-4f63-a0e2-7c3b9f1d6e02"}
+{"app_version":"0.1.0 (1)","id":"9e4a2b7c-1d8f-4c35-b6a0-3f5e8d2c7b03","name":"tab_selected","occurred_at":"2026-12-08T10:15:05.000Z","payload":{"tab":"search"},"schema_version":1,"session_id":"5d2c9a7e-8b14-4f63-a0e2-7c3b9f1d6e02"}
