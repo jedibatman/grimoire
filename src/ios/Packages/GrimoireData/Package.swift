@@ -16,7 +16,13 @@ let package = Package(
             ],
             resources: [.copy("Resources/catalog-schema.sql")]
         ),
-        .testTarget(name: "GrimoireDataTests", dependencies: ["GrimoireData"]),
+        .testTarget(
+            name: "GrimoireDataTests",
+            dependencies: [
+                "GrimoireData",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,0 +1,134 @@
+// The user database, user.sqlite (design, Decisions 4 and 8): copies and app state in a
+// WAL-mode DatabasePool, created and changed only by the append-only migrations in
+// UserDatabaseMigrations.all. A store this build cannot read is refused, never erased.
+import Foundation
+import GRDB
+
+/// One user database migration, identified as `NNNN_snake_name`.
+public struct UserMigration: Sendable {
+    public let identifier: String                            // "NNNN_snake_name"
+    public let migrate: @Sendable (Database) throws -> Void
+}
+
+/// What reconciling with a bundled catalog found.
+public struct CatalogReconcileResult: Sendable, Equatable {
+    public let catalogChanged: Bool, firstInstall: Bool
+    public let unresolvedCopies: Int          // copies whose catalog_print_id this catalog cannot resolve; none is changed
+}
+
+public enum UserDatabaseError: Error, Equatable {
+    case newerSchema                          // DatabaseMigrator.hasBeenSuperseded: a migration this build does not know
+    case unreadable                           // open or migration threw; the file is left as found
+}
+
+public final class UserDatabase: Sendable {
+    public let writer: any DatabaseWriter
+
+    private init(writer: any DatabaseWriter) {
+        self.writer = writer
+    }
+
+    /// `Application Support/Grimoire/user.sqlite`; throws `UserDatabaseError`.
+    public static func openDefault() throws -> UserDatabase {
+        let folder: URL
+        do {
+            folder = try FileManager.default
+                .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appending(path: "Grimoire", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            throw UserDatabaseError.unreadable
+        }
+        return try UserDatabase(url: folder.appending(path: "user.sqlite"))
+    }
+
+    /// Opens or creates the file at `url` and applies the migrations it lacks. Throws
+    /// `UserDatabaseError.newerSchema` when the file holds a migration `migrations` does not
+    /// name, and `.unreadable` when it cannot be opened or migrated.
+    public init(url: URL, migrations: [UserMigration] = UserDatabaseMigrations.all) throws {
+        let migrator = Self.migrator(for: migrations)
+        if FileManager.default.fileExists(atPath: url.path) {
+            // Inspect an existing file read-only first: migrating writes to it and opening the
+            // pool switches it to WAL, and neither may happen to a file this build refuses.
+            try Self.checkReadable(url: url, migrator: migrator)
+        }
+        do {
+            // Migrate through a queue first: opening a pool writes to the file (GRDB creates
+            // and drops a table to start the WAL file), and a failed migration must leave the
+            // file as it was. A queue's failed migration rolls back and writes nothing.
+            let queue = try DatabaseQueue(path: url.path)
+            do {
+                try migrator.migrate(queue)
+                try queue.close()
+            } catch {
+                try? queue.close()
+                throw error
+            }
+            writer = try DatabasePool(path: url.path)
+        } catch {
+            throw UserDatabaseError.unreadable
+        }
+    }
+
+    /// A database in memory with the migrations applied, for tests and UI tests.
+    public static func inMemory(migrations: [UserMigration] = UserDatabaseMigrations.all) throws -> UserDatabase {
+        do {
+            let queue = try DatabaseQueue()
+            try migrator(for: migrations).migrate(queue)
+            return UserDatabase(writer: queue)
+        } catch {
+            throw UserDatabaseError.unreadable
+        }
+    }
+
+    /// Compares the catalog's `catalog_sha256` with the one recorded in `app_state`. When they
+    /// differ (or none is recorded), counts the copies whose `catalog_print_id` the catalog
+    /// cannot resolve and records the new hash. It changes no copy: a print link is kept as
+    /// written even when this catalog lacks the print (design, Decision 8).
+    public func reconcile(with catalog: CatalogStore) async throws -> CatalogReconcileResult {
+        let hash = catalog.manifest.catalogSHA256
+        let recorded = try await writer.read { db in
+            try String.fetchOne(db, sql: "SELECT value FROM app_state WHERE key = 'catalog_sha256'")
+        }
+        if recorded == hash {
+            return CatalogReconcileResult(catalogChanged: false, firstInstall: false, unresolvedCopies: 0)
+        }
+
+        let links = try await writer.read { db in
+            try String.fetchAll(db, sql: "SELECT catalog_print_id FROM copies WHERE catalog_print_id IS NOT NULL")
+        }
+        let existing = try await catalog.existingPrintIDs(among: Set(links.compactMap { UUID(uuidString: $0) }))
+        let unresolved = links.count { link in UUID(uuidString: link).map { !existing.contains($0) } ?? true }
+
+        try await writer.write { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO app_state (key, value) VALUES ('catalog_sha256', ?)", arguments: [hash])
+        }
+        return CatalogReconcileResult(catalogChanged: true, firstInstall: recorded == nil, unresolvedCopies: unresolved)
+    }
+
+    /// The migrator for `migrations`, in list order. `eraseDatabaseOnSchemaChange` is never
+    /// set, in any configuration: Debug builds run on a phone with real data.
+    static func migrator(for migrations: [UserMigration]) -> DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        for migration in migrations {
+            let migrate = migration.migrate
+            migrator.registerMigration(migration.identifier) { db in try migrate(db) }
+        }
+        return migrator
+    }
+
+    private static func checkReadable(url: URL, migrator: DatabaseMigrator) throws {
+        let superseded: Bool
+        do {
+            var configuration = Configuration()
+            configuration.readonly = true
+            let queue = try DatabaseQueue(path: url.path, configuration: configuration)
+            defer { try? queue.close() }
+            superseded = try queue.read { try migrator.hasBeenSuperseded($0) }
+        } catch {
+            throw UserDatabaseError.unreadable
+        }
+        if superseded { throw UserDatabaseError.newerSchema }
+    }
+}
