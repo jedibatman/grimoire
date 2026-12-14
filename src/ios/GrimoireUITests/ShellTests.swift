@@ -158,11 +158,19 @@ final class ShellTests: XCTestCase {
         waitForValue(count, "4")                             // export_done, recorded once the file was written
     }
 
-    /// Taps the share sheet's close button.
+    /// Closes the share sheet. Its actions load after the sheet appears, and a tap on Close
+    /// before then can be lost, so this waits for an action and a hittable Close, and taps
+    /// again if the sheet stays.
     @MainActor
     private func dismissShareSheet(_ app: XCUIApplication) {
+        let sheet = app.otherElements["ActivityListView"]
         let close = app.buttons["header.closeButton"]
-        XCTAssertTrue(close.waitForExistence(timeout: timeout))
-        close.tap()
+        XCTAssertTrue(sheet.descendants(matching: .any)["Copy"].waitForExistence(timeout: timeout))
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: close)
+        XCTAssertEqual(XCTWaiter.wait(for: [hittable], timeout: timeout), .completed)
+        for _ in 0..<3 {
+            close.tap()
+            if sheet.waitForNonExistence(timeout: 5) { return }
+        }
     }
 }

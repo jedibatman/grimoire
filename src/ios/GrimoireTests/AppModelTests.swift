@@ -328,7 +328,8 @@ struct AppModelTests {
         try await waitUntil { model.usageLogRevision >= 2 }
         let firstSession = await log.sessionID
 
-        await model.sceneEnteredBackground()
+        model.scenePhaseChanged(to: .background)
+        await model.backgroundWork?.value
         clock.advance(minutes: minutesAway)
         model.sceneBecameActive()
         try await waitUntil { model.usageLogRevision >= 3 }
@@ -351,7 +352,8 @@ struct AppModelTests {
         #expect(model.usageLogRevision == 1)
         #expect(try await Fixture.events(log).filter { $0.name == "app_opened" }.count == 1)
 
-        await model.sceneEnteredBackground()
+        model.scenePhaseChanged(to: .background)
+        await model.backgroundWork?.value
         model.sceneBecameActive()                            // back from the background
         model.sceneBecameActive()
         try await waitUntil { model.usageLogRevision >= 2 }
@@ -375,6 +377,24 @@ struct AppModelTests {
         let opened = try await Fixture.events(log).filter { $0.name == "app_opened" }
         #expect(opened.count == 2)
         #expect(try Fixture.payload(try #require(opened.last))["cold_start"] as? Bool == false)
+    }
+
+    @Test func aBackgroundTaskThatRunsAfterTheActivationLeavesNoBackgroundBehind() async throws {
+        // Background and active in one turn: the background Task runs after the activation, and
+        // must not mark a background again, or a later inactive-to-active return (Control
+        // Center) records a third app_opened.
+        let log = try Fixture.eventLog()
+        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        model.scenePhaseChanged(to: .active)                 // the cold start
+        try await waitUntil { model.usageLogRevision >= 1 }
+        model.scenePhaseChanged(to: .background)
+        model.scenePhaseChanged(to: .active)
+        await model.backgroundWork?.value
+        try await waitUntil { model.usageLogRevision >= 2 }
+        model.scenePhaseChanged(to: .active)                 // inactive to active: Control Center
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.usageLogRevision == 2)
+        #expect(try await Fixture.events(log).filter { $0.name == "app_opened" }.count == 2)
     }
 
     @Test func theExportDirectoryDefaultsToTheTemporaryDirectory() {

@@ -27,15 +27,21 @@ const NAME_LINE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*"
 // The same line with its string literal blanked (see codeOnly).
 const NAME_CODE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*" *"\s*$/;
 const PAYLOAD_COMMENT = /^\s*\/\/ payload: (.*)$/;
-// A type, extension, or protocol declaration through its opening brace: keyword, name, any
-// generic parameters, then the rest (an inheritance clause and any where clause). Whatever
-// precedes the keyword (attributes, modifiers) does not matter.
-const DECLARATION = /\b(struct|enum|class|actor|extension|protocol)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*(?:<[^>{]*>)?([^{;]*)\{/g;
+// The start of a type, extension, or protocol declaration: keyword and name. readSwiftFile
+// skips any generic parameters (nested angle brackets included) and reads the rest (an
+// inheritance clause and any where clause) up to the opening brace. Whatever precedes the
+// keyword (attributes, modifiers) does not matter.
+const DECLARATION = /\b(struct|enum|class|actor|extension|protocol)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/g;
 // Words after `class` that make it a modifier (`class func`), not a declaration.
 const NOT_TYPE_NAMES = new Set(["func", "var", "let", "init", "deinit", "subscript", "override", "final", "static", "required", "convenience", "nonisolated", "public", "internal", "private", "fileprivate", "package", "open"]);
-const TYPEALIAS_DECLARATION = /\btypealias\s+(\w+)(?:<[^>=]*>)?\s*=([^\n;]*)/g;
-const SET_CALL = /\.set\s*\(/g;
-const ROOTS = ["UsageEvent", "EventToken"];
+const TYPEALIAS_DECLARATION = /\btypealias\s+(\w+)/g;
+// A call to `set(`, as `payload.set(` or bare; not a declaration (`func set(`), a property
+// observer (`didSet`), or a setter (`set(newValue) {`, which readCodeEvents skips).
+const SET_CALL = /(?<!\bfunc\s+)(?<![\w$])set\s*\(/g;
+const SETTER = /^\s*\w+\s*\)\s*\{/;
+const ROOTS = ["UsageEvent", "EventToken", "EventPayload"];
+// The one file allowed to extend EventPayload.
+const PAYLOAD_HOME = "src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/UsageEvent.swift";
 // Only these folders under src/ios may conform to UsageEvent or EventToken.
 const CONFORMANCE_HOMES = ["src/ios/Packages/GrimoireEvents/Sources", "src/ios/Packages/GrimoireEvents/Tests"];
 
@@ -123,6 +129,27 @@ function closing(code, open) {
   return code.length;
 }
 
+// The offset just past the generic clause opening at `code[open]` ("<"), counting nested
+// angle brackets and ignoring the ">" of an arrow.
+function pastGenerics(code, open) {
+  let depth = 0;
+  for (let index = open; index < code.length; index += 1) {
+    const character = code[index];
+    if (character === "<") depth += 1;
+    else if (character === ">" && code[index - 1] !== "-") {
+      depth -= 1;
+      if (depth === 0) return index + 1;
+    } else if (character === "{" || character === ";") return index;
+  }
+  return code.length;
+}
+
+// The offset of the first non-space character at or after `index`.
+function skipSpace(code, index) {
+  while (index < code.length && /\s/.test(code[index])) index += 1;
+  return index;
+}
+
 function namesAny(text, family) {
   return [...family].find((name) => new RegExp(String.raw`(?<![\w])${name}(?![\w])`).test(text));
 }
@@ -134,10 +161,13 @@ function readSwiftFile(root, file) {
   const code = codeOnly(text);
   const declarations = [];
   for (const match of code.matchAll(DECLARATION)) {
-    const [whole, kind, name, rest] = match;
+    const [whole, kind, name] = match;
     if (kind === "class" && NOT_TYPE_NAMES.has(name)) continue;
-    const open = match.index + whole.length - 1;
-    const clause = rest.trim();
+    let after = skipSpace(code, match.index + whole.length);
+    if (code[after] === "<") after = pastGenerics(code, after);
+    const open = code.slice(after).search(/[{;]/) + after;
+    if (open < after || code[open] !== "{") continue;
+    const clause = code.slice(after, open).trim();
     const inherits = clause.startsWith(":") ? clause.slice(1) : "";
     declarations.push({
       kind,
@@ -156,11 +186,14 @@ function readSwiftFile(root, file) {
       .sort((a, b) => a.start - b.start);
     declaration.qualified = declaration.kind === "extension" ? declaration.name : [...outer.map((o) => o.name), declaration.name].join(".");
   }
-  const aliases = [...code.matchAll(TYPEALIAS_DECLARATION)].map((match) => ({
-    name: match[1],
-    target: match[2],
-    line: lineOf(text, match.index),
-  }));
+  const aliases = [];
+  for (const match of code.matchAll(TYPEALIAS_DECLARATION)) {
+    let after = skipSpace(code, match.index + match[0].length);
+    if (code[after] === "<") after = skipSpace(code, pastGenerics(code, after));
+    if (code[after] !== "=") continue;
+    const target = /^\s*([^\n;]*)/.exec(code.slice(after + 1))[1];
+    aliases.push({ name: match[1], target, line: lineOf(text, match.index) });
+  }
   return { file, relative: relativePath(root, file), text, code, declarations, aliases };
 }
 
@@ -361,6 +394,19 @@ function readSpecTables(root, file, isMain, rows, problems) {
 // could enter a payload through a type declared there.
 function checkConformanceHomes(sources, family, problems) {
   const everything = new Set([...family.get("UsageEvent"), ...family.get("EventToken")]);
+  // EventPayload's setters are the only way into a payload; an extension elsewhere could set
+  // a key the event's own type never shows.
+  const payload = family.get("EventPayload");
+  for (const source of sources) {
+    if (source.relative === PAYLOAD_HOME) continue;
+    for (const declaration of source.declarations) {
+      if (declaration.kind === "extension" && payload.has(declaration.name.split(".").at(-1))) {
+        problems.push(
+          `${source.relative}:${declaration.line}: ${declaration.name} extends EventPayload outside UsageEvent.swift; only UsageEvent.swift adds to EventPayload.`,
+        );
+      }
+    }
+  }
   for (const source of sources) {
     if (CONFORMANCE_HOMES.some((home) => source.relative.startsWith(`${home}/`))) continue;
     const found = [];
@@ -462,6 +508,7 @@ function readCodeEvents(sources, family, problems) {
 
     for (const call of code.matchAll(SET_CALL)) {
       const open = call.index + call[0].length - 1;
+      if (SETTER.test(code.slice(open + 1))) continue;
       const location = `${relative}:${lineOf(text, call.index)}`;
       const owner = eventOf(call.index);
       if (!owner) {
@@ -1067,6 +1114,83 @@ describe("usage event contract", () => {
         `${SOURCES}/Probe.swift:7: a payload key that is not a string literal.`,
         `${SOURCES}/Probe.swift:8: a payload key that is not a string literal.`,
         `Event "probe" key "ok": in its // payload: comment (${SOURCES}/Probe.swift:2) but never set in code.`,
+      ]);
+    });
+  });
+
+  test("a conformance behind a nested generic parameter is still read", () => {
+    const generic = [
+      "public struct Holder<T: Collection<Int>>: UsageEvent {",
+      "    // payload: `ok` bool",
+      '    public static let name: EventName = "holder"',
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      '        payload.set("ok", true)',
+      "        return payload",
+      "    }",
+      "}",
+      "",
+    ].join("\n");
+    const files = {
+      [`${SOURCES}/Holder.swift`]: generic,
+      [MAIN_SPEC]: spec([["holder", "`ok` bool"]]),
+      "src/ios/Grimoire/Shell/LeakF.swift": "struct LeakF<T: Collection<Int>>: UsageEvent {}\n",
+      "src/ios/Grimoire/Shell/LeakG.swift":
+        "struct LeakG<\n    T: Collection<Array<Int>>,\n    U: Equatable\n>:\n    UsageEvent where U: Hashable {}\n",
+      "src/ios/Grimoire/Shell/LeakH.swift": "typealias Alias<T: Collection<Int>> = UsageEvent\n",
+    };
+    withTree(files, (problems) => {
+      const outside = "outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.";
+      sameProblems(problems, [
+        `src/ios/Grimoire/Shell/LeakF.swift:1: LeakF conforms ${outside}`,
+        `src/ios/Grimoire/Shell/LeakG.swift:1: LeakG conforms ${outside}`,
+        `src/ios/Grimoire/Shell/LeakH.swift:1: Alias names UsageEvent ${outside}`,
+      ]);
+    });
+  });
+
+  test("a key set through an EventPayload extension or a bare set call fails", () => {
+    const text = [
+      "extension EventPayload {",
+      '    mutating func sneak() { set("lightning_bolt", true) }',
+      "}",
+      "public struct Probe: UsageEvent {",
+      "    // payload: `ok` bool",
+      '    public static let name: EventName = "probe"',
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      '        payload.set("ok", true)',
+      "        payload.sneak()",
+      "        return payload",
+      "    }",
+      "}",
+      "public struct Other: UsageEvent {",
+      "    // payload: `ok` bool",
+      '    public static let name: EventName = "other"',
+      "    public var level: Int { get { 1 } set(newValue) {} }",
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      "        func set(_ key: String, _ value: Bool) { payload.set(key, value) }",
+      '        payload.set("ok", true)',
+      '        set("extra", true)',
+      "        return payload",
+      "    }",
+      "}",
+      "",
+    ].join("\n");
+    const files = {
+      [`${SOURCES}/Probe.swift`]: text,
+      [MAIN_SPEC]: spec([["probe", "`ok` bool"], ["other", "`ok` bool"]]),
+      "src/ios/Grimoire/Shell/Bag.swift": "typealias Bag = EventPayload\nextension Bag {}\n",
+    };
+    withTree(files, (problems) => {
+      const extended = "extends EventPayload outside UsageEvent.swift; only UsageEvent.swift adds to EventPayload.";
+      sameProblems(problems, [
+        `${SOURCES}/Probe.swift:1: EventPayload ${extended}`,
+        `${SOURCES}/Probe.swift:2: a payload key set outside an event type.`,
+        `${SOURCES}/Probe.swift:20: a payload key that is not a string literal.`,
+        `Event "other" key "extra": set in code (${SOURCES}/Probe.swift:22) but not in its // payload: comment.`,
+        `src/ios/Grimoire/Shell/Bag.swift:2: Bag ${extended}`,
       ]);
     });
   });

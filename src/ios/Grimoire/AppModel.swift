@@ -33,6 +33,8 @@ final class AppModel {
     /// Set when the scene enters the background, cleared by the next activation, so an
     /// inactive-to-active change (Control Center, a system alert) records no app_opened.
     @ObservationIgnored private var backgroundedSinceActive = false
+    /// The Task the latest background started, so a test can await it.
+    @ObservationIgnored private(set) var backgroundWork: Task<Void, Never>?
 
     /// Nil unless `catalogState` is `.ready`.
     var catalog: CatalogStore? { catalogStore }
@@ -119,16 +121,16 @@ final class AppModel {
             sceneBecameActive()
         case .background:
             backgroundedSinceActive = true
-            Task { await sceneEnteredBackground() }
+            backgroundWork = Task { await sceneEnteredBackground() }
         default:
             break
         }
     }
 
     /// Notes the background time for sessions, then waits until every event recorded so far
-    /// is written.
+    /// is written. It does not mark the background: `scenePhaseChanged(to:)` does that at once,
+    /// and this runs in a Task that can start after the next activation.
     func sceneEnteredBackground() async {
-        backgroundedSinceActive = true                       // before any await
         guard let log else { return }
         await log.appEnteredBackground()
         await log.flush()
