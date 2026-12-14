@@ -251,7 +251,8 @@ struct AppModelTests {
         #expect(AppTab.search.message(in: model) == "Catalog search is not built yet.")
         #expect(try await Fixture.events(log).isEmpty)       // reconcile did not run: no catalog_updated
         #expect(try folder.snapshot() == before)
-        #expect(settingsOpens(model))
+        #expect(UsageLogSection.notice(for: model) == nil)
+        try hostSettings(model)                              // Settings still opens
     }
 
     @Test func readyCollectionShowsThePlaceholder() throws {
@@ -273,7 +274,7 @@ struct AppModelTests {
         await model.sceneEnteredBackground()
         await model.launch()
         #expect(model.collectionState == .ready)
-        #expect(settingsOpens(model))
+        try hostSettings(model)
     }
 
     @Test func availableEventLogShowsNoNotice() throws {
@@ -308,9 +309,11 @@ struct AppModelTests {
             await model.launch()
         }
         try await waitUntil { model.usageLogRevision >= 3 }  // record, record, and launch() finishing
-        let opened = try await Fixture.events(log).filter { $0.name == "app_opened" }
-        #expect(opened.count == 1)
-        let payload = try Fixture.payload(try #require(opened.first))
+        try await Task.sleep(for: .milliseconds(200))        // time for an extra record to show up
+        #expect(model.usageLogRevision == 3)
+        let events = try await Fixture.events(log)
+        #expect(events.map(\.name).sorted() == ["app_opened", "catalog_updated"])
+        let payload = try Fixture.payload(try #require(events.first { $0.name == "app_opened" }))
         #expect(payload["cold_start"] as? Bool == true)
         #expect(payload["new_session"] as? Bool == true)
     }
@@ -338,29 +341,52 @@ struct AppModelTests {
         #expect((await log.sessionID != firstSession) == newSession)
     }
 
+    @Test func activationWithoutABackgroundRecordsNothing() async throws {
+        let log = try Fixture.eventLog()
+        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        model.sceneBecameActive()                            // the cold start
+        model.sceneBecameActive()                            // inactive to active: Control Center, a system alert
+        try await waitUntil { model.usageLogRevision >= 1 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.usageLogRevision == 1)
+        #expect(try await Fixture.events(log).filter { $0.name == "app_opened" }.count == 1)
+
+        await model.sceneEnteredBackground()
+        model.sceneBecameActive()                            // back from the background
+        model.sceneBecameActive()
+        try await waitUntil { model.usageLogRevision >= 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.usageLogRevision == 2)
+        let opened = try await Fixture.events(log).filter { $0.name == "app_opened" }
+        #expect(opened.count == 2)
+        #expect(try Fixture.payload(try #require(opened.last))["cold_start"] as? Bool == false)
+    }
+
     @Test func enteringTheBackgroundWritesWhatWasRecorded() async throws {
         let log = try Fixture.eventLog()
         let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
-        for tab in [TabSelected.Tab.search, .scan, .settings, .collection] {
-            model.record(TabSelected(tab: tab))
+        // Enough events that the drain task is still writing when the loop ends, so the count
+        // below is short unless sceneEnteredBackground() waited for it.
+        let recorded = 5_000
+        for index in 0..<recorded {
+            model.record(TabSelected(tab: TabSelected.Tab.allCases[index % 4]))
         }
         await model.sceneEnteredBackground()
-        #expect(try await log.count() == 4)                // no flush() here: sceneEnteredBackground() awaited it
+        #expect(try await log.count() == recorded)         // no flush() here: sceneEnteredBackground() awaited it
     }
 
-    /// Hosts Settings in a window and lays it out: it opens whatever state the stores are in.
-    private func settingsOpens(_ model: AppModel) -> Bool {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
-            Issue.record("The test host has no window scene")
-            return false
-        }
+    /// Hosts Settings in a window and lays it out. This can fail only by trapping: a unit test
+    /// gets no accessibility tree from a hosted SwiftUI view, so it cannot read the text shown.
+    /// What Settings says in each state is checked through `UsageLogSection.notice(for:)` and
+    /// `AppTab.message(in:)`, and on screen by ShellTests.
+    private func hostSettings(_ model: AppModel) throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let controller = UIHostingController(rootView: NavigationStack { SettingsView() }.environment(model))
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.makeKeyAndVisible()
-        controller.view.layoutIfNeeded()
         defer { window.isHidden = true }
-        return controller.view.window === window
+        controller.view.layoutIfNeeded()
     }
 }
 

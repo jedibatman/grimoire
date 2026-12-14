@@ -26,6 +26,9 @@ final class AppModel {
     @ObservationIgnored private let log: EventLog?
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var becameActive = false
+    /// Set when the scene enters the background, cleared by the next activation, so an
+    /// inactive-to-active change (Control Center, a system alert) records no app_opened.
+    @ObservationIgnored private var backgroundedSinceActive = false
 
     /// Nil unless `catalogState` is `.ready`.
     var catalog: CatalogStore? { catalogStore }
@@ -86,11 +89,14 @@ final class AppModel {
             firstInstall: result.firstInstall))
     }
 
-    /// Records `app_opened`: `cold_start` is true on the first activation in this process,
-    /// whether or not `launch()` has finished, and false after; `new_session` comes from the log.
+    /// Records `app_opened` on the first activation in this process and on each return from
+    /// the background, and on no other activation. `cold_start` is true on the first,
+    /// whether or not `launch()` has finished; `new_session` comes from the log.
     func sceneBecameActive() {
         let coldStart = !becameActive
+        guard coldStart || backgroundedSinceActive else { return }
         becameActive = true
+        backgroundedSinceActive = false
         guard let log else { return }
         Task {
             let newSession = await log.appBecameActive(coldStart: coldStart)
@@ -101,6 +107,7 @@ final class AppModel {
     /// Notes the background time for sessions, then waits until every event recorded so far
     /// is written.
     func sceneEnteredBackground() async {
+        backgroundedSinceActive = true                       // before any await
         guard let log else { return }
         await log.appEnteredBackground()
         await log.flush()

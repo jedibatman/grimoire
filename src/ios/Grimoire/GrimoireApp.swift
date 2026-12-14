@@ -12,21 +12,19 @@ struct GrimoireApp: App {
     init() {
         let version = Bundle.main.appVersion
         #if DEBUG
-        // Read once, here only: later code reads appModel.uiTesting. A Release build has no switch.
-        let uiTesting = ProcessInfo.processInfo.environment["GRIMOIRE_UI_TESTING"] == "1"
-        #else
-        let uiTesting = false
-        #endif
-        if uiTesting {
+        // Read once, here only: later code reads appModel.uiTesting. A Release build holds
+        // neither the switch nor this branch.
+        if ProcessInfo.processInfo.environment["GRIMOIRE_UI_TESTING"] == "1" {
             // Empty stores in memory and the real bundled catalog, so every UI-test launch
             // starts from the same state.
             _appModel = State(initialValue: AppModel(
                 userDatabase: { try .inMemory() },
                 eventLog: { try .inMemory(appVersion: version) },
                 uiTesting: true))
-        } else {
-            _appModel = State(initialValue: AppModel(eventLog: { try .openDefault(appVersion: version) }))
+            return
         }
+        #endif
+        _appModel = State(initialValue: AppModel(eventLog: { try .openDefault(appVersion: version) }))
     }
 
     var body: some Scene {

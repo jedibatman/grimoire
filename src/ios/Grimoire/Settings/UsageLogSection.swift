@@ -54,6 +54,7 @@ struct UsageLogSection: View {
                 Button("Clear Usage Log", role: .destructive) {
                     confirmingClear = true
                 }
+                .disabled(count == nil)                      // the confirmation states the count
             }
         } header: {
             Text("Usage Log").textCase(nil)
