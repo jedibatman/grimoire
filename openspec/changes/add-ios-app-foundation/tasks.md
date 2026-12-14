@@ -47,6 +47,7 @@ Review tier: T2. Produces `catalog-schema.sql`, the manifest format, and `catalo
 - [x] 4.5 Evidence: `pnpm ios:catalog` on the committed seed. Record in the design's Build Record the Node and SQLite versions, the build time, the file size, and the manifest's counts; run `pnpm ios:catalog --force` again and record that `catalog_sha256` is unchanged. If the file is over 200 MB, stop and report before group 5
   Done 12/14/2026 on Node 24.16 (SQLite 3.53.0): `build-catalog.test.mjs` 29 of 29 (it failed first on the missing module); `pnpm test:scripts` 612 of 612; `pnpm check:naming` no hits; `git diff --check` clean. The real build is 74.4 MB in 4.9 s, and `--force` twice gives one `catalog_sha256` (design, Build Record).
   Review fixes 12/14/2026 (2 material, 6 minor): `build-catalog.test.mjs` 41 of 41; the 11 tests for the fixes failed first on the reviewed code, and the coverage-only cases (shuffled two-print pairs, legality key order, an empty price, a number price, an edited `sqlite_version`) each fail against a mutation that removes the rule they cover. The rebuilt catalog is 74.4 MB in 5.5 s with one `catalog_sha256` over two `--force` runs (design, Build Record).
+  Confirmation-pass minors 12/14/2026: an interrupted build's temporary files are removed once their process is gone (the new test failed first), and removing the format-list sort now fails two tests. `build-catalog.test.mjs` 42 of 42; the real catalog's `catalog_sha256` is unchanged over two `--force` runs.
 
 ## 5. Xcode Project, Configuration, And Package Shells
 

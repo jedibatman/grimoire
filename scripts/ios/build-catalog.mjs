@@ -7,7 +7,7 @@
 // nothing. Exit codes: 0 built or up to date; 1 a seed or count error, which leaves any
 // existing catalog and manifest unchanged; 2 bad arguments.
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -602,8 +602,34 @@ function catalogRows(cards, sets, symbols) {
   return { sets: setRows, oracleRows, faceRows, printRows, symbols: symbolRows, searchRows, formats };
 }
 
+// A build's temporary files: catalog.sqlite.<pid>.tmp (and its journal) and
+// catalog-manifest.json.<pid>.tmp.
+const TEMPORARY_NAME = /^(?:catalog\.sqlite|catalog-manifest\.json)\.(\d+)\.tmp(?:-journal)?$/;
+
+function processIsGone(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
+// Removes the temporary files of builds that were interrupted: those whose process is no
+// longer running. A running build's files are left alone.
+function removeAbandonedTemporaries(outDirectory) {
+  if (!existsSync(outDirectory)) return;
+  for (const name of readdirSync(outDirectory)) {
+    const match = TEMPORARY_NAME.exec(name);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    if (pid !== process.pid && processIsGone(pid)) rmSync(path.join(outDirectory, name), { force: true });
+  }
+}
+
 export async function buildCatalog({ seedDirectory, outDirectory, force, report }) {
   const started = performance.now();
+  removeAbandonedTemporaries(outDirectory);
   const inputs = await readInputs(seedDirectory);
   const version = sqliteVersion();
   if (!force && (await isUpToDate(outDirectory, inputs, version))) {

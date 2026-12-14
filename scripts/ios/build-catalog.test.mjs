@@ -252,9 +252,13 @@ describe("rows", () => {
     assert.equal(info(built).legality_formats, "commander,modern,pauper,vintage");
     const rows = query(built, "SELECT key, legalities FROM oracle_cards ORDER BY key");
     assert.deepEqual(rows.map((row) => row.legalities), ["LLNL", "LBNR", "LLLL", "LNNL", "RNBL", "LLLL"]);
-    // Quiet Meadow's legalities are listed in the seed in reverse format order, each with its own status.
-    const meadow = readCards(FIXTURE).find((card) => card.id === PRINT(3));
-    assert.deepEqual(Object.keys(meadow.legalities), ["vintage", "pauper", "modern", "commander"]);
+    // Ember Path (the first Oracle card by name) and Quiet Meadow list their legalities in the
+    // seed in reverse format order, so neither the seed's key order nor the first card's sets
+    // the format list.
+    for (const id of [PRINT(4), PRINT(3)]) {
+      const card = readCards(FIXTURE).find((row) => row.id === id);
+      assert.deepEqual(Object.keys(card.legalities), ["vintage", "pauper", "modern", "commander"], id);
+    }
   });
 
   test("image_back is set only for the card whose faces carry images", () => {
@@ -359,14 +363,31 @@ describe("rebuilds", () => {
     assert.ok(readFileSync(file).equals(original));
   });
 
-  test("another run's temporary file in the folder is left alone", () => {
+  test("a running build's temporary files in the folder are left alone", () => {
     const out = folder("out");
     mkdirSync(out, { recursive: true });
-    const other = path.join(out, "catalog.sqlite.tmp");
-    writeFileSync(other, "another run");
+    // This test process is running, so its pid stands for another build in progress.
+    const others = [`catalog.sqlite.${process.pid}.tmp`, `catalog.sqlite.${process.pid}.tmp-journal`, `catalog-manifest.json.${process.pid}.tmp`];
+    for (const name of others) writeFileSync(path.join(out, name), "another run");
     const result = runBuild("--seed", FIXTURE, "--out", out);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(other, "utf8"), "another run");
+    for (const name of others) assert.equal(readFileSync(path.join(out, name), "utf8"), "another run", name);
+  });
+
+  test("an interrupted build's temporary files are removed when its process is gone", () => {
+    const out = build();
+    // A pid above every system's limit names no process.
+    const dead = 2147483646;
+    assert.throws(() => process.kill(dead, 0), { code: "ESRCH" });
+    const leftovers = [`catalog.sqlite.${dead}.tmp`, `catalog.sqlite.${dead}.tmp-journal`, `catalog-manifest.json.${dead}.tmp`];
+    for (const name of leftovers) writeFileSync(path.join(out, name), "interrupted");
+    const unrelated = path.join(out, "notes.tmp");
+    writeFileSync(unrelated, "kept");
+    const result = runBuild("--seed", FIXTURE, "--out", out);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "Catalog is up to date.");
+    for (const name of leftovers) assert.equal(existsSync(path.join(out, name)), false, name);
+    assert.equal(readFileSync(unrelated, "utf8"), "kept");
   });
 
   test("stale journal, WAL, and shared-memory files beside the catalog are removed", () => {
