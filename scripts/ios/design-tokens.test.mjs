@@ -97,6 +97,11 @@ describe("colour sets", () => {
         if (value.startsWith("#")) {
           assert.equal(hex(color), value, `${name} in ${block}`);
           assert.equal(color.components.alpha, "1.000");
+        } else {
+          const [, red, green, blue, percent] = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(value);
+          const expected = `#${[red, green, blue].map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
+          assert.equal(hex(color), expected, `${name} in ${block}`);
+          assert.equal(color.components.alpha, (Number(percent) / 100).toFixed(3), `${name} alpha in ${block}`);
         }
         assert.equal(color["color-space"], "srgb");
       }
@@ -127,6 +132,14 @@ describe("colour sets", () => {
     assert.deepEqual(any.components, { alpha: "0.140", blue: "0x0A", green: "0x1E", red: "0x28" });
     assert.deepEqual(dark.components, { alpha: "0.250", blue: "0x00", green: "0x00", red: "0x00" });
     assert.deepEqual(parseColour("#f7F4ee"), { red: 0xf7, green: 0xf4, blue: 0xee, alpha: 1 });
+  });
+
+  test("a fractional percentage alpha rounds halves up to three decimals", () => {
+    assert.equal(parseColour("rgb(40 30 10 / 14.25%)").alpha, 0.143);
+    assert.equal(parseColour("rgb(40 30 10 / 14.24%)").alpha, 0.142);
+    const styles = STYLES.replace("--shadow: rgb(40 30 10 / 14%);", "--shadow: rgb(40 30 10 / 14.25%);");
+    const { any } = anyAndDark(colourSet(generate(styles), "shadow"));
+    assert.equal(any.components.alpha, "0.143");
   });
 
   test("the files are byte-stable", () => {

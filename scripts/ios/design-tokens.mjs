@@ -53,7 +53,8 @@ function block(css, marker) {
   return [...body.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]);
 }
 
-// { red, green, blue, alpha } of a #rrggbb or rgb(r g b / a%) value; channels 0-255, alpha 0-1.
+// { red, green, blue, alpha } of a #rrggbb or rgb(r g b / a%) value; channels 0-255, alpha 0-1
+// rounded halves up to three decimals (14.25% is 0.143).
 export function parseColour(value) {
   const hexMatch = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(value);
   if (hexMatch) {
@@ -65,7 +66,7 @@ export function parseColour(value) {
     const [red, green, blue] = rgbMatch.slice(1, 4).map(Number);
     const percent = Number(rgbMatch[4]);
     if ([red, green, blue].every((channel) => channel <= 255) && percent <= 100) {
-      return { red, green, blue, alpha: percent / 100 };
+      return { red, green, blue, alpha: roundHalfUp(percent * 10) / 1000 };
     }
   }
   throw new ParseError(`Unsupported colour "${value}": only #rrggbb and rgb(r g b / a%) are read.`);
