@@ -270,7 +270,7 @@ The change is built by one contributor on `change/add-ios-app-foundation/a`, gro
 
 ### Plan Approval
 
-Pending. The owner approves the plan and answers the Defaults For Owner To Confirm (task 1.3).
+Approved by the owner on 12/8/2026; see Owner Approval.
 
 ## Global Constraints
 

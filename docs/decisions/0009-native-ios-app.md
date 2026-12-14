@@ -21,7 +21,7 @@ On 2026-12-08 the Repository Owner made nine decisions for an iPhone app:
 
 The standing scan rules also hold: no confirmation prompt on a confident answer; every answer visible with a one-tap fix; the answer stays on screen after the card leaves; answers scoring under 0.9 are never shown; capture is automatic, with a live box that shows progress; ManaBox's capture-first flow and continuous scan list are the model; unsleeved cards only.
 
-At the time of this decision the repository had no place for such an app. `AGENTS.md` allowed source only under `src/backend`, `src/frontend`, and `src/catalog-seed/mtg`, the README listed mobile-native clients as a known gap, and no command built or tested Swift. The card recognizer lives in the recognition lab, a separate local repository.
+At the time of this decision the repository had no place for such an app. `AGENTS.md` named homes only for the .NET and Vue source, the seed bundle, and the .NET tests, and none for Swift; the README listed mobile-native clients as a known gap, and no command built or tested Swift. The card recognizer lives in the recognition lab, a separate local repository.
 
 ## Decision
 
@@ -49,7 +49,7 @@ The app arrives in five changes, in this order:
 | 2 | `add-collection-backup-format`: the backup format and the web's export and import | None |
 | 3 | `add-ios-catalog-and-collection`: search, card detail, catalog refresh, and the collection | 1 |
 | 4 | `add-ios-collection-portability`: backup export and import and ManaBox CSV import on the phone | 2, 3 |
-| 5 | `add-ios-card-scanning`: the Scan tab, recognition, and scan records | 1, 3, 4, and the recognition lab's G-pack, G-device, and G-intake-format gates |
+| 5 | `add-ios-card-scanning`: the Scan tab, recognition, and scan records | 1, 3, 4 (for its export only), and the recognition lab's G-pack, G-device, and G-intake-format gates |
 
 The recognition lab's phone recognizer plan runs beside them in the lab's own repository. Its milestones are M1, measure first; M2, a phone variant only if the measurements need one; M3, the handoff contract; M4, agreement on the device; and M5, the learning-loop intake.
 
@@ -67,9 +67,9 @@ Each of these needs its own change:
 
 ## Consequences
 
-- The repository's layout and stack rules grow: Swift source lives under src/ios, with SwiftUI, Swift 6, iOS 27, GRDB as the only third-party dependency, local packages under src/ios/Packages/, and usage events recorded only from the app target. Changes to src/ios or scripts/ios run pnpm ios:test.
+- The repository's layout and stack rules grow: Swift source lives under src/ios, with SwiftUI, Swift 6, iOS 27, GRDB as the only third-party dependency, local packages under src/ios/Packages/, and usage events recorded only from the app target.
 - iOS stays outside CI and `pnpm validate`. Linux runners have no Xcode, and CI minutes are metered. The Node tests under scripts/ios/ need no Xcode, so they still run in `pnpm test:scripts`. A branch that changes src/ios or scripts/ios passes pnpm ios:test before it merges.
-- The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data, until the backup export of change 4 lands.
+- The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data. Until change 4's backup export lands, nothing outside the app holds a copy.
 
 ## Becomes Current When
 
