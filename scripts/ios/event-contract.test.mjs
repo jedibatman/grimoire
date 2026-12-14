@@ -24,21 +24,232 @@ const SEPARATOR = /^\|(\s*:?-{3,}:?\s*\|){3}$/;
 const KEY = /^[a-z][a-z0-9_]{0,31}$/;
 const EVENT_CELL = /^`([a-z][a-z0-9_]{0,63})`$/;
 const NAME_LINE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*"([^"]*)"\s*$/;
+// The same line with its string literal blanked (see codeOnly).
+const NAME_CODE = /^\s*(?:public\s+)?static\s+let\s+name\s*:\s*EventName\s*=\s*" *"\s*$/;
 const PAYLOAD_COMMENT = /^\s*\/\/ payload: (.*)$/;
-const USAGE_EVENT_STRUCT = /\bstruct\s+\w+\s*:[^{]*\bUsageEvent\b/g;
-// Attributes (with any arguments, such as `@available(iOS 27, *)`) and modifiers before a
-// declaration keyword.
-const PREFIX =
-  String.raw`^[ \t]*(?:@[\w.]+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|package|open|final|indirect)\s+)*`;
-// A type or extension declaration through its opening brace: name, then the inheritance
-// clause (with any where clause).
-const DECLARATION = new RegExp(String.raw`${PREFIX}(?:struct|enum|class|actor|extension)\s+([\w.]+)(?:<[^>{]*>)?\s*:([^{]*)\{`, "gm");
-// A protocol declaration through its opening brace, and a typealias through its line end.
-const PROTOCOL_DECLARATION = new RegExp(String.raw`${PREFIX}protocol\s+(\w+)([^{]*)\{`, "gm");
-const TYPEALIAS_DECLARATION = new RegExp(String.raw`${PREFIX}typealias\s+(\w+)(?:<[^>=]*>)?\s*=([^\n]*)`, "gm");
-const EVENT_PROTOCOL = /\b(UsageEvent|EventToken)\b/;
+// A type, extension, or protocol declaration through its opening brace: keyword, name, any
+// generic parameters, then the rest (an inheritance clause and any where clause). Whatever
+// precedes the keyword (attributes, modifiers) does not matter.
+const DECLARATION = /\b(struct|enum|class|actor|extension|protocol)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*(?:<[^>{]*>)?([^{;]*)\{/g;
+// Words after `class` that make it a modifier (`class func`), not a declaration.
+const NOT_TYPE_NAMES = new Set(["func", "var", "let", "init", "deinit", "subscript", "override", "final", "static", "required", "convenience", "nonisolated", "public", "internal", "private", "fileprivate", "package", "open"]);
+const TYPEALIAS_DECLARATION = /\btypealias\s+(\w+)(?:<[^>=]*>)?\s*=([^\n;]*)/g;
+const SET_CALL = /\.set\s*\(/g;
+const ROOTS = ["UsageEvent", "EventToken"];
 // Only these folders under src/ios may conform to UsageEvent or EventToken.
 const CONFORMANCE_HOMES = ["src/ios/Packages/GrimoireEvents/Sources", "src/ios/Packages/GrimoireEvents/Tests"];
+
+// The text with every comment and the contents of every string literal blanked (each
+// character but a line end becomes a space), so offsets and line numbers stay as they are
+// and declarations are matched on code alone. Handles nested block comments, multi-line and
+// raw strings, and interpolations holding strings of their own.
+function codeOnly(text) {
+  const out = [...text];
+  const blank = (from, to) => {
+    for (let k = from; k < to && k < out.length; k += 1) if (out[k] !== "\n") out[k] = " ";
+  };
+  const stringStart = /(#*)("""|")/y;
+  const stack = []; // { kind: "string", hashes, multiline } or { kind: "interpolation", depth }
+  let i = 0;
+  while (i < text.length) {
+    const top = stack.at(-1);
+    if (top?.kind === "string") {
+      const escape = `\\${"#".repeat(top.hashes)}`;
+      if (text.startsWith(`${escape}(`, i)) {
+        i += escape.length + 1;
+        stack.push({ kind: "interpolation", depth: 1 });
+      } else if (text.startsWith(escape, i)) {
+        blank(i, i + escape.length + 1);
+        i += escape.length + 1;
+      } else if (text.startsWith(`${top.multiline ? '"""' : '"'}${"#".repeat(top.hashes)}`, i)) {
+        i += (top.multiline ? 3 : 1) + top.hashes;
+        stack.pop();
+      } else if (!top.multiline && text[i] === "\n") {
+        stack.pop();
+        i += 1;
+      } else {
+        blank(i, i + 1);
+        i += 1;
+      }
+      continue;
+    }
+    if (text.startsWith("//", i)) {
+      const lineEnd = text.indexOf("\n", i);
+      const to = lineEnd === -1 ? text.length : lineEnd;
+      blank(i, to);
+      i = to;
+      continue;
+    }
+    if (text.startsWith("/*", i)) {
+      let depth = 0;
+      do {
+        if (text.startsWith("/*", i)) depth += 1;
+        else if (text.startsWith("*/", i)) depth -= 1;
+        const step = text.startsWith("/*", i) || text.startsWith("*/", i) ? 2 : 1;
+        blank(i, i + step);
+        i += step;
+      } while (depth > 0 && i < text.length);
+      continue;
+    }
+    stringStart.lastIndex = i;
+    const opening = stringStart.exec(text);
+    if (opening) {
+      stack.push({ kind: "string", hashes: opening[1].length, multiline: opening[2] === '"""' });
+      i += opening[0].length;
+      continue;
+    }
+    if (top?.kind === "interpolation") {
+      if (text[i] === "(") top.depth += 1;
+      else if (text[i] === ")" && (top.depth -= 1) === 0) stack.pop();
+    }
+    i += 1;
+  }
+  return out.join("");
+}
+
+function lineOf(text, offset) {
+  return text.slice(0, offset).split("\n").length;
+}
+
+// The offset just past the brace or parenthesis that closes the one at `open`, in code-only
+// text.
+function closing(code, open) {
+  const [opener, closer] = code[open] === "(" ? ["(", ")"] : ["{", "}"];
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === opener) depth += 1;
+    else if (code[i] === closer && (depth -= 1) === 0) return i + 1;
+  }
+  return code.length;
+}
+
+function namesAny(text, family) {
+  return [...family].find((name) => new RegExp(String.raw`(?<![\w])${name}(?![\w])`).test(text));
+}
+
+// Reads one Swift file: its type declarations (with body ranges and qualified names) and
+// typealiases.
+function readSwiftFile(root, file) {
+  const text = readFileSync(file, "utf8");
+  const code = codeOnly(text);
+  const declarations = [];
+  for (const match of code.matchAll(DECLARATION)) {
+    const [whole, kind, name, rest] = match;
+    if (kind === "class" && NOT_TYPE_NAMES.has(name)) continue;
+    const open = match.index + whole.length - 1;
+    const clause = rest.trim();
+    const inherits = clause.startsWith(":") ? clause.slice(1) : "";
+    declarations.push({
+      kind,
+      name,
+      // A type's conformances stop at its where clause; a protocol's where clause refines too.
+      inherits: kind === "protocol" ? clause : inherits.split(/\bwhere\b/)[0],
+      start: match.index,
+      bodyStart: open,
+      end: closing(code, open),
+      line: lineOf(text, match.index),
+    });
+  }
+  for (const declaration of declarations) {
+    const outer = declarations
+      .filter((other) => other !== declaration && other.bodyStart < declaration.start && declaration.start < other.end)
+      .sort((a, b) => a.start - b.start);
+    declaration.qualified = declaration.kind === "extension" ? declaration.name : [...outer.map((o) => o.name), declaration.name].join(".");
+  }
+  const aliases = [...code.matchAll(TYPEALIAS_DECLARATION)].map((match) => ({
+    name: match[1],
+    target: match[2],
+    line: lineOf(text, match.index),
+  }));
+  return { file, relative: relativePath(root, file), text, code, declarations, aliases };
+}
+
+// The innermost declaration whose body holds `offset`.
+function enclosing(source, offset) {
+  return source.declarations
+    .filter((declaration) => declaration.bodyStart < offset && offset < declaration.end)
+    .sort((a, b) => b.bodyStart - a.bodyStart)[0];
+}
+
+// Each root protocol's family: the root, and every protocol refining a member and every
+// typealias naming one, anywhere under src/ios.
+function families(sources) {
+  const result = new Map();
+  for (const root of ROOTS) {
+    const family = new Set([root]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const source of sources) {
+        for (const declaration of source.declarations) {
+          if (declaration.kind === "protocol" && !family.has(declaration.name) && namesAny(declaration.inherits, family)) {
+            family.add(declaration.name);
+            grew = true;
+          }
+        }
+        for (const alias of source.aliases) {
+          if (!family.has(alias.name) && namesAny(alias.target, family)) {
+            family.add(alias.name);
+            grew = true;
+          }
+        }
+      }
+    }
+    result.set(root, family);
+  }
+  return result;
+}
+
+// The kind (and token values) a `set` call's value argument shows: a Bool, Int, or Double
+// literal, or a stored property of the event type whose declared type is Bool, Int, Double,
+// or a token enum declared in the same file. Null when the argument does not show it.
+function valueKind(argument, eventDeclarations, source, tokenFamily) {
+  const value = argument.trim().replace(/^self\./, "");
+  if (/^(true|false)$/.test(value)) return { kind: "bool", tokens: null };
+  if (/^-?\d[\d_]*$/.test(value)) return { kind: "int", tokens: null };
+  if (/^-?\d[\d_]*(\.\d[\d_]*)?([eE][-+]?\d+)?$/.test(value)) return { kind: "number", tokens: null };
+  if (!/^\w+$/.test(value)) return null;
+  for (const declaration of eventDeclarations) {
+    const body = source.code.slice(declaration.bodyStart, declaration.end);
+    const type = new RegExp(String.raw`\b(?:var|let)\s+${value}\s*:\s*([\w.]+)`).exec(body)?.[1];
+    if (type === undefined) continue;
+    if (type === "Bool") return { kind: "bool", tokens: null };
+    if (type === "Int") return { kind: "int", tokens: null };
+    if (type === "Double") return { kind: "number", tokens: null };
+    const token = source.declarations.find(
+      (other) => other.kind === "enum" && (other.qualified === type || other.qualified.endsWith(`.${type}`)) && namesAny(other.inherits, tokenFamily),
+    );
+    if (!token) return null;
+    const tokens = new Set();
+    const body2 = source.text.slice(token.bodyStart + 1, token.end - 1);
+    const code2 = source.code.slice(token.bodyStart + 1, token.end - 1);
+    for (const match of code2.matchAll(/\bcase\b([^\n;}]*)/g)) {
+      const list = body2.slice(match.index + 4, match.index + match[0].length);
+      for (const item of list.split(",")) {
+        const parsed = /^\s*(\w+)\s*(?:=\s*"([^"]*)")?\s*$/.exec(item);
+        if (parsed) tokens.add(parsed[2] ?? parsed[1]);
+      }
+    }
+    return { kind: "token", tokens };
+  }
+  return null;
+}
+
+// Every Swift file under src/ios but hidden folders (such as .build, which holds dependency
+// checkouts).
+function swiftSources(root) {
+  const files = [];
+  const visit = (directory) => {
+    if (!existsSync(directory)) return;
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (entry.name.startsWith(".")) continue;
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.name.endsWith(".swift")) files.push(full);
+    }
+  };
+  visit(path.join(root, "src", "ios"));
+  return files.map((file) => readSwiftFile(root, file));
+}
 
 // Parses a Payload cell or `// payload:` comment in the grammar of Decision 9 into a Map
 // of key to { kind, tokens }. Throws an Error naming what breaks the grammar.
@@ -145,23 +356,75 @@ function readSpecTables(root, file, isMain, rows, problems) {
   }
 }
 
-// Reads every event declared under the GrimoireEvents sources.
-function readCodeEvents(root, problems) {
+// Outside GrimoireEvents (its sources and its own tests), any declaration conforming to, any
+// protocol refining, and any typealias naming a member of either family fails: free text
+// could enter a payload through a type declared there.
+function checkConformanceHomes(sources, family, problems) {
+  const everything = new Set([...family.get("UsageEvent"), ...family.get("EventToken")]);
+  for (const source of sources) {
+    if (CONFORMANCE_HOMES.some((home) => source.relative.startsWith(`${home}/`))) continue;
+    const found = [];
+    for (const declaration of source.declarations) {
+      const named = namesAny(declaration.inherits, everything);
+      if (named === undefined) continue;
+      found.push([declaration.line, declaration.name, declaration.kind === "protocol" ? `refines ${named}` : "conforms"]);
+    }
+    for (const alias of source.aliases) {
+      const named = namesAny(alias.target, everything);
+      if (named !== undefined) found.push([alias.line, alias.name, `names ${named}`]);
+    }
+    for (const [line, name, verb] of found) {
+      problems.push(`${source.relative}:${line}: ${name} ${verb} outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.`);
+    }
+  }
+}
+
+// Reads every event type under the GrimoireEvents sources: each type (struct, enum, class,
+// actor, or one conforming through an extension) whose conformances name the UsageEvent
+// family must declare one readable name with its // payload: comment, and the keys its
+// payload sets (string literals, inside the type) must equal that comment.
+function readCodeEvents(sources, family, problems) {
   const events = new Map();
-  for (const file of filesUnder(path.join(root, ...EVENT_SOURCES.split("/")), ".swift")) {
-    const relative = relativePath(root, file);
-    const text = readFileSync(file, "utf8");
+  const eventFamily = family.get("UsageEvent");
+  const tokenFamily = family.get("EventToken");
+  const inSources = sources.filter((source) => source.relative.startsWith(`${EVENT_SOURCES}/`));
+  for (const source of inSources) {
+    const { relative, text, code } = source;
     const lines = text.split("\n");
-    let names = 0;
+    const codeLines = code.split("\n");
+    // Event types in this file, by qualified name, with the declarations that make them up.
+    const eventTypes = new Map();
+    for (const declaration of source.declarations) {
+      if (declaration.kind === "protocol" || namesAny(declaration.inherits, eventFamily) === undefined) continue;
+      if (!eventTypes.has(declaration.qualified)) {
+        eventTypes.set(declaration.qualified, { first: declaration, declarations: [], names: [] });
+      }
+    }
+    for (const declaration of source.declarations) eventTypes.get(declaration.qualified)?.declarations.push(declaration);
+    const eventOf = (offset) => {
+      for (let declaration = enclosing(source, offset); declaration; declaration = enclosing(source, declaration.start)) {
+        if (eventTypes.has(declaration.qualified)) return eventTypes.get(declaration.qualified);
+      }
+      return undefined;
+    };
+
+    let offset = 0;
     for (let index = 0; index < lines.length; index += 1) {
+      const lineStart = offset;
+      offset += lines[index].length + 1;
       const comment = PAYLOAD_COMMENT.exec(lines[index]);
       if (comment && !NAME_LINE.test(lines[index + 1] ?? "")) {
         problems.push(`${relative}:${index + 1}: a // payload: comment must be on the line above an event's name.`);
       }
       const name = NAME_LINE.exec(lines[index])?.[1];
-      if (name === undefined) continue;
-      names += 1;
+      if (name === undefined || !NAME_CODE.test(codeLines[index])) continue;
       const location = `${relative}:${index + 1}`;
+      const owner = eventOf(lineStart + lines[index].indexOf("static"));
+      if (!owner) {
+        problems.push(`${location}: an event name outside a UsageEvent type.`);
+        continue;
+      }
+      owner.names.push(location);
       if (!EVENT_CELL.test(`\`${name}\``)) {
         problems.push(`${location}: "${name}" is not an event name.`);
         continue;
@@ -182,51 +445,54 @@ function readCodeEvents(root, problems) {
         problems.push(`Event "${name}" is declared twice: ${events.get(name).location} and ${location}.`);
         continue;
       }
-      events.set(name, { items, location });
+      const event = { items, location, comment: `${relative}:${index}`, sets: new Map() };
+      owner.event = event;
+      events.set(name, event);
     }
-    const structs = text.match(USAGE_EVENT_STRUCT)?.length ?? 0;
-    if (structs !== names) {
-      problems.push(
-        `${relative}: declares ${structs} UsageEvent struct${structs === 1 ? "" : "s"} but ${names} readable event name${names === 1 ? "" : "s"}.`,
-      );
+
+    for (const [qualified, type] of eventTypes) {
+      if (type.names.length === 0) {
+        problems.push(
+          `${relative}:${type.first.line}: ${qualified} declares no readable event name (\`static let name: EventName = "…"\` with a // payload: comment on the line above).`,
+        );
+      } else if (type.names.length > 1) {
+        problems.push(`${relative}:${type.first.line}: ${qualified} declares more than one event name: ${type.names.join(", ")}.`);
+      }
+    }
+
+    for (const call of code.matchAll(SET_CALL)) {
+      const open = call.index + call[0].length - 1;
+      const location = `${relative}:${lineOf(text, call.index)}`;
+      const owner = eventOf(call.index);
+      if (!owner) {
+        problems.push(`${location}: a payload key set outside an event type.`);
+        continue;
+      }
+      const argumentsText = text.slice(open + 1, closing(code, open) - 1);
+      const literal = /^\s*"([^"\\]*)"\s*,([\s\S]*)$/.exec(argumentsText);
+      if (!literal) {
+        problems.push(`${location}: a payload key that is not a string literal.`);
+        continue;
+      }
+      if (!owner.event) continue;
+      const [, key, value] = literal;
+      owner.event.sets.set(key, { location, shown: valueKind(value, owner.declarations, source, tokenFamily) });
+    }
+  }
+  for (const [name, event] of events) {
+    const where = `its // payload: comment (${event.comment})`;
+    for (const [key, set] of event.sets) {
+      const declared = event.items.get(key);
+      if (!declared) problems.push(`Event "${name}" key "${key}": set in code (${set.location}) but not in its // payload: comment.`);
+      else if (set.shown && describeKind(set.shown) !== describeKind(declared)) {
+        problems.push(`Event "${name}" key "${key}": ${describeKind(declared)} in ${where} but ${describeKind(set.shown)} in code (${set.location}).`);
+      }
+    }
+    for (const key of event.items.keys()) {
+      if (!event.sets.has(key)) problems.push(`Event "${name}" key "${key}": in ${where} but never set in code.`);
     }
   }
   return events;
-}
-
-// Every Swift file under src/ios outside the conformance homes and hidden folders (such as
-// .build, which holds dependency checkouts) that declares a UsageEvent or EventToken
-// conformance, a protocol refining either, or a typealias naming either: free text could
-// enter a payload through a token type declared there.
-function checkConformanceHomes(root, problems) {
-  const visit = (directory) => {
-    const relative = relativePath(root, directory);
-    if (!existsSync(directory) || CONFORMANCE_HOMES.includes(relative)) return;
-    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (entry.name.startsWith(".")) continue;
-      const full = path.join(directory, entry.name);
-      if (entry.isDirectory()) visit(full);
-      else if (entry.name.endsWith(".swift")) {
-        const text = readFileSync(full, "utf8");
-        const forms = [
-          [DECLARATION, () => "conforms"],
-          [PROTOCOL_DECLARATION, (name) => `refines ${name}`],
-          [TYPEALIAS_DECLARATION, (name) => `names ${name}`],
-        ];
-        for (const [pattern, verb] of forms) {
-          for (const match of text.matchAll(pattern)) {
-            const named = EVENT_PROTOCOL.exec(match[2])?.[1];
-            if (named === undefined) continue;
-            const line = text.slice(0, match.index).split("\n").length;
-            problems.push(
-              `${relativePath(root, full)}:${line}: ${match[1]} ${verb(named)} outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.`,
-            );
-          }
-        }
-      }
-    }
-  };
-  visit(path.join(root, "src", "ios"));
 }
 
 function describeKind(item) {
@@ -238,8 +504,10 @@ function checkEventContract(root) {
   const problems = [];
   const rows = [];
   for (const [file, isMain] of specFiles(root)) readSpecTables(root, file, isMain, rows, problems);
-  const code = readCodeEvents(root, problems);
-  checkConformanceHomes(root, problems);
+  const sources = swiftSources(root);
+  const family = families(sources);
+  const code = readCodeEvents(sources, family, problems);
+  checkConformanceHomes(sources, family, problems);
 
   for (const [event, declared] of code) {
     const listed = rows.filter((row) => row.event === event);
@@ -295,14 +563,24 @@ function spec(rows, { header = HEADER, requirement = "### Requirement: Some Usag
   return `## Requirements\n\n${requirement}\nThe app SHALL record these events:\n\n${header}${body}\n\n#### Scenario: One\n- **WHEN** a\n- **THEN** b\n`;
 }
 
-// A Swift file declaring one event struct per [StructName, event, payload comment].
+// A Swift file declaring one event struct per [StructName, event, payload comment], whose
+// payload sets each key the comment names (a token from a value whose kind the check does
+// not read), all on one line so line numbers do not depend on the payload.
 function swift(events) {
+  const literals = { int: "1", number: "1.5", bool: "true" };
   return events
-    .map(
-      ([structName, event, payload]) =>
-        `public struct ${structName}: UsageEvent {\n    // payload: ${payload}\n    public static let name: EventName = "${event}"\n    public var payload: EventPayload { EventPayload() }\n}\n`,
-    )
+    .map(([structName, event, payload]) => {
+      const sets = [...payload.matchAll(/`([^`]*)` (int|number|bool|token)/g)]
+        .map(([, key, kind]) => `payload.set("${key}", ${literals[kind] ?? "Token.first"}); `)
+        .join("");
+      return `public struct ${structName}: UsageEvent {\n    // payload: ${payload}\n    public static let name: EventName = "${event}"\n    public var payload: EventPayload { var payload = EventPayload(); ${sets}return payload }\n}\n`;
+    })
     .join("\n");
+}
+
+// Compares problem lists in any order.
+function sameProblems(actual, expected) {
+  assert.deepEqual([...actual].sort(), [...expected].sort());
 }
 
 const OPENED = ["AppOpened", "app_opened", "`cold_start` bool; `new_session` bool"];
@@ -522,7 +800,9 @@ describe("usage event contract", () => {
     );
     withTree({ [`${SOURCES}/AppEvents.swift`]: text, [MAIN_SPEC]: spec([]) }, (problems) => {
       assert.ok(
-        problems.includes(`${SOURCES}/AppEvents.swift: declares 1 UsageEvent struct but 0 readable event names.`),
+        problems.includes(
+          `${SOURCES}/AppEvents.swift:1: AppOpened declares no readable event name (\`static let name: EventName = "…"\` with a // payload: comment on the line above).`,
+        ),
         problems.join("\n"),
       );
     });
@@ -583,9 +863,210 @@ describe("usage event contract", () => {
         `src/ios/Grimoire/Shell/Aliases.swift:1: Token names EventToken ${outside}`,
         `src/ios/Grimoire/Shell/Aliases.swift:2: Event names UsageEvent ${outside}`,
         `src/ios/Grimoire/Shell/Attributed.swift:1: Available conforms ${outside}`,
-        `src/ios/Grimoire/Shell/Attributed.swift:2: Marked conforms ${outside}`,
+        `src/ios/Grimoire/Shell/Attributed.swift:3: Marked conforms ${outside}`,
         `src/ios/Grimoire/Shell/Protocols.swift:1: FreeToken refines EventToken ${outside}`,
         `src/ios/Grimoire/Shell/Protocols.swift:3: LaterEvent refines UsageEvent ${outside}`,
+      ]);
+    });
+  });
+
+  test("a conformance with any modifier or a comment before its colon outside GrimoireEvents fails", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: swift([OPENED]),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+      "src/ios/Grimoire/Shell/LeakA.swift": "nonisolated struct LeakA: UsageEvent {}\n",
+      "src/ios/Grimoire/Shell/LeakB.swift": "struct LeakB /* c */ : UsageEvent {}\n",
+      "src/ios/Grimoire/Shell/LeakD.swift": "@frozen nonisolated(unsafe) public final class LeakD:\n    // a note\n    UsageEvent {}\n",
+      "src/ios/Grimoire/Shell/Quiet.swift":
+        '// struct Commented: UsageEvent {}\n/* enum Block: EventToken { /* nested */ } */\nlet text = "struct InString: UsageEvent {"\n',
+    };
+    withTree(files, (problems) => {
+      const outside = "conforms outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.";
+      sameProblems(problems, [
+        `src/ios/Grimoire/Shell/LeakA.swift:1: LeakA ${outside}`,
+        `src/ios/Grimoire/Shell/LeakB.swift:1: LeakB ${outside}`,
+        `src/ios/Grimoire/Shell/LeakD.swift:1: LeakD ${outside}`,
+      ]);
+    });
+  });
+
+  test("a conformance through an app-declared alias or refining protocol outside GrimoireEvents fails", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: swift([OPENED]),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+      "src/ios/Grimoire/Shell/Chain.swift":
+        "typealias First = UsageEvent\ntypealias Second = First\nstruct Chained: Second {}\n",
+    };
+    withTree(files, (problems) => {
+      const outside = "outside GrimoireEvents/Sources; only GrimoireEvents declares events and tokens.";
+      sameProblems(problems, [
+        `src/ios/Grimoire/Shell/Chain.swift:1: First names UsageEvent ${outside}`,
+        `src/ios/Grimoire/Shell/Chain.swift:2: Second names First ${outside}`,
+        `src/ios/Grimoire/Shell/Chain.swift:3: Chained conforms ${outside}`,
+      ]);
+    });
+  });
+
+  test("an event type of any kind inside GrimoireEvents needs a readable name, a payload comment, and a spec row", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: swift([OPENED]),
+      [`${SOURCES}/Leaks.swift`]: [
+        "public enum LeakC: UsageEvent {",
+        "    public static var name: EventName { \"leak_c\" }",
+        "    public var payload: EventPayload { EventPayload() }",
+        "}",
+        "",
+        "public typealias Event = UsageEvent",
+        "public protocol AppEvent: Event {}",
+        "public actor LeakE: AppEvent {}",
+        "",
+        "public struct LeakF {}",
+        "extension LeakF: UsageEvent {}",
+        "",
+      ].join("\n"),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+    };
+    withTree(files, (problems) => {
+      const missing = 'declares no readable event name (`static let name: EventName = "…"` with a // payload: comment on the line above).';
+      sameProblems(problems, [
+        `${SOURCES}/Leaks.swift:1: LeakC ${missing}`,
+        `${SOURCES}/Leaks.swift:11: LeakF ${missing}`,
+        `${SOURCES}/Leaks.swift:8: LeakE ${missing}`,
+      ]);
+    });
+  });
+
+  test("an enum, a class, or an extension conformance inside GrimoireEvents is held to its spec row", () => {
+    const files = {
+      [`${SOURCES}/AppEvents.swift`]: [
+        "public enum Opened: UsageEvent {",
+        "    // payload: none",
+        '    public static let name: EventName = "app_opened"',
+        "    public var payload: EventPayload { EventPayload() }",
+        "}",
+        "",
+        "public struct Later {",
+        "    // payload: none",
+        '    public static let name: EventName = "later_thing"',
+        "    public var payload: EventPayload { EventPayload() }",
+        "}",
+        "extension Later: UsageEvent {}",
+        "",
+      ].join("\n"),
+      [MAIN_SPEC]: spec([OPENED.slice(1)]),
+    };
+    withTree(files, (problems) => {
+      sameProblems(problems, [
+        `Event "app_opened" key "cold_start": in ${MAIN_SPEC}:8 but not in code (${SOURCES}/AppEvents.swift:3).`,
+        `Event "app_opened" key "new_session": in ${MAIN_SPEC}:8 but not in code (${SOURCES}/AppEvents.swift:3).`,
+        `Event "later_thing" (${SOURCES}/AppEvents.swift:9) appears in no main spec and no active change.`,
+      ]);
+    });
+  });
+
+  test("an event name declared outside an event type fails", () => {
+    const text = [
+      "public struct Decoy {",
+      "    // payload: `cold_start` bool; `new_session` bool",
+      '    public static let name: EventName = "app_opened"',
+      "}",
+      "",
+      "public struct Hidden: UsageEvent {",
+      "    /*",
+      "    // payload: none",
+      '    public static let name: EventName = "hidden"',
+      "    */",
+      "    public var payload: EventPayload { EventPayload() }",
+      "}",
+      "",
+    ].join("\n");
+    withTree({ [`${SOURCES}/AppEvents.swift`]: text, [MAIN_SPEC]: spec([OPENED.slice(1)]) }, (problems) => {
+      sameProblems(problems, [
+        `${SOURCES}/AppEvents.swift:3: an event name outside a UsageEvent type.`,
+        `${SOURCES}/AppEvents.swift:6: Hidden declares no readable event name (\`static let name: EventName = "…"\` with a // payload: comment on the line above).`,
+        `Event "app_opened" (${MAIN_SPEC}:8) is in a main spec but missing from code.`,
+      ]);
+    });
+  });
+
+  test("the keys an event sets must equal its payload comment", () => {
+    const text = [
+      "public struct Probe: UsageEvent {",
+      "    // payload: `ok` bool",
+      '    public static let name: EventName = "probe"',
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      '        payload.set("lightning_bolt", true)',
+      "        return payload",
+      "    }",
+      "}",
+      "",
+    ].join("\n");
+    withTree({ [`${SOURCES}/Probe.swift`]: text, [MAIN_SPEC]: spec([["probe", "`ok` bool"]]) }, (problems) => {
+      sameProblems(problems, [
+        `Event "probe" key "lightning_bolt": set in code (${SOURCES}/Probe.swift:6) but not in its // payload: comment.`,
+        `Event "probe" key "ok": in its // payload: comment (${SOURCES}/Probe.swift:2) but never set in code.`,
+      ]);
+    });
+  });
+
+  test("the kind and token values an event sets must equal its payload comment", () => {
+    const text = [
+      "public struct Probe: UsageEvent {",
+      "    // payload: `count` int; `ratio` number; `flag` bool; `kind` token: `a`, `b`; `other` int",
+      '    public static let name: EventName = "probe"',
+      '    public enum Kind: String, EventToken { case a, bee = "c" }',
+      "    public var count: Double",
+      "    public let kind: Kind",
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      '        payload.set("count", count)',
+      '        payload.set("ratio", 2)',
+      '        payload.set("flag", 1.5)',
+      '        payload.set("kind", self.kind)',
+      '        payload.set("other", Self.compute())',
+      "        return payload",
+      "    }",
+      "    static func compute() -> Int { 1 }",
+      "}",
+      "",
+    ].join("\n");
+    const row = "`count` int; `ratio` number; `flag` bool; `kind` token: `a`, `b`; `other` int";
+    withTree({ [`${SOURCES}/Probe.swift`]: text, [MAIN_SPEC]: spec([["probe", row]]) }, (problems) => {
+      sameProblems(problems, [
+        `Event "probe" key "count": int in its // payload: comment (${SOURCES}/Probe.swift:2) but number in code (${SOURCES}/Probe.swift:9).`,
+        `Event "probe" key "flag": bool in its // payload: comment (${SOURCES}/Probe.swift:2) but number in code (${SOURCES}/Probe.swift:11).`,
+        `Event "probe" key "kind": token values a, b in its // payload: comment (${SOURCES}/Probe.swift:2) but token values a, c in code (${SOURCES}/Probe.swift:12).`,
+        `Event "probe" key "ratio": number in its // payload: comment (${SOURCES}/Probe.swift:2) but int in code (${SOURCES}/Probe.swift:10).`,
+      ]);
+    });
+  });
+
+  test("a payload key that is not a literal, or is set outside an event type, fails", () => {
+    const text = [
+      "public struct Probe: UsageEvent {",
+      "    // payload: `ok` bool",
+      '    public static let name: EventName = "probe"',
+      '    static let key = "ok"',
+      "    public var payload: EventPayload {",
+      "        var payload = EventPayload()",
+      "        payload.set(Self.key, true)",
+      '        payload.set("o\\(1)k", true)',
+      "        return payload",
+      "    }",
+      "}",
+      "",
+      "func helper(_ payload: inout EventPayload) {",
+      '    payload.set("ok", true)',
+      "}",
+      "",
+    ].join("\n");
+    withTree({ [`${SOURCES}/Probe.swift`]: text, [MAIN_SPEC]: spec([["probe", "`ok` bool"]]) }, (problems) => {
+      sameProblems(problems, [
+        `${SOURCES}/Probe.swift:14: a payload key set outside an event type.`,
+        `${SOURCES}/Probe.swift:7: a payload key that is not a string literal.`,
+        `${SOURCES}/Probe.swift:8: a payload key that is not a string literal.`,
+        `Event "probe" key "ok": in its // payload: comment (${SOURCES}/Probe.swift:2) but never set in code.`,
       ]);
     });
   });

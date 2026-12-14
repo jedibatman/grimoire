@@ -1,7 +1,8 @@
 // The iPhone app's package graph (design, Decision 3): every src/ios/Packages/*/Package.swift
 // may depend only on the packages the graph allows, no package but GrimoireEvents itself
 // names GrimoireEvents (only the app records usage events), and GRDB is pinned exactly,
-// at one version, wherever it is declared.
+// at one version, wherever it is declared, and at that version in the project's committed
+// Package.resolved.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +11,10 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const PACKAGES_DIRECTORY = fileURLToPath(new URL("../../src/ios/Packages", import.meta.url));
+// The project's Package.resolved, which Xcode builds the app against.
+const RESOLVED = fileURLToPath(
+  new URL("../../src/ios/Grimoire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", import.meta.url),
+);
 const EVENTS = "GrimoireEvents";
 const GRDB = "GRDB";
 const GRDB_URL = "https://github.com/groue/GRDB.swift";
@@ -51,8 +56,9 @@ function dependencyCalls(text) {
   return calls;
 }
 
-// Answers a list of problems, one line each; empty when the graph holds.
-function checkPackageGraph(packagesDirectory) {
+// Answers a list of problems, one line each; empty when the graph holds and the project's
+// Package.resolved (at `resolvedPath`) pins GRDB at the manifests' exact version.
+function checkPackageGraph(packagesDirectory, resolvedPath) {
   const problems = [];
   const folders = readdirSync(packagesDirectory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -106,6 +112,18 @@ function checkPackageGraph(packagesDirectory) {
     const listed = [...grdbPins].map(([name, version]) => `${name} ${version}`).join(", ");
     problems.push(`GRDB is pinned at more than one version: ${listed}.`);
   }
+  let resolved;
+  try {
+    resolved = JSON.parse(readFileSync(resolvedPath, "utf8"));
+  } catch {
+    problems.push("Package.resolved is missing or is not JSON.");
+    return problems;
+  }
+  const pin = (Array.isArray(resolved?.pins) ? resolved.pins : []).find((entry) => entry?.location === GRDB_URL);
+  if (!pin) problems.push(`Package.resolved has no pin for ${GRDB_URL}.`);
+  else if (versions.size === 1 && pin.state?.version !== [...versions][0]) {
+    problems.push(`Package.resolved pins GRDB ${pin.state?.version}, but the manifests pin it exactly at ${[...versions][0]}.`);
+  }
   return problems;
 }
 
@@ -140,10 +158,21 @@ let package = Package(
 `;
 }
 
+// The project's Package.resolved, pinning GRDB at `version`.
+function resolvedText(version) {
+  const pin = { identity: "grdb.swift", kind: "remoteSourceControl", location: GRDB_URL, state: { revision: "0".repeat(40), version } };
+  return `${JSON.stringify({ originHash: "0".repeat(64), pins: [pin], version: 3 }, null, 2)}\n`;
+}
+
 // A temporary Packages folder with a valid manifest for each package, changed by `edits`
-// (name to manifest text, or null to leave the package out).
-function withPackages(edits, check) {
-  const root = mkdtempSync(path.join(tmpdir(), "grimoire-package-graph-"));
+// (name to manifest text, or null to leave the package out), and the project's
+// Package.resolved beside it (`resolved` text, or null for none).
+function withPackages(edits, check, { resolved = resolvedText("7.12.1") } = {}) {
+  const parent = mkdtempSync(path.join(tmpdir(), "grimoire-package-graph-"));
+  const root = path.join(parent, "Packages");
+  const resolvedPath = path.join(parent, "Package.resolved");
+  mkdirSync(root);
+  if (resolved !== null) writeFileSync(resolvedPath, resolved);
   try {
     for (const [name, dependencies] of Object.entries(GRAPH)) {
       const text = Object.hasOwn(edits, name) ? edits[name] : manifest(name, dependencies);
@@ -155,15 +184,15 @@ function withPackages(edits, check) {
       mkdirSync(path.join(root, name));
       writeFileSync(path.join(root, name, "Package.swift"), text);
     }
-    check(checkPackageGraph(root));
+    check(checkPackageGraph(root, resolvedPath));
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   }
 }
 
 describe("package graph", () => {
   test("the real manifests hold the graph", () => {
-    assert.deepEqual(checkPackageGraph(PACKAGES_DIRECTORY), []);
+    assert.deepEqual(checkPackageGraph(PACKAGES_DIRECTORY, RESOLVED), []);
   });
 
   test("valid manifests pass", () => {
@@ -264,6 +293,21 @@ describe("package graph", () => {
       });
     });
   }
+
+  test("a project Package.resolved whose GRDB version differs from the pin fails", () => {
+    withPackages({}, (problems) => {
+      assert.deepEqual(problems, ["Package.resolved pins GRDB 7.11.0, but the manifests pin it exactly at 7.12.1."]);
+    }, { resolved: resolvedText("7.11.0") });
+  });
+
+  test("a project Package.resolved without a GRDB pin, or missing, fails", () => {
+    withPackages({}, (problems) => {
+      assert.deepEqual(problems, ["Package.resolved has no pin for https://github.com/groue/GRDB.swift."]);
+    }, { resolved: '{ "pins" : [], "version" : 3 }\n' });
+    withPackages({}, (problems) => {
+      assert.deepEqual(problems, ["Package.resolved is missing or is not JSON."]);
+    }, { resolved: null });
+  });
 
   test("a missing manifest, a renamed package, and an extra folder fail", () => {
     const edits = {

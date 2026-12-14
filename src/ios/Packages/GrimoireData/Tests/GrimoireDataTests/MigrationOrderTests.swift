@@ -163,7 +163,7 @@ struct MigrationOrderTests {
         let copies = try await database.writer.read { try Copy.fetchAll($0) }
         #expect(copies == [CopyFixture.copy()])
         let applied = try await database.writer.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
-        #expect(Set(applied) == ["0001_copies", "0002_app_state"])
+        #expect(Set(applied) == Set(UserDatabaseMigrations.all.map(\.identifier)))
         try database.writer.close()
     }
 
@@ -190,10 +190,13 @@ struct MigrationOrderTests {
         #expect(seen.withLock { $0 } == "wal")
     }
 
-    @Test func theMigrationListHoldsThisChangesTwoInIdentifierOrder() {
+    // Later changes append their own migrations to the list, so this holds only what every
+    // later list keeps: this change's two first, then identifiers sorted and unique.
+    @Test func theMigrationListStartsWithThisChangesTwoInIdentifierOrder() {
         let identifiers = UserDatabaseMigrations.all.map(\.identifier)
-        #expect(identifiers == ["0001_copies", "0002_app_state"])
+        #expect(Array(identifiers.prefix(2)) == ["0001_copies", "0002_app_state"])
         #expect(identifiers == identifiers.sorted())
+        #expect(Set(identifiers).count == identifiers.count)
     }
 
     @Test func everyIdentifierIsFourDigitsAndASnakeCaseName() {

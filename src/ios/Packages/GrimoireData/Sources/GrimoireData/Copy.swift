@@ -118,11 +118,30 @@ public struct Copy: Codable, Sendable, Equatable, Identifiable, FetchableRecord,
         case insertedAt, updatedAt
     }
 
+    /// Encodes the normalized copy, so every write through the record (insert, update, save,
+    /// upsert) stores normalized values whatever the caller passed.
+    public func encode(to encoder: any Encoder) throws {
+        let copy = normalized()
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(copy.id, forKey: .id)
+        try container.encode(copy.game, forKey: .game)
+        try container.encode(copy.name, forKey: .name)
+        try container.encodeIfPresent(copy.setCode, forKey: .setCode)
+        try container.encodeIfPresent(copy.collectorNumber, forKey: .collectorNumber)
+        try container.encodeIfPresent(copy.catalogPrintID, forKey: .catalogPrintID)
+        try container.encode(copy.finish, forKey: .finish)
+        try container.encode(copy.condition, forKey: .condition)
+        try container.encodeIfPresent(copy.notes, forKey: .notes)
+        try container.encode(copy.insertedAt, forKey: .insertedAt)
+        try container.encode(copy.updatedAt, forKey: .updatedAt)
+    }
+
     /// Applies `collection-management` "Collection Field Normalization And Validation":
     /// trims name and collector number, upper-cases the set code, and turns a blank set code,
     /// collector number, or notes into nil. Columns snake_case; UUIDs lower-case text; dates via `Timestamp`.
     /// It also truncates both timestamps to the whole second they are stored at, so a saved
-    /// copy fetches equal to itself.
+    /// copy fetches equal to itself. The record's encoding applies it, so every write stores
+    /// normalized values.
     public func normalized() -> Copy {
         var copy = self
         copy.insertedAt = Timestamp.wholeSeconds(insertedAt)

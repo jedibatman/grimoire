@@ -39,6 +39,8 @@ struct CopiesTableTests {
         ("id", "6F9619FF-8B86-D011-B42D-00C04FC964FF".databaseValue),
         ("id", "6f9619ff".databaseValue),
         ("game", "".databaseValue),
+        ("game", "magic".databaseValue),
+        ("game", "MTG".databaseValue),
         ("name", "".databaseValue),
         ("name", String(repeating: "a", count: 256).databaseValue),
         ("set_code", "lea".databaseValue),
@@ -58,6 +60,11 @@ struct CopiesTableTests {
         ("collector_number", ("1" + "\u{0}" + String(repeating: "1", count: 300)).databaseValue),
         ("notes", ("n" + "\u{0}" + String(repeating: "n", count: 300)).databaseValue),
         ("name", "Bo\u{0}lt".databaseValue),
+        // The same for the fixed-length columns, whose CHECKs read length() and GLOB.
+        ("id", "6f9619ff-8b86-d011-b42d-00c04fc964ff\u{0}x".databaseValue),
+        ("catalog_print_id", "ab04b5a3-0e2e-4bb0-b3e1-6c3b2b5e9f10\u{0}x".databaseValue),
+        ("inserted_at", "2026-12-08T10:15:30Z\u{0}x".databaseValue),
+        ("updated_at", "2026-12-08T10:15:30Z\u{0}x".databaseValue),
         ("name", DatabaseValue.null),
         ("finish", DatabaseValue.null),
     ]
@@ -70,6 +77,11 @@ struct CopiesTableTests {
     @Test func limitsCountCharactersNotBytes() throws {
         try Self.insert(["name": String(repeating: "é", count: 255).databaseValue])
         try Self.insert(["notes": String(repeating: "é", count: 255).databaseValue])
+    }
+
+    @Test(arguments: ["mtg", "pokemon", "lorcana", "yugioh", "other"])
+    func everyGameTheWebAcceptsIsAccepted(_ game: String) throws {
+        try Self.insert(["game": game.databaseValue])
     }
 
     @Test func theStoredOnlyUnknownFinishIsAccepted() throws {

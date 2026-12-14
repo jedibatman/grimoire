@@ -531,3 +531,24 @@ describe("array element splitter", () => {
     assert.deepEqual(split([Buffer.from(" [ {} , {} ] ")]), [{}, {}]);
   });
 });
+
+// Any change to the builder's output bumps BUILDER_VERSION (design, Decision 5): the
+// up-to-date check compares it, so without a bump an old catalog would pass as current. The
+// script's source is pinned with its version, so any edit fails here until its author
+// decides: if the catalog or manifest bytes can change, bump BUILDER_VERSION; either way,
+// pin the new version and hash.
+const PINNED_BUILDER = { version: 1, sha256: "81fbcfc83612c5adb03d1bb739d7cfb3411bcd7055a2ff1e922600efb433e117" };
+
+describe("builder version pin", () => {
+  test("the builder's source is the one pinned with its BUILDER_VERSION", () => {
+    const source = readFileSync(SCRIPT, "utf8").replaceAll("\r\n", "\n");
+    const sha256 = createHash("sha256").update(source).digest("hex");
+    const version = Number(/^export const BUILDER_VERSION = (\d+);$/m.exec(source)?.[1]);
+    assert.equal(version, PINNED_BUILDER.version, `BUILDER_VERSION is ${version}; pin it and the script's hash (${sha256}) here.`);
+    assert.equal(
+      sha256,
+      PINNED_BUILDER.sha256,
+      `build-catalog.mjs changed (sha256 ${sha256}) while BUILDER_VERSION stayed ${version}. If the change can alter the catalog or manifest, bump BUILDER_VERSION; then pin the version and hash here.`,
+    );
+  });
+});

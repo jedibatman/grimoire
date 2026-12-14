@@ -119,6 +119,46 @@ struct CopyStorageTests {
         #expect(row["inserted_at"] == "2026-12-08T10:15:30Z".databaseValue)
         #expect(row["updated_at"] == "2026-12-09T08:00:00Z".databaseValue)
     }
+
+    /// The stored row's text values, by column; nil for NULL.
+    private static func storedRow(_ database: UserDatabase) async throws -> [String: String?] {
+        try await database.writer.read { db in
+            let row = try #require(try Row.fetchOne(db, sql: "SELECT * FROM copies"))
+            return Dictionary(uniqueKeysWithValues: row.map { ($0, String.fromDatabaseValue($1)) })
+        }
+    }
+
+    @Test func anUnnormalizedCopyIsStoredNormalized() async throws {
+        // Every write stores normalized values: the record's encoding applies normalized().
+        let database = try UserDatabase.inMemory()
+        var unnormalized = CopyFixture.copy(name: " Lightning Bolt\t", setCode: " lea ", collectorNumber: " 161 ", notes: "  ")
+        unnormalized.insertedAt = Date(timeIntervalSince1970: 1_796_724_930.75)
+        let copy = unnormalized
+        try await database.writer.write { try copy.insert($0) }
+
+        let row = try await Self.storedRow(database)
+        #expect(row["name"] == "Lightning Bolt")
+        #expect(row["set_code"] == "LEA")
+        #expect(row["collector_number"] == "161")
+        #expect(row["notes"] == .some(nil))
+        #expect(row["inserted_at"] == "2026-12-08T10:15:30Z")
+        let fetched = try await database.writer.read { try Copy.fetchOne($0, key: copy.id) }
+        #expect(fetched == copy.normalized())
+    }
+
+    @Test func anUpdateStoresNormalizedValuesToo() async throws {
+        let database = try UserDatabase.inMemory()
+        let original = CopyFixture.copy()
+        try await database.writer.write { try original.insert($0) }
+        var changed = original
+        changed.setCode = "m10"
+        changed.notes = " "
+        let update = changed
+        try await database.writer.write { try update.update($0) }
+        let row = try await Self.storedRow(database)
+        #expect(row["set_code"] == "M10")
+        #expect(row["notes"] == .some(nil))
+    }
 }
 
 enum CopyFixture {
