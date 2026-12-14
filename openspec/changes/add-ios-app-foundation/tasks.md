@@ -111,6 +111,7 @@ Review tier: T1.
 - [x] 10.1 `scripts/ios/fixtures/usage-events-sample.jsonl` (synthetic) and `scripts/ios/events-report.test.mjs`, failing first, then `scripts/ios/events-report.mjs` (design, Decision 9). Cases: the text report's date range, session count, per-event counts, per-day counts, and a numeric field's median and 90th percentile; `--json` gives the same numbers; a file whose header is not `grimoire-usage-events` version 1 exits 1; a missing file exits 1
 - [x] 10.2 Evidence: `pnpm ios:events-report scripts/ios/fixtures/usage-events-sample.jsonl` prints the report; `pnpm test:scripts` passes
   Done 12/14/2026 on Node 24.16: `events-report.test.mjs` failed first on the missing module, then passed 36 of 36, including the Swift golden export; `pnpm ios:events-report` on the sample printed the report (design, Build Record); `pnpm test:scripts` 740 of 740; `pnpm check:naming` no hits; `git diff --check` clean.
+  Review fixes 12/14/2026 (5 minor): a stricter read-only check, an out-of-order case, `--csv` alone, rounding halves away from zero, and the exit table; `events-report.test.mjs` 40 of 40 (the rounding case failed first), `pnpm test:scripts` 744 of 744.
 
 ## 11. Documentation
 

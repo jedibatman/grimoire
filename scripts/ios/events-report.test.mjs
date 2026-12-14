@@ -49,6 +49,27 @@ function exportText(events, header = {}) {
   return `${lines.join("\n")}\n`;
 }
 
+// The script may import only what reading one file and printing needs, and may not load a
+// module at run time, write a file, or call out. An empty list means none of these was found.
+const ALLOWED_IMPORTS = [
+  'import { readFileSync, realpathSync } from "node:fs";',
+  'import { fileURLToPath } from "node:url";',
+];
+function readOnlyProblems(source) {
+  const problems = [];
+  const imports = source.split("\n").filter((line) => /^\s*(?:import|export)\b[^(]*\bfrom\b|^\s*import\s*["'{*]/.test(line));
+  if (JSON.stringify(imports) !== JSON.stringify(ALLOWED_IMPORTS)) problems.push("imports other than node:fs and node:url");
+  if (/\bimport\s*\(|\brequire\s*\(/.test(source)) problems.push("a dynamic import or require");
+  if (
+    /\b(?:writeFile|appendFile|mkdir|mkdtemp|rm|rmdir|unlink|rename|copyFile|cp|truncate|symlink|link|open|createWriteStream|fetch)(?:Sync)?\s*\(/.test(
+      source,
+    )
+  ) {
+    problems.push("a file-system write or network call");
+  }
+  return problems;
+}
+
 // Runs the report in process and captures its output.
 function run(args) {
   const out = [];
@@ -124,6 +145,13 @@ describe("percentile (linear between the closest ranks)", () => {
     assert.equal(percentile([10, 20, 30, 40], 0.9), 37);
     assert.equal(percentile([0.1, 0.2], 0.5), 0.15);
     assert.equal(percentile([0, 1, 2], 1 / 3), 0.667);
+  });
+
+  test("halves round away from zero, the same for negative and positive values", () => {
+    assert.equal(percentile([0, 0.001], 0.5), 0.001);
+    assert.equal(percentile([-0.001, 0], 0.5), -0.001);
+    assert.equal(percentile([-2, -1], 0.5), -1.5);
+    assert.ok(Object.is(percentile([-0.0001, 0], 0.5), 0));
   });
 
   test("an empty list has no percentile", () => {
@@ -209,6 +237,24 @@ describe("numeric fields", () => {
       report.numeric_fields.map((field) => `${field.event}.${field.key}`),
       ["a_event.n", "b_event.n"],
     );
+  });
+});
+
+describe("events out of timestamp order", () => {
+  test("the date range is the earliest and latest occurred_at, not the first and last lines", () => {
+    // A device clock set back between events stores a later event with an earlier time.
+    const report = summarize(
+      parseExport(
+        exportText([
+          event({ occurred_at: "2026-12-08T10:15:00.120Z" }),
+          event({ occurred_at: "2026-12-09T08:00:00.000Z" }),
+          event({ occurred_at: "2026-12-07T23:59:59.999Z" }),
+          event({ occurred_at: "2026-12-08T12:00:00.000Z" }),
+        ]),
+      ).events,
+    );
+    assert.deepEqual(report.date_range, { first: "2026-12-07T23:59:59.999Z", last: "2026-12-09T08:00:00.000Z" });
+    assert.deepEqual(report.events_per_day, { "2026-12-07": 1, "2026-12-08": 2, "2026-12-09": 1 });
   });
 });
 
@@ -304,7 +350,7 @@ describe("the command line", () => {
     assert.equal(result.stdout, "");
   });
 
-  for (const args of [[], ["--csv", SAMPLE], [SAMPLE, SAMPLE]]) {
+  for (const args of [[], ["--csv"], ["--csv", SAMPLE], [SAMPLE, SAMPLE]]) {
     test(`${JSON.stringify(args)} prints the usage and exits 1`, () => {
       const result = run(args);
       assert.equal(result.code, 1);
@@ -314,6 +360,13 @@ describe("the command line", () => {
   }
 
   test("reads only the file it is given", () => {
-    assert.doesNotMatch(readFileSync(SCRIPT, "utf8"), /\b(?:fetch|https?:|node:(?:http|https|net|dgram|child_process))\b/);
+    assert.deepEqual(readOnlyProblems(readFileSync(SCRIPT, "utf8")), []);
+  });
+
+  test("the read-only check catches a dynamic import and a file write", () => {
+    const source = readFileSync(SCRIPT, "utf8");
+    assert.deepEqual(readOnlyProblems(`${source}\nawait import("node:https");\n`), ["a dynamic import or require"]);
+    assert.deepEqual(readOnlyProblems(`${source}\nwriteFileSync("x", "y");\n`), ["a file-system write or network call"]);
+    assert.deepEqual(readOnlyProblems(`import { writeFileSync } from "node:fs";\n${source}`), ["imports other than node:fs and node:url"]);
   });
 });

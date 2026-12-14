@@ -6,7 +6,7 @@
 // name and key whose value is a JSON number), its count, median, and 90th percentile. A
 // percentile interpolates linearly between the two closest ranks: rank (n - 1) × p of the
 // sorted values, so an even count's median is the mean of the two middle values. Percentiles
-// are rounded to three decimal places. With --json it prints the same numbers as JSON.
+// are rounded to three decimal places, halves away from zero. With --json it prints the same numbers as JSON.
 //
 // It reads only the file it is given and refuses, with exit 1, a file it cannot read or that
 // is not a `grimoire-usage-events` version 1 export. A usage error also exits 1.
@@ -23,8 +23,9 @@ const OCCURRED_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 export class ExportError extends Error {}
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+// Rounds to three decimal places, halves away from zero, so -x rounds to the negative of x.
 const round3 = (value) => {
-  const rounded = Math.round(value * 1000) / 1000;
+  const rounded = (Math.sign(value) * Math.round(Math.abs(value) * 1000)) / 1000;
   return Object.is(rounded, -0) ? 0 : rounded;
 };
 const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
