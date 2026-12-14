@@ -9,13 +9,15 @@ enum Migration0001Copies {
               id               TEXT PRIMARY KEY NOT NULL
                                CHECK (length(id) = 36 AND id = lower(id)),
               game             TEXT NOT NULL DEFAULT 'mtg'
-                               CHECK (length(game) BETWEEN 1 AND 255),
+                               CHECK (length(game) BETWEEN 1 AND 255 AND instr(game, char(0)) = 0),
               name             TEXT NOT NULL
-                               CHECK (length(name) BETWEEN 1 AND 255),
+                               CHECK (length(name) BETWEEN 1 AND 255 AND instr(name, char(0)) = 0),
               set_code         TEXT
-                               CHECK (set_code IS NULL OR (length(set_code) BETWEEN 1 AND 255 AND set_code = upper(set_code))),
+                               CHECK (set_code IS NULL OR (length(set_code) BETWEEN 1 AND 255 AND set_code = upper(set_code)
+                                                           AND instr(set_code, char(0)) = 0)),
               collector_number TEXT
-                               CHECK (collector_number IS NULL OR length(collector_number) BETWEEN 1 AND 255),
+                               CHECK (collector_number IS NULL OR (length(collector_number) BETWEEN 1 AND 255
+                                                                   AND instr(collector_number, char(0)) = 0)),
               catalog_print_id TEXT
                                CHECK (catalog_print_id IS NULL OR (length(catalog_print_id) = 36 AND catalog_print_id = lower(catalog_print_id))),
               finish           TEXT NOT NULL
@@ -23,7 +25,7 @@ enum Migration0001Copies {
               condition        TEXT NOT NULL DEFAULT 'near_mint'
                                CHECK (condition IN ('mint', 'near_mint', 'light_played', 'moderately_played', 'heavily_played', 'damaged')),
               notes            TEXT
-                               CHECK (notes IS NULL OR length(notes) BETWEEN 1 AND 255),
+                               CHECK (notes IS NULL OR (length(notes) BETWEEN 1 AND 255 AND instr(notes, char(0)) = 0)),
               inserted_at      TEXT NOT NULL
                                CHECK (inserted_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
               updated_at       TEXT NOT NULL

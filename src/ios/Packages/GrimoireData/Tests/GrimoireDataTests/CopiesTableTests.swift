@@ -51,6 +51,13 @@ struct CopiesTableTests {
         ("condition", "played".databaseValue),
         ("inserted_at", "2026-12-08T10:15:30.120Z".databaseValue),
         ("updated_at", "2026-12-08 10:15:30".databaseValue),
+        // SQLite's length() stops at a NUL, so a NUL would let a long value past the limit.
+        ("game", ("m" + "\u{0}" + String(repeating: "m", count: 300)).databaseValue),
+        ("name", ("B" + "\u{0}" + String(repeating: "b", count: 300)).databaseValue),
+        ("set_code", ("L" + "\u{0}" + String(repeating: "L", count: 300)).databaseValue),
+        ("collector_number", ("1" + "\u{0}" + String(repeating: "1", count: 300)).databaseValue),
+        ("notes", ("n" + "\u{0}" + String(repeating: "n", count: 300)).databaseValue),
+        ("name", "Bo\u{0}lt".databaseValue),
         ("name", DatabaseValue.null),
         ("finish", DatabaseValue.null),
     ]

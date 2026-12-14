@@ -241,6 +241,12 @@ struct CatalogStoreReadTests {
         #expect(try await store.searchNames(prefix: "\"emb", limit: 10).map(\.oracleID) == [CatalogFixture.emberSparkOracle])
         #expect(try await store.searchNames(prefix: "e", limit: 10).isEmpty == false)
         #expect(try await store.searchNames(prefix: "  ", limit: 10).isEmpty)
+        // A NUL is stripped; a word with no letter or digit (the "//" of a split card) is dropped.
+        #expect(try await store.searchNames(prefix: "emb\u{0}er", limit: 10).map(\.oracleID) == [CatalogFixture.emberSparkOracle])
+        #expect(try await store.searchNames(prefix: "ember\u{0}spark", limit: 10).isEmpty)
+        #expect(try await store.searchNames(prefix: "Tidal // Deep", limit: 10).map(\.oracleID) == [CatalogFixture.tidalWispOracle])
+        #expect(try await store.searchNames(prefix: "Fire // Ice", limit: 10).isEmpty)
+        #expect(try await store.searchNames(prefix: "//", limit: 10).isEmpty)
         #expect(try await store.searchNames(prefix: "emb", limit: 0).isEmpty)
     }
 

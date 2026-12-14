@@ -59,6 +59,15 @@ struct CopyValueTests {
         #expect(normalized.insertedAt == copy.insertedAt)
     }
 
+    @Test func normalizedTruncatesTimestampsToWholeSeconds() {
+        var copy = CopyFixture.copy()
+        copy.insertedAt = Date(timeIntervalSince1970: 1_796_724_930.75)
+        copy.updatedAt = Date(timeIntervalSince1970: 1_796_724_931.001)
+        let normalized = copy.normalized()
+        #expect(normalized.insertedAt == Date(timeIntervalSince1970: 1_796_724_930))
+        #expect(normalized.updatedAt == Date(timeIntervalSince1970: 1_796_724_931))
+    }
+
     @Test(arguments: ["", " ", "\t\n", "\u{2003}\u{3000}"])
     func normalizedTurnsBlankOptionalTextIntoNil(_ blank: String) {
         let normalized = CopyFixture.copy(setCode: blank, collectorNumber: blank, notes: blank).normalized()
@@ -75,6 +84,16 @@ struct CopyValueTests {
 }
 
 struct CopyStorageTests {
+    @Test func aNormalizedCopyWithFractionalTimesFetchesEqual() async throws {
+        let database = try UserDatabase.inMemory()
+        var copy = CopyFixture.copy()
+        copy.insertedAt = Date(timeIntervalSince1970: 1_796_724_930.75)
+        copy.updatedAt = Date(timeIntervalSince1970: 1_796_724_931.5)
+        let normalized = copy.normalized()
+        try await database.writer.write { try normalized.insert($0) }
+        #expect(try await database.writer.read { try Copy.fetchOne($0, key: normalized.id) } == normalized)
+    }
+
     @Test func savedCopyUsesSnakeCaseColumnsLowerCaseUUIDsAndTimestampText() async throws {
         let database = try UserDatabase.inMemory()
         let copy = CopyFixture.copy(

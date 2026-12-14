@@ -101,16 +101,43 @@ struct ReconcileTests {
 }
 
 /// No `GrimoireData` source rewrites `catalog_print_id`: not by SQL, not through a GRDB
-/// column assignment, and not through a record update that writes every column.
+/// column assignment or conflict replacement, and not through a record update that writes
+/// every column. The one assignment allowed is `Copy.init` storing its own argument.
 struct PrintLinkSourceScanTests {
     private static var patterns: [(String, Regex<AnyRegexOutput>)] { [
         ("an SQL UPDATE that sets catalog_print_id", try! Regex(#"(?is)\bupdate\b[^;"]*?\bset\b[^;"]*?\bcatalog_print_id\b"#)),
+        ("an SQL REPLACE of a copy", try! Regex(#"(?i)\breplace\s+into\s+copies\b"#)),
         ("a GRDB assignment to catalog_print_id", try! Regex(#"(?i)catalog_print_id"\s*\)\s*\.set\s*\("#)),
-        // Copy's initializer stores its own argument (`self.catalogPrintID = catalogPrintID`);
-        // any other assignment is a rewrite.
-        ("an assignment to catalogPrintID", try! Regex(#"\.catalogPrintID\s*=(?!=)(?!\s*catalogPrintID\b)"#)),
+        ("a GRDB conflict replacement", try! Regex(#"onConflict:\s*\.replace\b"#)),
+        ("an assignment to a copy's catalogPrintID", try! Regex(#"\.catalogPrintID\s*=(?!=)"#)),
+        // A string literal is CodingKeys' raw value, never a UUID.
+        ("an assignment to catalogPrintID", try! Regex(#"(?m)(?:^|[^.\w])catalogPrintID\s*=(?!=)(?!\s*")"#)),
         ("a record update", try! Regex(#"\.(?:update|updateAll|updateChanges|save|upsert|upsertAndFetch)\s*\("#)),
     ] }
+
+    private static let initializerAssignment = "self.catalogPrintID = catalogPrintID"
+
+    /// The text to scan: in `Copy.swift`, the body of `Copy`'s public initializer loses its
+    /// one `self.catalogPrintID = catalogPrintID`; everywhere else the text is unchanged.
+    static func scannable(_ text: String, fileName: String) -> String {
+        guard fileName == "Copy.swift",
+              let signature = text.range(of: "public init("),
+              let open = text[signature.upperBound...].firstIndex(of: "{")
+        else { return text }
+        var depth = 0
+        var index = open
+        while index < text.endIndex {
+            if text[index] == "{" { depth += 1 }
+            if text[index] == "}" { depth -= 1; if depth == 0 { break } }
+            index = text.index(after: index)
+        }
+        guard index < text.endIndex,
+              let assignment = text.range(of: initializerAssignment, range: open..<index)
+        else { return text }
+        var scanned = text
+        scanned.removeSubrange(assignment)
+        return scanned
+    }
 
     private static func violations(in text: String) -> [String] {
         patterns.filter { text.contains($0.1) }.map(\.0)
@@ -124,6 +151,10 @@ struct PrintLinkSourceScanTests {
         "copy.catalogPrintID = other.catalogPrintID",
         "try copy.update(db)",
         "try copy.save(db)",
+        "try db.execute(sql: \"INSERT OR REPLACE INTO copies (id, catalog_print_id) VALUES (?, NULL)\")",
+        "try copy.insert(db, onConflict: .replace)",
+        "mutating func unlink() { catalogPrintID = nil }",
+        "self.catalogPrintID = catalogPrintID",
     ])
     func thePatternsCatchARewrite(_ sample: String) {
         #expect(!Self.violations(in: sample).isEmpty)
@@ -131,22 +162,35 @@ struct PrintLinkSourceScanTests {
 
     @Test(arguments: [
         "INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        "INSERT OR REPLACE INTO app_state (key, value) VALUES ('catalog_sha256', ?)",
         "SELECT catalog_print_id FROM copies WHERE catalog_print_id IS NOT NULL",
         "#expect(kept?.catalogPrintID == expected)",
-        "self.catalogPrintID = catalogPrintID",
+        "case id, catalogPrintID = \"catalogPrintId\", finish",
     ])
     func thePatternsLeaveReadsAlone(_ sample: String) {
         #expect(Self.violations(in: sample).isEmpty)
     }
 
-    @Test func noGrimoireDataSourceRewritesAPrintLink() throws {
-        let sources = URL(filePath: #filePath)
+    @Test func onlyCopysInitializerMayStoreItsArgument() throws {
+        let text = try String(contentsOf: Self.sources.appending(path: "Copy.swift"), encoding: .utf8)
+        #expect(Self.violations(in: Self.scannable(text, fileName: "Copy.swift")).isEmpty)
+        let outside = text + "\nextension Copy {\n    mutating func relink(_ catalogPrintID: UUID?) {\n        "
+            + Self.initializerAssignment + "\n    }\n}\n"
+        #expect(!Self.violations(in: Self.scannable(outside, fileName: "Copy.swift")).isEmpty)
+        #expect(!Self.violations(in: Self.scannable(text, fileName: "Other.swift")).isEmpty)
+    }
+
+    private static var sources: URL {
+        URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Sources/GrimoireData", directoryHint: .isDirectory)
-        let enumerator = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+    }
+
+    @Test func noGrimoireDataSourceRewritesAPrintLink() throws {
+        let enumerator = try #require(FileManager.default.enumerator(at: Self.sources, includingPropertiesForKeys: nil))
         var scanned: [String] = []
         for case let url as URL in enumerator where ["swift", "sql"].contains(url.pathExtension) {
-            let text = try String(contentsOf: url, encoding: .utf8)
+            let text = Self.scannable(try String(contentsOf: url, encoding: .utf8), fileName: url.lastPathComponent)
             scanned.append(url.lastPathComponent)
             #expect(Self.violations(in: text).isEmpty, "\(url.lastPathComponent): \(Self.violations(in: text))")
         }

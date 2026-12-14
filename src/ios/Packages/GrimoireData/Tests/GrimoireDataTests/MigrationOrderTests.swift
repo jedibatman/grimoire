@@ -3,6 +3,7 @@
 // cannot read is refused with its bytes left as they were.
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 @testable import GrimoireData
 
@@ -84,6 +85,63 @@ struct MigrationOrderTests {
             try UserDatabase(url: url, migrations: [UserDatabaseMigrations.all[0], failing])
         }
         try #expect(folder.snapshot() == before)
+    }
+
+    private static let failing = UserMigration(identifier: "0003_failing") { db in
+        try db.execute(sql: "CREATE TABLE half_done (value INTEGER) STRICT")
+        try db.execute(sql: "INSERT INTO no_such_table VALUES (1)")
+    }
+
+    @Test func aFailureAfterAnEarlierPendingMigrationLeavesTheFileUnchanged() async throws {
+        // GRDB commits each migration on its own, so 0002 would land before 0003 fails.
+        let folder = try TemporaryFolder()
+        let url = folder.url.appending(path: "user.sqlite")
+        do {
+            let database = try UserDatabase(url: url, migrations: [UserDatabaseMigrations.all[0]])
+            try await database.writer.write { try CopyFixture.copy().insert($0) }
+            try database.writer.close()
+        }
+        let before = try folder.snapshot()
+
+        #expect(throws: UserDatabaseError.unreadable) {
+            try UserDatabase(url: url, migrations: UserDatabaseMigrations.all + [Self.failing])
+        }
+        try #expect(folder.snapshot() == before)
+    }
+
+    @Test func anEmptyFileWhoseMigrationFailsIsLeftEmpty() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appending(path: "user.sqlite")
+        try Data().write(to: url)
+
+        #expect(throws: UserDatabaseError.unreadable) {
+            try UserDatabase(url: url, migrations: UserDatabaseMigrations.all + [Self.failing])
+        }
+        try #expect(folder.snapshot() == ["user.sqlite": Data()])
+    }
+
+    @Test func aNewFileWhoseMigrationFailsIsRemoved() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appending(path: "user.sqlite")
+
+        #expect(throws: UserDatabaseError.unreadable) {
+            try UserDatabase(url: url, migrations: UserDatabaseMigrations.all + [Self.failing])
+        }
+        try #expect(folder.fileNames() == [])
+    }
+
+    @Test func aNewFileIsInWALModeBeforeItsFirstMigration() throws {
+        // A crash in a rollback-journal migration leaves a hot -journal that the read-only
+        // check cannot roll back; a WAL file's unfinished transaction is simply ignored.
+        let folder = try TemporaryFolder()
+        let seen = Mutex<String?>(nil)
+        let probe = UserMigration(identifier: "0001_probe") { db in
+            let mode = try String.fetchOne(db, sql: "PRAGMA journal_mode")
+            seen.withLock { $0 = mode }
+        }
+        let database = try UserDatabase(url: folder.url.appending(path: "user.sqlite"), migrations: [probe])
+        try database.writer.close()
+        #expect(seen.withLock { $0 } == "wal")
     }
 
     @Test func theMigrationListHoldsThisChangesTwoInIdentifierOrder() {

@@ -153,10 +153,15 @@ public final class CatalogStore: Sendable {
         }
     }
 
-    /// Oracle cards whose name has a word starting with each word of `prefix`, through an
-    /// FTS5 `MATCH` on the name column, in name order. Change 3 adds ranking.
+    /// Oracle cards whose name has a word starting with each word of `prefix` that holds a
+    /// letter or digit, through an FTS5 `MATCH` on the name column, in name order. Change 3
+    /// adds ranking.
     public func searchNames(prefix: String, limit: Int) async throws -> [CatalogSearchHit] {
-        let words = prefix.split(whereSeparator: \.isWhitespace)
+        // A NUL is stripped (FTS5 reads it as the end of the query). A word with no letter or
+        // digit, such as the "//" of a split card's name, holds no token and would match nothing.
+        let words = prefix.replacingOccurrences(of: "\u{0}", with: "")
+            .split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains { $0.isLetter || $0.isNumber } }
         guard !words.isEmpty, limit > 0 else { return [] }
         // Each word is one quoted FTS5 string (quotes doubled), so no word is query syntax.
         let query = words
