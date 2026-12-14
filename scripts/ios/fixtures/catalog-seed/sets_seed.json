@@ -1,0 +1,36 @@
+[
+  {
+    "object": "set",
+    "id": "20000000-0000-4000-8000-000000000001",
+    "code": "aaa",
+    "name": "Alpha Test Set",
+    "released_at": "2020-01-10",
+    "set_type": "expansion",
+    "card_count": 3,
+    "digital": false,
+    "icon_svg_uri": "https://images.example.test/sets/aaa.svg"
+  },
+  {
+    "object": "set",
+    "id": "20000000-0000-4000-8000-000000000002",
+    "code": "bbb",
+    "name": "Beta Test Set",
+    "released_at": "2021-02-20",
+    "set_type": "core",
+    "card_count": 3,
+    "digital": false,
+    "icon_svg_uri": "https://images.example.test/sets/bbb.svg"
+  },
+  {
+    "object": "set",
+    "id": "20000000-0000-4000-8000-000000000003",
+    "code": "pbb",
+    "name": "Beta Test Promos",
+    "released_at": "2021-02-20",
+    "set_type": "promo",
+    "card_count": 2,
+    "parent_set_code": "bbb",
+    "digital": true,
+    "icon_svg_uri": "https://images.example.test/sets/pbb.svg"
+  }
+]

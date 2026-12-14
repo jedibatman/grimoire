@@ -1,0 +1,18 @@
+{
+  "dataset_type": "default_cards",
+  "game": "mtg",
+  "generated_at": "2026-01-02T03:04:05Z",
+  "oracle_count": 5,
+  "print_count": 6,
+  "provider": "scryfall",
+  "selection": "full_default_cards",
+  "set_count": 3,
+  "sets_digest": "synthetic",
+  "sets_source_uri": "https://api.example.test/sets",
+  "sets_updated_at": "2026-01-02T03:04:00Z",
+  "source_download_uri": "https://data.example.test/default-cards.json.gz",
+  "source_updated_at": "2026-01-01T10:00:00Z",
+  "standard_family_print_count": 0,
+  "symbol_count": 3,
+  "symbology_source_uri": "https://api.example.test/symbology"
+}

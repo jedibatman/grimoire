@@ -26,8 +26,12 @@ The project SHALL take its build settings from the committed `src/ios/Config/Sha
 The repository SHALL provide `pnpm ios:catalog`, which reads the committed seed bundle in `src/catalog-seed/mtg` and writes `catalog.sqlite` and `catalog-manifest.json` to the Git-ignored `src/ios/Build/` folder. It SHALL keep a card row by the row rule of `catalog-management` "Full Default-Cards Dataset Selection", and SHALL fail without writing when its kept print, Oracle card, set, or symbol count differs from the seed manifest. It SHALL create the tables from the one schema file that `GrimoireData` also bundles, with an FTS5 table over Oracle names, type lines, and Oracle text. The catalog SHALL hold every kept print's identity, set, collector number, finishes, rarity, artist, Oracle text, legalities, and all six seed prices as the seed's decimal text, and the card's image URLs; it MUST NOT hold image data, rulings, Comprehensive Rules text, or the rules support manifest. Given the same seed bytes, schema file, builder version, and SQLite version, the command MUST write byte-identical files, and no clock, random value, or locale MAY affect them. The manifest SHALL record the seed date, the source date, the SHA-256 of each seed file, the schema's SHA-256 and version, the builder version, the SQLite version, the counts, and the catalog's SHA-256 and size. The command SHALL skip the build when the existing manifest matches those inputs, unless forced.
 
 #### Scenario: Build twice
-- **WHEN** the command builds the catalog twice from the same seed, or from a seed with the same rows in another order
+- **WHEN** the command builds the catalog twice from the same seed
 - **THEN** both builds give the same `catalog.sqlite` bytes and the same manifest
+
+#### Scenario: Build from shuffled rows
+- **WHEN** the command builds the catalog from a seed with the same rows in another order
+- **THEN** the build gives the same `catalog.sqlite` bytes, and the same manifest apart from `seed.cards_sha256`
 
 #### Scenario: A reversible print's faces share an Oracle id
 - **WHEN** a `reversible_card` row has no top-level `oracle_id` and all its faces carry the same one

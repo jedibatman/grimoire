@@ -1,0 +1,26 @@
+[
+  {
+    "object": "card_symbol",
+    "symbol": "{T}",
+    "svg_uri": "https://images.example.test/symbols/T.svg",
+    "english": "tap glyph",
+    "represents_mana": false,
+    "mana_value": 0
+  },
+  {
+    "object": "card_symbol",
+    "symbol": "{W}",
+    "svg_uri": "https://images.example.test/symbols/W.svg",
+    "english": "white mana glyph",
+    "represents_mana": true,
+    "mana_value": 1
+  },
+  {
+    "object": "card_symbol",
+    "symbol": "{2}",
+    "svg_uri": null,
+    "english": "generic two glyph",
+    "represents_mana": true,
+    "mana_value": 2
+  }
+]
