@@ -193,7 +193,7 @@ The fixtures exist, but only for .NET, with outcomes in C#; change 2's Decision 
 
 ### Decision 12: Change 4 owns the Import And Export screen; change 5 adds one row
 
-The UX design puts every file action on one screen. This change builds it with three sections: Backup, ManaBox, and For The Recognition Lab. The last section's rows come from `LabExportRows.swift`, which this change creates with one row, Export Usage Log (it calls change 1's `EventLog.export(to:)`, offers the file through `ShareLink`, and records `export_done` with kind `usage_events` through `AppModel.record(_:)`, as Settings' own row does). Change 5 adds its Export Scan Records row to that file and nothing else on the screen.
+The UX design puts every file action on one screen. This change builds it with three sections: Backup, ManaBox, and For The Recognition Lab. The last section's rows come from `LabExportRows.swift`, which this change creates with one row, Export Usage Log (it calls change 1's `UsageLogSection.export(_:model:)`, which removes earlier export files, writes the file, and records `export_done` with kind `usage_events` through `AppModel.record(_:)`; the row opens the share sheet only on a written file and shows "The usage log could not be exported." otherwise, as Settings' own row does). Change 5 adds its Export Scan Records row to that file and nothing else on the screen.
 
 `LabExportRows.swift` is in this change's write set under `exclude` and `shared`, so change 5 can share it. Change 5 edits it only after this change has merged into `main`; if change 5 is otherwise ready first, its row waits.
 
