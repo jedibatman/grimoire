@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -22,6 +22,9 @@ const SEED_MANIFEST = "default_cards_seed_manifest.json";
 // The fixture's print and Oracle ids (scripts/ios/fixtures/catalog-seed).
 const PRINT = (n) => `00000000-0000-4000-8000-00000000000${n}`;
 const ORACLE = (n) => `10000000-0000-4000-8000-00000000000${n}`;
+// A normal print and a reversible_card print of one Oracle card; the reversible one has the smaller id.
+const TIDE_NORMAL = "00000000-0000-4000-8000-0000000000b1";
+const TIDE_REVERSIBLE = "00000000-0000-4000-8000-0000000000a1";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "grimoire-catalog-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -66,6 +69,13 @@ function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
+// A failure reported as a message, not a stack trace.
+function assertCleanFailure(result) {
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr.trim().split("\n").length, 1, result.stderr);
+  assert.doesNotMatch(result.stderr, /^\s+at /m, result.stderr);
+}
+
 function readManifest(out) {
   return JSON.parse(readFileSync(path.join(out, "catalog-manifest.json"), "utf8"));
 }
@@ -94,7 +104,14 @@ describe("determinism", () => {
   });
 
   test("the same rows in shuffled order give the same catalog bytes", () => {
-    const shuffled = seedCopy({ cards: (cards) => [cards[5], cards[2], cards[7], cards[0], cards[4], cards[6], cards[3], cards[1]] });
+    // Each Oracle card with two prints gets them in the other order: P2 before P1, and the
+    // reversible Tide Rider print before the normal one.
+    const order = [5, 2, 9, 1, 7, 0, 4, 6, 8, 3];
+    const shuffled = seedCopy({ cards: (cards) => order.map((index) => cards[index]) });
+    const ids = readCards(shuffled).map((card) => card.id);
+    assert.ok(ids.indexOf(PRINT(2)) < ids.indexOf(PRINT(1)));
+    assert.ok(ids.indexOf(TIDE_REVERSIBLE) < ids.indexOf(TIDE_NORMAL));
+    assert.ok(readCards(FIXTURE).map((card) => card.id).indexOf(TIDE_NORMAL) < readCards(FIXTURE).map((card) => card.id).indexOf(TIDE_REVERSIBLE));
     const out = build(shuffled);
     assert.ok(readFileSync(path.join(built, "catalog.sqlite")).equals(readFileSync(path.join(out, "catalog.sqlite"))));
     // Only the cards file's own hash differs between the two manifests.
@@ -115,7 +132,7 @@ describe("manifest", () => {
       builder_version: 1,
       catalog_bytes: statSync(catalog).size,
       catalog_sha256: sha256(catalog),
-      counts: { oracle_cards: 5, prints: 6, sets: 3, symbols: 3 },
+      counts: { oracle_cards: 6, prints: 8, sets: 3, symbols: 3 },
       format: "grimoire-ios-catalog",
       schema_sha256: sha256(SCHEMA),
       schema_version: 1,
@@ -158,9 +175,9 @@ describe("manifest", () => {
 describe("rows", () => {
   test("the row without a collector number and the reversible card whose faces disagree are absent", () => {
     const ids = query(built, "SELECT id FROM prints ORDER BY id").map((row) => row.id);
-    assert.deepEqual(ids, [PRINT(1), PRINT(2), PRINT(3), PRINT(4), PRINT(5), PRINT(8)]);
+    assert.deepEqual(ids, [PRINT(1), PRINT(2), PRINT(3), PRINT(4), PRINT(5), PRINT(8), TIDE_REVERSIBLE, TIDE_NORMAL]);
     const oracles = query(built, "SELECT id FROM oracle_cards ORDER BY id").map((row) => row.id);
-    assert.deepEqual(oracles, [ORACLE(1), ORACLE(2), ORACLE(3), ORACLE(4), ORACLE(8)]);
+    assert.deepEqual(oracles, [ORACLE(1), ORACLE(2), ORACLE(3), ORACLE(4), ORACLE(8), ORACLE(9)]);
   });
 
   test("the reversible card whose faces share an Oracle id is kept under it", () => {
@@ -181,7 +198,20 @@ describe("rows", () => {
       { key: 3, name: "Lumière Vale", colors: "", color_identity: "W", keywords: "[]", print_count: 1 },
       { key: 4, name: "Mirror Sprite // Mirror Sprite", colors: "U", color_identity: "U", keywords: '["Flying"]', print_count: 1 },
       { key: 5, name: "Quiet Meadow", colors: "", color_identity: "", keywords: "[]", print_count: 1 },
+      { key: 6, name: "Tide Rider", colors: "U", color_identity: "U", keywords: "[]", print_count: 2 },
     ]);
+  });
+
+  test("a reversible_card print never supplies Oracle fields while the card has another print", () => {
+    const [row] = query(built, "SELECT name, layout, mana_cost, type_line, oracle_text FROM oracle_cards WHERE id = ?", ORACLE(9));
+    assert.deepEqual(row, {
+      name: "Tide Rider",
+      layout: "normal",
+      mana_cost: "{1}{U}",
+      type_line: "Creature — Merfolk",
+      oracle_text: "Tide Rider slips past walls.",
+    });
+    assert.equal(query(built, "SELECT count(*) AS n FROM oracle_faces WHERE oracle_key = 6")[0].n, 0);
   });
 
   test("a string with braces, quotes, and an escaped quote survives the split", () => {
@@ -205,6 +235,8 @@ describe("rows", () => {
     assert.deepEqual(query(built, `SELECT ${columns} FROM prints WHERE id = ?`, PRINT(3)), [
       { price_usd: null, price_usd_foil: null, price_usd_etched: null, price_eur: null, price_eur_foil: null, price_tix: null },
     ]);
+    // An empty price string is absent.
+    assert.deepEqual(query(built, "SELECT price_usd, price_eur FROM prints WHERE id = ?", PRINT(2)), [{ price_usd: "0.40", price_eur: null }]);
   });
 
   test("finish flags follow the seed's finishes", () => {
@@ -219,7 +251,10 @@ describe("rows", () => {
   test("legalities hold one letter per format in legality_formats order", () => {
     assert.equal(info(built).legality_formats, "commander,modern,pauper,vintage");
     const rows = query(built, "SELECT key, legalities FROM oracle_cards ORDER BY key");
-    assert.deepEqual(rows.map((row) => row.legalities), ["LLNL", "LBNR", "LLLL", "LNNL", "LLLL"]);
+    assert.deepEqual(rows.map((row) => row.legalities), ["LLNL", "LBNR", "LLLL", "LNNL", "RNBL", "LLLL"]);
+    // Quiet Meadow's legalities are listed in the seed in reverse format order, each with its own status.
+    const meadow = readCards(FIXTURE).find((card) => card.id === PRINT(3));
+    assert.deepEqual(Object.keys(meadow.legalities), ["vintage", "pauper", "modern", "commander"]);
   });
 
   test("image_back is set only for the card whose faces carry images", () => {
@@ -237,9 +272,9 @@ describe("rows", () => {
 
   test("sets and symbols are copied", () => {
     assert.deepEqual(query(built, "SELECT code, parent_set_code, card_count, digital FROM sets ORDER BY code"), [
-      { code: "aaa", parent_set_code: null, card_count: 3, digital: 0 },
+      { code: "aaa", parent_set_code: null, card_count: 4, digital: 0 },
       { code: "bbb", parent_set_code: null, card_count: 3, digital: 0 },
-      { code: "pbb", parent_set_code: "bbb", card_count: 2, digital: 1 },
+      { code: "pbb", parent_set_code: "bbb", card_count: 3, digital: 1 },
     ]);
     assert.deepEqual(query(built, "SELECT symbol, svg_uri IS NULL AS no_svg, represents_mana, mana_value FROM symbols ORDER BY symbol"), [
       { symbol: "{2}", no_svg: 1, represents_mana: 1, mana_value: 2 },
@@ -302,6 +337,47 @@ describe("up to date", () => {
   });
 });
 
+describe("rebuilds", () => {
+  test("a manifest with another sqlite_version is rebuilt without --force", () => {
+    const out = build();
+    const file = path.join(out, "catalog-manifest.json");
+    const original = readFileSync(file);
+    writeFileSync(file, original.toString("utf8").replace(/"sqlite_version": "[^"]*"/, '"sqlite_version": "0.0.0"'));
+    const result = runBuild("--seed", FIXTURE, "--out", out);
+    assert.equal(result.status, 0, result.stderr);
+    assert.notEqual(result.stdout.trim(), "Catalog is up to date.");
+    assert.ok(readFileSync(file).equals(original));
+  });
+
+  test("a manifest that is not a JSON object is rebuilt without --force", () => {
+    const out = build();
+    const file = path.join(out, "catalog-manifest.json");
+    const original = readFileSync(file);
+    writeFileSync(file, "null\n");
+    const result = runBuild("--seed", FIXTURE, "--out", out);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(readFileSync(file).equals(original));
+  });
+
+  test("another run's temporary file in the folder is left alone", () => {
+    const out = folder("out");
+    mkdirSync(out, { recursive: true });
+    const other = path.join(out, "catalog.sqlite.tmp");
+    writeFileSync(other, "another run");
+    const result = runBuild("--seed", FIXTURE, "--out", out);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(other, "utf8"), "another run");
+  });
+
+  test("stale journal, WAL, and shared-memory files beside the catalog are removed", () => {
+    const out = build();
+    for (const suffix of ["-journal", "-wal", "-shm"]) writeFileSync(path.join(out, `catalog.sqlite${suffix}`), "stale");
+    const result = runBuild("--seed", FIXTURE, "--out", out, "--force");
+    assert.equal(result.status, 0, result.stderr);
+    for (const suffix of ["-journal", "-wal", "-shm"]) assert.equal(existsSync(path.join(out, `catalog.sqlite${suffix}`)), false, suffix);
+  });
+});
+
 describe("errors", () => {
   test("a seed manifest whose print_count is off by one exits 1 and leaves the existing files", () => {
     const out = build();
@@ -311,8 +387,8 @@ describe("errors", () => {
     const result = runBuild("--seed", seed, "--out", out);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /print_count/);
-    assert.match(result.stderr, /\b6\b/);
-    assert.match(result.stderr, /\b7\b/);
+    assert.match(result.stderr, /\b8\b/);
+    assert.match(result.stderr, /\b9\b/);
     assert.ok(readFileSync(path.join(out, "catalog.sqlite")).equals(catalog));
     assert.ok(readFileSync(path.join(out, "catalog-manifest.json")).equals(manifest));
   });
@@ -325,6 +401,52 @@ describe("errors", () => {
     const result = runBuild("--seed", seed, "--out", out);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /suspended/);
+  });
+
+  test("a price that is a number exits 1", () => {
+    const seed = seedCopy({
+      cards: (cards) => cards.map((card, index) => (index === 0 ? { ...card, prices: { ...card.prices, usd: 0.25 } } : card)),
+    });
+    const result = runBuild("--seed", seed, "--out", folder("out"));
+    assertCleanFailure(result);
+    assert.match(result.stderr, /usd/);
+  });
+
+  test("an unknown colour on a print that does not supply the Oracle fields exits 1", () => {
+    const seed = seedCopy({
+      cards: (cards) => cards.map((card) => (card.id === PRINT(2) ? { ...card, colors: ["X"] } : card)),
+    });
+    const result = runBuild("--seed", seed, "--out", folder("out"));
+    assertCleanFailure(result);
+    assert.match(result.stderr, /"X"/);
+  });
+
+  test("a seed manifest that is not a JSON object exits 1 with a message", () => {
+    const seed = seedCopy();
+    writeFileSync(path.join(seed, SEED_MANIFEST), "null\n");
+    assertCleanFailure(runBuild("--seed", seed, "--out", folder("out")));
+  });
+
+  test("--out naming a file exits 1 with a message", () => {
+    const file = folder("file");
+    writeFileSync(file, "not a folder");
+    assertCleanFailure(runBuild("--seed", FIXTURE, "--out", file));
+  });
+
+  test("a seed file that cannot be read exits 1 with a message", { skip: process.getuid?.() === 0 }, () => {
+    const seed = seedCopy();
+    chmodSync(path.join(seed, "sets_seed.json"), 0o000);
+    try {
+      assertCleanFailure(runBuild("--seed", seed, "--out", folder("out")));
+    } finally {
+      chmodSync(path.join(seed, "sets_seed.json"), 0o644);
+    }
+  });
+
+  test("a failed rename exits 1 with a message", () => {
+    const out = folder("out");
+    mkdirSync(path.join(out, "catalog.sqlite", "blocker"), { recursive: true });
+    assertCleanFailure(runBuild("--seed", FIXTURE, "--out", out, "--force"));
   });
 
   test("unknown arguments exit 2", () => {
@@ -378,5 +500,13 @@ describe("array element splitter", () => {
     assert.throws(() => split([Buffer.from("[1]")]), /not a JSON object/);
     assert.throws(() => split([Buffer.from("[]x")]), /after the array/);
     assert.throws(() => split([Buffer.from("{}")]), /not a JSON array/);
+  });
+
+  test("a missing or an extra comma is an error", () => {
+    for (const text of ["[{}{}]", "[,{}]", "[{},]", "[{},,{}]", "[{} {}]"]) {
+      assert.throws(() => split([Buffer.from(text)]), /comma/, text);
+    }
+    assert.deepEqual(split([Buffer.from("[]")]), []);
+    assert.deepEqual(split([Buffer.from(" [ {} , {} ] ")]), [{}, {}]);
   });
 });

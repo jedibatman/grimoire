@@ -34,6 +34,7 @@ const SEED_FILES = {
 
 const LEGALITY_LETTERS = { legal: "L", not_legal: "N", restricted: "R", banned: "B" };
 const COLOR_ORDER = "WUBRG";
+const SQLITE_SIDECARS = ["-journal", "-wal", "-shm"];
 const PRICE_KEYS = ["usd", "usd_foil", "usd_etched", "eur", "eur_foil", "tix"];
 
 // A problem with the seed or its counts: exit 1.
@@ -61,7 +62,9 @@ function isWhitespace(byte) {
 }
 
 export class ArrayElementSplitter {
-  #state = "before"; // before the array, inside it, or after it
+  // before the array; inside it expecting an element, a comma, or either an element or
+  // the close (just after `[`); or after it
+  #state = "before";
   #depth = 0; // nesting inside the current element; 0 between elements
   #inString = false;
   #escaped = false;
@@ -96,15 +99,21 @@ export class ArrayElementSplitter {
       if (isWhitespace(byte)) continue;
       if (this.#state === "before") {
         if (byte !== OPEN_BRACKET) throw new SeedError("The cards file is not a JSON array.");
-        this.#state = "inside";
+        this.#state = "opened";
       } else if (this.#state === "after") {
         throw new SeedError("The cards file has text after the array.");
       } else if (byte === OPEN_BRACE) {
+        if (this.#state === "comma") throw new SeedError("The cards file is missing a comma between elements.");
         this.#depth = 1;
         start = index;
+        this.#state = "comma";
       } else if (byte === CLOSE_BRACKET) {
+        if (this.#state === "element") throw new SeedError("The cards file has a comma before the array's end.");
         this.#state = "after";
-      } else if (byte !== COMMA) {
+      } else if (byte === COMMA) {
+        if (this.#state !== "comma") throw new SeedError("The cards file has a comma without an element before it.");
+        this.#state = "element";
+      } else {
         throw new SeedError("The cards file has an element that is not a JSON object.");
       }
     }
@@ -241,6 +250,7 @@ function legalities(card, label) {
 function oracleFields(card, printId, label) {
   return {
     printId,
+    reversible: card.layout === "reversible_card",
     name: card.name,
     layout: text(card.layout),
     manaCost: text(card.mana_cost),
@@ -301,6 +311,14 @@ function printRow(card, printId, oracleId, label) {
   ];
 }
 
+// The print that supplies an Oracle card's fields: the smallest id among its prints that
+// are not `reversible_card` (whose faces hold the text the card's top level lacks), or the
+// smallest id overall when every print is one. The web ranks reversible prints last too.
+function suppliesOracleBefore(candidate, current) {
+  if (candidate.reversible !== current.reversible) return current.reversible;
+  return compareCodePoints(candidate.printId, current.printId) < 0;
+}
+
 async function readCards(file) {
   const prints = [];
   const oracles = new Map();
@@ -317,6 +335,8 @@ async function readCards(file) {
       }
       if (!isKept(card)) continue;
       legalities(card, label);
+      cardColors(card, label);
+      colorLetters(Array.isArray(card.color_identity) ? card.color_identity : [], label);
       const printId = card.id.toLowerCase();
       const oracleId = oracleIdOf(card).toLowerCase();
       prints.push(printRow(card, printId, oracleId, label));
@@ -325,7 +345,8 @@ async function readCards(file) {
         oracles.set(oracleId, { fields: oracleFields(card, printId, label), printCount: 1 });
       } else {
         oracle.printCount += 1;
-        if (compareCodePoints(printId, oracle.fields.printId) < 0) oracle.fields = oracleFields(card, printId, label);
+        const candidate = oracleFields(card, printId, label);
+        if (suppliesOracleBefore(candidate, oracle.fields)) oracle.fields = candidate;
       }
     }
   } catch (error) {
@@ -351,6 +372,16 @@ function readJson(file, label) {
   }
 }
 
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function readJsonObject(file, label) {
+  const value = readJson(file, label);
+  if (!isObject(value)) throw new SeedError(`${label} is not a JSON object.`);
+  return value;
+}
+
 function readJsonArray(file, label) {
   const value = readJson(file, label);
   if (!Array.isArray(value)) throw new SeedError(`${label} is not a JSON array.`);
@@ -371,7 +402,7 @@ async function readInputs(seedDirectory) {
     hashes,
     schema,
     schemaSha256: createHash("sha256").update(readFileSync(SCHEMA_FILE)).digest("hex"),
-    seedManifest: readJson(files.manifest, SEED_FILES.manifest),
+    seedManifest: readJsonObject(files.manifest, SEED_FILES.manifest),
   };
 }
 
@@ -420,7 +451,8 @@ async function isUpToDate(outDirectory, inputs, version) {
   } catch {
     return false;
   }
-  const seed = manifest?.seed ?? {};
+  if (!isObject(manifest)) return false;
+  const seed = isObject(manifest.seed) ? manifest.seed : {};
   return (
     manifest.format === MANIFEST_FORMAT &&
     manifest.schema_version === SCHEMA_VERSION &&
@@ -592,9 +624,9 @@ export async function buildCatalog({ seedDirectory, outDirectory, force, report 
 
   mkdirSync(outDirectory, { recursive: true });
   const catalog = path.join(outDirectory, CATALOG_FILE);
-  const catalogTemporary = `${catalog}.tmp`;
+  const catalogTemporary = `${catalog}.${process.pid}.tmp`;
   const manifestFile = path.join(outDirectory, MANIFEST_FILE);
-  const manifestTemporary = `${manifestFile}.tmp`;
+  const manifestTemporary = `${manifestFile}.${process.pid}.tmp`;
   rmSync(catalogTemporary, { force: true });
   rmSync(`${catalogTemporary}-journal`, { force: true });
   let counts;
@@ -618,6 +650,9 @@ export async function buildCatalog({ seedDirectory, outDirectory, force, report 
       sqlite_version: version,
     };
     writeFileSync(manifestTemporary, manifestText(manifest));
+    // A journal, WAL, or shared-memory file left beside an older catalog would be applied to
+    // the new one by the next writer that opens it.
+    for (const suffix of SQLITE_SIDECARS) rmSync(`${catalog}${suffix}`, { force: true });
     renameSync(catalogTemporary, catalog);
     renameSync(manifestTemporary, manifestFile);
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
@@ -666,8 +701,8 @@ export async function main(argv, { out = (line) => console.log(line), error = (l
     await buildCatalog({ ...options, report: out });
     return 0;
   } catch (problem) {
-    if (!(problem instanceof SeedError)) throw problem;
-    error(problem.message);
+    // A seed or count error, or a file the script cannot read or write: one line, exit 1.
+    error(problem instanceof SeedError ? problem.message : `Could not build the catalog: ${problem?.message ?? problem}`);
     return 1;
   }
 }
