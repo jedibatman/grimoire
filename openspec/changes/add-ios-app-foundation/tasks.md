@@ -13,18 +13,18 @@ Review tiers: T3 for migrations, persistent data shape, destructive writes, gove
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate add-ios-app-foundation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
-- [ ] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the copy DDL against `src/backend/Grimoire.Server/Features/Collection/Internal/Persistence/CollectionShapeDdl.cs` and the `collection-management` field rules, the MODIFIED requirements against the main spec text, the catalog schema against the seed's card objects, and the write set against every path the tasks name
+- [x] 1.1 Run `pnpm exec openspec validate add-ios-app-foundation --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
+- [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the copy DDL against `src/backend/Grimoire.Server/Features/Collection/Internal/Persistence/CollectionShapeDdl.cs` and the `collection-management` field rules, the MODIFIED requirements against the main spec text, the catalog schema against the seed's card objects, and the write set against every path the tasks name
 - [x] 1.3 The Repository Owner approves the plan and answers the design's Defaults For Owner To Confirm; record the date and each answer in the design, and apply any changed answer to the design, the spec deltas, `write-set.json`, and these tasks before approval, with a rereview of that revision
-- [ ] 1.4 Land the change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-ios-app-foundation`, and cut `change/add-ios-app-foundation/a` in its own worktree
+- [x] 1.4 Land the change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-ios-app-foundation`, and cut `change/add-ios-app-foundation/a` in its own worktree
 
 ## 2. Decision Record
 
 Review tier: T1.
 
-- [ ] 2.1 `docs/decisions/0009-native-ios-app.md` with the content of the design's Decision 17, `Current state: Not current`, and a `## Becomes Current When` section naming `add-ios-app-foundation` as the change that makes it current
-- [ ] 2.2 `docs/decisions/decision-index.md`: add the 0009 row (Accepted, Not current)
-- [ ] 2.3 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass
+- [x] 2.1 `docs/decisions/0009-native-ios-app.md` with the content of the design's Decision 17, `Current state: Not current`, and a `## Becomes Current When` section naming `add-ios-app-foundation` as the change that makes it current
+- [x] 2.2 `docs/decisions/decision-index.md`: add the 0009 row (Accepted, Not current)
+- [x] 2.3 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass
 
 ## 3. Repository Scripts And Naming Scan
 
