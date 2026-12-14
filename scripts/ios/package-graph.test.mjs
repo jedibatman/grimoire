@@ -1,0 +1,204 @@
+// The iPhone app's package graph (design, Decision 3): every src/ios/Packages/*/Package.swift
+// may depend only on the packages the graph allows, no package but GrimoireEvents itself
+// names GrimoireEvents (only the app records usage events), and GRDB is pinned exactly,
+// at one version, wherever it is declared.
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const PACKAGES_DIRECTORY = fileURLToPath(new URL("../../src/ios/Packages", import.meta.url));
+const EVENTS = "GrimoireEvents";
+const GRDB = "GRDB";
+const GRDB_URL = "https://github.com/groue/GRDB.swift";
+const GRDB_PACKAGE = "GRDB.swift";
+
+const GRAPH = {
+  GrimoireData: [GRDB],
+  GrimoireEvents: [GRDB],
+  GrimoireCollection: ["GrimoireData", GRDB],
+  GrimoirePortability: ["GrimoireData", "GrimoireCollection", GRDB],
+  GrimoireRecognition: [],
+};
+
+// Answers a list of problems, one line each; empty when the graph holds.
+function checkPackageGraph(packagesDirectory) {
+  const problems = [];
+  const folders = readdirSync(packagesDirectory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const folder of folders) {
+    if (!Object.hasOwn(GRAPH, folder)) problems.push(`${folder} is not a package in the graph.`);
+  }
+  const grdbPins = new Map();
+  for (const name of Object.keys(GRAPH)) {
+    const manifestPath = path.join(packagesDirectory, name, "Package.swift");
+    if (!existsSync(manifestPath)) {
+      problems.push(`${name} has no Package.swift.`);
+      continue;
+    }
+    const text = readFileSync(manifestPath, "utf8");
+    const declared = /Package\(\s*name:\s*"([^"]+)"/.exec(text)?.[1];
+    if (declared !== name) problems.push(`${name}/Package.swift declares the package "${declared ?? ""}".`);
+    if (name !== EVENTS && text.includes(EVENTS)) problems.push(`${name} names ${EVENTS}; only the app records usage events.`);
+
+    for (const match of text.matchAll(/\.package\(\s*(path|url):\s*"([^"]+)"([^)]*)\)/g)) {
+      const [, kind, location, rest] = match;
+      let dependency;
+      if (kind === "path") {
+        dependency = path.posix.basename(location);
+        if (location !== `../${dependency}` || !Object.hasOwn(GRAPH, dependency)) dependency = location;
+      } else if (location === GRDB_URL) {
+        dependency = GRDB;
+        const exact = /^\s*,\s*exact:\s*"(\d+\.\d+\.\d+)"\s*$/.exec(rest)?.[1];
+        if (!exact || !exact.startsWith("7.")) problems.push(`${name} must pin GRDB with exact: "7.x.y".`);
+        else grdbPins.set(name, exact);
+      } else {
+        dependency = location;
+      }
+      if (!GRAPH[name].includes(dependency)) problems.push(`${name} names a dependency outside the graph: ${dependency}.`);
+    }
+
+    for (const match of text.matchAll(/\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)"\s*\)/g)) {
+      const [, product, owner] = match;
+      const dependency = product === GRDB && owner === GRDB_PACKAGE ? GRDB : product === owner ? product : `${owner}/${product}`;
+      if (!GRAPH[name].includes(dependency)) problems.push(`${name} names a dependency outside the graph: ${dependency}.`);
+    }
+  }
+  const versions = new Set(grdbPins.values());
+  if (versions.size > 1) {
+    const listed = [...grdbPins].map(([name, version]) => `${name} ${version}`).join(", ");
+    problems.push(`GRDB is pinned at more than one version: ${listed}.`);
+  }
+  return problems;
+}
+
+// A manifest in the shape of the real ones, depending on `dependencies` (graph names).
+function manifest(name, dependencies, { grdb = 'exact: "7.12.1"' } = {}) {
+  const packages = dependencies.map((dependency) =>
+    dependency === GRDB ? `.package(url: "${GRDB_URL}", ${grdb}),` : `.package(path: "../${dependency}"),`,
+  );
+  const products = dependencies.map((dependency) =>
+    dependency === GRDB
+      ? `.product(name: "${GRDB}", package: "${GRDB_PACKAGE}"),`
+      : `.product(name: "${dependency}", package: "${dependency}"),`,
+  );
+  return `// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "${name}",
+    platforms: [.iOS("27.0"), .macOS("27.0")],
+    products: [.library(name: "${name}", targets: ["${name}"])],
+    dependencies: [
+        ${packages.join("\n        ")}
+    ],
+    targets: [
+        .target(name: "${name}", dependencies: [
+            ${products.join("\n            ")}
+        ]),
+        .testTarget(name: "${name}Tests", dependencies: ["${name}"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
+`;
+}
+
+// A temporary Packages folder with a valid manifest for each package, changed by `edits`
+// (name to manifest text, or null to leave the package out).
+function withPackages(edits, check) {
+  const root = mkdtempSync(path.join(tmpdir(), "grimoire-package-graph-"));
+  try {
+    for (const [name, dependencies] of Object.entries(GRAPH)) {
+      const text = Object.hasOwn(edits, name) ? edits[name] : manifest(name, dependencies);
+      mkdirSync(path.join(root, name));
+      if (text !== null) writeFileSync(path.join(root, name, "Package.swift"), text);
+    }
+    for (const [name, text] of Object.entries(edits)) {
+      if (Object.hasOwn(GRAPH, name)) continue;
+      mkdirSync(path.join(root, name));
+      writeFileSync(path.join(root, name, "Package.swift"), text);
+    }
+    check(checkPackageGraph(root));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("package graph", () => {
+  test("the real manifests hold the graph", () => {
+    assert.deepEqual(checkPackageGraph(PACKAGES_DIRECTORY), []);
+  });
+
+  test("valid manifests pass", () => {
+    withPackages({}, (problems) => assert.deepEqual(problems, []));
+  });
+
+  test("a package other than GrimoireEvents that names GrimoireEvents fails", () => {
+    const edits = { GrimoireCollection: manifest("GrimoireCollection", ["GrimoireData", EVENTS, GRDB]) };
+    withPackages(edits, (problems) => {
+      assert.ok(problems.includes("GrimoireCollection names GrimoireEvents; only the app records usage events."), problems.join("\n"));
+    });
+  });
+
+  test("a mention of GrimoireEvents anywhere in another manifest fails", () => {
+    const edits = { GrimoireRecognition: `${manifest("GrimoireRecognition", [])}// GrimoireEvents\n` };
+    withPackages(edits, (problems) => {
+      assert.deepEqual(problems, ["GrimoireRecognition names GrimoireEvents; only the app records usage events."]);
+    });
+  });
+
+  test("a dependency outside the graph fails", () => {
+    const edits = { GrimoireData: manifest("GrimoireData", ["GrimoireCollection", GRDB]) };
+    withPackages(edits, (problems) => {
+      assert.ok(problems.includes("GrimoireData names a dependency outside the graph: GrimoireCollection."), problems.join("\n"));
+    });
+  });
+
+  test("GRDB in a package the graph keeps free of it fails", () => {
+    withPackages({ GrimoireRecognition: manifest("GrimoireRecognition", [GRDB]) }, (problems) => {
+      assert.ok(problems.includes("GrimoireRecognition names a dependency outside the graph: GRDB."), problems.join("\n"));
+    });
+  });
+
+  test("a remote package other than GRDB fails", () => {
+    const text = manifest("GrimoireRecognition", []).replace(
+      "dependencies: [\n",
+      'dependencies: [\n        .package(url: "https://example.com/other.git", exact: "1.0.0"),\n',
+    );
+    withPackages({ GrimoireRecognition: text }, (problems) => {
+      assert.ok(
+        problems.includes("GrimoireRecognition names a dependency outside the graph: https://example.com/other.git."),
+        problems.join("\n"),
+      );
+    });
+  });
+
+  test("GRDB pinned by a range or at two versions fails", () => {
+    withPackages({ GrimoireData: manifest("GrimoireData", [GRDB], { grdb: 'from: "7.12.1"' }) }, (problems) => {
+      assert.deepEqual(problems, ['GrimoireData must pin GRDB with exact: "7.x.y".']);
+    });
+    withPackages({ GrimoireEvents: manifest("GrimoireEvents", [GRDB], { grdb: 'exact: "7.11.0"' }) }, (problems) => {
+      assert.equal(problems.length, 1);
+      assert.match(problems[0], /^GRDB is pinned at more than one version: /);
+    });
+  });
+
+  test("a missing manifest, a renamed package, and an extra folder fail", () => {
+    const edits = {
+      GrimoirePortability: null,
+      GrimoireEvents: manifest("GrimoireLog", [GRDB]),
+      GrimoireExtra: manifest("GrimoireExtra", []),
+    };
+    withPackages(edits, (problems) => {
+      assert.deepEqual(problems.sort(), [
+        "GrimoireEvents/Package.swift declares the package \"GrimoireLog\".",
+        "GrimoireExtra is not a package in the graph.",
+        "GrimoirePortability has no Package.swift.",
+      ]);
+    });
+  });
+});

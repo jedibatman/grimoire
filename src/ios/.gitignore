@@ -1,0 +1,8 @@
+Config/Local.xcconfig
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+.build/
+# The root rule build/ also matches Build/ on a case-insensitive file system; the
+# folder's own .gitignore decides what in it is tracked.
+!Build/
