@@ -16,13 +16,15 @@ TL;DR: Grimoire is a personal trading-card collection manager, with Magic: The G
 | Analytics | A daily collection value snapshot captured after every collection change, the premium dashboard at `/analytics` (value history, movers, losers, and concentration), the analytics panel on `/cards`, and product events from the collection and catalog pages. Browser routes only; there is no `/api/v1` analytics API |
 | Playtesting | The Commander playtester at `/decks/:id/playtest`: a deck and three opponent decks at a four-seat table, three seats played by a deterministic AI that attacks and blocks, after a readiness check of the ruleset, banlist, catalog, and decks. Sessions live in the one `web` process's memory: a browser reload resumes one, and a `web` restart ends them all. The `pnpm rules:ingest`, `pnpm banlist:ingest`, and `pnpm playtest:coverage` commands load rulesets and banlists and report card capability coverage. Browser routes only; there is no `/api/v1` playtest API |
 | Operations | The administrator import API and the operator console at `/admin`: catalog and pricing, product access, and usage |
+| iPhone | A native app under `src/ios`, installed from Xcode with the owner's own signing, that keeps its data on the phone: four tabs (Collection, Search, Scan, Settings); a read-only catalog built from the committed seed bundle and bundled with the app, whose data date and counts Settings shows; a Usage Log of named events, with no card names or free text, that Settings exports and clears and `pnpm ios:events-report` reads on a Mac; and an About screen with the notices below. The collection, catalog search, and scanning are not built: their tabs say so. [iOS Development](docs/development/ios.md) has the commands |
 
-Grimoire is local-only: there is no hosted environment, deployment pipeline, or external user, and CI validates without deploying anything. New work starts as a bounded change under [`openspec/changes/`](openspec/changes/); the move to .NET and Vue finished with the archived [`modernize-grimoire-platform`](openspec/changes/archive/2026-11-25-modernize-grimoire-platform/) program.
+Grimoire is local-only: there is no hosted environment, deployment pipeline, app store distribution, or external user, and CI validates without deploying anything. The iPhone app is installed only from Xcode with the owner's own free Apple signing. New work starts as a bounded change under [`openspec/changes/`](openspec/changes/); the move to .NET and Vue finished with the archived [`modernize-grimoire-platform`](openspec/changes/archive/2026-11-25-modernize-grimoire-platform/) program.
 
 ## Stack
 
 - **Backend:** .NET 11 (SDK pinned in `global.json`), ASP.NET Core Minimal APIs, EF Core with Npgsql on the 10.x line, and PostgreSQL 16, as a feature-first modular monolith ([decision record 0004](docs/decisions/0004-dotnet-feature-first-modular-monolith.md)).
 - **Frontend:** Vue 3, Vite, strict TypeScript, Vue Router, and TanStack Query, with a generated `openapi-typescript` and `openapi-fetch` contract ([decision record 0003](docs/decisions/0003-vue-frontend.md)).
+- **iPhone:** SwiftUI in Swift 6 language mode for iOS 27, with GRDB over SQLite as the only third-party dependency, as one app target and five local Swift packages, tested with Swift Testing and XCTest ([decision record 0009](docs/decisions/0009-native-ios-app.md)).
 - **Tests:** xUnit, Vitest, Testing Library, MSW, Playwright, and axe.
 - **Tooling:** Docker Compose for local runs and GitHub Actions for CI.
 
@@ -60,6 +62,7 @@ Each kind of information has one owner:
 | Index of current documents | [`docs/README.md`](docs/README.md) |
 | Implemented architecture and local topology | [Architecture Overview](docs/architecture.md) |
 | Local development and validation | [Development](docs/development/development.md) |
+| Building, testing, and installing the iPhone app | [iOS Development](docs/development/ios.md) |
 | Health, diagnostics, operator tasks, reset, recovery | [Operations](docs/operations/operations.md) |
 | Interface design conventions and the documented foundation tokens | [Design System](docs/design/design-system.md) |
 | Accepted costly rationale | [Decision records](docs/decisions/decision-index.md) |
@@ -78,6 +81,8 @@ The MIT license in [`LICENSE`](LICENSE) covers Grimoire's own code and documenta
 - **Wizards of the Coast content.** Magic: The Gathering card names, card text, mana symbols, and other game content belong to Wizards of the Coast.
 - **Fan Content Policy.** Grimoire is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
+The iPhone app bundles a catalog built from the seed bundle's card, set, and symbol files, and its About Grimoire screen shows these notices.
+
 ## Known Gaps
 
 - Collection import reads only ManaBox CSV exports: one file of at most 2 MiB, 10,000 rows, and 25,000 copies. It only adds MTG copies, never updates or removes them, and does not record a copy's language, misprint, altered, signed, or proxy flags. There is no `/api/v1` import, text-list import, or import from another scanner app.
@@ -85,4 +90,5 @@ The MIT license in [`LICENSE`](LICENSE) covers Grimoire's own code and documenta
 - There is no mail delivery outside the Development preview ([OD-7](openspec/changes/archive/2026-11-17-establish-dotnet-identity/design.md#open-decisions) in the archived identity design).
 - Scryfall is the only catalog source for metadata, prices, and images; there are no provider-specific boundaries ([decision record 0001](docs/decisions/0001-scryfall-current-catalog-source.md)). Pricing covers the daily refresh and freshness reporting only, with no wider market intelligence and no public pricing API.
 - There is no billing-backed plan catalog, self-serve plan change, checkout, or subscription synchronization.
-- There are no marketplace integrations, organizations or team-level authorization, mobile-native clients, or dynamic OAuth client registration.
+- There are no marketplace integrations, organizations or team-level authorization, or dynamic OAuth client registration.
+- The iPhone app has no collection screens, catalog search, card detail, scanning, backup or ManaBox import and export, or sync with the web app, and it makes no network request, so its catalog and prices change only with a new build. It installs only from Xcode, and a build signed by a free team runs for 7 days.

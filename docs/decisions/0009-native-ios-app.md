@@ -9,7 +9,7 @@
 
 On 2026-12-08 the Repository Owner made nine decisions for an iPhone app:
 
-- **Code home.** This repository, under src/ios, governed by OpenSpec.
+- **Code home.** This repository, under `src/ios`, governed by OpenSpec.
 - **Install.** Free Apple signing from Xcode, so builds expire after 7 days. No TestFlight, iCloud, or Apple-hosted asset packs.
 - **Scope.** Catalog search and card detail; the collection with the web's per-copy model, owned counts, quick add, undo, and value; ManaBox CSV import.
 - **Backup.** One lossless Grimoire backup format that the phone and the web both export and import. The web gains an export and an import that can update copies.
@@ -27,10 +27,10 @@ At the time of this decision the repository had no place for such an app. `AGENT
 
 Grimoire gets a native iPhone app in this repository.
 
-- **Native SwiftUI in src/ios.** Swift 6 language mode, iOS 27 minimum, iPhone only.
+- **Native SwiftUI in `src/ios`.** Swift 6 language mode, iOS 27 minimum, iPhone only.
 - **GRDB, with a read-only bundled catalog and a writable user database.** The catalog is built from the committed seed bundle and bundled with the app. The user database holds the collection and takes append-only migrations.
 - **A local usage log whose event list is a contract.** Each change that adds events lists them in its specs, and a test holds the specs and the app's event types together.
-- **Free signing and local-only validation.** The owner installs from Xcode, and the Swift tests run on a Mac with pnpm ios:test.
+- **Free signing and local-only validation.** The owner installs from Xcode, and the Swift tests run on a Mac with `pnpm ios:test`.
 - **One lossless backup format shared with the web.** The phone and the web read and write the same file.
 - **Recognition from the lab's exported artifacts.** The app runs the recognizer packs the lab exports. The lab's reusable Swift is copied in with its provenance noted. The app takes no dependency on the lab's repository.
 
@@ -67,8 +67,8 @@ Each of these needs its own change:
 
 ## Consequences
 
-- The repository's layout and stack rules grow: Swift source lives under src/ios, with SwiftUI, Swift 6, iOS 27, GRDB as the only third-party dependency, local packages under src/ios/Packages/, and usage events recorded only from the app target.
-- iOS stays outside CI and `pnpm validate`. Linux runners have no Xcode, and CI minutes are metered. The Node tests under scripts/ios/ need no Xcode, so they still run in `pnpm test:scripts`. A branch that changes src/ios or scripts/ios passes pnpm ios:test before it merges.
+- The repository's layout and stack rules grow: Swift source lives under `src/ios`, with SwiftUI, Swift 6, iOS 27, GRDB as the only third-party dependency, local packages under `src/ios/Packages/`, and usage events recorded only from the app target.
+- iOS stays outside CI and `pnpm validate`. Linux runners have no Xcode, and CI minutes are metered. The Node tests under `scripts/ios/` need no Xcode, so they still run in `pnpm test:scripts`. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` before it merges.
 - The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data. Until change 4's backup export lands, nothing outside the app holds a copy.
 
 ## Becomes Current When
