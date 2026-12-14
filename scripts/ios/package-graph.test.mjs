@@ -23,6 +23,34 @@ const GRAPH = {
   GrimoireRecognition: [],
 };
 
+// The two dependency forms the check reads; any other `.package(` or `.product(` call,
+// such as `.package(name:path:)`, `.package(id:from:)`, a nested range call, or a
+// product with a condition, is reported rather than skipped.
+const PACKAGE_FORM = /^\.package\(\s*(path|url):\s*"([^"]+)"([^()"]*(?:"[^"]*"[^()"]*)*)\)$/;
+const PRODUCT_FORM = /^\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)"\s*\)$/;
+
+// Every `.package(` and `.product(` call in the text, each through its balanced
+// closing parenthesis (or to the end of the text when it has none).
+function dependencyCalls(text) {
+  const calls = [];
+  for (const match of text.matchAll(/\.(?:package|product)\(/g)) {
+    let depth = 0;
+    let index = match.index;
+    let inString = false;
+    for (; index < text.length; index += 1) {
+      const character = text[index];
+      if (inString) {
+        if (character === "\\") index += 1;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === "(") depth += 1;
+      else if (character === ")" && --depth === 0) break;
+    }
+    calls.push(text.slice(match.index, index + 1));
+  }
+  return calls;
+}
+
 // Answers a list of problems, one line each; empty when the graph holds.
 function checkPackageGraph(packagesDirectory) {
   const problems = [];
@@ -45,26 +73,31 @@ function checkPackageGraph(packagesDirectory) {
     if (declared !== name) problems.push(`${name}/Package.swift declares the package "${declared ?? ""}".`);
     if (name !== EVENTS && text.includes(EVENTS)) problems.push(`${name} names ${EVENTS}; only the app records usage events.`);
 
-    for (const match of text.matchAll(/\.package\(\s*(path|url):\s*"([^"]+)"([^)]*)\)/g)) {
-      const [, kind, location, rest] = match;
-      let dependency;
-      if (kind === "path") {
-        dependency = path.posix.basename(location);
-        if (location !== `../${dependency}` || !Object.hasOwn(GRAPH, dependency)) dependency = location;
-      } else if (location === GRDB_URL) {
-        dependency = GRDB;
-        const exact = /^\s*,\s*exact:\s*"(\d+\.\d+\.\d+)"\s*$/.exec(rest)?.[1];
-        if (!exact || !exact.startsWith("7.")) problems.push(`${name} must pin GRDB with exact: "7.x.y".`);
-        else grdbPins.set(name, exact);
-      } else {
-        dependency = location;
+    for (const call of dependencyCalls(text)) {
+      const packageMatch = PACKAGE_FORM.exec(call);
+      const productMatch = PRODUCT_FORM.exec(call);
+      if (!packageMatch && !productMatch) {
+        problems.push(`${name} has a dependency form the check cannot read: ${call}`);
+        continue;
       }
-      if (!GRAPH[name].includes(dependency)) problems.push(`${name} names a dependency outside the graph: ${dependency}.`);
-    }
-
-    for (const match of text.matchAll(/\.product\(\s*name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)"\s*\)/g)) {
-      const [, product, owner] = match;
-      const dependency = product === GRDB && owner === GRDB_PACKAGE ? GRDB : product === owner ? product : `${owner}/${product}`;
+      let dependency;
+      if (productMatch) {
+        const [, product, owner] = productMatch;
+        dependency = product === GRDB && owner === GRDB_PACKAGE ? GRDB : product === owner ? product : `${owner}/${product}`;
+      } else {
+        const [, kind, location, rest] = packageMatch;
+        if (kind === "path") {
+          dependency = path.posix.basename(location);
+          if (rest.trim() !== "" || location !== `../${dependency}` || !Object.hasOwn(GRAPH, dependency)) dependency = location;
+        } else if (location === GRDB_URL) {
+          dependency = GRDB;
+          const exact = /^\s*,\s*exact:\s*"(\d+\.\d+\.\d+)"\s*$/.exec(rest)?.[1];
+          if (!exact || !exact.startsWith("7.")) problems.push(`${name} must pin GRDB with exact: "7.x.y".`);
+          else grdbPins.set(name, exact);
+        } else {
+          dependency = location;
+        }
+      }
       if (!GRAPH[name].includes(dependency)) problems.push(`${name} names a dependency outside the graph: ${dependency}.`);
     }
   }
@@ -186,6 +219,51 @@ describe("package graph", () => {
       assert.match(problems[0], /^GRDB is pinned at more than one version: /);
     });
   });
+
+  // The check reads only the forms it knows, so every other `.package(` or `.product(`
+  // form fails rather than being skipped.
+  const unreadForms = [
+    [
+      "a package declared with name and path",
+      "GrimoireCollection",
+      (text) => text.replace('.package(path: "../GrimoireData")', '.package(name: "GrimoireData", path: "../GrimoireData")'),
+      '.package(name: "GrimoireData", path: "../GrimoireData")',
+    ],
+    [
+      "a registry package",
+      "GrimoireData",
+      (text) => text.replace(`.package(url: "${GRDB_URL}", exact: "7.12.1")`, '.package(id: "groue.grdb", from: "7.12.1")'),
+      '.package(id: "groue.grdb", from: "7.12.1")',
+    ],
+    [
+      "a package with a nested range call",
+      "GrimoireEvents",
+      (text) => text.replace('exact: "7.12.1")', '.upToNextMajor(from: "7.12.1"))'),
+      `.package(url: "${GRDB_URL}", .upToNextMajor(from: "7.12.1"))`,
+    ],
+    [
+      "a product with a condition",
+      "GrimoireData",
+      (text) =>
+        text.replace(
+          `.product(name: "${GRDB}", package: "${GRDB_PACKAGE}")`,
+          `.product(name: "${GRDB}", package: "${GRDB_PACKAGE}", condition: .when(platforms: [.iOS]))`,
+        ),
+      `.product(name: "${GRDB}", package: "${GRDB_PACKAGE}", condition: .when(platforms: [.iOS]))`,
+    ],
+  ];
+  for (const [label, name, edit, form] of unreadForms) {
+    test(`${label} fails as a form the check cannot read`, () => {
+      const text = edit(manifest(name, GRAPH[name]));
+      assert.ok(text.includes(form), "the edit applied");
+      withPackages({ [name]: text }, (problems) => {
+        assert.ok(
+          problems.some((problem) => problem.startsWith(`${name} has a dependency form the check cannot read: ${form.slice(0, 9)}`)),
+          problems.join("\n") || "no problems",
+        );
+      });
+    });
+  }
 
   test("a missing manifest, a renamed package, and an extra folder fail", () => {
     const edits = {
