@@ -14,10 +14,10 @@ Review tiers: T3 for migrations, persistent data shape, destructive writes, gove
 
 ## 1. Plan Approval (Orchestrator)
 
-- [ ] 1.1 Run `pnpm exec openspec validate add-ios-catalog-and-collection --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
-- [ ] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the collection rules against `openspec/specs/collection-management/spec.md`, the active `collection-lookup-quick-add` deltas, and `src/backend/Grimoire.Server/Features/Collection/Internal/Rules/`; the search and presentation rules against `openspec/specs/catalog-management/spec.md`; the Interfaces Consumed against change 1's design; the event table against change 1's event contract; and the write set against every path these tasks name
+- [x] 1.1 Run `pnpm exec openspec validate add-ios-catalog-and-collection --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
+- [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the collection rules against `openspec/specs/collection-management/spec.md`, the active `collection-lookup-quick-add` deltas, and `src/backend/Grimoire.Server/Features/Collection/Internal/Rules/`; the search and presentation rules against `openspec/specs/catalog-management/spec.md`; the Interfaces Consumed against change 1's design; the event table against change 1's event contract; and the write set against every path these tasks name
 - [x] 1.3 The Repository Owner approves the plan and answers the design's Open Questions; record the date and each answer in the design, and apply any changed answer to the design, the spec delta, `write-set.json`, and these tasks before approval, with a rereview of that revision
-- [ ] 1.4 After `add-ios-app-foundation` is archived on `main` (and `collection-lookup-quick-add`, whose requirements the spec names, is archived), land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-ios-catalog-and-collection`, and cut `change/add-ios-catalog-and-collection/a` in its own worktree.
+- [x] 1.4 After `add-ios-app-foundation` is archived on `main` (and `collection-lookup-quick-add`, whose requirements the spec names, is archived), land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim add-ios-catalog-and-collection`, and cut `change/add-ios-catalog-and-collection/a` in its own worktree.
 
 ## 2. Migrations, Overlay, And Effective Prints
 
