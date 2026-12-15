@@ -42,8 +42,8 @@ Review tier: T2. Produces `CatalogSearch`, `CatalogSearchFilters`, `CatalogSearc
 
 Review tier: T3 (eviction and Clear delete files). Produces `CardImageCache`.
 
-- [ ] 4.1 `GrimoireDataTests/Images/CardImageCacheTests.swift`, failing first, then `Images/CardImageCache.swift`. Cases with a stub transport and a temporary folder: a first `data(for:)` downloads once with the User-Agent and stores a file named by the URL's SHA-256; a second call reads the file with no request; two URLs differing only in their query are two files; with a cap of 1,000 bytes and trim of 800, a write that passes the cap deletes the oldest-access files until at most 800 remain and keeps the newest; a read touches a file whose modification date is over an hour old and not one touched a minute ago; a 404 returns nil and is not requested again within 10 minutes but is after; at most 4 downloads run at once (a transport that counts concurrent calls); `cachedData(for:)` never requests; `totalBytes()` after relaunch equals the folder's sum; `clear()` returns the bytes removed and leaves an empty folder
-- [ ] 4.2 Evidence: `pnpm ios:test` passes
+- [x] 4.1 `GrimoireDataTests/Images/CardImageCacheTests.swift`, failing first, then `Images/CardImageCache.swift`. Cases with a stub transport and a temporary folder: a first `data(for:)` downloads once with the User-Agent and stores a file named by the URL's SHA-256; a second call reads the file with no request; two URLs differing only in their query are two files; with a cap of 1,000 bytes and trim of 800, a write that passes the cap deletes the oldest-access files until at most 800 remain and keeps the newest; a read touches a file whose modification date is over an hour old and not one touched a minute ago; a 404 returns nil and is not requested again within 10 minutes but is after; at most 4 downloads run at once (a transport that counts concurrent calls); `cachedData(for:)` never requests; `totalBytes()` after relaunch equals the folder's sum; `clear()` returns the bytes removed and leaves an empty folder
+- [x] 4.2 Evidence: `pnpm ios:test` passes
 
 ## 5. Scryfall Client And Refresher
 
