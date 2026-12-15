@@ -104,6 +104,8 @@ struct CatalogSearchTests {
         #expect(try await Self.search("issom_bolt").rows.isEmpty)
         #expect(try await Self.search("issom%olt").rows.isEmpty)
         #expect(try await Self.search("ssom\\").rows.isEmpty)
+        // As an escape, an unescaped backslash would make `\f` a plain `f` and find Half_Price Relic.
+        #expect(try await Self.search("al\\f_p").rows.isEmpty)
         let page = try await Self.search("f_p")
         #expect(Self.names(page) == ["Half_Price Relic"])
         #expect(page.substringOnlyCount == 1)
@@ -138,6 +140,28 @@ struct CatalogSearchTests {
             == ["Cinder Imp", "Thessa, Grove Elder"])
         // A type is text, not a pattern.
         #expect(try await Self.search("", CatalogSearchFilters(types: ["cr_ature"])).rows.isEmpty)
+    }
+
+    @Test func aTextHoldingANulMatchesNothing() async throws {
+        // SQLite's LIKE stops at a NUL, so the substring pattern would match every name.
+        #expect(try await Self.search("bolt\u{0}").rows.isEmpty)
+        #expect(try await Self.search("li\u{0}bo").rows.isEmpty)
+        #expect(try await Self.search("\u{0}\u{0}\u{0}").rows.isEmpty)
+        // Not the idle text, so the filters do not browse.
+        #expect(try await Self.search("\u{0}", CatalogSearchFilters(colors: ["R"])).rows.isEmpty)
+    }
+
+    @Test func eachSpecialPrintRuleExcludesACardWithNoOtherPrint() async throws {
+        // A print in a memorabilia set.
+        #expect(try await Self.search("keepsake").rows.isEmpty)
+        // A print with layout art_series in an ordinary expansion.
+        #expect(try await Self.search("sketch phantom").rows.isEmpty)
+        // A token-layout print is special only when its card's type line, text, and mana cost are blank.
+        let gizmo = try await Self.search("gizmo")
+        #expect(Self.names(gizmo) == ["Gizmo Whelp"])
+        #expect(gizmo.rows.map(\.representativePrintID) == [UUID(uuidString: "4c000000-0000-4000-8000-000000000191")!])
+        let black = try await Self.search("", CatalogSearchFilters(colors: ["B"]))
+        #expect(Self.names(black) == ["Alpha // Beta", "Gizmo Whelp", "Zarnbolt"])
     }
 
     @Test func aCardWithOnlySpecialPrintsNeverAppears() async throws {

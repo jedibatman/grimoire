@@ -14,7 +14,13 @@ struct SearchQuery: Sendable, Equatable {
     /// The runs of letters and digits in `text`, as FTS5's `unicode61` tokenizer splits it.
     let words: [String]
 
+    /// False when the raw text held a U+0000, which no stored name can hold, so the search
+    /// matches nothing (the web's `CatalogSearchProductRule.IsStorable`). SQLite's LIKE stops
+    /// at a NUL, so it would otherwise match every name.
+    let isStorable: Bool
+
     init(_ raw: String) {
+        isStorable = !raw.unicodeScalars.contains("\u{0}")
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         text = String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(Self.maximumCodePoints)))
         words = text

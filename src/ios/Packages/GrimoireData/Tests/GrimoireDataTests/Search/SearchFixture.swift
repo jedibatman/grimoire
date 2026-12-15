@@ -54,6 +54,12 @@ struct SearchFixture {
     static let halfPriceRelic = UUID(uuidString: "0c000000-0000-4000-8000-000000000015")!
     /// A `Legendary Creature — Elf Druid`.
     static let thessa = UUID(uuidString: "0c000000-0000-4000-8000-000000000016")!
+    /// Its only print is in a `memorabilia` set.
+    static let keepsakeGolem = UUID(uuidString: "0c000000-0000-4000-8000-000000000017")!
+    /// Its only print has layout `art_series`, in an ordinary expansion.
+    static let sketchPhantom = UUID(uuidString: "0c000000-0000-4000-8000-000000000018")!
+    /// A token-layout print with a real type line and text, so not special.
+    static let gizmoWhelp = UUID(uuidString: "0c000000-0000-4000-8000-000000000019")!
     /// Sixty cards named `Pebble 01` to `Pebble 60`, for paging.
     static let pebbles: [UUID] = (1...60).map { UUID(uuidString: String(format: "0c000000-0000-4000-8000-%012ld", 1_000 + $0))! }
 
@@ -64,6 +70,8 @@ struct SearchFixture {
         ("pgx", "Invented Gallery ART Series Extras", "promo", "2012-03-01"),
         ("qxb", "Invented Quarry Two", "expansion", "2015-06-12"),
         ("tkx", "Invented Tokens", "token", "2016-01-15"),
+        ("mmx", "Invented Keepsakes", "memorabilia", nil),
+        ("emx", "Invented Empty Set", "expansion", "2020-05-01"),
     ]
 
     static let symbols: [(symbol: String, english: String)] = [
@@ -128,6 +136,15 @@ struct SearchFixture {
         Card(id: thessa, name: "Thessa, Grove Elder", layout: "normal", manaCost: "{2}{G}",
              typeLine: "Legendary Creature — Elf Druid", oracleText: "Invented: add one green mana.", colors: "G", identity: "G",
              prints: [printRow(161, "qxb", "63", "2015-06-12", "mythic")]),
+        Card(id: keepsakeGolem, name: "Keepsake Golem", layout: "normal", manaCost: "{4}", typeLine: "Artifact Creature — Golem",
+             oracleText: "Invented: vigilance.", colors: "", identity: "B",
+             prints: [printRow(171, "mmx", "1", "2013-01-01")]),
+        Card(id: sketchPhantom, name: "Sketch Phantom", layout: "normal", manaCost: "{1}{B}", typeLine: "Creature — Spirit",
+             oracleText: "Invented: menace.", colors: "B", identity: "B",
+             prints: [printRow(181, "qxa", "40", "2010-02-05", layout: "art_series")]),
+        Card(id: gizmoWhelp, name: "Gizmo Whelp", layout: "token", manaCost: nil, typeLine: "Token Artifact — Gizmo",
+             oracleText: "Invented: sacrifice it to scry 1.", colors: "", identity: "B",
+             prints: [printRow(191, "tkx", "9", "2016-01-15", layout: "token")]),
     ] + pebbles.enumerated().map { index, id in
         Card(id: id, name: String(format: "Pebble %02ld", index + 1), layout: "normal", manaCost: "{1}", typeLine: "Artifact",
              oracleText: "Invented.", colors: "", identity: "W",

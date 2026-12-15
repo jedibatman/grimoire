@@ -48,13 +48,13 @@ public final class CatalogSearch: Sendable {
     /// (0 the exact name, 1 a name starting with the text, 2 other prefix matches by full-text
     /// rank, 3 substring-only matches), then by name in binary order, then by key. With no text
     /// and at least one filter, every card that passes the filters, by name. Text of 1 code
-    /// point, or no text and no filter, gives no rows.
+    /// point, text holding a U+0000, or no text and no filter, gives no rows.
     public func search(text: String, filters: CatalogSearchFilters, limit: Int = 50, offset: Int = 0) async throws
         -> CatalogSearchPage
     {
         let query = SearchQuery(text)
         let empty = CatalogSearchPage(rows: [], hasMore: false, substringOnlyCount: 0)
-        guard limit > 0 else { return empty }
+        guard limit > 0, query.isStorable else { return empty }
         if query.isEmpty {
             guard filters.count > 0 else { return empty }
         } else {

@@ -16,15 +16,24 @@ public final class RecentCardViews: Sendable {
     }
 
     /// Records a view of the card now, moving it to the top, and deletes rows beyond the 20 newest.
+    /// When now is not after the newest other view (the same whole second, or a clock set back),
+    /// the view is stored one second after it, so the card still comes first.
     public func recordView(oracleID: UUID) async throws {
-        let viewedAt = Timestamp.string(from: now())
+        let id = oracleID.uuidString.lowercased()
+        let current = Timestamp.wholeSeconds(now())
         try await user.writer.write { db in
+            var viewedAt = current
+            if let newest = try String.fetchOne(
+                db, sql: "SELECT max(viewed_at) FROM recent_card_views WHERE oracle_id <> ?", arguments: [id]
+            ).flatMap(Timestamp.date(from:)), viewedAt <= newest {
+                viewedAt = newest.addingTimeInterval(1)
+            }
             try db.execute(
                 sql: """
                     INSERT INTO recent_card_views (oracle_id, viewed_at) VALUES (?, ?)
                     ON CONFLICT (oracle_id) DO UPDATE SET viewed_at = excluded.viewed_at
                     """,
-                arguments: [oracleID.uuidString.lowercased(), viewedAt])
+                arguments: [id, Timestamp.string(from: viewedAt)])
             try db.execute(
                 sql: """
                     DELETE FROM recent_card_views WHERE oracle_id NOT IN (

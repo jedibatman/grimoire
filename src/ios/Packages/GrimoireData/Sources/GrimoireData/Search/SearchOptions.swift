@@ -17,10 +17,18 @@ extension CatalogSearch {
         return try await catalog.catalogPrints(setCode: String(parts[0]), collectorNumber: number)
     }
 
-    /// Every set, newest `released_at` first (undated last), then by code.
+    /// The sets that hold at least one print, as the web's filter options: undated sets first
+    /// (PostgreSQL's default for a descending order), then newest `released_at` first, then by code.
     public func setOptions() async throws -> [CatalogSet] {
         try await catalog.database.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM sets ORDER BY released_at DESC, code").map { row in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM sets s
+                    WHERE EXISTS (SELECT 1 FROM prints p WHERE p.set_code = s.code)
+                    ORDER BY s.released_at IS NULL DESC, s.released_at DESC, s.code
+                    """
+            ).map { row in
                 CatalogSet(
                     code: row["code"], name: row["name"], setType: row["set_type"], releasedAt: row["released_at"],
                     parentSetCode: row["parent_set_code"], cardCount: row["card_count"], digital: row["digital"],
@@ -37,11 +45,12 @@ extension CatalogSearch {
         return SearchOptions.sortRarities(rarities)
     }
 
-    /// The web's top-level types of every Oracle card's type line, read once and kept in memory.
+    /// The web's top-level types of the type lines of every Oracle card whose layout is not
+    /// `art_series` (the web's `FilterTypeLinesSql`), read once and kept in memory.
     public func typeOptions() async throws -> [String] {
         if let cached = typeOptionsCache.withLock({ $0 }) { return cached }
         let typeLines = try await catalog.database.read { db in
-            try String?.fetchAll(db, sql: "SELECT type_line FROM oracle_cards")
+            try String?.fetchAll(db, sql: "SELECT type_line FROM oracle_cards WHERE layout <> 'art_series'")
         }
         let types = SearchOptions.topLevelTypes(typeLines)
         typeOptionsCache.withLock { $0 = types }

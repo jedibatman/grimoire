@@ -25,18 +25,20 @@ struct SearchOptionsTests {
 
         let fixture = try SearchFixture()
         let search = CatalogSearch(catalog: fixture.catalog)
-        let expected = ["Artifact", "Card", "Creature", "Enchantment", "Instant", "Legendary", "Sorcery"]
+        // Gallery Study's `Card // Card` is left out: its layout is art_series, as the web's type lines leave it.
+        let expected = ["Artifact", "Creature", "Enchantment", "Instant", "Legendary", "Sorcery", "Token"]
         #expect(try await search.typeOptions() == expected)
         #expect(try await search.typeOptions() == expected)
     }
 
-    @Test func setOptionsComeNewestFirstThenByCode() async throws {
+    @Test func setOptionsAreTheSetsWithPrintsUndatedFirstThenNewestFirstThenByCode() async throws {
         let fixture = try SearchFixture()
         let search = CatalogSearch(catalog: fixture.catalog)
         let sets = try await search.setOptions()
-        #expect(sets.map(\.code) == ["tkx", "qxb", "aqx", "pgx", "qxa", "m10"])
-        #expect(sets.first?.name == "Invented Tokens")
-        #expect(sets.first?.releasedAt == "2016-01-15")
+        // emx has no print; mmx has no release date, so it comes first, as the web's PostgreSQL order puts it.
+        #expect(sets.map(\.code) == ["mmx", "tkx", "qxb", "aqx", "pgx", "qxa", "m10"])
+        #expect(sets[1].name == "Invented Tokens")
+        #expect(sets[1].releasedAt == "2016-01-15")
     }
 
     @Test func symbolsMapEachSymbolToItsEnglishText() async throws {

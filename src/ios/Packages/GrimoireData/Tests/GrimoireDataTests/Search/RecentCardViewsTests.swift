@@ -51,6 +51,26 @@ struct RecentCardViewsTests {
         #expect(stored == [Self.oracle(1).uuidString.lowercased(), Timestamp.string(from: Date(timeIntervalSince1970: 1_800_000_003))])
     }
 
+    @Test func aRepeatViewInTheSameSecondStillMovesTheCardToTheTop() async throws {
+        let user = try UserDatabase.inMemory()
+        let frozen = Date(timeIntervalSince1970: 1_800_000_000)
+        let views = RecentCardViews(user: user, now: { frozen })
+        // oracle(1) sorts before oracle(2), so a tie would put oracle(2) first.
+        try await views.recordView(oracleID: Self.oracle(1))
+        try await views.recordView(oracleID: Self.oracle(2))
+        try await views.recordView(oracleID: Self.oracle(1))
+        #expect(try await views.recent() == [Self.oracle(1), Self.oracle(2)])
+    }
+
+    @Test func aViewWithTheClockSetBackStillMovesTheCardToTheTop() async throws {
+        let user = try UserDatabase.inMemory()
+        let times = Mutex([1_800_000_100.0, 1_800_000_000.0])
+        let views = RecentCardViews(user: user, now: { Date(timeIntervalSince1970: times.withLock { $0.removeFirst() }) })
+        try await views.recordView(oracleID: Self.oracle(2))
+        try await views.recordView(oracleID: Self.oracle(1))
+        #expect(try await views.recent() == [Self.oracle(1), Self.oracle(2)])
+    }
+
     @Test func the21stDistinctViewLeavesThe20Newest() async throws {
         let (user, views) = try Self.views()
         for n in 1...21 { try await views.recordView(oracleID: Self.oracle(n)) }
