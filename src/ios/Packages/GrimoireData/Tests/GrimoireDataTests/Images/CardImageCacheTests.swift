@@ -63,6 +63,41 @@ struct CardImageCacheTests {
         }
     }
 
+    /// Holds every call until the test releases it, answering a 100-byte JPEG.
+    private final class GatedTransport: ScryfallTransport {
+        private struct Held { let url: URL; let gate: CheckedContinuation<Void, Never> }
+        private let held = Mutex<[Held]>([])
+        private let sent = Mutex<[URL]>([])
+        var requests: [URL] { sent.withLock { $0 } }
+        var heldCount: Int { held.withLock { $0.count } }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let url = request.url!
+            sent.withLock { $0.append(url) }
+            await withCheckedContinuation { gate in held.withLock { $0.append(Held(url: url, gate: gate)) } }
+            return (CardImageCacheTests.jpeg(100), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+
+        /// Lets every held call for `url` (or every held call) answer.
+        func release(_ url: URL? = nil) {
+            let gates = held.withLock { list in
+                let chosen = list.filter { url == nil || $0.url == url }
+                list.removeAll { url == nil || $0.url == url }
+                return chosen.map(\.gate)
+            }
+            gates.forEach { $0.resume() }
+        }
+    }
+
+    /// Waits (up to 2 s) until the condition holds.
+    private static func until(_ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !(await condition()) {
+            try #require(ContinuousClock.now < deadline, "condition not met in time")
+            try await Task.sleep(for: .milliseconds(2))
+        }
+    }
+
     static func jpeg(_ count: Int, fill: UInt8 = 0x2a) -> Data {
         Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: fill, count: count - 4)
     }
@@ -273,6 +308,47 @@ struct CardImageCacheTests {
         #expect(transport.total == 12)
         #expect(transport.most == 4)
         #expect(try folder.fileNames().count == 12)
+    }
+
+    @Test func twoConcurrentReadsOfOneURLCountItsFileOnce() async throws {
+        let folder = try TemporaryFolder()
+        let transport = GatedTransport()
+        let cache = CardImageCache(directory: folder.url, transport: transport, appVersion: "1.2.3")
+        let url = Self.image(1)
+        let first = Task { await cache.data(for: url) }
+        let second = Task { await cache.data(for: url) }
+        try await Self.until { transport.heldCount == 2 }
+        transport.release()
+        #expect(await first.value == Self.jpeg(100))
+        #expect(await second.value == Self.jpeg(100))
+        #expect(transport.requests == [url, url])
+        // The second write replaces the first file, so its size counts once.
+        #expect(await cache.totalBytes() == 100)
+        #expect(try folder.fileNames().count == 1)
+    }
+
+    @Test func aCallQueuedForASlotReadsTheFileAnEarlierCallStored() async throws {
+        let folder = try TemporaryFolder()
+        let transport = GatedTransport()
+        let cache = CardImageCache(directory: folder.url, transport: transport, appVersion: "1.2.3")
+        let urls = (1...4).map { Self.image($0) }
+        let fetches = urls.map { url in Task { await cache.data(for: url) } }
+        try await Self.until { transport.heldCount == 4 }
+        let queuedDone = Mutex(false)
+        let queued = Task {
+            defer { queuedDone.withLock { $0 = true } }
+            return await cache.data(for: urls[0])
+        }
+        try await Self.until { await cache.waitingForSlotCount == 1 }
+        transport.release(urls[0])
+        #expect(await fetches[0].value == Self.jpeg(100))
+        // The queued call either reads the stored file or sends a fifth request (held).
+        try await Self.until { queuedDone.withLock { $0 } || transport.requests.count == 5 }
+        #expect(transport.requests.count == 4)
+        transport.release()
+        #expect(await queued.value == Self.jpeg(100))
+        for fetch in fetches { _ = await fetch.value }
+        #expect(transport.requests.count == 4)
     }
 
     @Test func cachedDataNeverRequests() async throws {

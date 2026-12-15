@@ -26,6 +26,8 @@ public actor CardImageCache {
     private var failures: [URL: Date] = [:]
     private var activeDownloads = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The calls queued for a download slot (tests read it to know a call is queued).
+    var waitingForSlotCount: Int { waiting.count }
 
     /// The cache in `Library/Caches/Grimoire/CardImages/`, created when missing.
     public static func openDefault(transport: any ScryfallTransport, appVersion: String) throws -> CardImageCache {
@@ -203,6 +205,7 @@ public actor CardImageCache {
             activeDownloads += 1
             return
         }
+        // A task cancelled while queued still waits for its slot; it then returns nil unsent.
         await withCheckedContinuation { waiting.append($0) }
     }
 
