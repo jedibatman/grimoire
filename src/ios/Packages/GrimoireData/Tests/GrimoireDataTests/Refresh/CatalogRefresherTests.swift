@@ -26,6 +26,31 @@ struct CatalogRefresherTests {
         }
     }
 
+    /// Holds every caller of `wait()` until `open()`; once open, lets callers straight through.
+    final class Gate: Sendable {
+        private let state = Mutex((open: false, waiting: [CheckedContinuation<Void, Never>]()))
+        var waitingCount: Int { state.withLock { $0.waiting.count } }
+
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                let open = state.withLock { state -> Bool in
+                    if !state.open { state.waiting.append(continuation) }
+                    return state.open
+                }
+                if open { continuation.resume() }
+            }
+        }
+
+        func open() {
+            let waiting = state.withLock { state in
+                state.open = true
+                defer { state.waiting = [] }
+                return state.waiting
+            }
+            waiting.forEach { $0.resume() }
+        }
+    }
+
     /// A network whose flags the test sets; `set` tells every listener unless asked not to.
     final class StubNetwork: NetworkStatus {
         private struct State {
@@ -399,10 +424,16 @@ struct CatalogRefresherTests {
         #expect(harness.transport.batches.count == 4)
         #expect(Set(harness.transport.batches[2...].joined()) == Set(harness.collection.dropFirst(2)))
 
-        harness.clock.advance(.seconds(6 * Self.day))   // 7 days and an hour after the first run
+        harness.clock.advance(.seconds(6 * Self.day - 2 * Self.hour))   // 6 days 23 hours after the first run
         await refresher.appBecameActive()
         _ = try #require(await runs.next())
-        #expect(Set(harness.transport.batches[4...].joined()).isSuperset(of: gone))
+        #expect(Set(harness.transport.batches[4...].joined()) == Set(harness.collection.dropFirst(2)))
+
+        let sentBefore = harness.transport.batches.count
+        harness.clock.advance(.seconds(2 * Self.hour))   // 7 days and an hour after the first run
+        await refresher.appBecameActive()
+        _ = try #require(await runs.next())
+        #expect(Set(harness.transport.batches[sentBefore...].joined()) == Set(gone))
         #expect(try await harness.copies() == copiesBefore)
     }
 
@@ -587,11 +618,16 @@ struct CatalogRefresherTests {
         try await Self.until { harness.transport.heldCount == 1 }
 
         harness.network.set(available: false)
-        try await Self.until { await refresher.status == .running(done: 75, total: 150) && harness.transport.heldCount == 1 }
+        try await Self.until { await refresher.isStopping }
+        // The network returns while the run is still stopping: a schedule run follows it.
+        harness.network.set(available: true)
+        try await Self.until { await refresher.resumesScheduleAfterRun }
         harness.transport.release()
         let summary = try #require(await runs.next())
         #expect(summary.outcome == .offline && summary.updated == 75 && summary.batches == 2)
-        #expect(try await harness.overlay().count == 75)
+        let resumed = try #require(await runs.next())
+        #expect(resumed.trigger == .schedule && resumed.outcome == .completed && resumed.requested == 75)
+        #expect(try await harness.overlay().count == 150)
     }
 
     @Test func enteringTheBackgroundEndsTheRunInterruptedAndTheNextActivationSendsOnlyWhatIsStillDue() async throws {
@@ -615,6 +651,93 @@ struct CatalogRefresherTests {
         #expect(Set(harness.transport.batches[2]) == Set(harness.collection).subtracting(harness.transport.batches[0]))
     }
 
+    @Test func anActivationWhileARunIsStoppingStartsAScheduleRunWhenItEnds() async throws {
+        let harness = try await Harness()
+        harness.transport.hold(call: 1)
+        let refresher = harness.makeRefresher()
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        try await Self.until { harness.transport.heldCount == 1 }
+
+        await refresher.appEnteredBackground()
+        await refresher.appBecameActive()
+        #expect(await refresher.resumesScheduleAfterRun)
+        harness.transport.release()
+        let interrupted = try #require(await runs.next())
+        #expect(interrupted.outcome == .interrupted && interrupted.updated == 75)
+        let resumed = try #require(await runs.next())
+        #expect(resumed.trigger == .schedule && resumed.outcome == .completed && resumed.requested == 75)
+        #expect(try await harness.overlay().count == 150)
+    }
+
+    @Test func aViewArrivingWhileARunFinishesIsSentInAFollowUpViewRun() async throws {
+        let harness = try await Harness(copies: 10)
+        let refresher = harness.makeRefresher()
+        let gate = Gate()
+        await refresher.setBeforeFinishWrite { await gate.wait() }
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        try await Self.until { gate.waitingCount == 1 }
+
+        let late = Set(OverlayFixture.bulk[300..<303])
+        await refresher.refresh(printIDs: late, trigger: .view)
+        gate.open()
+        let first = try #require(await runs.next())
+        #expect(first.trigger == .schedule && first.requested == 10)
+        let followUp = try #require(await runs.next())
+        #expect(followUp.trigger == .view && followUp.outcome == .completed && followUp.requested == 3)
+        #expect(harness.transport.batches.map(Set.init) == [Set(harness.collection), late])
+    }
+
+    @Test func afterTheAppLeavesTheForegroundAViewOrRefreshNowStartsNothing() async throws {
+        let harness = try await Harness(copies: 10)
+        let refresher = harness.makeRefresher()
+        await refresher.appEnteredBackground()
+        await refresher.refresh(printIDs: [OverlayFixture.bulk[300]], trigger: .view)
+        #expect(await refresher.refreshNow() == nil)
+        #expect(harness.transport.batches.isEmpty)
+        #expect(try await harness.runRows().isEmpty)
+
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        #expect(try #require(await runs.next()).requested == 10)
+    }
+
+    @Test func theEndOfTheBackOffHourIsPublished() async throws {
+        let harness = try await Harness(copies: 10)
+        harness.transport.reply { _, _ in ScryfallFixtures.Answer(status: 400, headers: [:], body: "{}") }
+        let refresher = harness.makeRefresher()
+        let statuses = Locked<[RefreshStatus]>([])
+        let updates = await refresher.statusUpdates()
+        let listener = Task { for await status in updates { statuses.value.append(status) } }
+        defer { listener.cancel() }
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        let failed = try #require(await runs.next())
+        #expect(failed.outcome == .failed)
+        try await Self.until { statuses.value.last == .backingOff(until: failed.finishedAt.addingTimeInterval(Self.hour), rateLimited: false) }
+        try await Self.until { harness.clock.parkedCount == 1 }
+
+        harness.clock.advance(.seconds(Self.hour - 1))
+        #expect(harness.clock.parkedCount == 1)
+        harness.clock.advance(.seconds(1))
+        try await Self.until { statuses.value.last == .idle(lastCompleted: nil, updated: 0, nextDue: Clock.start) }
+    }
+
+    @Test func theEndOfABackOffHourDerivedAtLaunchIsPublished() async throws {
+        let harness = try await Harness(copies: 10)
+        try await harness.addRun(startedAt: harness.at(-31 * 60), finishedAt: harness.at(-30 * 60), outcome: "rate_limited")
+        let refresher = harness.makeRefresher()
+        let statuses = Locked<[RefreshStatus]>([])
+        let updates = await refresher.statusUpdates()
+        let listener = Task { for await status in updates { statuses.value.append(status) } }
+        defer { listener.cancel() }
+        try await Self.until { statuses.value == [.backingOff(until: Clock.start.addingTimeInterval(30 * 60), rateLimited: true)] }
+        try await Self.until { harness.clock.parkedCount == 1 }
+        harness.clock.advance(.seconds(30 * 60))
+        try await Self.until { statuses.value.last == .neverRefreshed }
+    }
+
     @Test func lowDataModeSkipsTheScheduleButNotAViewOrRefreshNow() async throws {
         let harness = try await Harness(constrained: true)
         let refresher = harness.makeRefresher()
@@ -622,6 +745,8 @@ struct CatalogRefresherTests {
         await refresher.appBecameActive()
         #expect(!(await Self.isRunning(refresher)))
         #expect(harness.transport.batches.isEmpty)
+        // The skipped schedule still looked at the collection, so the status shows prints due now.
+        #expect(await refresher.status == .idle(lastCompleted: nil, updated: 0, nextDue: Clock.start))
 
         await refresher.refresh(printIDs: Set(harness.collection.prefix(3)), trigger: .view)
         let view = try #require(await runs.next())

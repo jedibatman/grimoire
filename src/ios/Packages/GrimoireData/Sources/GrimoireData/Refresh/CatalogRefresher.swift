@@ -61,6 +61,8 @@ public actor CatalogRefresher {
         var done = 0, batches = 0
         var counts = RefreshRuns.Counts()
         var stopReason: RefreshOutcome?
+        /// Set when the run starts finishing; a view arriving after that waits for a follow-up run.
+        var closing = false
         var task: Task<RefreshRunSummary, Never>?
     }
 
@@ -80,12 +82,24 @@ public actor CatalogRefresher {
     private var nextDue: Date?
     private var networkUnavailable = false
     private var isActive = false
+    /// Set when the app leaves the foreground and cleared when it becomes active: nothing
+    /// starts a run in between. (The app calls `appBecameActive()` at launch, so a refresher
+    /// starts out not in the background.)
+    private var inBackground = false
     /// Counts the times the app left the foreground, so a trigger that awaited across one starts nothing.
     private var backgroundings = 0
     private var networkWatch: Task<Void, Never>?
+    /// Publishes the status when the back-off hour ends.
+    private var backOffTimer: Task<Void, Never>?
+    /// A `schedule` trigger that came while a run was stopping or finishing; it starts a run once that one ends.
+    private var resumeSchedule = false
+    /// Viewed prints that came while a run was stopping or finishing; a `view` run sends them once it ends.
+    private var lateViews: Set<UUID> = []
     private var statusListeners: [UUID: AsyncStream<RefreshStatus>.Continuation] = [:]
     private var runListeners: [UUID: AsyncStream<RefreshRunSummary>.Continuation] = [:]
     private var lastPublished: RefreshStatus?
+    /// Tests only: awaited in `finish` just before the run row's write.
+    private var beforeFinishWrite: (@Sendable () async -> Void)?
 
     /// Finishes an unfinished run row as `interrupted` (with no summary: no run ended in this
     /// process) and backs off when the newest finished row is `rate_limited` or `failed`.
@@ -108,7 +122,18 @@ public actor CatalogRefresher {
         lastCompleted = launch?.lastCompleted
     }
 
-    deinit { networkWatch?.cancel() }
+    deinit {
+        networkWatch?.cancel()
+        backOffTimer?.cancel()
+    }
+
+    // MARK: Test seams
+
+    /// Whether the run in progress has been told to stop.
+    var isStopping: Bool { run?.stopReason != nil }
+    /// Whether a `schedule` run starts when the run in progress ends.
+    var resumesScheduleAfterRun: Bool { resumeSchedule }
+    func setBeforeFinishWrite(_ hook: @escaping @Sendable () async -> Void) { beforeFinishWrite = hook }
 
     // MARK: Triggers
 
@@ -116,6 +141,7 @@ public actor CatalogRefresher {
     /// run is in progress, no back-off hour is pending, and a collection print is due.
     public func appBecameActive() async {
         isActive = true
+        inBackground = false
         watchNetwork()
         _ = await startCollectionRun(.schedule)
     }
@@ -123,24 +149,30 @@ public actor CatalogRefresher {
     /// Cancels a run in progress as `interrupted`.
     public func appEnteredBackground() {
         isActive = false
+        inBackground = true
+        resumeSchedule = false
         backgroundings += 1
         stop(.interrupted)
     }
 
     /// A `manual` run over the collection's due prints, answered when it ends; nil when no run
-    /// starts (nothing due, a run in progress, the back-off hour, or no network).
+    /// starts (nothing due, a run in progress, the back-off hour, no network, or the app in
+    /// the background).
     public func refreshNow() async -> RefreshRunSummary? {
-        guard let task = await startCollectionRun(.manual) else { return nil }
+        guard !inBackground, let task = await startCollectionRun(.manual) else { return nil }
         return await task.value
     }
 
     /// Queues the due prints among `printIDs` at the front: they join a run in progress, or
     /// start a run of `trigger` (also in Low Data Mode unless the trigger is `schedule`).
-    /// Nothing happens during the back-off hour or, when no run is in progress, offline.
+    /// A run that is stopping or finishing keeps them for a `view` run once it ends. Nothing
+    /// happens during the back-off hour, in the background, or, when no run is in progress, offline.
     public func refresh(printIDs: Set<UUID>, trigger: RefreshTrigger) async {
         let backgroundings = backgroundings
-        guard !printIDs.isEmpty, !isBackingOff else { return }
-        guard let due = try? await dueState(among: printIDs).due, !due.isEmpty else { return }
+        guard !printIDs.isEmpty, !inBackground, !isBackingOff else { return }
+        guard let due = try? await dueState(among: printIDs).due, !due.isEmpty,
+              backgroundings == self.backgroundings
+        else { return }
         if run != nil {
             join(due)
             return
@@ -172,6 +204,7 @@ public actor CatalogRefresher {
         continuation.onTermination = { [weak self] _ in Task { await self?.removeStatusListener(id) } }
         statusListeners[id] = continuation
         continuation.yield(status)
+        scheduleBackOffEnd()
         return stream
     }
 
@@ -196,21 +229,53 @@ public actor CatalogRefresher {
 
     private var isBackingOff: Bool { backOff.map { now() < $0.until } ?? false }
 
+    /// Wakes at the end of a pending back-off hour, through the injected `sleep`, to publish the status.
+    private func scheduleBackOffEnd() {
+        guard backOffTimer == nil, let backOff else { return }
+        let wait = backOff.until.timeIntervalSince(now())
+        guard wait > 0 else { return }
+        let sleep = sleep
+        let milliseconds = max(1, Int64((wait * 1_000 - 0.001).rounded(.up)))
+        backOffTimer = Task { [weak self] in
+            do { try await sleep(.milliseconds(milliseconds)) } catch { return }
+            await self?.backOffEnded()
+        }
+    }
+
+    private func backOffEnded() {
+        backOffTimer = nil
+        if isBackingOff {
+            scheduleBackOffEnd()
+        } else {
+            publishStatus()
+        }
+    }
+
     // MARK: Starting and stopping
 
+    /// Starts a run over the collection's due prints. The collection is looked at before the
+    /// network and Low Data Mode, so `nextDue` is known even when no run starts.
     private func startCollectionRun(_ trigger: RefreshTrigger) async -> Task<RefreshRunSummary, Never>? {
         let backgroundings = backgroundings
-        guard run == nil, !isBackingOff else {
+        guard !inBackground, !runBlocks(trigger), !isBackingOff else {
             publishStatus()
             return nil
         }
-        guard await checkNetwork() else { return nil }
-        if trigger == .schedule, await network.isConstrained { return nil }
         guard let state = try? await collectionDueState() else { return nil }
         nextDue = state.nextDue
         publishStatus()
-        guard !state.due.isEmpty, run == nil, backgroundings == self.backgroundings, !isBackingOff else { return nil }
+        guard await checkNetwork() else { return nil }
+        if trigger == .schedule, await network.isConstrained { return nil }
+        guard !state.due.isEmpty, backgroundings == self.backgroundings, !runBlocks(trigger), !isBackingOff else { return nil }
         return start(trigger, pending: state.due, viewed: [])
+    }
+
+    /// Whether a run is in progress. A `schedule` trigger meeting a run that is stopping or
+    /// finishing is kept, to start once that run ends.
+    private func runBlocks(_ trigger: RefreshTrigger) -> Bool {
+        guard let run else { return false }
+        if trigger == .schedule, run.stopReason != nil || run.closing { resumeSchedule = true }
+        return true
     }
 
     @discardableResult
@@ -222,9 +287,14 @@ public actor CatalogRefresher {
         return task
     }
 
-    /// Puts `due` at the front of the run in progress, except prints it has already sent.
+    /// Puts `due` at the front of the run in progress, except prints it has already sent; a
+    /// run that is stopping or finishing keeps them for a follow-up `view` run.
     private func join(_ due: [UUID]) {
-        guard var current = run, current.stopReason == nil else { return }
+        guard var current = run else { return }
+        guard current.stopReason == nil, !current.closing else {
+            lateViews.formUnion(due)
+            return
+        }
         let front = due.filter { !current.sent.contains($0) }
         guard !front.isEmpty else { return }
         let moved = Set(front)
@@ -266,7 +336,7 @@ public actor CatalogRefresher {
             stop(.offline)
             return
         }
-        if isActive, run == nil { _ = await startCollectionRun(.schedule) }
+        if isActive { _ = await startCollectionRun(.schedule) }
     }
 
     // MARK: A run
@@ -386,28 +456,48 @@ public actor CatalogRefresher {
         run?.counts = counts
     }
 
-    /// Finishes the run row, sets the back-off hour after `rate_limited` or `failed`, and
-    /// tells the listeners.
+    /// Finishes the run row, sets the back-off hour after `rate_limited` or `failed`, tells
+    /// the listeners, then starts what arrived while the run was stopping or finishing.
     private func finish(_ outcome: RefreshOutcome) async -> RefreshRunSummary {
+        run?.closing = true
         let finishedAt = now()
         let current = run!
         let counts = current.counts
+        await beforeFinishWrite?()
         if let rowID = current.rowID {
             try? await write { db in try RefreshRuns.finish(db, id: rowID, outcome: outcome, at: finishedAt, counts: counts) }
         }
         switch outcome {
-        case .rateLimited, .failed: backOff = (finishedAt.addingTimeInterval(Self.backOffFor), outcome == .rateLimited)
+        case .rateLimited, .failed:
+            backOff = (finishedAt.addingTimeInterval(Self.backOffFor), outcome == .rateLimited)
+            backOffTimer?.cancel()
+            backOffTimer = nil
+            scheduleBackOffEnd()
         case .completed: lastCompleted = (finishedAt, counts.updated)
         case .offline, .interrupted: break
         }
         if let state = try? await collectionDueState() { nextDue = state.nextDue }
+        // A completed run sent everything it held; anything left joined it at the last moment.
+        if outcome == .completed, let left = run?.pending { lateViews.formUnion(left) }
         run = nil
         let summary = RefreshRunSummary(
             trigger: current.trigger, outcome: outcome, requested: counts.requested, updated: counts.updated,
             notFound: counts.notFound, batches: current.batches, startedAt: current.startedAt, finishedAt: finishedAt)
         publishStatus()
         runListeners.values.forEach { $0.yield(summary) }
+        if resumeSchedule || !lateViews.isEmpty { Task { await self.resumeAfterRun() } }
         return summary
+    }
+
+    /// Starts the `schedule` run and sends the viewed prints that waited for the last run to
+    /// end, under the usual rules (activity, back-off, network).
+    private func resumeAfterRun() async {
+        let late = lateViews
+        lateViews = []
+        let resume = resumeSchedule
+        resumeSchedule = false
+        if resume, isActive { _ = await startCollectionRun(.schedule) }
+        if !late.isEmpty { await refresh(printIDs: late, trigger: .view) }
     }
 
     // MARK: Due prints and the overlay
@@ -475,8 +565,9 @@ public actor CatalogRefresher {
 
     // MARK: Database access
 
-    // Each access runs in a task of its own, which a cancelled run does not cancel, so a run
-    // stopped mid-batch still stores what it received and finishes its row.
+    // Each access runs in a task of its own, which a cancelled run does not cancel, so a write
+    // already under way when a run is stopped completes, and the run's row is still finished.
+    // (A batch answered after the stop is not written at all.)
 
     private func read<T: Sendable>(_ value: @escaping @Sendable (Database) throws -> T) async throws -> T {
         let writer = user.writer

@@ -7,24 +7,69 @@ import Testing
 @testable import GrimoireData
 
 struct RateLimiterTests {
-    /// A clock that moves only when told to; `sleep` moves it and records the wait.
+    /// A clock that moves only when told to. A `sleep` of up to 600 s (any request spacing,
+    /// retry, or `Retry-After` wait) moves it and is recorded; a longer one (the end of a
+    /// back-off hour) waits until the test moves the clock past its end.
     final class TestClock: Sendable {
         static let start = Date(timeIntervalSince1970: 1_800_000_000)
-        private let state = Mutex((now: TestClock.start, sleeps: [Duration]()))
+        static let autoAdvanceLimit: Duration = .seconds(600)
+
+        private struct Parked {
+            let id: UUID, until: Date
+            let continuation: CheckedContinuation<Void, any Error>
+        }
+        private struct State {
+            var now = TestClock.start
+            var sleeps: [Duration] = []
+            var parked: [Parked] = []
+        }
+        private let state = Mutex(State())
 
         func now() -> Date { state.withLock { $0.now } }
         var sleeps: [Duration] { state.withLock { $0.sleeps } }
+        var parkedCount: Int { state.withLock { $0.parked.count } }
 
-        func advance(_ duration: Duration) {
-            state.withLock { $0.now += Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18 }
-        }
+        func advance(_ duration: Duration) { move(by: duration, recording: false) }
 
         func sleep(_ duration: Duration) async throws {
             try Task.checkCancellation()
-            state.withLock {
-                $0.sleeps.append(duration)
-                $0.now += Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+            if duration <= Self.autoAdvanceLimit {
+                move(by: duration, recording: true)
+                return
             }
+            let id = UUID()
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    let cancelled = state.withLock { state -> Bool in
+                        if Task.isCancelled { return true }
+                        state.parked.append(Parked(id: id, until: state.now + Self.seconds(duration), continuation: continuation))
+                        return false
+                    }
+                    if cancelled { continuation.resume(throwing: CancellationError()) }
+                }
+            } onCancel: {
+                let parked = state.withLock { state -> Parked? in
+                    guard let index = state.parked.firstIndex(where: { $0.id == id }) else { return nil }
+                    return state.parked.remove(at: index)
+                }
+                parked?.continuation.resume(throwing: CancellationError())
+            }
+        }
+
+        private func move(by duration: Duration, recording: Bool) {
+            let woken = state.withLock { state -> [Parked] in
+                if recording { state.sleeps.append(duration) }
+                state.now += Self.seconds(duration)
+                let now = state.now
+                let woken = state.parked.filter { $0.until <= now }
+                state.parked.removeAll { $0.until <= now }
+                return woken
+            }
+            woken.forEach { $0.continuation.resume() }
+        }
+
+        private static func seconds(_ duration: Duration) -> TimeInterval {
+            Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         }
 
         /// Milliseconds from the start to `date`, rounded.
@@ -93,6 +138,39 @@ struct RateLimiterTests {
         try await limiter.run { tracker.begin(at: clock.now()); tracker.end() }
         #expect(clock.sleeps == [.milliseconds(350)])
         #expect(tracker.starts.map(TestClock.milliseconds) == [0, 600])
+    }
+
+    @Test func spacingCountsFromThePreviousStartNotItsEnd() async throws {
+        let clock = TestClock()
+        let limiter = Self.limiter(clock)
+        let tracker = Tracker()
+        try await limiter.run {
+            tracker.begin(at: clock.now())
+            clock.advance(.milliseconds(400))   // the request takes 400 ms
+            tracker.end()
+        }
+        try await limiter.run { tracker.begin(at: clock.now()); tracker.end() }
+        #expect(clock.sleeps == [.milliseconds(200)])
+        #expect(tracker.starts.map(TestClock.milliseconds) == [0, 600])
+    }
+
+    @Test func aLongSleepWaitsUntilTheClockPassesItsEnd() async throws {
+        let clock = TestClock()
+        let woke = Task { try await clock.sleep(.seconds(3_600)) }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while clock.parkedCount == 0 {
+            try #require(ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        clock.advance(.seconds(3_599))
+        #expect(clock.parkedCount == 1)
+        clock.advance(.seconds(1))
+        try await woke.value
+        #expect(clock.parkedCount == 0 && clock.sleeps.isEmpty)
+
+        let cancelled = Task { try await clock.sleep(.seconds(3_600)) }
+        cancelled.cancel()
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
 
     @Test func aBodyThatThrowsFreesTheLimiterAndStillCountsAsAStart() async throws {
