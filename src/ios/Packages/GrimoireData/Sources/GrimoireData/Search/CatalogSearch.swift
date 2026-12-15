@@ -4,6 +4,7 @@
 // web's print-aware filters and a representative print that is never special.
 import Foundation
 import GRDB
+import Synchronization
 
 /// The search filters: a set, rarities, colour identity letters (W, U, B, R, G, C), and card types.
 public struct CatalogSearchFilters: Sendable, Equatable {
@@ -35,6 +36,8 @@ public struct CatalogSearchPage: Sendable, Equatable {
 
 public final class CatalogSearch: Sendable {
     let catalog: CatalogStore
+    /// `typeOptions()`, once read.
+    let typeOptionsCache = Mutex<[String]?>(nil)
 
     public init(catalog: CatalogStore) {
         self.catalog = catalog
