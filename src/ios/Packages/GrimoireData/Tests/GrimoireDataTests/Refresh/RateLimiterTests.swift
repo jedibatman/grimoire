@@ -111,7 +111,7 @@ struct RateLimiterTests {
         try await limiter.run {}
         let cancelled = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try await limiter.run { Issue.record("a cancelled request ran") }
+            try await limiter.run { _ = Issue.record("a cancelled request ran") }
         }
         await #expect(throws: CancellationError.self) { try await cancelled.value }
         let tracker = Tracker()
