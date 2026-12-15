@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/Packages/GrimoireCollection/**",
     "src/ios/Packages/GrimoireData/Sources/GrimoireData/Search/**",
