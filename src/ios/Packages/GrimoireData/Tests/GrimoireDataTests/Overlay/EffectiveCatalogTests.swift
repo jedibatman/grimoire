@@ -2,6 +2,8 @@
 // overlay row overrides a print's prices, finishes, and images only when it is `present`
 // and fetched after the catalog's source date; identity always comes from the catalog.
 import Foundation
+import GRDB
+import Synchronization
 import Testing
 @testable import GrimoireData
 
@@ -181,7 +183,7 @@ struct EffectiveCatalogTests {
         let effective = EffectiveCatalog(catalog: fixture.catalog, user: fixture.user)
         let ids = Set(OverlayFixture.bulk)
         #expect(ids.count == 1_200)
-        #expect(ids.count > 2 * EffectiveCatalog.chunkSize)
+        #expect(ids.count > 2 * EffectiveCatalog.defaultChunkSize)
 
         let prints = try await effective.prints(ids: ids.union([OverlayFixture.absent]))
         #expect(prints.count == 1_200)
@@ -238,5 +240,70 @@ struct EffectiveCatalogTests {
         #expect(try await effective.prints(ids: [OverlayFixture.priced]).isEmpty)
         #expect(try await effective.prints(oracleID: OverlayFixture.emberOracle).isEmpty)
         #expect(try await effective.existingPrintIDs(among: [OverlayFixture.priced]).isEmpty)
+    }
+
+    /// The SQL of every statement a traced connection runs.
+    private final class StatementLog: Sendable {
+        private let lines = Mutex<[String]>([])
+        var all: [String] { lines.withLock { $0 } }
+
+        /// Traces `reader`'s connection (a single-connection queue) from now on.
+        static func tracing(_ reader: any DatabaseReader) async throws -> StatementLog {
+            let log = StatementLog()
+            try await reader.read { db in
+                db.trace(options: .statement) { event in
+                    if case let .statement(statement) = event { log.append(statement.sql) }
+                }
+            }
+            return log
+        }
+
+        private func append(_ sql: String) { lines.withLock { $0.append(sql) } }
+    }
+
+    @Test func aSmallChunkSizeSplitsBothReadsAndStillReturnsEachPrintOnce() async throws {
+        let fixture = try OverlayFixture()
+        let ids = Array(OverlayFixture.bulk.prefix(20))
+        try await fixture.user.writer.write { db in
+            for id in ids {
+                try db.execute(
+                    sql: """
+                        INSERT INTO catalog_print_overlay (print_id, status, fetched_at, has_nonfoil, has_foil, has_etched, price_usd)
+                        VALUES (?, 'present', ?, 1, 0, 0, '0.05')
+                        """,
+                    arguments: [id.uuidString.lowercased(), Self.afterSource])
+            }
+        }
+        let catalogLog = try await StatementLog.tracing(fixture.catalog.database)
+        let userLog = try await StatementLog.tracing(fixture.user.writer)
+        let effective = EffectiveCatalog(catalog: fixture.catalog, user: fixture.user, chunkSize: 7)
+
+        let prints = try await effective.prints(ids: Set(ids))
+        #expect(prints.count == 20)
+        #expect(Set(prints.keys) == Set(ids))
+        #expect(prints.values.allSatisfy { $0.prices.usd == Self.decimal("0.05") })
+        // 20 ids at 7 a statement: 7, 7, and 6.
+        let printReads = catalogLog.all.filter { $0.contains("FROM prints p") && $0.contains("WHERE p.id IN") }
+        let overlayReads = userLog.all.filter { $0.contains("FROM catalog_print_overlay WHERE print_id IN") }
+        #expect(printReads.map { $0.count { $0 == "?" } } == [7, 7, 6])
+        #expect(overlayReads.map { $0.count { $0 == "?" } } == [7, 7, 6])
+    }
+
+    @Test func anUnreadableSourceDateLetsEveryOverlayApplyAndDatesBasePricesTheDistantPast() async throws {
+        let fixture = try OverlayFixture(sourceUpdatedAt: "not a date")
+        // Fetched before the usual source date, so only the fallback makes it apply.
+        try await fixture.addPresent(
+            OverlayFixture.priced, fetchedAt: Self.beforeSource, finishes: (0, 1, 0), prices: ["7.00", nil, nil, nil, nil, nil])
+        let effective = EffectiveCatalog(catalog: fixture.catalog, user: fixture.user)
+        let fetched = try #require(Timestamp.date(from: Self.beforeSource))
+
+        let refreshed = try #require(try await effective.print(id: OverlayFixture.priced))
+        #expect(refreshed.refreshState == .refreshed(at: fetched))
+        #expect(refreshed.prices.usd == Self.decimal("7.00"))
+        #expect(refreshed.pricesAsOf == fetched)
+
+        let unrefreshed = try #require(try await effective.print(id: OverlayFixture.foilOnly))
+        #expect(unrefreshed.refreshState == .base)
+        #expect(unrefreshed.pricesAsOf == .distantPast)
     }
 }

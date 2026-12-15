@@ -30,7 +30,8 @@ struct OverlayFixture {
     let catalog: CatalogStore
     let user: UserDatabase
 
-    init() throws {
+    /// `sourceUpdatedAt` replaces the manifest's source date, for example with unreadable text.
+    init(sourceUpdatedAt: String = OverlayFixture.sourceUpdatedAt) throws {
         folder = try TemporaryFolder()
         let databaseURL = folder.url.appending(path: "catalog.sqlite")
         let manifestURL = folder.url.appending(path: "catalog-manifest.json")
@@ -55,7 +56,7 @@ struct OverlayFixture {
                 "generated_at": "2026-12-04T17:54:50Z",
                 "manifest_sha256": "\(String(repeating: "d", count: 64))",
                 "sets_sha256": "\(String(repeating: "e", count: 64))",
-                "source_updated_at": "\(Self.sourceUpdatedAt)",
+                "source_updated_at": "\(sourceUpdatedAt)",
                 "symbology_sha256": "\(String(repeating: "f", count: 64))"
               },
               "sqlite_version": "3.53.0"

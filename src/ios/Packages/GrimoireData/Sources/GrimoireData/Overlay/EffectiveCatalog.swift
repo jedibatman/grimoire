@@ -64,18 +64,26 @@ public struct EffectivePrint: Sendable, Equatable, Identifiable {
 }
 
 public final class EffectiveCatalog: Sendable {
-    /// How many ids one `IN (…)` read binds.
-    static let chunkSize = 500
+    /// How many ids one `IN (…)` read binds, unless a test sets another.
+    static let defaultChunkSize = 500
 
     public let catalog: CatalogStore?
     private let user: UserDatabase?
     /// The catalog's `seed.source_updated_at`; the distant past when it cannot be read.
     private let sourceDate: Date
+    private let chunkSize: Int
 
     /// A nil catalog resolves every print to nil; a nil user database gives the bundled values.
-    public init(catalog: CatalogStore?, user: UserDatabase?) {
+    public convenience init(catalog: CatalogStore?, user: UserDatabase?) {
+        self.init(catalog: catalog, user: user, chunkSize: Self.defaultChunkSize)
+    }
+
+    /// Reads `chunkSize` ids per statement; tests use a small size to see the reads split.
+    init(catalog: CatalogStore?, user: UserDatabase?, chunkSize: Int) {
+        precondition(chunkSize > 0)
         self.catalog = catalog
         self.user = user
+        self.chunkSize = chunkSize
         sourceDate = catalog.flatMap { Timestamp.date(from: $0.manifest.seed.sourceUpdatedAt) } ?? .distantPast
     }
 
@@ -96,10 +104,10 @@ public final class EffectiveCatalog: Sendable {
     public func prints(ids: Set<UUID>) async throws -> [UUID: EffectivePrint] {
         guard let catalog, !ids.isEmpty else { return [:] }
         let texts = ids.map(Self.text)
-        let bases = try await catalog.database.read { db in
+        let bases = try await catalog.database.read { [chunkSize] db in
             var bases: [CatalogPrint] = []
-            for start in stride(from: 0, to: texts.count, by: Self.chunkSize) {
-                let chunk = Array(texts[start..<min(start + Self.chunkSize, texts.count)])
+            for start in stride(from: 0, to: texts.count, by: chunkSize) {
+                let chunk = Array(texts[start..<min(start + chunkSize, texts.count)])
                 let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
                 bases += try Row.fetchAll(
                     db, sql: "\(Self.printSelect) WHERE p.id IN (\(placeholders))", arguments: StatementArguments(chunk)
@@ -122,8 +130,8 @@ public final class EffectiveCatalog: Sendable {
         var overlays: [UUID: PrintOverlay] = [:]
         if let user {
             let texts = bases.map { Self.text($0.id) }
-            overlays = try await user.writer.read { db in
-                try PrintOverlay.fetch(db, ids: texts, chunkSize: Self.chunkSize)
+            overlays = try await user.writer.read { [chunkSize] db in
+                try PrintOverlay.fetch(db, ids: texts, chunkSize: chunkSize)
             }
         }
         return bases.map { EffectivePrint(base: $0, overlay: overlays[$0.id], sourceDate: sourceDate) }
