@@ -1,0 +1,117 @@
+// Choose Printing (change add-ios-catalog-and-collection, Decisions 13 and 19): the catalog
+// searched by the group's stored name, which the reader may change, listing the prints of the
+// best-matching cards with their set, release date, and finishes. Choosing a print hands it
+// back and closes the sheet; the caller decides whether that saves at once (group detail) or
+// fills the edit form.
+import GrimoireData
+import SwiftUI
+
+struct ChoosePrintingSheet: View {
+    /// The most cards whose prints the sheet lists.
+    static let cardLimit = 5
+
+    private struct CardPrints: Identifiable {
+        var id: UUID { oracleID }
+        let oracleID: UUID
+        let name: String
+        let prints: [EffectivePrint]
+    }
+
+    let appModel: AppModel
+    let onChoose: (EffectivePrint) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var cards: [CardPrints] = []
+    @State private var searched = false
+
+    init(appModel: AppModel, name: String, onChoose: @escaping (EffectivePrint) -> Void) {
+        self.appModel = appModel
+        self.onChoose = onChoose
+        _text = State(initialValue: name)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(cards) { card in
+                    Section(card.name) {
+                        ForEach(card.prints) { print in
+                            Button {
+                                onChoose(print)
+                                dismiss()
+                            } label: {
+                                row(print)
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if searched, cards.isEmpty {
+                    ContentUnavailableView {
+                        Label(CatalogSearchModel.noResultsTitle, systemImage: "magnifyingglass")
+                    }
+                }
+            }
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: CatalogSearchView.prompt)
+            .navigationTitle(GroupDetailView.choosePrinting)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .task(id: text) {
+                // The stored name searches at once; a change settles first.
+                if searched {
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                }
+                await search(text)
+            }
+        }
+    }
+
+    private func row(_ print: EffectivePrint) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            Text(print.base.title)
+                .font(.typeHeadline)
+                .foregroundStyle(Color.grimoire.textStrong)
+            Text(print.base.setName)
+                .font(.typeSmall)
+                .foregroundStyle(Color.grimoire.text)
+            Text(([Self.releaseText(print.base)].compactMap(\.self) + [print.availableFinishes.map(\.label).joined(separator: ", ")])
+                .filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.typeCaption)
+                .foregroundStyle(Color.grimoire.muted)
+        }
+        .frame(maxWidth: .infinity, minHeight: Size.controlHeight, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The release date in the medium style of en-US (`Jul 16, 2010`); nil without one.
+    private static func releaseText(_ print: CatalogPrint) -> String? {
+        guard let text = print.releasedAt, let date = try? Date("\(text)T00:00:00Z", strategy: .iso8601) else { return nil }
+        return date.formatted(CardDetailModel.dateStyle(timeZone: TimeZone(identifier: "UTC")!))
+    }
+
+    private func search(_ text: String) async {
+        defer { searched = true }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count >= CatalogSearchModel.minLength,
+              let catalogSearch = appModel.catalogSearch, let effective = appModel.effectiveCatalog,
+              let page = try? await catalogSearch.search(text: trimmed, filters: CatalogSearchFilters(), limit: Self.cardLimit)
+        else {
+            cards = []
+            return
+        }
+        var found: [CardPrints] = []
+        for row in page.rows {
+            guard let prints = try? await effective.prints(oracleID: row.oracleID), !prints.isEmpty else { continue }
+            found.append(CardPrints(oracleID: row.oracleID, name: row.name, prints: prints))
+        }
+        guard !Task.isCancelled else { return }
+        cards = found
+    }
+}

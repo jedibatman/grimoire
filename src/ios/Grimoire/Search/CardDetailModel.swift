@@ -245,7 +245,7 @@ final class CardDetailModel {
 
     /// `{SET} #{number}`.
     static func printTitle(_ print: CatalogPrint) -> String {
-        "\(TextCase.upper(print.setCode)) #\(print.collectorNumber)"
+        print.title
     }
 
     /// `{name} ({SET} #{number})`, as the add and Undo notices name a print.
@@ -277,57 +277,24 @@ final class CardDetailModel {
 
     /// Adds `count` copies of `print` from the full form and raises a toast without Undo (the
     /// form offers none, as the web's). A refused or failed add raises "Couldn't add …" instead.
-    /// Answers whether the copies were saved.
+    /// Answers whether the copies were saved. Quick Add's Full Form adds with source
+    /// `quick_add`; card detail, wherever it was opened from, with source `search`.
     func addToCollection(print: EffectivePrint, finish: Finish, condition: Condition, notes: String, count: Int) async -> Bool {
         guard let collection = appModel.collection else { return false }
+        let fromQuickAdd = source == .quickAdd
         let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = AddCopiesRequest(
             identity: .print(print.id), finish: .exactly(finish), condition: condition,
-            notes: trimmed.isEmpty ? nil : trimmed, count: count, source: .search)
+            notes: trimmed.isEmpty ? nil : trimmed, count: count, source: fromQuickAdd ? .quickAdd : .search)
         guard let result = try? await collection.add(request) else {
             appModel.toasts.show(Self.addFailedMessage(print.base), key: Self.addToCollectionToastKey)
             return false
         }
-        appModel.record(CopyAdded(source: .search, count: count, result: result, condition: condition))
+        appModel.record(CopyAdded(source: fromQuickAdd ? .quickAdd : .search, count: count, result: result, condition: condition))
         appModel.toasts.show(
             Self.addedMessage(count: count, print: print.base, owned: result.printCopyCount ?? count),
             key: Self.addToCollectionToastKey)
         await loadOwnedCounts()
         return true
-    }
-}
-
-extension CopyAdded {
-    /// The event for an add that committed.
-    init(source: Source, count: Int, result: AddCopiesResult, condition: GrimoireData.Condition) {
-        self.init(
-            source: source, count: count, finish: Finish(rawValue: result.finish.rawValue) ?? .nonfoil,
-            condition: Condition(rawValue: condition.rawValue) ?? .nearMint, finishFellBack: result.finishFellBack)
-    }
-}
-
-extension Finish {
-    /// "Nonfoil", "Foil", "Etched", or "Unknown".
-    var label: String {
-        switch self {
-        case .nonfoil: "Nonfoil"
-        case .foil: "Foil"
-        case .etched: "Etched"
-        case .unknown: "Unknown"
-        }
-    }
-}
-
-extension Condition {
-    /// The condition's label: "Mint", "Near Mint", and so on.
-    var label: String {
-        switch self {
-        case .mint: "Mint"
-        case .nearMint: "Near Mint"
-        case .lightPlayed: "Light Played"
-        case .moderatelyPlayed: "Moderately Played"
-        case .heavilyPlayed: "Heavily Played"
-        case .damaged: "Damaged"
-        }
     }
 }

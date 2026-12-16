@@ -1,0 +1,228 @@
+// Group detail's model (change add-ios-catalog-and-collection, task 11.2, Decisions 13, 14, 16,
+// and 18, and the Event Table): a group edit records one copy_edited with scope `group`,
+// `quantity_delta`, and the changed flags; a copy edit records scope `copy`; a confirmed delete
+// records one copy_deleted with `copy_count`, and a cancelled one records nothing; Add One More
+// is unavailable on `unknown`-finish, no-print, and not-in-catalog MTG groups, and elsewhere adds
+// one copy with a toast whose Undo removes it; a refused change shows its toast without an
+// action. The edit form's draft keeps a finish the print no longer offers from being saved.
+import Foundation
+import GRDB
+import GrimoireCollection
+import GrimoireData
+import GrimoireEvents
+import Testing
+
+@testable import Grimoire
+
+@MainActor
+struct GroupDetailModelTests {
+    let fixture: SearchModelFixture
+    let appModel: AppModel
+    let collection: CollectionService
+    let user: UserDatabase
+
+    init() throws {
+        fixture = try SearchModelFixture()
+        appModel = try fixture.appModel()
+        collection = try #require(appModel.collection)
+        user = try #require(appModel.userDatabase)
+    }
+
+    /// Adds `count` copies of `printID` and answers a loaded model for their group.
+    private func group(
+        _ printID: UUID, count: Int, finish: FinishChoice = .printDefault
+    ) async throws -> GroupDetailModel {
+        let result = try await collection.add(AddCopiesRequest(
+            identity: .print(printID), finish: finish, count: count, source: .search))
+        let model = GroupDetailModel(appModel: appModel, copyID: result.group.representativeID)
+        await model.load()
+        #expect(model.group?.copyCount == count)
+        return model
+    }
+
+    /// Stores one copy as written, outside the add path, and answers a loaded model for it.
+    private func stored(printID: UUID?, finish: Finish = .nonfoil) async throws -> GroupDetailModel {
+        let date = Date(timeIntervalSince1970: 1_796_724_900)
+        let copy = Copy(
+            id: UUID(), name: "Ember Spark", setCode: "tsb", collectorNumber: "7", catalogPrintID: printID,
+            finish: finish, notes: nil, insertedAt: date, updatedAt: date)
+        try await user.writer.write { db in try copy.insert(db) }
+        let model = GroupDetailModel(appModel: appModel, copyID: copy.id)
+        await model.load()
+        return model
+    }
+
+    // MARK: Edits
+
+    @Test func aGroupEditRecordsOneCopyEditedWithTheDeltaAndTheChangedFlags() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 2)
+        let saved = await model.saveGroup(GroupChanges(condition: .lightPlayed, notes: .some("binder"), copies: 3))
+        #expect(saved)
+        #expect(model.group?.copyCount == 3)
+        #expect(model.group?.condition == .lightPlayed)
+
+        let events = try await fixture.events(named: "copy_edited")
+        #expect(events.count == 1)
+        let event = try #require(events.first)
+        #expect(event["scope"] as? String == "group")
+        #expect(event["source"] as? String == "collection")
+        #expect(event["copy_count"] as? Int == 3)
+        #expect(event["quantity_delta"] as? Int == 1)
+        #expect(event["print_changed"] as? Bool == false)
+        #expect(event["finish_changed"] as? Bool == false)
+        #expect(event["condition_changed"] as? Bool == true)
+        #expect(event["notes_changed"] as? Bool == true)
+    }
+
+    @Test func aNewPrintThatLacksTheFinishChangesBothFlags() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 3, finish: .exactly(.foil))
+        #expect(await model.choosePrinting(SearchModelFixture.emberEUR))
+        #expect(model.group?.catalogPrintID == SearchModelFixture.emberEUR)
+        #expect(model.group?.finish == .nonfoil)
+        let event = try #require(try await fixture.events(named: "copy_edited").first)
+        #expect(event["quantity_delta"] as? Int == 0)
+        #expect(event["print_changed"] as? Bool == true)
+        #expect(event["finish_changed"] as? Bool == true)
+        #expect(event["condition_changed"] as? Bool == false)
+        #expect(event["notes_changed"] as? Bool == false)
+    }
+
+    @Test func aCopyEditRecordsScopeCopyAndLeavesTheRestOfTheGroup() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 3)
+        let addressed = try #require(model.group?.representativeID)
+        // Editing the addressed copy itself: the screen goes on showing the two left behind.
+        #expect(await model.saveCopy(addressed, CopyChanges(condition: .lightPlayed)))
+        #expect(model.group?.copyCount == 2)
+        #expect(model.group?.condition == .nearMint)
+        #expect(model.group?.copies.contains { $0.id == addressed } == false)
+
+        let event = try #require(try await fixture.events(named: "copy_edited").first)
+        #expect(event["scope"] as? String == "copy")
+        #expect(event["copy_count"] as? Int == 1)
+        #expect(event["quantity_delta"] as? Int == 0)
+        #expect(event["condition_changed"] as? Bool == true)
+        #expect(event["notes_changed"] as? Bool == false)
+    }
+
+    @Test func aRefusedEditShowsItsToastAndRecordsNothing() async throws {
+        let model = try await group(SearchModelFixture.emberEUR, count: 1)
+        #expect(await model.saveGroup(GroupChanges(finish: .foil)) == false)
+        let toast = try #require(appModel.toasts.current)
+        #expect(toast.message == "Couldn't save the changes to Ember Spark. Try again.")
+        #expect(toast.action == nil)
+        #expect(try await fixture.events(named: "copy_edited").isEmpty)
+        #expect(model.group?.finish == .nonfoil)
+    }
+
+    // MARK: Deletes
+
+    @Test func aConfirmedGroupDeleteRecordsOneCopyDeletedWithItsCount() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 2)
+        model.requestDeleteGroup()
+        #expect(model.deleteTitle == "Delete 2 Copies Of Ember Spark?")
+        #expect(model.deleteMessage == "This removes them from your collection. It can't be undone.")
+        #expect(await model.confirmDelete())
+        #expect(model.gone)
+        #expect(try await Fixture.copies(user).isEmpty)
+
+        let events = try await fixture.events(named: "copy_deleted")
+        #expect(events.count == 1)
+        #expect(events.first?["scope"] as? String == "group")
+        #expect(events.first?["source"] as? String == "collection")
+        #expect(events.first?["copy_count"] as? Int == 2)
+    }
+
+    @Test func aCancelledDeleteRecordsNothing() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 1)
+        model.requestDeleteGroup()
+        #expect(model.deleteTitle == "Delete 1 Copy Of Ember Spark?")
+        #expect(model.deleteMessage == "This removes it from your collection. It can't be undone.")
+        model.cancelDelete()
+        #expect(model.deleteTitle == nil)
+        #expect(await model.confirmDelete() == false)
+        #expect(try await Fixture.copies(user).count == 1)
+        #expect(try await fixture.events(named: "copy_deleted").isEmpty)
+    }
+
+    @Test func aCopyDeleteAsksAboutThisCopyAndRecordsScopeCopy() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 3)
+        let copy = try #require(model.group?.copies.last)
+        model.requestDeleteCopy(copy.id)
+        #expect(model.deleteTitle == "Delete This Copy?")
+        #expect(model.deleteMessage == "This removes it from your collection. It can't be undone.")
+        #expect(await model.confirmDelete())
+        #expect(model.group?.copyCount == 2)
+        #expect(model.gone == false)
+        let event = try #require(try await fixture.events(named: "copy_deleted").first)
+        #expect(event["scope"] as? String == "copy")
+        #expect(event["copy_count"] as? Int == 1)
+    }
+
+    // MARK: Add One More
+
+    @Test func addOneMoreIsUnavailableOnTheThreeHiddenKindsOfGroup() async throws {
+        #expect(try await stored(printID: SearchModelFixture.emberNew, finish: .unknown).canAddOneMore == false)
+        #expect(try await stored(printID: nil).canAddOneMore == false)
+        #expect(try await stored(printID: UUID()).canAddOneMore == false)
+        #expect(try await stored(printID: SearchModelFixture.emberNew).canAddOneMore)
+    }
+
+    @Test func addOneMoreAddsOneCopyWithAToastWhoseUndoRemovesIt() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 2)
+        await model.addOneMore()
+        #expect(try await Fixture.copies(user).count == 3)
+        let toast = try #require(appModel.toasts.current)
+        #expect(toast.message == "Added 1 Ember Spark (TSB #7). This group now has 3.")
+        #expect(toast.action?.title == "Undo")
+        let added = try #require(try await fixture.events(named: "copy_added").first)
+        #expect(added["source"] as? String == "collection")
+        #expect(added["count"] as? Int == 1)
+
+        appModel.toasts.performAction()
+        try await waitUntil { appModel.toasts.current?.message.hasPrefix("Removed") == true }
+        #expect(appModel.toasts.current?.message == "Removed the copy of Ember Spark (TSB #7).")
+        #expect(try await Fixture.copies(user).count == 2)
+        let undo = try #require(try await fixture.events(named: "undo").first)
+        #expect(undo["source"] as? String == "collection")
+        #expect(undo["removed"] as? Int == 1)
+    }
+
+    // MARK: The edit form
+
+    @Test func aFinishThePrintNoLongerOffersMustBeChanged() async throws {
+        let model = try await stored(printID: SearchModelFixture.emberEUR, finish: .foil)
+        let group = try #require(model.group)
+        var draft = EditDraft(group: group)
+        #expect(draft.finish == nil)
+        #expect(draft.finishNotice == "TSA #146 no longer has a Foil finish. Choose another finish.")
+        #expect(draft.finishOptions == [.nonfoil])
+        #expect(draft.canSave == false)
+        draft.finish = .nonfoil
+        #expect(draft.canSave)
+        #expect(draft.groupChanges(from: group) == GroupChanges(finish: .nonfoil))
+    }
+
+    @Test func aGroupWithNoPrintingCannotSaveUntilOneIsChosen() async throws {
+        let model = try await stored(printID: nil)
+        let group = try #require(model.group)
+        var draft = EditDraft(group: group)
+        draft.condition = .damaged
+        #expect(draft.canSave == false)
+        let print = try #require(try await appModel.effectiveCatalog?.print(id: SearchModelFixture.emberNew))
+        draft.choose(print)
+        #expect(draft.canSave)
+        #expect(draft.finish == .nonfoil)
+        #expect(draft.groupChanges(from: group) == GroupChanges(printID: SearchModelFixture.emberNew, condition: .damaged))
+    }
+
+    @Test func aPrintNotInThisCatalogKeepsItsFinish() async throws {
+        let model = try await stored(printID: UUID(), finish: .foil)
+        let group = try #require(model.group)
+        var draft = EditDraft(group: group)
+        #expect(draft.finishOptions == [.foil])
+        draft.notes = "  "
+        draft.copies = 2
+        #expect(draft.canSave)
+        #expect(draft.groupChanges(from: group) == GroupChanges(copies: 2))
+    }
+}
