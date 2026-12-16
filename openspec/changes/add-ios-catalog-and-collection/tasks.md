@@ -85,8 +85,8 @@ Review tier: T3 (destructive writes). Produces `CollectionService`'s mutations, 
 
 Review tier: T2 (event schema).
 
-- [ ] 8.1 `src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/CollectionEventsTests.swift`, failing first, then `src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/CollectionEvents.swift` with the nine events of the design's Event Table (the `catalog_search` struct is `CatalogSearched`), each struct carrying its `// payload: <keys>` comment. Cases: each event's name and encoded payload keys equal the table's; every token enum's cases equal the table's token list; `copy_edited`'s eight keys fit the 8-key limit and every payload encodes under 512 bytes at its largest values
-- [ ] 8.2 Evidence: `node --test scripts/ios/event-contract.test.mjs` and `pnpm ios:test` pass
+- [x] 8.1 `src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/CollectionEventsTests.swift`, failing first, then `src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/CollectionEvents.swift` with the nine events of the design's Event Table (the `catalog_search` struct is `CatalogSearched`), each struct carrying its `// payload: <keys>` comment. Cases: each event's name and encoded payload keys equal the table's; every token enum's cases equal the table's token list; `copy_edited`'s eight keys fit the 8-key limit and every payload encodes under 512 bytes at its largest values
+- [x] 8.2 Evidence: `node --test scripts/ios/event-contract.test.mjs` and `pnpm ios:test` pass
 
 ## 9. App Wiring, Toasts, And Settings
 
