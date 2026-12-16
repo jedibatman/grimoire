@@ -353,7 +353,7 @@ struct CatalogRefresherTests {
         let row = try #require(overlay[harness.collection[0]])
         #expect(row.status == "present" && row.fetchedAt == harness.at(0))
         #expect(row.values == ["1", "0", "0", "1.40", nil, nil, nil, nil, nil, "highres_scan",
-                               "https://cards.example.test/normal/front/\(harness.collection[0].uuidString.lowercased()).jpg?1", nil])
+                               "https://cards.scryfall.io/normal/front/\(harness.collection[0].uuidString.lowercased()).jpg?1", nil])
         let effective = try #require(try await EffectiveCatalog(catalog: harness.fixture.catalog, user: user).print(id: harness.collection[0]))
         #expect(effective.prices.usd == Decimal(string: "1.40"))
         #expect(effective.refreshState == .refreshed(at: Clock.start))
@@ -1143,6 +1143,12 @@ struct CatalogRefresherTests {
         #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
         #expect(configuration.timeoutIntervalForRequest == 30)
         #expect(configuration.urlCredentialStorage == nil)
+    }
+
+    @Test func theURLSessionTransportAsksForEnglishOnEveryRequest() {
+        let headers = URLSessionScryfallTransport().session.configuration.httpAdditionalHeaders
+        #expect(headers?["Accept-Language"] as? String == "en")
+        #expect(headers?.count == 1)
     }
 
     @Test func theSystemNetworkStatusAnswersAndItsChangeStreamsEnd() async {

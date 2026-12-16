@@ -11,6 +11,7 @@ struct ScryfallCard: Sendable, Equatable {
     let hasNonfoil: Bool, hasFoil: Bool, hasEtched: Bool
     let imageStatus: String?
     /// `image_uris.normal`, else the first face's; the second face's when faces carry images.
+    /// A link that is not `https` on `cards.scryfall.io` is nil.
     let imageFront: String?, imageBack: String?
 
     static let priceKeys = ["usd", "usd_foil", "usd_etched", "eur", "eur_foil", "tix"]
@@ -35,7 +36,10 @@ struct ScryfallCard: Sendable, Equatable {
         imageStatus = json["image_status"] as? String
         let faces = (json["card_faces"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
         func normal(_ object: [String: Any]?) -> String? {
-            (object?["image_uris"] as? [String: Any])?["normal"] as? String
+            guard let text = (object?["image_uris"] as? [String: Any])?["normal"] as? String,
+                  let url = URL(string: text), CardImageCache.isScryfallImage(url)
+            else { return nil }
+            return text
         }
         imageFront = normal(json) ?? normal(faces.first)
         imageBack = faces.count > 1 ? normal(faces[1]) : nil

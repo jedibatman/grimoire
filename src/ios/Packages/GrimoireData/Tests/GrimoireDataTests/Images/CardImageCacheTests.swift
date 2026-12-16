@@ -160,6 +160,20 @@ struct CardImageCacheTests {
         #expect(try Self.modified(h.file(url)) == h.clock.now())
     }
 
+    @Test func aURLThatIsNotHTTPSOnCardsScryfallIOIsNeverRequested() async throws {
+        let h = try Harness()
+        for text in [
+            "http://cards.scryfall.io/normal/front/0/0/1.jpg?1562",
+            "https://images.example.test/normal/front/0/0/1.jpg?1562",
+            "https://cards.scryfall.io.example.test/normal/front/0/0/1.jpg",
+            "file:///normal/front/0/0/1.jpg",
+        ] {
+            #expect(await h.cache.data(for: try #require(URL(string: text))) == nil)
+        }
+        #expect(h.transport.requests.isEmpty)
+        #expect(try h.folder.fileNames().isEmpty)
+    }
+
     @Test func aSecondReadComesFromTheFileWithNoRequest() async throws {
         let h = try Harness()
         let url = Self.image(1)

@@ -42,9 +42,9 @@ enum ScryfallFixtures {
               "finishes": ["nonfoil", "foil"],
               "image_status": "highres_scan",
               "image_uris": {
-                "small": "https://cards.example.test/small/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001",
-                "normal": "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001",
-                "large": "https://cards.example.test/large/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001"
+                "small": "https://cards.scryfall.io/small/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001",
+                "normal": "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001",
+                "large": "https://cards.scryfall.io/large/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001"
               },
               "prices": { "usd": "0.25", "usd_foil": "1.10", "usd_etched": null, "eur": "0.20", "eur_foil": "0.95", "tix": "0.03" }
             },
@@ -59,12 +59,12 @@ enum ScryfallFixtures {
                 {
                   "object": "card_face",
                   "name": "Lantern Moth",
-                  "image_uris": { "normal": "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002" }
+                  "image_uris": { "normal": "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002" }
                 },
                 {
                   "object": "card_face",
                   "name": "Ashen Wing",
-                  "image_uris": { "normal": "https://cards.example.test/normal/back/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002" }
+                  "image_uris": { "normal": "https://cards.scryfall.io/normal/back/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002" }
                 }
               ],
               "prices": { "usd": "3.40", "usd_foil": null, "usd_etched": null, "eur": "2.80", "eur_foil": null, "tix": null }
@@ -85,7 +85,7 @@ enum ScryfallFixtures {
               "layout": "normal",
               "finishes": ["foil"],
               "image_status": "highres_scan",
-              "image_uris": { "normal": "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000004.jpg?1700000004" },
+              "image_uris": { "normal": "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000004.jpg?1700000004" },
               "prices": { "usd": null, "usd_foil": "4.10", "usd_etched": null, "eur": null, "eur_foil": "3.75", "tix": null }
             },
             {
@@ -95,7 +95,7 @@ enum ScryfallFixtures {
               "layout": "normal",
               "finishes": ["nonfoil", "etched"],
               "image_status": "highres_scan",
-              "image_uris": { "normal": "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000005.jpg?1700000005" },
+              "image_uris": { "normal": "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000005.jpg?1700000005" },
               "prices": { "usd": "1.2.3", "usd_foil": "-0.50", "usd_etched": "7.00", "eur": "1e2", "eur_foil": " 2.00", "tix": "0.1x" }
             },
             {
@@ -134,7 +134,7 @@ enum ScryfallFixtures {
             return """
                 {"object":"card","id":"\(text)","name":"Invented \(text.suffix(4))","finishes":["nonfoil"],\
                 "image_status":"highres_scan",\
-                "image_uris":{"normal":"https://cards.example.test/normal/front/\(text).jpg?1"},\
+                "image_uris":{"normal":"https://cards.scryfall.io/normal/front/\(text).jpg?1"},\
                 "prices":{"usd":"\(usd)","usd_foil":null,"usd_etched":null,"eur":null,"eur_foil":null,"tix":null}}
                 """
         }

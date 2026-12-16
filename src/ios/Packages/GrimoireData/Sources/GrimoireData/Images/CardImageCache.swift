@@ -54,8 +54,10 @@ public actor CardImageCache {
         self.now = now
     }
 
-    /// The image from the cache, else downloaded and stored; nil when it cannot be had now.
+    /// The image from the cache, else downloaded and stored; nil when it cannot be had now,
+    /// and at once, with no request, for a URL that is not `https` on `cards.scryfall.io`.
     public func data(for url: URL) async -> Data? {
+        guard Self.isScryfallImage(url) else { return nil }
         if let data = cachedData(for: url) { return data }
         if isRememberedFailure(url) { return nil }
 
@@ -191,6 +193,11 @@ public actor CardImageCache {
         let current = now()
         failures = failures.filter { current.timeIntervalSince($0.value) < Self.failureMemory }
         failures[url] = current
+    }
+
+    /// Whether `url` is `https` on `cards.scryfall.io`, the one host card images come from.
+    static func isScryfallImage(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host() == "cards.scryfall.io"
     }
 
     /// A JPEG or PNG signature at the start of the body.

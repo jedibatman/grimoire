@@ -104,16 +104,45 @@ struct ScryfallClientTests {
         #expect(card.priceTexts == ["0.25", "1.10", nil, "0.20", "0.95", "0.03"])
         #expect((card.hasNonfoil, card.hasFoil, card.hasEtched) == (true, true, false))
         #expect(card.imageStatus == "highres_scan")
-        #expect(card.imageFront == "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001")
+        #expect(card.imageFront == "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000001.jpg?1700000001")
         #expect(card.imageBack == nil)
     }
 
     @Test func aDoubleFacedCardTakesItsFaceImagesFrontAndBack() async throws {
         let card = try #require(try await Self.collectionCards().cards[ScryfallFixtures.doubleFaced])
-        #expect(card.imageFront == "https://cards.example.test/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002")
-        #expect(card.imageBack == "https://cards.example.test/normal/back/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002")
+        #expect(card.imageFront == "https://cards.scryfall.io/normal/front/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002")
+        #expect(card.imageBack == "https://cards.scryfall.io/normal/back/5/c/5c1b2c3d-0000-4000-8000-000000000002.jpg?1700000002")
         #expect(card.imageStatus == "lowres")
         #expect(card.prices.usd == Decimal(string: "3.40"))
+    }
+
+    @Test func onlyHTTPSImageLinksOnCardsScryfallIOAreKept() throws {
+        func card(front: String, back: String) throws -> ScryfallCard {
+            try #require(ScryfallCard(json: [
+                "id": "5c1b2c3d-0000-4000-8000-000000000009",
+                "finishes": ["nonfoil"],
+                "prices": ["usd": "0.40"],
+                "card_faces": [["image_uris": ["normal": front]], ["image_uris": ["normal": back]]],
+            ]))
+        }
+        let kept = try card(front: "https://cards.scryfall.io/normal/front/a.jpg?1", back: "https://cards.scryfall.io/normal/back/a.jpg?1")
+        #expect(kept.imageFront == "https://cards.scryfall.io/normal/front/a.jpg?1")
+        #expect(kept.imageBack == "https://cards.scryfall.io/normal/back/a.jpg?1")
+
+        // Another host, plain http, a look-alike host, and text that is no URL: nil, and the card still parses.
+        for (front, back) in [
+            ("https://images.example.test/normal/front/a.jpg", "http://cards.scryfall.io/normal/back/a.jpg"),
+            ("https://cards.scryfall.io.example.test/a.jpg", "not a link"),
+        ] {
+            let refused = try card(front: front, back: back)
+            #expect(refused.imageFront == nil && refused.imageBack == nil)
+            #expect(refused.prices.usd == Decimal(string: "0.40") && refused.hasNonfoil)
+        }
+        let topLevel = try #require(ScryfallCard(json: [
+            "id": "5c1b2c3d-0000-4000-8000-000000000009",
+            "image_uris": ["normal": "https://images.example.test/normal/front/a.jpg"],
+        ]))
+        #expect(topLevel.imageFront == nil)
     }
 
     @Test func nullPricesAreNilAndAFoilOnlyCardOffersOnlyFoil() async throws {

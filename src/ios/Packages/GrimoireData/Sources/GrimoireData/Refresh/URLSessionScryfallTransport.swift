@@ -1,6 +1,7 @@
 // The app's one real way to Scryfall (change add-ios-catalog-and-collection, Decision 7): an
 // ephemeral URLSession that keeps no cookies, credentials, or response cache, with a
-// 30-second request timeout. The refresher and the image cache share one instance.
+// 30-second request timeout and `Accept-Language: en` on every request, in place of the
+// device's languages. The refresher and the image cache share one instance.
 import Foundation
 
 public struct URLSessionScryfallTransport: ScryfallTransport {
@@ -15,6 +16,7 @@ public struct URLSessionScryfallTransport: ScryfallTransport {
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30
+        configuration.httpAdditionalHeaders = ["Accept-Language": "en"]
         session = URLSession(configuration: configuration)
     }
 
