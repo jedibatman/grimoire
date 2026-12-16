@@ -20,13 +20,16 @@ final class AddOneModel {
         self.appModel = appModel
     }
 
-    /// Adds one copy of `print`, records copy_added, and shows the Add One toast with Undo.
-    /// Answers whether the copy was saved.
+    /// Adds one copy of `print`, records copy_added, and shows the Add One toast with Undo; a
+    /// refused or failed add shows "Couldn't add …" without an action in its place. Answers
+    /// whether the copy was saved.
     @discardableResult
     func addOne(_ print: EffectivePrint) async -> Bool {
-        guard let collection = appModel.collection,
-              let result = try? await collection.add(AddCopiesRequest(identity: .print(print.id), source: .search))
-        else { return false }
+        guard let collection = appModel.collection else { return false }
+        guard let result = try? await collection.add(AddCopiesRequest(identity: .print(print.id), source: .search)) else {
+            appModel.toasts.show(CardDetailModel.addFailedMessage(print.base), key: Self.toastKey)
+            return false
+        }
         appModel.record(CopyAdded(source: .search, count: 1, result: result, condition: .nearMint))
         let base = print.base
         let copyIDs = result.addedCopyIDs

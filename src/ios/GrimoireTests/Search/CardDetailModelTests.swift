@@ -3,7 +3,8 @@
 // price date, the oldest among the prints shown, with a warning past 7 days; the note for a
 // print Scryfall no longer lists; opening the card queues its prints for refresh, records the
 // view, and records one card_viewed; owned counts show nothing until known; and without the
-// user database the screen offers nothing to add. The clock is fixed.
+// user database the screen offers nothing to add; a failed add raises "Couldn't add …". The
+// clock is fixed.
 import Foundation
 import GRDB
 import GrimoireCollection
@@ -122,6 +123,8 @@ struct CardDetailModelTests {
         await model.open()
         await model.open()
         await model.refreshWork?.value
+        // The refresher starts its run after `refresh` returns; wait for the run's request.
+        try await waitUntil { transport.requests.contains { $0.httpMethod == "POST" } }
 
         let posts = transport.requests.filter { $0.httpMethod == "POST" }
         #expect(posts.count == 1)
@@ -198,6 +201,24 @@ struct CardDetailModelTests {
         #expect(added.first?["finish"] as? String == "foil")
         #expect(added.first?["condition"] as? String == "light_played")
         #expect(added.first?["finish_fell_back"] as? Bool == false)
+    }
+
+    @Test func aFailedAddToCollectionRaisesCouldntAddAndRecordsNoCopyAdded() async throws {
+        let appModel = try fixture.appModel()
+        let model = model(appModel)
+        await model.open()
+        try await fixture.user.writer.write { db in
+            try db.execute(sql: "CREATE TEMP TRIGGER refuse_insert BEFORE INSERT ON copies BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        }
+        let saved = await model.addToCollection(
+            print: try print(model, SearchModelFixture.emberNew), finish: .nonfoil, condition: .nearMint, notes: "", count: 2)
+        #expect(!saved)
+        let toast = try #require(appModel.toasts.current)
+        #expect(toast.message == "Couldn't add Ember Spark (TSB #7). Try again.")
+        #expect(toast.key == "add-to-collection")
+        #expect(toast.action == nil)
+        #expect(try await fixture.events(named: "copy_added").isEmpty)
+        #expect(try await Fixture.copies(fixture.user).isEmpty)
     }
 
     @Test func oracleTextKeepsInteriorBlankLinesAndDropsOuterOnes() {

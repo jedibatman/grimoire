@@ -238,6 +238,11 @@ final class CardDetailModel {
             + "You now own \(owned.formatted(.number.locale(Locale(identifier: "en_US"))))."
     }
 
+    /// "Couldn't add {name} ({SET} #{number}). Try again.", for an add refused or failed.
+    static func addFailedMessage(_ print: CatalogPrint) -> String {
+        "Couldn't add \(printLabel(print)). Try again."
+    }
+
     /// Oracle text without its leading and trailing blank lines; interior blank lines stay.
     static func trimmedOracleText(_ text: String?) -> String? {
         guard let text else { return nil }
@@ -250,14 +255,18 @@ final class CardDetailModel {
     // MARK: Add To Collection
 
     /// Adds `count` copies of `print` from the full form and raises a toast without Undo (the
-    /// form offers none, as the web's). Answers whether the copies were saved.
+    /// form offers none, as the web's). A refused or failed add raises "Couldn't add …" instead.
+    /// Answers whether the copies were saved.
     func addToCollection(print: EffectivePrint, finish: Finish, condition: Condition, notes: String, count: Int) async -> Bool {
         guard let collection = appModel.collection else { return false }
         let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = AddCopiesRequest(
             identity: .print(print.id), finish: .exactly(finish), condition: condition,
             notes: trimmed.isEmpty ? nil : trimmed, count: count, source: .search)
-        guard let result = try? await collection.add(request) else { return false }
+        guard let result = try? await collection.add(request) else {
+            appModel.toasts.show(Self.addFailedMessage(print.base), key: Self.addToCollectionToastKey)
+            return false
+        }
         appModel.record(CopyAdded(source: .search, count: count, result: result, condition: condition))
         appModel.toasts.show(
             Self.addedMessage(count: count, print: print.base, owned: result.printCopyCount ?? count),

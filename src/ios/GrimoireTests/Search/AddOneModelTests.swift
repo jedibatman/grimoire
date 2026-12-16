@@ -2,7 +2,8 @@
 // and 17, and the spec's "Phone Owned Counts And Add One" and "Phone Exact Add Undo"): one copy
 // in the print's default finish, Near Mint, with no notes; a toast with the web's sentence and
 // Undo under the key `add-one`, which a second Add One replaces; copy_added with source
-// `search`; and Undo, which reports each of its four outcomes and records `undo`.
+// `search`; Undo, which reports each of its four outcomes and records `undo`; and a failed add,
+// which raises "Couldn't add …" in place of the toast and records nothing.
 import Foundation
 import GRDB
 import GrimoireCollection
@@ -129,5 +130,19 @@ struct AddOneModelTests {
         #expect(undos.map { $0["removed"] as? Int } == [1, 0, 0])
         #expect(undos.map { $0["changed"] as? Int } == [0, 1, 0])
         #expect(undos.map { $0["missing"] as? Int } == [0, 0, 1])
+    }
+
+    @Test func aFailedAddReplacesTheToastWithCouldntAddAndRecordsNoCopyAdded() async throws {
+        _ = try await addOne(SearchModelFixture.emberNew)
+        try await user.writer.write { db in
+            try db.execute(sql: "CREATE TEMP TRIGGER refuse_insert BEFORE INSERT ON copies BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        }
+        let saved = await model.addOne(try await effectivePrint(SearchModelFixture.emberEUR))
+        #expect(!saved)
+        let toast = try #require(appModel.toasts.current)
+        #expect(toast.message == "Couldn't add Ember Spark (TSA #146). Try again.")
+        #expect(toast.key == "add-one")
+        #expect(toast.action == nil)
+        #expect(try await fixture.events(named: "copy_added").count == 1)
     }
 }
