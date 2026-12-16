@@ -1,10 +1,11 @@
-// Group detail's model (change add-ios-catalog-and-collection, Decisions 13, 14, 16, 17, and
-// 18): one group, addressed by one of its copies, with Edit Group, Edit Copy, Delete Group,
+// Group detail's model (change add-ios-catalog-and-collection, Decisions 8, 13, 14, 16, 17,
+// and 18): one group, addressed by one of its copies, with Edit Group, Edit Copy, Delete Group,
 // Delete Copy, Choose Printing, and Add One More. Each committed change records copy_edited,
 // copy_deleted, copy_added, or undo with source `collection`; a refused or failed one shows a
 // toast without an action and records nothing. Add One More's toast offers Undo until the
 // screen goes away. Edit Copy moves a copy out of the group; the screen goes on showing the
-// copies left behind.
+// copies left behind. Opening the group queues its print for a `view` refresh when this
+// catalog holds it.
 import Foundation
 import GrimoireCollection
 import GrimoireData
@@ -30,6 +31,9 @@ final class GroupDetailModel {
     /// The copy that addresses the group: the one the screen was opened for, or, once that copy
     /// leaves, another copy of the group.
     @ObservationIgnored private var addressedID: UUID
+    /// The refresh opening the group queued, so a test can await it.
+    @ObservationIgnored private(set) var refreshWork: Task<Void, Never>?
+    @ObservationIgnored private var opened = false
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let lookup: GroupLookup?
     private(set) var errorDetails: String?
@@ -46,6 +50,19 @@ final class GroupDetailModel {
         } else {
             lookup = nil
         }
+    }
+
+    /// Loads the group once, then queues its print for a `view` refresh when this catalog
+    /// holds it: never for a group with no print or one this catalog lacks. Later calls do
+    /// nothing.
+    func open() async {
+        guard !opened else { return }
+        opened = true
+        await load()
+        guard let group, group.printState == .inCatalog, let printID = group.catalogPrintID,
+              let refresher = appModel.refresher
+        else { return }
+        refreshWork = Task { await refresher.refresh(printIDs: [printID], trigger: .view) }
     }
 
     /// Reads the group again; when the addressed copy is gone, another copy shown before

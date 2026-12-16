@@ -5,6 +5,8 @@
 // is unavailable on `unknown`-finish, no-print, and not-in-catalog MTG groups, and elsewhere adds
 // one copy with a toast whose Undo removes it; a refused change shows its toast without an
 // action. The edit form's draft keeps a finish the print no longer offers from being saved.
+// Opening the group queues its print for a `view` refresh (Decision 8), and never a print-less
+// group's or one whose print this catalog lacks.
 import Foundation
 import GRDB
 import GrimoireCollection
@@ -124,6 +126,44 @@ struct GroupDetailModelTests {
         #expect(try await Fixture.copies(user).map(\.updatedAt) == before.map(\.updatedAt))
         #expect(try await fixture.events(named: "copy_edited").isEmpty)
         #expect(model.group?.copyCount == 2)
+    }
+
+    // MARK: Opening
+
+    @Test func openingAGroupOnlineRefreshesItsPrintOnce() async throws {
+        let transport = StubTransport()
+        let online = try fixture.appModel(transport: transport, network: TestNetworkStatus(available: true))
+        let added = try await collection.add(AddCopiesRequest(
+            identity: .print(SearchModelFixture.emberNew), count: 2, source: .search))
+        let model = GroupDetailModel(appModel: online, copyID: added.group.representativeID)
+        await model.open()
+        await model.open()
+        #expect(model.group?.copyCount == 2)
+        await model.refreshWork?.value
+        // The refresher starts its run after `refresh` returns; wait for the run's request.
+        try await waitUntil { transport.requests.contains { $0.httpMethod == "POST" } }
+
+        let posts = transport.requests.filter { $0.httpMethod == "POST" }
+        #expect(posts.count == 1)
+        let body = try #require(try JSONSerialization.jsonObject(with: posts.first?.httpBody ?? Data()) as? [String: Any])
+        let identifiers = try #require(body["identifiers"] as? [[String: String]])
+        #expect(identifiers.compactMap { $0["id"] } == [SearchModelFixture.emberNew.uuidString.lowercased()])
+    }
+
+    @Test(arguments: [false, true])
+    func openingAGroupWithNoPrintOrOneThisCatalogLacksQueuesNothing(_ hasPrint: Bool) async throws {
+        let transport = StubTransport()
+        let online = try fixture.appModel(transport: transport, network: TestNetworkStatus(available: true))
+        let date = Date(timeIntervalSince1970: 1_796_724_900)
+        let copy = Copy(
+            id: UUID(), name: "Ember Spark", setCode: "tsb", collectorNumber: "7", catalogPrintID: hasPrint ? UUID() : nil,
+            finish: .nonfoil, notes: nil, insertedAt: date, updatedAt: date)
+        try await user.writer.write { db in try copy.insert(db) }
+        let model = GroupDetailModel(appModel: online, copyID: copy.id)
+        await model.open()
+        #expect(model.group?.printState == (hasPrint ? .notInCatalog : .noPrint))
+        #expect(model.refreshWork == nil)
+        #expect(transport.requests.isEmpty)
     }
 
     // MARK: Reading

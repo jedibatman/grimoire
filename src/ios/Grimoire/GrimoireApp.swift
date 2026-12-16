@@ -14,7 +14,7 @@ struct GrimoireApp: App {
         let version = Bundle.main.appVersion
         #if DEBUG
         // Read once, here only: later code reads appModel.uiTesting. A Release build holds
-        // neither the switch nor this branch.
+        // neither the switch nor the two test branches below.
         let environment = ProcessInfo.processInfo.environment
         if environment["GRIMOIRE_UI_TESTING"] == "1" {
             // Empty stores in memory and the real bundled catalog, so every UI-test launch
@@ -34,6 +34,15 @@ struct GrimoireApp: App {
                 refreshTransport: OfflineScryfallTransport(),
                 networkStatus: FixedNetworkStatus(available: false),
                 imageDirectory: imageDirectory))
+            return
+        }
+        if environment["XCTestConfigurationFilePath"] != nil {
+            // The app hosting GrimoireTests: the usual stores, but no request leaves the app,
+            // since the transport is offline and the network reads as unavailable.
+            _appModel = State(initialValue: AppModel(
+                eventLog: { try .openDefault(appVersion: version) },
+                refreshTransport: OfflineScryfallTransport(),
+                networkStatus: FixedNetworkStatus(available: false)))
             return
         }
         #endif

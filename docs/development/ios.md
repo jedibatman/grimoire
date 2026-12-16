@@ -109,7 +109,7 @@ In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts th
 
 ### No Network In Tests
 
-Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures, and the UI tests launch under the switch above. Nothing in `src/ios` uses `URLSession.shared`. Two launches run without the switch: the app that hosts `GrimoireTests`, and `LaunchTests.swift`'s launch. They open the simulator's own stores with the real transport, so they send nothing while that simulator's collection is empty, but if you add cards to the app on the simulator `pnpm ios:test` uses, those launches may refresh their prices from Scryfall.
+Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures, and every UI test, `LaunchTests.swift` included, launches under the switch above. Nothing in `src/ios` uses `URLSession.shared`. The app that hosts `GrimoireTests` runs without it and opens the simulator's own stores, but a Debug build that finds `XCTestConfigurationFilePath` in its environment gives it the same offline transport and a network that reads as unavailable, so it sends nothing even when that simulator's collection holds cards. A Release build has neither branch.
 
 ### What Validate And CI Run
 
@@ -183,7 +183,7 @@ Build first without the variable and run the writer with `--no-build`. If `dotne
 
 ## Catalog Refresh And Card Images
 
-When online, the app refreshes prices, finishes, and image links for the collection's printings at most once a day, and for a card's printings when you open its detail, from Scryfall's `/cards/collection`; [Architecture Overview](../architecture.md#iphone-app) has the limits and back-off. Settings shows the refresh status under the catalog facts, with Refresh Now. The section is missing when the catalog or the collection store could not be opened.
+When online, the app refreshes prices, finishes, and image links for the collection's printings at most once a day, for a card's printings when you open its detail, and for a group's printing when you open the group, from Scryfall's `/cards/collection`; [Architecture Overview](../architecture.md#iphone-app) has the limits and back-off. Settings shows the refresh status under the catalog facts, with Refresh Now. The section is missing when the catalog or the collection store could not be opened.
 
 | Status | Meaning |
 | --- | --- |

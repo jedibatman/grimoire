@@ -482,8 +482,6 @@ public actor CatalogRefresher {
         case .offline, .interrupted: break
         }
         if let state = try? await collectionDueState() { nextDue = state.nextDue }
-        // A completed run sent everything it held; anything left joined it at the last moment.
-        if outcome == .completed, let left = run?.pending { lateViews.formUnion(left) }
         run = nil
         let summary = RefreshRunSummary(
             trigger: current.trigger, outcome: outcome, requested: counts.requested, updated: counts.updated,

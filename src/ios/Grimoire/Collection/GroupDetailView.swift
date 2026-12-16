@@ -55,7 +55,7 @@ struct GroupDetailView: View {
         .background(Color.grimoire.bg)
         .navigationTitle(model.group?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
+        .task { await model.open() }
         .task { await model.observeChanges() }
         .onChange(of: model.gone) { _, gone in
             if gone { dismiss() }
