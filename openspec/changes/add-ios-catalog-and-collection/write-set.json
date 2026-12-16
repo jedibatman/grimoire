@@ -45,7 +45,8 @@
     "docs/architecture.md",
     "docs/development/ios.md",
     "docs/design/design-system.md",
-    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/ShippedMigrationTests.swift"
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/ShippedMigrationTests.swift",
+    "src/ios/GrimoireUITests/LaunchTests.swift"
   ],
   "exclude": [
     "src/ios/Grimoire/Collection/CollectionEmptyState.swift"
