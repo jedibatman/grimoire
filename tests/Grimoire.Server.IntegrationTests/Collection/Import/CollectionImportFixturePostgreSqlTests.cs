@@ -23,6 +23,41 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
     private static readonly Guid FireIceUma225 = Guid.Parse("3f822331-315e-4297-bb69-f1069032c6c5");
     private static readonly Guid DelverSld2367 = Guid.Parse("a808459c-f086-4cb6-a53e-4b9e196c1000");
 
+    /// <summary>Each fixture's pinned outcome: fingerprint, source hash, completeness, the five totals, and each issue as <c>line:code</c>.</summary>
+    private static readonly (string Name, string Outcome)[] Baseline =
+    [
+        (
+            "collection-export.csv",
+            "fingerprint=cf18aa1aab838cf64f835dbdcb1fdb605e62c454a8905f9dd1e96c76d9e3e7da sourceHash=991669bd900547d5843c74d93f00b399322325d72d9e7239e08fd9f11c9f5ec7 complete=True totals=5/5/0/8/5 issues=5:attribute_not_recorded"),
+        (
+            "flagged-rows.csv",
+            "fingerprint=6c51e4e9b34e25a7d4e66badd99c85aacc41ca3266b7a7b93bf12258caba5e21 sourceHash=60a0d14787220b889e8d0b94dcb3cc12949b155c4079870bbfc38130e825198e complete=True totals=2/2/0/2/1 issues=2:attribute_not_recorded,3:attribute_not_recorded"),
+        (
+            "foreign-rows.csv",
+            "fingerprint=0aa4bacc9b752e12c0458525f077c6fd83db47106e15dff0371b26ed67a01c24 sourceHash=7bc4a920c4e8fd215da89a009ead66cd6aafd122b45c4d0fcc4f8fdd45e6fb80 complete=True totals=3/2/1/2/2 issues=2:scryfall_id_not_in_catalog,2:language_not_recorded,3:print_name_mismatch,4:language_not_recorded"),
+        (
+            "list-export.csv",
+            "fingerprint=88d2341cab49fea7a915f906edc679c2dc4d27098b3b652bd648df1a6e166c8e sourceHash=fd830b728c86752f6ded188f5bb73271e649713d8d745e54ab713ce31304a65e complete=True totals=2/2/0/5/2 issues="),
+        (
+            "older-export.csv",
+            "fingerprint=cc044edbd56bbe0c52b686b0f94708c3f58621865ca278fdd86a83fec53ddd57 sourceHash=68f2614b18756e120b16fa29eabaeadf826460981046518d0c92b7a6c2ad6ef9 complete=True totals=2/2/0/3/2 issues="),
+        (
+            "row-errors.csv",
+            "fingerprint=fd21f78bfca375e7519cbc71ed758b5c2df0839ce635806fe2818650f1658428 sourceHash=dbcbbb1d5caced9db95944af4b4b82351cceecf579446e5372fe9f80a13e3e09 complete=True totals=9/1/8/1/1 issues=2:malformed_row,3:invalid_quantity,4:invalid_finish,5:invalid_condition,6:print_not_found,7:ambiguous_print,8:print_name_mismatch,9:finish_unavailable"),
+        (
+            "malformed/dragon-shield.csv",
+            "fingerprint=32a1f6d98696774c53ae99fc5af091717b14d29b96e0c04074924ccf5ee795da sourceHash=70aa8e3a6bb6573f3b550005bb5ea173a566af886a9c92a7005c440c3fd30039 complete=False totals=0/0/0/0/0 issues=file:unsupported_csv_header"),
+        (
+            "malformed/duplicate-column.csv",
+            "fingerprint=c9bc1a75a994e93c15284e630bda40f4ecae026c83657476f2ed9854b10fcec0 sourceHash=d2315155c2ea8e0f7663c5384e08aee08ec2c2c0ec8ece019480ebfd8620c56f complete=False totals=0/0/0/0/0 issues=file:unsupported_csv_header"),
+        (
+            "malformed/header-only.csv",
+            "fingerprint=7790202198eaa71409acd588c909c9dd83948902476ccc505f7d01d1f9f4fb7f sourceHash=edf1949c5082043bd832271ecd7c5dfd98d6b1bd3dbc2dd5772dcd857102da80 complete=False totals=0/0/0/0/0 issues=file:empty_import"),
+        (
+            "malformed/unterminated-quote.csv",
+            "fingerprint=a3cb2ccdbcd48152161917945a18b5644a92e855f5ac3cca9093fe7238502749 sourceHash=e9f0bc40ef614fbcb25e06eb297076f8b1343b02ae7ee0634c87d1acddf2001e complete=False totals=0/0/0/0/0 issues=file:malformed_csv")
+    ];
+
     [Fact]
     public async Task ACollectionExportResolvesByScryfallId()
     {
@@ -57,6 +92,30 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
         Assert.DoesNotContain(preview.Rows, static row => row.Print?.Id == DelverSld2367);
     }
 
+    /// <summary>
+    /// The baseline the import's move onto the provider pipeline must keep (design Decision 15):
+    /// every committed fixture's preview fingerprint, source hash, completeness, totals, and
+    /// issue codes, recorded on the build branch before the move.
+    /// </summary>
+    [Fact]
+    public async Task EveryFixtureKeepsItsPreviewFingerprintAndTotals()
+    {
+        var actual = new List<string>();
+        foreach (var (name, _) in Baseline)
+        {
+            actual.Add(Summarize(name, await PreviewAsync(name)));
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"  \"{string.Join("\",\n  \"", actual)}\"");
+        Assert.Equal(Baseline.Select(static entry => $"{entry.Name} {entry.Outcome}"), actual);
+    }
+
+    private static string Summarize(string name, CollectionImportPreview preview) =>
+        $"{name} fingerprint={preview.Fingerprint} sourceHash={preview.SourceHash} complete={preview.Complete} " +
+        $"totals={preview.Totals.RowsRead}/{preview.Totals.ImportableRows}/{preview.Totals.SkippedRows}/" +
+        $"{preview.Totals.CopiesToAdd}/{preview.Totals.ImportGroups} issues=" +
+        string.Join(',', preview.Issues.Select(static issue => $"{issue.LineNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "file"}:{issue.Code}"));
+
     private async Task<CollectionImportPreview> PreviewAsync(string name)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -71,7 +130,7 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
             NoCollectionFaults.Instance,
             host.Clock,
             NullLogger<CollectionImportService>.Instance);
-        var bytes = await File.ReadAllBytesAsync(PostgreSqlFixture.FixturePath(["collection", "manabox", name]), cancellationToken);
+        var bytes = await File.ReadAllBytesAsync(PostgreSqlFixture.FixturePath(["collection", "manabox", .. name.Split('/')]), cancellationToken);
         return await service.PreviewAsync(bytes, cancellationToken);
     }
 
