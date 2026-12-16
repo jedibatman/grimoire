@@ -77,6 +77,7 @@ struct CardDetailView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(card.name)
         .accessibilityAddTraits(.isImage)
+        .accessibilityIdentifier("card image")
     }
 
     private func text(_ card: CatalogCard) -> some View {

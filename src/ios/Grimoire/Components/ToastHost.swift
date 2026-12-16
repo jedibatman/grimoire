@@ -30,9 +30,15 @@ struct ToastHost: View {
                 .foregroundStyle(Color.grimoire.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let action = toast.action {
-                Button(action.title) { center.performAction() }
-                    .font(.typeHeadline)
-                    .frame(minWidth: Size.controlHeight, minHeight: Size.controlHeight)
+                Button {
+                    center.performAction()
+                } label: {
+                    // The frame inside the label, so the whole 44-point square takes the tap.
+                    Text(action.title)
+                        .frame(minWidth: Size.controlHeight, minHeight: Size.controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .font(.typeHeadline)
             }
         }
         .padding(.horizontal, Spacing.lg)

@@ -66,8 +66,9 @@ final class CatalogSearchModel {
     static let idleSentence = "Every Magic card, offline."
     static let noResultsTitle = "No Cards Found"
 
+    /// The no-results sentence; a search with no text, by filters only, says the filters match nothing.
     static func noResultsSentence(_ text: String) -> String {
-        "Nothing matches “\(text)”. Check the spelling or clear the filters."
+        text.isEmpty ? "No cards match these filters." : "Nothing matches “\(text)”. Check the spelling or clear the filters."
     }
 
     private(set) var text = ""

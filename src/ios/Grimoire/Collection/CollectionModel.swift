@@ -281,6 +281,11 @@ final class CollectionModel {
     }
 
     /// The estimate, or "No Price".
+    /// The row's `×{n}` as VoiceOver reads it: "1 copy" or "{n} copies".
+    static func copiesLabel(_ count: Int) -> String {
+        count == 1 ? "1 copy" : "\(countText(count)) copies"
+    }
+
     static func valueText(_ group: CollectionGroup) -> String {
         group.valuation.estimatedValueUSD.map(USDFormat.string) ?? CardDetailModel.noPrice
     }

@@ -201,6 +201,16 @@ struct CatalogSearchModelTests {
         #expect(events.first?["query_length"] as? Int == 0)
     }
 
+    @Test func aFilterOnlySearchWithNoMatchSaysTheFiltersMatchNothing() async throws {
+        model.updateFilters(CatalogSearchFilters(setCode: "emx"))     // a set with no cards
+        try await waitUntil { sleeper.pending.count == 1 }
+        sleeper.resumeAll()
+        try await waitUntil { model.phase == .noResults }
+        #expect(model.shownText == "")
+        #expect(CatalogSearchModel.noResultsSentence(model.shownText) == "No cards match these filters.")
+        #expect(CatalogSearchModel.noResultsSentence("zzz") == "Nothing matches “zzz”. Check the spelling or clear the filters.")
+    }
+
     @Test func idleShowsTheRecentlyViewedCardsNewestFirst() async throws {
         let user = try #require(appModel.userDatabase)
         let views = RecentCardViews(user: user)

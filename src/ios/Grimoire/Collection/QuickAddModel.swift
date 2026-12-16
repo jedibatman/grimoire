@@ -9,7 +9,8 @@
 // current one, so an add never comes from earlier text. Each add goes at the top of Added This
 // Visit with Undo; a successful add raises no toast, and a refusal shows in the status line.
 // A failed search says so there too, and Return, or the next settle of the same text, asks
-// again, as the web does.
+// again, as the web does; a search that answers with no options says "No cards match “{q}”.".
+// While the sheet is shown, the options' owned counts follow each commit to the collection.
 import Foundation
 import GrimoireCollection
 import GrimoireData
@@ -130,7 +131,15 @@ final class QuickAddModel {
     static let searchFailedText = "The card search failed. Press Return to try again."
 
     /// The status line: the last add's or Undo's refusal or failure, else a failed search.
-    var statusText: String? { message ?? (searchFailed ? Self.searchFailedText : nil) }
+    var statusText: String? {
+        if let message { return message }
+        if searchFailed { return Self.searchFailedText }
+        guard let shownKey, shownKey == currentKey, options.isEmpty else { return nil }
+        return Self.noMatchText(shownKey.text)
+    }
+
+    /// The web's sentence when the current text's search answered with no options.
+    static func noMatchText(_ text: String) -> String { "No cards match “\(text)”." }
     private(set) var log: [LogRow] = []
     /// Raised after each add whose text is still the field's, so the view selects that text.
     private(set) var selectionRequests = 0
@@ -314,6 +323,15 @@ final class QuickAddModel {
                 durationMs: Int((elapsed / .milliseconds(1)).rounded()))
         } catch {
             return nil
+        }
+    }
+
+    /// Reads the options' owned counts again after each commit, until the sheet goes away, so an
+    /// add from the Full Form or anywhere else shows at once.
+    func observeChanges() async {
+        guard let collection = appModel.collection else { return }
+        for await _ in collection.changes() {
+            await loadOwnedCounts()
         }
     }
 

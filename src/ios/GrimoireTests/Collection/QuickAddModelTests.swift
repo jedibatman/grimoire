@@ -161,6 +161,32 @@ struct QuickAddModelTests {
         #expect(model.ownedText(for: option) == "Not Owned")
     }
 
+    @Test func aSearchWithNoOptionsSaysNoCardsMatch() async throws {
+        let model = makeModel()
+        #expect(model.statusText == nil)
+        try await settle(model, "zzqx ")
+        #expect(model.options.isEmpty)
+        #expect(model.statusText == "No cards match “zzqx”.")
+        // New text drops the sentence until its own search answers.
+        model.updateText("zzqxy")
+        #expect(model.statusText == nil)
+    }
+
+    @Test func ownedCountsFollowCommitsWhileTheSheetIsShown() async throws {
+        let model = makeModel()
+        let observing = Task { await model.observeChanges() }
+        defer { observing.cancel() }
+        try await settle(model, "frost")
+        let option = try #require(model.options.first)
+        try await waitUntil { model.ownedText(for: option) != nil }
+        #expect(model.ownedText(for: option) == "Not Owned")
+
+        // An add outside Quick Add, as the Full Form makes.
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.frost), source: .search))
+        try await waitUntil { model.ownedText(for: option) == "Owned: 1" }
+        #expect(model.ownedText(for: option) == "Owned: 1")
+    }
+
     @Test func aFailedSearchSaysSoAndReturnTriesItAgain() async throws {
         let model = makeModel()
         probe.failNext()

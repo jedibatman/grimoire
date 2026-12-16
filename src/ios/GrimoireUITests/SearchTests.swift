@@ -72,6 +72,32 @@ final class SearchTests: XCTestCase {
         XCTAssertFalse(printRow.staticTexts["Owned: 1"].exists)
     }
 
+    /// Opening the enlarged image and closing it keeps Add One's Undo toast: the screen did not
+    /// go away.
+    @MainActor
+    func testTheImageViewerKeepsTheUndoToast() throws {
+        let app = launchOnSearch()
+        search(app, "lightning bolt")
+        let row = element(app.buttons, "label BEGINSWITH %@", "Lightning Bolt,")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
+        addOne.tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: timeout))
+
+        let image = app.descendants(matching: .any).matching(identifier: "card image").firstMatch
+        for _ in 0..<5 where !(image.exists && image.isHittable) {
+            app.swipeDown()
+        }
+        image.tap()
+        let done = app.navigationBars["Lightning Bolt"].buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: timeout))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 2), "The Undo toast went away")
+    }
+
     @MainActor
     func testANonsenseQueryShowsNoCardsFound() {
         let app = launchOnSearch()

@@ -88,11 +88,11 @@ final class CollectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No Cards Yet"].waitForExistence(timeout: timeout))
         addLightningBoltFromSearch(app)
 
-        // One row with ×1, and the tiles count one copy.
+        // One row with ×1, read as "1 copy", and the tiles count one copy.
         let row = boltRows(app).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         waitForCount(boltRows(app), 1, "Lightning Bolt rows")
-        XCTAssertTrue(row.label.contains("×1"), "Row: \(row.label)")
+        XCTAssertTrue(row.label.contains("1 copy"), "Row: \(row.label)")
         XCTAssertTrue(element(app.staticTexts, "label == %@", "Copies, 1").exists
             || element(app.otherElements, "label == %@", "Copies, 1").exists, "No Copies tile of 1")
 
@@ -112,7 +112,7 @@ final class CollectionTests: XCTestCase {
         XCTAssertTrue(element(app.staticTexts, "label == %@", "Copies, 3").waitForExistence(timeout: timeout))
         app.navigationBars.buttons["Collection"].tap()
         let tripled = boltRows(app).firstMatch
-        XCTAssertTrue(element(app.buttons, "label BEGINSWITH %@ AND label CONTAINS %@", "Lightning Bolt,", "×3")
+        XCTAssertTrue(element(app.buttons, "label BEGINSWITH %@ AND label CONTAINS %@", "Lightning Bolt,", "3 copies")
             .waitForExistence(timeout: timeout), "Row: \(tripled.label)")
 
         // Edit Copy on one copy to Light Played: two rows.
@@ -136,7 +136,7 @@ final class CollectionTests: XCTestCase {
         waitForCount(boltRows(app), 2, "Lightning Bolt rows")
 
         // Delete Group asks with the count, and Cancel keeps the group.
-        let pair = element(app.buttons, "label BEGINSWITH %@ AND label CONTAINS %@", "Lightning Bolt,", "×2")
+        let pair = element(app.buttons, "label BEGINSWITH %@ AND label CONTAINS %@", "Lightning Bolt,", "2 copies")
         XCTAssertTrue(pair.waitForExistence(timeout: timeout))
         pair.tap()
         let delete = app.buttons["Delete Group"]

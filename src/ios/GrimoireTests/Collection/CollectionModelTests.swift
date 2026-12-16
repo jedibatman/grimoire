@@ -81,6 +81,12 @@ struct CollectionModelTests {
 
     // MARK: Search
 
+    @Test func aRowsCopiesReadAsWords() {
+        #expect(CollectionModel.copiesLabel(1) == "1 copy")
+        #expect(CollectionModel.copiesLabel(2) == "2 copies")
+        #expect(CollectionModel.copiesLabel(1_200) == "1,200 copies")
+    }
+
     @Test func leadingSpaceDoesNotCountTowardThe200CodePoints() async throws {
         let letters = String(repeating: "a", count: 200)
         model.updateText(" \u{3000}\t" + letters + "b")

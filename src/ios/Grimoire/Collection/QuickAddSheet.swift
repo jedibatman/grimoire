@@ -39,7 +39,7 @@ struct QuickAddSheet: View {
                         .focused($fieldFocused)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .submitLabel(.done)
+                        .submitLabel(.return)
                         .onSubmit {
                             model.submit()
                             fieldFocused = true
@@ -85,6 +85,7 @@ struct QuickAddSheet: View {
                 fieldFocused = true
             }
             .task { await model.loadSetOptions() }
+            .task { await model.observeChanges() }
             .onAppear { fieldFocused = true }
             .sheet(item: $fullForm) { form in
                 AddToCollectionSheet(model: form.model, print: form.print, toasts: appModel.toasts)
@@ -200,6 +201,7 @@ struct QuickAddSheet: View {
                         fieldFocused = true
                     }
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .accessibilityLabel("Add One \(print.base.title)")
                 }
                 .frame(minHeight: Size.controlHeight)
@@ -208,8 +210,14 @@ struct QuickAddSheet: View {
             HStack {
                 Text("Other Prints")
                 Spacer()
-                Button("Done") { model.closeOtherPrints() }
-                    .textCase(nil)
+                Button {
+                    model.closeOtherPrints()
+                } label: {
+                    Text("Done")
+                        .frame(minWidth: Size.controlHeight, minHeight: Size.controlHeight)
+                        .contentShape(Rectangle())
+                }
+                .textCase(nil)
             }
         }
     }
@@ -228,6 +236,7 @@ struct QuickAddSheet: View {
             if row.canUndo || row.state == .undoing {
                 Button("Undo") { Task { await model.undo(row.id) } }
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
                     .disabled(!row.canUndo)
                     .accessibilityLabel("Undo \(row.print.name) \(row.print.title)")
             }

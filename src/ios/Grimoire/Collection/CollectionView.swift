@@ -289,7 +289,8 @@ private struct ChipLabelStyle: LabelStyle {
 }
 
 /// One group: name; `{SET} #{number} · {Finish} · {Condition}`; notes; the print problem; and,
-/// trailing, `×{n}` and the estimate. At accessibility sizes the trailing values stack below.
+/// trailing, `×{n}`, which VoiceOver reads as "{n} copies", and the estimate. At accessibility
+/// sizes the trailing values stack below.
 struct GroupRowView: View {
     let group: CollectionGroup
 
@@ -324,6 +325,7 @@ struct GroupRowView: View {
                 Text("×\(countText(group.copyCount))")
                     .font(.typeHeadline.monospacedDigit())
                     .foregroundStyle(Color.grimoire.textStrong)
+                    .accessibilityLabel(CollectionModel.copiesLabel(group.copyCount))
                 Text(CollectionModel.valueText(group))
                     .font(.typeSmall.monospacedDigit())
                     .foregroundStyle(Color.grimoire.text)
