@@ -35,6 +35,16 @@ final class ShellTests: XCTestCase {
         return count
     }
 
+    /// `element` after swiping Settings up until it is on screen: the list builds only the
+    /// rows it shows, and change add-ios-catalog-and-collection's sections push the lower ones down.
+    @MainActor
+    private func scrolledTo(_ element: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<5 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        return element
+    }
+
     @MainActor
     private func waitForValue(_ element: XCUIElement, _ value: String) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
@@ -97,7 +107,7 @@ final class ShellTests: XCTestCase {
     func testAboutShowsTheFanContentPolicyNotice() {
         let app = launch()
         _ = openSettings(app)
-        app.buttons["About Grimoire"].tap()
+        scrolledTo(app.buttons["About Grimoire"], in: app).tap()
         let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Grimoire is unofficial Fan Content"))
         XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: timeout))
     }
@@ -107,7 +117,7 @@ final class ShellTests: XCTestCase {
         let app = launch()
         let count = openSettings(app)
         waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
-        app.buttons["Clear Usage Log"].tap()
+        scrolledTo(app.buttons["Clear Usage Log"], in: app).tap()
         let alert = app.alerts["Clear Usage Log?"]
         XCTAssertTrue(alert.waitForExistence(timeout: timeout))
         alert.buttons["Cancel"].tap()
@@ -120,7 +130,7 @@ final class ShellTests: XCTestCase {
         let app = launch()
         let count = openSettings(app)
         waitForValue(count, Self.eventsAfterColdLaunchAndSettingsTap)
-        app.buttons["Clear Usage Log"].tap()
+        scrolledTo(app.buttons["Clear Usage Log"], in: app).tap()
         let alert = app.alerts["Clear Usage Log?"]
         XCTAssertTrue(alert.waitForExistence(timeout: timeout))
         XCTAssertTrue(alert.staticTexts["This deletes 3 events from this iPhone."].exists)
