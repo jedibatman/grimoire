@@ -433,8 +433,8 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | ManaBox download | Download ManaBox CSV |
 | Back link | Back To Collection |
 
-- **Import behaviour:** "Import from" defaults to ManaBox CSV (Open Question 9). Changing it discards any held preview, empties the file control, and resets the mode to the format's default. The mode legend shows only for a format with more than one mode; ManaBox CSV sends `mode` `add`. Choosing a file previews it at once in the chosen mode; changing the mode while a backup preview is held previews the same file again at once. Save sends the held `File`, the mode, and the preview fingerprint. The replace dialog appears only when `copiesToDelete` is above zero. A held preview registers unsaved work; choosing another file discards it. Success notifies and returns to `/cards`.
-- **Export behaviour:** "Export as" defaults to Grimoire backup. Choosing a format fetches its summary and points the download link at that format; the link works while the summary loads or fails. A collection-unavailable answer renders the collection-unavailable state for the page.
+- **Import behavior:** "Import from" defaults to ManaBox CSV (Open Question 9). Changing it discards any held preview, empties the file control, and resets the mode to the format's default. The mode legend shows only for a format with more than one mode; ManaBox CSV sends `mode` `add`. Choosing a file previews it at once in the chosen mode; changing the mode while a backup preview is held previews the same file again at once. Save sends the held `File`, the mode, and the preview fingerprint. The replace dialog appears only when `copiesToDelete` is above zero. A held preview registers unsaved work; choosing another file discards it. Success notifies and returns to `/cards`.
+- **Export behavior:** "Export as" defaults to Grimoire backup. Choosing a format fetches its summary and points the download link at that format; the link works while the summary loads or fails. A collection-unavailable answer renders the collection-unavailable state for the page.
 
 ## Decisions
 
@@ -528,7 +528,7 @@ That change owns the Collection feature, its tests, and the collection frontend 
 | `Internal/Portability/CollectionFormatRouteConstraints.cs` | the `collectionImportFormat` and `collectionExportFormat` route constraints, built from the registry |
 | `Internal/Portability/CollectionImportPipeline.cs` | preview and apply for every format: the read-only preview transaction, the collection mutation, the print hold, stale before incomplete, the provider's write, commit or done |
 | `Internal/Portability/CollectionExportPipeline.cs` | export and summary for every format: the snapshot, the stream, the flush timeout, abort, and `1750`/`1751` |
-| `Internal/Import/**` | today's ManaBox CSV parser, resolver, preview builder, fingerprint, writer, and records, unchanged in behaviour; `CollectionImportService.cs` is replaced by `ManaBoxCsvImportProvider.cs` and the pipeline, and the parser's source-text overload is removed |
+| `Internal/Import/**` | today's ManaBox CSV parser, resolver, preview builder, fingerprint, writer, and records, unchanged in behavior; `CollectionImportService.cs` is replaced by `ManaBoxCsvImportProvider.cs` and the pipeline, and the parser's source-text overload is removed |
 | `Internal/Import/ManaBoxCsvImportProvider.cs` | the ManaBox CSV import provider over the code above |
 | `Internal/Portability/ManaBoxCsv/ManaBoxCsvExportProvider.cs` | the ManaBox CSV export provider: the grouped read, row splitting, left-out reasons, and the summary |
 | `Internal/Portability/ManaBoxCsv/ManaBoxCsvWriter.cs` | the CSV bytes: header, quoting, the inverted condition mapping |

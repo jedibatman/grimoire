@@ -17,7 +17,7 @@ Review tiers: T3 for deletion, cross-owner ids, authenticated routes, or the nor
 
 Human approval required:
 - Before group 4 merges into the build branch, a person approves moving the ManaBox CSV import's routes and its apply request from JSON source text to a multipart re-upload, with no compatibility route (design, Decision 15).
-- Before group 5 merges, a person approves the new bearer route `GET /api/v1/collection/export/{format}` for both formats, `grimoire-backup` and `manabox-csv` (which group 7 registers), and the export's held transaction and write timeout. Group 7 merges under that approval unless its review changes the bearer route's checks, headers, or abort behaviour, in which case it needs its own.
+- Before group 5 merges, a person approves the new bearer route `GET /api/v1/collection/export/{format}` for both formats, `grimoire-backup` and `manabox-csv` (which group 7 registers), and the export's held transaction and write timeout. Group 7 merges under that approval unless its review changes the bearer route's checks, headers, or abort behavior, in which case it needs its own.
 - Before group 6 merges, and again for the whole change, a person approves the replace deletion path, the copy-id-across-owners rule with its residual disclosure through the written id (design, Decision 6), and the one exception to the Undo invariant (design, Review Focus).
 
 OpenSpec CLI: in the planning worktree, which has no `node_modules`, run the main checkout's pinned CLI, `node <main checkout>/node_modules/@fission-ai/openspec/bin/openspec.js`, from the worktree root. Once the change builds in a worktree with `node_modules`, `pnpm exec openspec` runs the same pinned CLI.

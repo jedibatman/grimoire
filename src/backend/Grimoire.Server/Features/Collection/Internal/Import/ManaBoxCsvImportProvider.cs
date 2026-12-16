@@ -24,7 +24,7 @@ internal sealed record ManaBoxCsvImportApplied(int CopiesAdded, int GroupsTouche
 
 /// <summary>
 /// The <c>manabox-csv</c> import provider (design Decision 15): today's parser, resolver, preview
-/// builder, fingerprint, and writer, unchanged in behaviour. It only adds copies, notifies
+/// builder, fingerprint, and writer, unchanged in behavior. It only adds copies, notifies
 /// observers with the create kind, retries under the kind token <c>import</c>, and logs events
 /// <c>1730</c> to <c>1732</c> with today's fields.
 /// </summary>
