@@ -184,7 +184,9 @@ internal sealed class GrimoireBackupImportProvider(
     /// <summary>
     /// Inserts one batch of created rows: each under its row id, and each one a copy of any
     /// owner already holds under its next candidate (the derived chain in order, then a random
-    /// id) until every row is in. Answers how many it inserted.
+    /// id) until every row is in. Each batch goes in id order, so two applies inserting the same
+    /// ids at once take their row locks in one order instead of deadlocking. Answers how many it
+    /// inserted.
     /// </summary>
     private static async Task<int> InsertAsync(
         CollectionDbContext context,
@@ -202,7 +204,7 @@ internal sealed class GrimoireBackupImportProvider(
         while (pending.Count > 0)
         {
             var written = await CollectionBackupStore.InsertCopiesAsync(
-                context, ownerId, [.. pending.Select(static copy => copy.Copy)], cancellationToken);
+                context, ownerId, [.. pending.Select(static copy => copy.Copy).OrderBy(static copy => copy.Id, IdOrder)], cancellationToken);
             inserted += written.Count;
             pending = [.. pending.Where(copy => !written.Contains(copy.Copy.Id)).Select(copy => copy.Next(ownerId))];
         }

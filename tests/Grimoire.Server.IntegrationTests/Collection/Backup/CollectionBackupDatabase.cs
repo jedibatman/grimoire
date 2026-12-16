@@ -40,6 +40,7 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
     public static readonly DateTime Now = CollectionBackupStates.Instant(CollectionBackupContractFixtures.CasesJson.GetProperty("now").GetString()!);
 
     private readonly ConcurrentQueue<string> _statements = new();
+    private readonly ConcurrentQueue<Guid[]> _insertedIdBatches = new();
 
     private CollectionBackupDatabase(PostgreSqlFixture fixture, CatalogImportDatabase catalog)
     {
@@ -48,7 +49,8 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
         Contexts = new RecordingContextFactory(
             fixture.WebConnectionString,
             catalog.Services.GetRequiredService<ReadOnlyCommandInterceptor>(),
-            _statements);
+            _statements,
+            _insertedIdBatches);
     }
 
     public PostgreSqlFixture Fixture { get; }
@@ -65,6 +67,9 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
 
     /// <summary>The text of every command the collection contexts ran, in order.</summary>
     public IReadOnlyList<string> Statements => [.. _statements];
+
+    /// <summary>The <c>ids</c> array of every <c>INSERT INTO public.cards</c> the collection contexts ran, in order.</summary>
+    public IReadOnlyList<Guid[]> InsertedIdBatches => [.. _insertedIdBatches];
 
     public ICollectionStateProbe Probe => Catalog.Services.GetRequiredService<ICollectionStateProbe>();
 
@@ -181,7 +186,11 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
 
     public int EventCount(int id) => Catalog.Logs.Entries.Count(entry => entry.EventId.Id == id);
 
-    public void ClearStatements() => _statements.Clear();
+    public void ClearStatements()
+    {
+        _statements.Clear();
+        _insertedIdBatches.Clear();
+    }
 
     public Task AddUserAsync(Guid id, CancellationToken cancellationToken) =>
         Catalog.ExecuteAsync(
@@ -307,25 +316,27 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
     private sealed class RecordingContextFactory(
         string connectionString,
         ReadOnlyCommandInterceptor gate,
-        ConcurrentQueue<string> statements) : IDbContextFactory<CollectionDbContext>
+        ConcurrentQueue<string> statements,
+        ConcurrentQueue<Guid[]> insertedIdBatches) : IDbContextFactory<CollectionDbContext>
     {
-        private readonly DbContextOptions<CollectionDbContext> _options = Build(connectionString, gate, statements);
+        private readonly DbContextOptions<CollectionDbContext> _options = Build(connectionString, gate, statements, insertedIdBatches);
 
         public CollectionDbContext CreateDbContext() => new(_options);
 
         private static DbContextOptions<CollectionDbContext> Build(
             string connectionString,
             ReadOnlyCommandInterceptor gate,
-            ConcurrentQueue<string> statements)
+            ConcurrentQueue<string> statements,
+            ConcurrentQueue<Guid[]> insertedIdBatches)
         {
             var builder = new DbContextOptionsBuilder<CollectionDbContext>();
             CollectionDbContextOptions.Configure(builder, connectionString);
-            builder.AddInterceptors(gate, new RecordingInterceptor(statements));
+            builder.AddInterceptors(gate, new RecordingInterceptor(statements, insertedIdBatches));
             return builder.Options;
         }
     }
 
-    private sealed class RecordingInterceptor(ConcurrentQueue<string> statements) : DbCommandInterceptor
+    private sealed class RecordingInterceptor(ConcurrentQueue<string> statements, ConcurrentQueue<Guid[]> insertedIdBatches) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
@@ -334,6 +345,13 @@ internal sealed class CollectionBackupDatabase : IAsyncDisposable
             CancellationToken cancellationToken = default)
         {
             statements.Enqueue(command.CommandText);
+            if (command.CommandText.TrimStart().StartsWith("INSERT INTO public.cards", StringComparison.Ordinal) &&
+                command.Parameters.Contains("ids") &&
+                command.Parameters["ids"].Value is Guid[] ids)
+            {
+                insertedIdBatches.Enqueue([.. ids]);
+            }
+
             return ValueTask.FromResult(result);
         }
 

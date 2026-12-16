@@ -375,7 +375,7 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | `1751` | `CollectionExportAborted` | Warning | format, transport, reason (`database`, `write_timeout`, or `client_disconnected`), copies written, elapsed ms (a failure after the headers were sent) |
 | `1752` | `CollectionBackupPreviewed` | Information | mode, complete, copies read, the seven totals, row issue codes with counts, file-level code, elapsed ms |
 | `1753` | `CollectionBackupApplied` | Information | mode, the six applied counts, elapsed ms |
-| `1754` | `CollectionBackupRefused` | Information | mode, outcome (`stale` or `incomplete`), reason (`preview_fingerprint` or `catalog_reference`) |
+| `1754` | `CollectionBackupRefused` | Information | mode, outcome (`stale` or `incomplete`), reason (`preview_fingerprint` or `catalog_reference` for a stale apply; `incomplete` for an incomplete one) |
 
 `1755`–`1759` stay reserved (Decision 19). Retries and exhausted retries reuse `1713` and `1714` with the kind token `import` (ManaBox CSV, as today) or `backup`. For a ManaBox CSV export, copies written is the sum of the written rows' quantities. The export summary logs nothing. No event carries a name, set code, collector number, note, card, copy, print, or owner id, or file content. No product analytics event is added or changed. The export-in-progress registry and header log nothing.
 

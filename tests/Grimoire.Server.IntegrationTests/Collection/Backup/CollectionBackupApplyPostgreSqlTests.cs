@@ -147,17 +147,27 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.NotEqual(forged, preview.PreviewFingerprint);
         database.ClearStatements();
 
-        var outcome = await ApplyAsync(database, file, ReplaceMode, forged);
+        CollectionImportApplyOutcome outcome;
+        IReadOnlyList<string> commands;
+        using (var log = new NpgsqlCommandLog())
+        {
+            outcome = await ApplyAsync(database, file, ReplaceMode, forged);
+            commands = log.Commands;
+            Assert.NotEmpty(log.CatalogCommands);
+        }
 
         Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
         Assert.Equal([Stored(1)], await database.CopiesAsync(Owner, Cancellation));
-        // The rebuilt plan only read: the owner lock and the owner's copies, nothing written.
-        Assert.All(database.Statements, static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+        // Every command the rebuild sent through Npgsql, the collection context's (the owner lock
+        // and the owner's copies) and the catalog lookup's raw commands alike, is a read.
+        Assert.NotEmpty(database.Statements);
+        Assert.All(commands, static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
-    /// A plan reads only: a replace preview whose plan creates, updates, and deletes runs in the
-    /// preview's read-only transaction, which refuses any write, and its statements are reads.
+    /// A plan reads only: a replace preview whose plan creates, updates, and deletes opens the
+    /// collection context's transaction read-only, and every command it sends through Npgsql,
+    /// the collection context's and the catalog lookup's raw commands alike, is a read.
     /// </summary>
     [Fact]
     public async Task APlanOnlyReads()
@@ -166,12 +176,21 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
         database.ClearStatements();
 
-        var preview = await PreviewAsync(database, File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3)), ReplaceMode);
+        GrimoireBackupImportPlan preview;
+        IReadOnlyList<string> commands;
+        using (var log = new NpgsqlCommandLog())
+        {
+            preview = await PreviewAsync(database, File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3)), ReplaceMode);
+            commands = log.Commands;
+            Assert.NotEmpty(log.CatalogCommands);
+        }
 
         Assert.Equal((1, 1, 1), (preview.Backup.Totals.CopiesToCreate, preview.Backup.Totals.CopiesToUpdate, preview.Backup.Totals.CopiesToDelete));
         Assert.Equal([Stored(1), Stored(2)], await database.CopiesAsync(Owner, Cancellation));
         Assert.Equal("SET TRANSACTION READ ONLY", database.Statements[0].Trim());
-        Assert.All(database.Statements.Skip(1), static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+        Assert.All(
+            commands.Where(static sql => sql.Trim() != "SET TRANSACTION READ ONLY"),
+            static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -396,6 +415,30 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
             others.Select(static copy => CollectionBackupIds.Derive(Owner, copy.Id)).Order(IdOrder),
             (await database.CopiesAsync(Owner, Cancellation)).Select(static copy => copy.Id));
         Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// Each insert batch goes in id order, the file's rows and each later batch of next
+    /// candidates alike, so two applies inserting the same ids at once take their row locks in
+    /// one order and cannot deadlock on each other.
+    /// </summary>
+    [Fact]
+    public async Task EachInsertBatchGoesInIdOrder()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        int[] numbers = [5, 3, 1, 4, 2];
+        await database.InsertAsync(CollectionBackupDatabase.OtherOwner, [.. numbers.Select(static n => Stored(n))], Cancellation);
+        var file = File([.. numbers.Select(static n => BoltCopy(n))]);
+        var preview = await PreviewAsync(database, file, MergeMode);
+        database.ClearStatements();
+
+        var outcome = await ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new GrimoireBackupImportApplied(5, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        var batches = database.InsertedIdBatches;
+        Assert.Equal(2, batches.Count);
+        Assert.Equal(numbers.Select(static n => Guid.Parse(Id(n))).Order(IdOrder), batches[0]);
+        Assert.Equal(numbers.Select(static n => CollectionBackupIds.Derive(Owner, Guid.Parse(Id(n)))).Order(IdOrder), batches[1]);
     }
 
     // Replace and the owner predicate.

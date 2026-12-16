@@ -1,10 +1,8 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Portability;
@@ -261,7 +259,7 @@ public sealed class CollectionBackupImportTransportTests
 /// catalog commands.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
-public sealed partial class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture fixture)
+public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture fixture)
 {
     private const string Bolt = "b14fae63-2e82-49c1-8e62-d84a65f27479";
 
@@ -443,7 +441,7 @@ public sealed partial class CollectionBackupImportHttpPostgreSqlTests(PostgreSql
         var (pipeline, provider) = database.Imports();
 
         GrimoireBackupImportPlan preview;
-        using (var log = new CatalogCommandLog())
+        using (var log = new NpgsqlCommandLog())
         {
             preview = Assert.IsType<GrimoireBackupImportPlan>(
                 await pipeline.PreviewAsync(provider, file, CollectionBackupFormat.MergeMode, CollectionBackupDatabase.Owner, Cancellation));
@@ -453,7 +451,7 @@ public sealed partial class CollectionBackupImportHttpPostgreSqlTests(PostgreSql
 
         Assert.True(preview.Complete);
         Assert.Equal(copies, preview.Backup.Totals.CopiesToCreate);
-        using (var log = new CatalogCommandLog())
+        using (var log = new NpgsqlCommandLog())
         {
             var outcome = await pipeline.ApplyAsync(
                 provider,
@@ -466,6 +464,7 @@ public sealed partial class CollectionBackupImportHttpPostgreSqlTests(PostgreSql
             var applied = Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
             Assert.Equal(copies, applied.CopiesCreated);
             Assert.True(log.CatalogCommands.Count <= 2 * bound, string.Join("\n", log.CatalogCommands));
+            Assert.NotEmpty(log.CatalogCommands);
         }
 
         Assert.Equal(copies, (await database.CopiesAsync(CollectionBackupDatabase.Owner, Cancellation)).Count);
@@ -494,71 +493,5 @@ public sealed partial class CollectionBackupImportHttpPostgreSqlTests(PostgreSql
 
         Assert.True(preview.GetProperty("complete").GetBoolean(), preview.ToString());
         return preview;
-    }
-
-    /// <summary>
-    /// The text of every Npgsql command this region's flow issues against a catalog table (a
-    /// <c>catalog_</c> name other than the <c>catalog_print_id</c> column), heard as the driver's
-    /// command activities under a trace of the region's own.
-    /// </summary>
-    private sealed partial class CatalogCommandLog : IDisposable
-    {
-        private readonly ActivityListener _listener;
-        private readonly Activity? _previous;
-        private readonly Activity _region;
-        private readonly List<string> _commands = [];
-
-        public CatalogCommandLog()
-        {
-            _previous = Activity.Current;
-            Activity.Current = null;
-            _region = new Activity("catalog-command-region").SetIdFormat(ActivityIdFormat.W3C).Start();
-            var traceId = _region.TraceId;
-            _listener = new ActivityListener
-            {
-                ShouldListenTo = static source => source.Name is "Npgsql",
-                Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-                ActivityStopped = activity =>
-                {
-                    if (activity.TraceId != traceId)
-                    {
-                        return;
-                    }
-
-                    var text = activity.GetTagItem("db.query.text") as string
-                        ?? activity.GetTagItem("db.statement") as string
-                        ?? activity.DisplayName;
-                    if (CatalogTable().IsMatch(text))
-                    {
-                        lock (_commands)
-                        {
-                            _commands.Add(text);
-                        }
-                    }
-                }
-            };
-            ActivitySource.AddActivityListener(_listener);
-        }
-
-        public IReadOnlyList<string> CatalogCommands
-        {
-            get
-            {
-                lock (_commands)
-                {
-                    return [.. _commands];
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            _listener.Dispose();
-            _region.Stop();
-            Activity.Current = _previous;
-        }
-
-        [GeneratedRegex(@"\bcatalog_(?!print_id\b)\w+")]
-        private static partial Regex CatalogTable();
     }
 }
