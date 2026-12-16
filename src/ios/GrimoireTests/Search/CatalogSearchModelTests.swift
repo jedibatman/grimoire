@@ -282,10 +282,8 @@ struct CatalogSearchModelTests {
     }
 
     @Test func withoutACatalogTheTabSaysTheCatalogCouldNotBeOpened() throws {
-        let appModel = AppModel(
-            catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() },
-            refreshTransport: StubTransport(), networkStatus: TestNetworkStatus(available: false),
-            imageDirectory: try ScratchFolder().url)
+        let appModel = try Fixture.appModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         let model = CatalogSearchModel(appModel: appModel, sleep: sleeper.sleep)
         #expect(model.phase == .catalogUnavailable)
         model.updateText("ember")

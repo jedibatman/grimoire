@@ -145,8 +145,7 @@ struct GroupDetailModelTests {
         #expect(model.group?.copyCount == 2)
         await first.value
         // The refresher starts its run after `refresh` returns; wait for the run to end.
-        var iterator = runs.makeAsyncIterator()
-        let run = try #require(await iterator.next())
+        let run = try #require(await Self.firstRun(runs))
         #expect(run.trigger == .view)
 
         let posts = transport.requests.filter { $0.httpMethod == "POST" }
@@ -170,6 +169,21 @@ struct GroupDetailModelTests {
         #expect(model.group?.printState == (hasPrint ? .notInCatalog : .noPrint))
         #expect(model.refreshWork == nil)
         #expect(transport.requests.isEmpty)
+    }
+
+    /// The first run `runs` yields; nil, with a recorded issue, after 5 seconds.
+    static func firstRun(_ runs: AsyncStream<RefreshRunSummary>) async -> RefreshRunSummary? {
+        let reader = Task {
+            var iterator = runs.makeAsyncIterator()
+            return await iterator.next()
+        }
+        let timer = Task {
+            try await Task.sleep(for: .seconds(5))
+            Issue.record("Timed out waiting for a refresh run to end")
+            reader.cancel()
+        }
+        defer { timer.cancel() }
+        return await reader.value
     }
 
     // MARK: Reading

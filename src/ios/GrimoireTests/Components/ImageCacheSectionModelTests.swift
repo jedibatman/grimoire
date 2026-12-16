@@ -17,9 +17,9 @@ struct ImageCacheSectionModelTests {
         for (index, size) in Self.sizes.enumerated() {
             try Data(count: size).write(to: images.url.appending(path: "image-\(index).jpg"))
         }
-        let app = AppModel(
+        let app = try Fixture.appModel(
             catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { log },
-            refreshTransport: StubTransport(), networkStatus: FixedNetworkStatus(available: false), imageDirectory: images.url)
+            imageDirectory: images.url)
         return (ImageCacheSectionModel(appModel: app), app)
     }
 

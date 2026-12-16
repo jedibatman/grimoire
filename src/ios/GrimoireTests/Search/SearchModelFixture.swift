@@ -72,19 +72,19 @@ struct SearchModelFixture {
         log = try Fixture.eventLog()
     }
 
-    /// An AppModel over this catalog, user database, and log. `userDatabase: false` makes the
-    /// user database fail to open.
+    /// An AppModel over this catalog, user database, and log, through `Fixture.appModel`: no
+    /// request reaches the network unless the test passes a transport and a network.
+    /// `userDatabase: false` makes the user database fail to open.
     @MainActor
     func appModel(
-        userDatabase: Bool = true, transport: any ScryfallTransport = StubTransport(),
+        userDatabase: Bool = true, transport: any ScryfallTransport = StubTransport(.unexpected),
         network: any NetworkStatus = TestNetworkStatus(available: false)
     ) throws -> AppModel {
         let catalog = catalog, user = user, log = log
-        return AppModel(
+        return try Fixture.appModel(
             catalog: { catalog },
             userDatabase: { if userDatabase { return user } else { throw Fixture.Failure() } },
-            eventLog: { log }, refreshTransport: transport, networkStatus: network,
-            imageDirectory: try ScratchFolder().url)
+            eventLog: { log }, transport: transport, network: network)
     }
 
     /// The stored events named `name`, oldest first, as payloads.

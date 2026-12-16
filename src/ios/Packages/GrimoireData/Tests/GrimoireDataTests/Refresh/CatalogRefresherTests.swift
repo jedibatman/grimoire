@@ -844,6 +844,25 @@ struct CatalogRefresherTests {
         #expect(Set(harness.transport.batches[2]) == Set(harness.collection).subtracting(harness.transport.batches[0]))
     }
 
+    @Test func theRunABackgroundStoppedAnswersItsSummaryOnceItEnds() async throws {
+        let harness = try await Harness()
+        harness.transport.hold(call: 1)
+        let refresher = harness.makeRefresher()
+        #expect(await refresher.stoppedRun() == nil)          // no background yet
+        await refresher.appEnteredBackground()
+        #expect(await refresher.stoppedRun() == nil)          // a background with no run in progress
+        await refresher.appBecameActive()
+        try await Self.until { harness.transport.heldCount == 1 }
+
+        await refresher.appEnteredBackground()
+        let stopped = Task { await refresher.stoppedRun() }
+        harness.transport.release()
+        let summary = try #require(await stopped.value)
+        #expect(summary.trigger == .schedule && summary.outcome == .interrupted && summary.batches == 2)
+        #expect(try await harness.runRows().last?.outcome == "interrupted")
+        #expect(await refresher.stoppedRun() == summary)      // still answers after the run ended
+    }
+
     @Test func anActivationWhileARunIsStoppingStartsAScheduleRunWhenItEnds() async throws {
         let harness = try await Harness()
         harness.transport.hold(call: 1)

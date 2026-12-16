@@ -68,6 +68,10 @@ final class AppModel {
     @ObservationIgnored private var refresherCalls: Task<Void, Never>?
     /// Records `refresh_done` for each run the refresher ends.
     @ObservationIgnored private var refreshRecording: Task<Void, Never>?
+    /// The last run whose `refresh_done` was recorded, and one the background recorded before
+    /// the run listener saw it, so each run is recorded once.
+    @ObservationIgnored private var lastRunRecorded: RefreshRunSummary?
+    @ObservationIgnored private var runRecordedEarly: RefreshRunSummary?
 
     /// The app's marketing version (`CFBundleShortVersionString`, from `MARKETING_VERSION`),
     /// which the refresher and the image cache send in their `User-Agent`.
@@ -135,7 +139,7 @@ final class AppModel {
             refreshRecording = Task { [weak self] in
                 for await summary in await runs.value {
                     guard let self else { return }
-                    self.record(RefreshDone(summary))
+                    self.recordRun(summary, early: false)
                 }
             }
         }
@@ -158,6 +162,20 @@ final class AppModel {
         }
         refresherCalls = task
         return task
+    }
+
+    /// Records `refresh_done` for `summary` once: from the run listener, or `early`, from the
+    /// background, which must record it before it writes the log.
+    private func recordRun(_ summary: RefreshRunSummary, early: Bool) {
+        if early {
+            guard summary != lastRunRecorded else { return }
+            runRecordedEarly = summary
+        } else if summary == runRecordedEarly {
+            runRecordedEarly = nil
+            return
+        }
+        lastRunRecorded = summary
+        record(RefreshDone(summary))
     }
 
     /// Records `event` in the usage log and raises `usageLogRevision`. The only way app code
@@ -225,12 +243,15 @@ final class AppModel {
         }
     }
 
-    /// Stops a refresh run in progress as `interrupted`, notes the background time for
-    /// sessions, then waits until every event recorded so far is written. It does not mark the
-    /// background: `scenePhaseChanged(to:)` does that at once, and this runs in a Task that can
-    /// start after the next activation.
+    /// Stops a refresh run in progress as `interrupted` and records its `refresh_done` once it
+    /// ends, notes the background time for sessions, then waits until every event recorded so
+    /// far is written. It does not mark the background: `scenePhaseChanged(to:)` does that at
+    /// once, and this runs in a Task that can start after the next activation.
     func sceneEnteredBackground() async {
-        await refresher?.appEnteredBackground()
+        if let refresher {
+            await refresher.appEnteredBackground()
+            if let summary = await refresher.stoppedRun() { recordRun(summary, early: true) }
+        }
         guard let log else { return }
         await log.appEnteredBackground()
         await log.flush()

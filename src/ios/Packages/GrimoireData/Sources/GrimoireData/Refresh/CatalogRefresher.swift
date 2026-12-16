@@ -90,6 +90,8 @@ public actor CatalogRefresher {
     private var inBackground = false
     /// Counts the times the app left the foreground, so a trigger that awaited across one starts nothing.
     private var backgroundings = 0
+    /// The run the latest `appEnteredBackground()` found in progress; nil when it found none.
+    private var stoppedByBackground: Task<RefreshRunSummary, Never>?
     private var networkWatch: Task<Void, Never>?
     /// Publishes the status when the back-off hour ends.
     private var backOffTimer: Task<Void, Never>?
@@ -158,7 +160,15 @@ public actor CatalogRefresher {
         inBackground = true
         resumeSchedule = false
         backgroundings += 1
+        stoppedByBackground = run?.task
         stop(.interrupted)
+    }
+
+    /// The summary of the run the latest `appEnteredBackground()` found in progress, once that
+    /// run has ended (usually `interrupted`); nil when it found none. The app awaits it to
+    /// record the run's `refresh_done` before it writes its usage log in the background.
+    public func stoppedRun() async -> RefreshRunSummary? {
+        await stoppedByBackground?.value
     }
 
     /// A `manual` run over the collection's due prints, answered when it ends; nil when no run

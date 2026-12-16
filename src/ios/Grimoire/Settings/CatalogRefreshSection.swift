@@ -1,18 +1,83 @@
 // Catalog refresh in Settings (change add-ios-catalog-and-collection, Decisions 7 and 8, and
 // Global Constraints, "App Strings"): the refresher's status as a sentence and Refresh Now,
 // which is enabled only when a collection print is due and no run, back-off hour, or network
-// wait is under way. Dates are the medium style of en-US and times the short style, in the
-// phone's time zone; a time that is not today reads "{date} at {time}". Each run Refresh Now starts is recorded as refresh_done by AppModel.
+// wait is under way. The section has the refresher look at the collection when it opens and
+// 100 ms after each commit while it is shown, so a print added since a run is due. Dates are
+// the medium style of en-US and times the short style, in the phone's time zone; a time that is
+// not today reads "{date} at {time}". Each run Refresh Now starts is recorded as refresh_done
+// by AppModel.
 import Combine
+import GrimoireCollection
 import GrimoireData
+import Observation
 import SwiftUI
 
-struct CatalogRefreshSection: View {
-    let refresher: CatalogRefresher
+/// The section's state: the refresher's status as it changes, and whether Refresh Now is running.
+@MainActor @Observable
+final class CatalogRefreshModel {
+    static let changeDebounce: Duration = .milliseconds(100)
 
-    @State private var status: RefreshStatus?
-    @State private var refreshing = false
-    @State private var now = Date()
+    private(set) var status: RefreshStatus?
+    private(set) var refreshing = false
+    var now: Date
+
+    @ObservationIgnored private let refresher: CatalogRefresher
+    @ObservationIgnored private let collection: CollectionService?
+    @ObservationIgnored private let clock: @Sendable () -> Date
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var pendingLook: Task<Void, Never>?
+
+    init(
+        refresher: CatalogRefresher, collection: CollectionService?, now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.refresher = refresher
+        self.collection = collection
+        clock = now
+        self.sleep = sleep
+        self.now = now()
+    }
+
+    var display: CatalogRefreshSection.Display? { status.map { CatalogRefreshSection.display($0, now: now) } }
+
+    /// Looks at the collection, so a print added since the refresher last did is due, then
+    /// follows the refresher's status until the section goes away.
+    func followStatus() async {
+        await refresher.lookAtCollection()
+        for await update in await refresher.statusUpdates() {
+            status = update
+            now = clock()
+        }
+    }
+
+    /// Looks at the collection again 100 ms after the last commit to it, until the section
+    /// goes away, so Refresh Now turns on for a print added while it is shown.
+    func followCollection() async {
+        guard let collection else { return }
+        for await _ in collection.changes() {
+            pendingLook?.cancel()
+            let sleep = sleep, refresher = refresher
+            pendingLook = Task {
+                do { try await sleep(Self.changeDebounce) } catch { return }
+                await refresher.lookAtCollection()
+            }
+        }
+        pendingLook?.cancel()
+    }
+
+    func refreshNow() async {
+        refreshing = true
+        _ = await refresher.refreshNow()
+        refreshing = false
+    }
+}
+
+struct CatalogRefreshSection: View {
+    @State private var model: CatalogRefreshModel
+
+    init(refresher: CatalogRefresher, collection: CollectionService?) {
+        _model = State(initialValue: CatalogRefreshModel(refresher: refresher, collection: collection))
+    }
 
     struct Display: Equatable {
         let status: String
@@ -66,27 +131,17 @@ struct CatalogRefreshSection: View {
     }
 
     var body: some View {
-        let display = status.map { Self.display($0, now: now) }
+        let display = model.display
         Section {
             Text(display?.status ?? "")
-            Button("Refresh Now") {
-                refreshing = true
-                Task {
-                    _ = await refresher.refreshNow()
-                    refreshing = false
-                }
-            }
-            .disabled(refreshing || display?.refreshNowEnabled != true)
+            Button("Refresh Now") { Task { await model.refreshNow() } }
+                .disabled(model.refreshing || display?.refreshNowEnabled != true)
         } footer: {
             if let note = display?.note { Text(note) }
         }
-        .task {
-            for await update in await refresher.statusUpdates() {
-                status = update
-                now = Date()
-            }
-        }
+        .task { await model.followStatus() }
+        .task { await model.followCollection() }
         // A print falls due with no new status: look again each minute.
-        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { model.now = $0 }
     }
 }

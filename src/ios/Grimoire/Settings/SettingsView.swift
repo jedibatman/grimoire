@@ -47,7 +47,7 @@ struct SettingsView: View {
             }
 
             if let refresher = appModel.refresher {
-                CatalogRefreshSection(refresher: refresher)
+                CatalogRefreshSection(refresher: refresher, collection: appModel.collection)
             }
             if appModel.images != nil {
                 ImageCacheSection(appModel: appModel)
