@@ -3,8 +3,10 @@
 // start records exactly one app_opened, and backgrounding writes what was recorded. The
 // fixture catalog is the bundled catalog.sqlite read through a copy of its manifest whose
 // catalog_sha256 the test chooses, so a test can make the catalog look changed or not.
+import CryptoKit
 import Foundation
 import GRDB
+import GrimoireCollection
 import GrimoireData
 import GrimoireEvents
 import Synchronization
@@ -445,5 +447,260 @@ struct SettingsCatalogRowsTests {
         #expect(rows[3].value == manifest.counts.prints.formatted())
         #expect(rows[4].value == manifest.counts.sets.formatted())
         #expect(rows[3].value.count > String(manifest.counts.prints).count)   // grouping separators
+    }
+}
+
+// MARK: - This change's members (change add-ios-catalog-and-collection, Decision 19)
+
+/// A Scryfall transport that answers in memory and records each request. `.notFound` answers a
+/// `/cards/collection` request naming every id not found and an image request with a PNG
+/// signature; `.hold` keeps each request until its task is cancelled.
+final class StubTransport: ScryfallTransport {
+    enum Mode { case notFound, hold }
+
+    private let mode: Mode
+    private let sent = Mutex<[URLRequest]>([])
+
+    init(_ mode: Mode = .notFound) { self.mode = mode }
+
+    var requests: [URLRequest] { sent.withLock { $0 } }
+
+    static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        sent.withLock { $0.append(request) }
+        if mode == .hold {
+            try await Task.sleep(for: .seconds(600))
+        }
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { throw URLError(.badURL) }
+        guard request.httpMethod == "POST" else { return (Self.png, response) }
+        guard let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any],
+              let identifiers = body["identifiers"] as? [[String: String]]
+        else { throw URLError(.cannotParseResponse) }
+        let answer: [String: Any] = ["object": "list", "not_found": identifiers, "data": [Any]()]
+        return (try JSONSerialization.data(withJSONObject: answer), response)
+    }
+}
+
+/// A network status whose identity a test can compare.
+final class TestNetworkStatus: NetworkStatus {
+    private let available: Bool
+    init(available: Bool) { self.available = available }
+    var isAvailable: Bool { available }
+    var isConstrained: Bool { false }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+}
+
+extension Fixture {
+    /// A bundled print the test can own.
+    static func knownPrint(_ catalog: CatalogStore) async throws -> CatalogPrint {
+        let hit = try #require(try await catalog.searchNames(prefix: "lightning", limit: 1).first)
+        return try #require(try await catalog.catalogPrints(oracleID: hit.oracleID).first)
+    }
+
+    /// An in-memory user database holding one copy of each of `printIDs`.
+    static func database(owning printIDs: [UUID?]) async throws -> UserDatabase {
+        let database = try UserDatabase.inMemory()
+        try await database.writer.write { db in
+            for id in printIDs { try copy(printID: id).insert(db) }
+        }
+        return database
+    }
+
+    static var marketingVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
+}
+
+@MainActor
+struct AppModelMembersTests {
+    @Test func everyStoreReadyBuildsEveryMember() async throws {
+        let folder = try ScratchFolder()
+        let images = try ScratchFolder()
+        let network = TestNetworkStatus(available: false)
+        let model = AppModel(
+            catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
+            userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: network, imageDirectory: images.url)
+        #expect(model.effectiveCatalog?.isCatalogAvailable == true)
+        #expect(model.collection != nil)
+        #expect(model.catalogSearch != nil)
+        #expect(model.refresher != nil)
+        #expect(model.images != nil)
+        #expect(model.toasts.current == nil)
+        #expect(model.networkStatus as AnyObject === network)
+    }
+
+    @Test func launchStartsNoRefreshAndAColdStartStartsOneScheduleRun() async throws {
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let print = try await Fixture.knownPrint(catalog)
+        let database = try await Fixture.database(owning: [print.id])
+        let transport = StubTransport()
+        let model = AppModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            refreshTransport: transport, networkStatus: TestNetworkStatus(available: true), imageDirectory: try ScratchFolder().url)
+
+        await model.launch()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(transport.requests.isEmpty)                  // launch() never calls the refresher
+
+        model.sceneBecameActive()                            // the cold start
+        try await waitForRefreshDone(log)
+        model.sceneBecameActive()                            // inactive to active: no new run
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests.first?.url?.path == "/cards/collection")
+        #expect(transport.requests.first?.value(forHTTPHeaderField: "User-Agent") == "Grimoire-iOS/\(Fixture.marketingVersion)")
+        let done = try await refreshDone(log)
+        #expect(done.count == 1)
+        let payload = try Fixture.payload(try #require(done.first))
+        #expect(payload["trigger"] as? String == "schedule")
+        #expect(payload["outcome"] as? String == "completed")
+        #expect(payload["requested"] as? Int == 1)
+        #expect(payload["updated"] as? Int == 0)
+        #expect(payload["not_found"] as? Int == 1)
+        #expect(payload["batches"] as? Int == 1)
+        #expect((payload["duration_ms"] as? Int).map { $0 >= 0 } == true)
+    }
+
+    @Test func enteringTheBackgroundInterruptsTheRunAndRecordsIt() async throws {
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport(.hold)
+        let model = AppModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            refreshTransport: transport, networkStatus: TestNetworkStatus(available: true), imageDirectory: try ScratchFolder().url)
+        model.sceneBecameActive()
+        try await waitUntil { transport.requests.count == 1 }
+
+        await model.sceneEnteredBackground()
+        try await waitForRefreshDone(log)
+        let payload = try Fixture.payload(try #require(try await refreshDone(log).first))
+        #expect(payload["trigger"] as? String == "schedule")
+        #expect(payload["outcome"] as? String == "interrupted")
+        #expect(payload["requested"] as? Int == 1)
+    }
+
+    @Test func aBackgroundAndAnActivationInOneTurnLeaveTheRefresherActive() async throws {
+        // The background's refresher call must reach the refresher before the activation's, or
+        // the refresher stays in the background and the next run never starts.
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport(.hold)
+        let model = AppModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            refreshTransport: transport, networkStatus: TestNetworkStatus(available: true), imageDirectory: try ScratchFolder().url)
+        model.scenePhaseChanged(to: .active)
+        try await waitUntil { transport.requests.count == 1 }
+
+        model.scenePhaseChanged(to: .background)
+        model.scenePhaseChanged(to: .active)                 // in the same main-actor turn
+        try await waitUntil { transport.requests.count == 2 }   // the print is still due: a new run
+        #expect(try await refreshDone(log).count == 1)
+        await model.refresher?.appEnteredBackground()        // ends the held run
+    }
+
+    @Test func aCatalogThatFailsLeavesACollectionWithEveryGroupUnpriced() async throws {
+        let database = try await Fixture.database(owning: [UUID(), nil])
+        let model = AppModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { database }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: FixedNetworkStatus(available: false), imageDirectory: try ScratchFolder().url)
+        #expect(model.catalogSearch == nil)
+        #expect(model.refresher == nil)
+        #expect(model.effectiveCatalog?.isCatalogAvailable == false)
+        let collection = try #require(model.collection)
+
+        let snapshot = try await collection.snapshot(CollectionQuery())
+        #expect(snapshot.groups.count == 2)
+        #expect(snapshot.groups.allSatisfy { $0.valuation.status == .missingPrice && $0.printState == .catalogUnavailable })
+
+        let first = try #require(snapshot.groups.first)
+        let edited = try await collection.updateGroup(addressedCopyID: first.representativeID, GroupChanges(condition: .lightPlayed))
+        #expect(edited.condition == .lightPlayed)
+        #expect(try await collection.deleteGroup(addressedCopyID: edited.representativeID) == 1)
+        await #expect(throws: CollectionError.catalogUnavailable) {
+            try await collection.add(AddCopiesRequest(identity: .print(UUID()), source: .search))
+        }
+    }
+
+    @Test func aUserDatabaseThatFailsLeavesSearchAndBundledPrices() async throws {
+        let folder = try ScratchFolder()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let model = AppModel(
+            catalog: { catalog }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: FixedNetworkStatus(available: false), imageDirectory: try ScratchFolder().url)
+        #expect(model.collection == nil)
+        #expect(model.refresher == nil)
+        let search = try #require(model.catalogSearch)
+        let page = try await search.search(text: "lightning bolt", filters: CatalogSearchFilters())
+        let row = try #require(page.rows.first { $0.name == "Lightning Bolt" })
+
+        let effective = try #require(model.effectiveCatalog)
+        let prints = try await effective.prints(oracleID: row.oracleID)
+        #expect(!prints.isEmpty)
+        #expect(prints.allSatisfy { $0.prices == $0.base.prices && $0.refreshState == .base })
+    }
+
+    @Test func bothStoresFailingLeaveNoEffectiveCatalog() throws {
+        let network = TestNetworkStatus(available: false)
+        let model = AppModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: network, imageDirectory: try ScratchFolder().url)
+        #expect(model.effectiveCatalog == nil)
+        #expect(model.collection == nil)
+        #expect(model.catalogSearch == nil)
+        #expect(model.refresher == nil)
+        #expect(model.networkStatus as AnyObject === network)   // present without a refresher
+    }
+
+    @Test func theImageCacheUsesTheTransportAndTheFolderItIsGiven() async throws {
+        let images = try ScratchFolder()
+        let transport = StubTransport()
+        let model = AppModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: transport, networkStatus: FixedNetworkStatus(available: true), imageDirectory: images.url)
+        let url = try #require(URL(string: "https://cards.scryfall.io/normal/front/a/b/\(UUID().uuidString.lowercased()).jpg"))
+        #expect(await model.images?.data(for: url) == StubTransport.png)
+        #expect(transport.requests.map(\.url) == [url])
+        #expect(transport.requests.first?.value(forHTTPHeaderField: "User-Agent") == "Grimoire-iOS/\(Fixture.marketingVersion)")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: images.url.path).count == 1)
+    }
+
+    @Test func noImageDirectoryMeansTheCachesFolder() async throws {
+        let model = AppModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: FixedNetworkStatus(available: true))
+        let url = try #require(URL(string: "https://cards.scryfall.io/normal/front/a/b/\(UUID().uuidString.lowercased()).jpg"))
+        #expect(await model.images?.data(for: url) == StubTransport.png)
+        let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        let hex = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = caches.appending(path: "Grimoire/CardImages/\(hex).jpg")
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    private func refreshDone(_ log: EventLog) async throws -> [StoredEvent] {
+        try await Fixture.events(log).filter { $0.name == "refresh_done" }
+    }
+
+    /// Waits until `log` holds a `refresh_done`, or 5 seconds pass.
+    private func waitForRefreshDone(_ log: EventLog) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try await refreshDone(log).isEmpty {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("Timed out waiting for refresh_done")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 }

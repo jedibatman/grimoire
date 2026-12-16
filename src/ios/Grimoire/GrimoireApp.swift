@@ -20,14 +20,20 @@ struct GrimoireApp: App {
             // Empty stores in memory and the real bundled catalog, so every UI-test launch
             // starts from the same state. GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY, honoured only
             // here, names the folder Export Usage Log writes to, so a UI test can make the
-            // write fail.
+            // write fail. No request leaves the app: the transport is offline, the network
+            // reads as unavailable, so no refresh run starts, and images go to a new folder.
             let exportDirectory = environment["GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY"]
                 .map { URL(filePath: $0, directoryHint: .isDirectory) } ?? FileManager.default.temporaryDirectory
+            let imageDirectory = FileManager.default.temporaryDirectory
+                .appending(path: "grimoire-ui-test-images-\(UUID().uuidString)", directoryHint: .isDirectory)
             _appModel = State(initialValue: AppModel(
                 userDatabase: { try .inMemory() },
                 eventLog: { try .inMemory(appVersion: version) },
                 uiTesting: true,
-                exportDirectory: exportDirectory))
+                exportDirectory: exportDirectory,
+                refreshTransport: OfflineScryfallTransport(),
+                networkStatus: FixedNetworkStatus(available: false),
+                imageDirectory: imageDirectory))
             return
         }
         #endif

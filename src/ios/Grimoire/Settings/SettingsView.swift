@@ -1,5 +1,7 @@
 // Settings (design, Decision 12 and Global Constraints, "App Strings"): the bundled catalog's
-// facts from its manifest, the Usage Log, and About. It opens whatever state the stores are in.
+// facts from its manifest, catalog refresh and the image cache (change
+// add-ios-catalog-and-collection, Decision 19), the Usage Log, and About. It opens whatever
+// state the stores are in.
 import GrimoireData
 import SwiftUI
 
@@ -42,6 +44,13 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Catalog").textCase(nil)
+            }
+
+            if let refresher = appModel.refresher {
+                CatalogRefreshSection(refresher: refresher)
+            }
+            if appModel.images != nil {
+                ImageCacheSection(appModel: appModel)
             }
 
             UsageLogSection()

@@ -1,0 +1,71 @@
+// Toasts (change add-ios-catalog-and-collection, Decision 17): one toast above the tab bar,
+// with a message and at most one action. The newest toast replaces whatever is shown; its key
+// names the screen that owns it, so that screen can dismiss its own toast when it disappears
+// and leave another screen's alone. A toast with an action stays until it is dismissed (a
+// swipe), replaced, or its screen disappears; others leave after 5 seconds.
+import Foundation
+import Observation
+
+@MainActor @Observable
+final class ToastCenter {
+    struct Action {
+        let title: String
+        let perform: @MainActor () -> Void
+    }
+
+    struct Toast: Identifiable {
+        let id: UUID
+        let key: String
+        let message: String
+        let action: Action?
+    }
+
+    /// How long a toast without an action stays.
+    static let lifetime: Duration = .seconds(5)
+
+    private(set) var current: Toast?
+
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    /// Shows `message` in place of any toast shown now. Without an action it leaves after
+    /// `lifetime`.
+    func show(_ message: String, key: String, action: Action? = nil) {
+        let toast = Toast(id: UUID(), key: key, message: message, action: action)
+        current = toast
+        timer?.cancel()
+        timer = nil
+        guard action == nil else { return }
+        let sleep = sleep
+        timer = Task { [weak self] in
+            do { try await sleep(Self.lifetime) } catch { return }
+            // Only this toast: a timer that outlives its toast leaves the replacement alone.
+            guard let self, self.current?.id == toast.id else { return }
+            self.current = nil
+        }
+    }
+
+    /// Dismisses the toast shown now (the reader swiped it away).
+    func dismiss() {
+        timer?.cancel()
+        timer = nil
+        current = nil
+    }
+
+    /// Dismisses the toast shown now when `key` owns it: its screen disappeared.
+    func dismiss(key: String) {
+        guard current?.key == key else { return }
+        dismiss()
+    }
+
+    /// Runs the shown toast's action once and dismisses the toast.
+    func performAction() {
+        guard let action = current?.action else { return }
+        dismiss()
+        action.perform()
+    }
+}
