@@ -5,5 +5,8 @@ public enum UserDatabaseMigrations {
     public static let all: [UserMigration] = [
         Migration0001Copies.migration,
         Migration0002AppState.migration,
+        Migration0010CatalogPrintOverlay.migration,
+        Migration0011CatalogRefreshRuns.migration,
+        Migration0012RecentCardViews.migration,
     ]
 }

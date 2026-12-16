@@ -137,8 +137,9 @@ public struct Copy: Codable, Sendable, Equatable, Identifiable, FetchableRecord,
     }
 
     /// Applies `collection-management` "Collection Field Normalization And Validation":
-    /// trims name and collector number, upper-cases the set code, and turns a blank set code,
-    /// collector number, or notes into nil. Columns snake_case; UUIDs lower-case text; dates via `Timestamp`.
+    /// trims name and collector number, upper-cases the set code by `TextCase.upper` (the web's
+    /// `TextCaseMapping.Upcase`), and turns a blank set code, collector number, or notes into
+    /// nil. Columns snake_case; UUIDs lower-case text; dates via `Timestamp`.
     /// It also truncates both timestamps to the whole second they are stored at, so a saved
     /// copy fetches equal to itself. The record's encoding applies it, so every write stores
     /// normalized values.
@@ -147,7 +148,7 @@ public struct Copy: Codable, Sendable, Equatable, Identifiable, FetchableRecord,
         copy.insertedAt = Timestamp.wholeSeconds(insertedAt)
         copy.updatedAt = Timestamp.wholeSeconds(updatedAt)
         copy.name = Self.trimmed(name)
-        copy.setCode = setCode.flatMap(Self.nonBlank).map { $0.uppercased() }
+        copy.setCode = setCode.flatMap(Self.nonBlank).map(TextCase.upper)
         copy.collectorNumber = collectorNumber.flatMap(Self.nonBlank)
         copy.notes = notes.flatMap(Self.nonBlank)
         return copy

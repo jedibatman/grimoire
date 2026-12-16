@@ -3,8 +3,10 @@
 // start records exactly one app_opened, and backgrounding writes what was recorded. The
 // fixture catalog is the bundled catalog.sqlite read through a copy of its manifest whose
 // catalog_sha256 the test chooses, so a test can make the catalog look changed or not.
+import CryptoKit
 import Foundation
 import GRDB
+import GrimoireCollection
 import GrimoireData
 import GrimoireEvents
 import Synchronization
@@ -110,7 +112,7 @@ struct AppModelTests {
 
     @Test func launchOpensTheCatalogAndReportsReady() async throws {
         let folder = try ScratchFolder()
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         await model.launch()
@@ -129,7 +131,7 @@ struct AppModelTests {
 
     @Test func catalogThatFailsToOpenIsUnavailableAndRecordsNoCatalogUpdate() async throws {
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         await model.launch()
         #expect(model.catalogState == .unavailable)
         #expect(model.catalog == nil)
@@ -141,7 +143,7 @@ struct AppModelTests {
         let folder = try ScratchFolder()
         let log = try Fixture.eventLog()
         let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
-        let model = AppModel(catalog: { catalog }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { catalog }, userDatabase: { try .inMemory() }, eventLog: { log })
         await model.launch()
         let events = try await Fixture.events(log)
         #expect(events.map(\.name) == ["catalog_updated"])
@@ -168,7 +170,7 @@ struct AppModelTests {
         }
         let before = try await Fixture.copies(database)
 
-        let model = AppModel(catalog: { catalog }, userDatabase: { database }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { catalog }, userDatabase: { database }, eventLog: { log })
         await model.launch()
 
         let events = try await Fixture.events(log)
@@ -185,7 +187,7 @@ struct AppModelTests {
         let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.recordedHash)
         let database = try UserDatabase.inMemory()
         _ = try await database.reconcile(with: catalog)
-        let model = AppModel(catalog: { catalog }, userDatabase: { database }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { catalog }, userDatabase: { database }, eventLog: { log })
         await model.launch()
         #expect(try await Fixture.events(log).isEmpty)
     }
@@ -193,7 +195,7 @@ struct AppModelTests {
     @Test func launchRunsOncePerProcess() async throws {
         let folder = try ScratchFolder()
         let log = try Fixture.eventLog()
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try .inMemory() }, eventLog: { log })
         await model.launch()
@@ -204,7 +206,7 @@ struct AppModelTests {
     // MARK: The usage log revision
 
     @Test func usageLogRevisionRisesAfterRecordAndAfterLaunch() async throws {
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         let start = model.usageLogRevision
         model.record(TabSelected(tab: .search))
         #expect(model.usageLogRevision > start)
@@ -215,7 +217,7 @@ struct AppModelTests {
 
     @Test func recordWritesThroughTheEventLog() async throws {
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         model.record(TabSelected(tab: .search))
         let events = try await Fixture.events(log)
         #expect(events.map(\.name) == ["tab_selected"])
@@ -239,7 +241,7 @@ struct AppModelTests {
         let log = try Fixture.eventLog()
         let catalogFolder = try ScratchFolder()
 
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: catalogFolder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try UserDatabase(url: url) }, eventLog: { log })
         await model.launch()
@@ -256,14 +258,14 @@ struct AppModelTests {
     }
 
     @Test func readyCollectionShowsThePlaceholder() throws {
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         #expect(AppTab.collection.message(in: model) == "The collection is not built yet.")
         #expect(AppTab.settings.message(in: model) == nil)
     }
 
     @Test func eventLogThatFailsToOpenLeavesTheAppWorking() async throws {
         let folder = try ScratchFolder()
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try .inMemory() }, eventLog: { throw Fixture.Failure() })
         #expect(!model.usageLogAvailable)
@@ -278,7 +280,7 @@ struct AppModelTests {
     }
 
     @Test func availableEventLogShowsNoNotice() throws {
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         #expect(UsageLogSection.notice(for: model) == nil)
     }
 
@@ -287,7 +289,7 @@ struct AppModelTests {
     @Test func launchRecordsNoAppOpened() async throws {
         let folder = try ScratchFolder()
         let log = try Fixture.eventLog()
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try .inMemory() }, eventLog: { log })
         await model.launch()
@@ -298,7 +300,7 @@ struct AppModelTests {
     func coldStartRecordsExactlyOneAppOpened(launchFirst: Bool) async throws {
         let folder = try ScratchFolder()
         let log = try Fixture.eventLog()
-        let model = AppModel(
+        let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
             userDatabase: { try .inMemory() }, eventLog: { log })
         if launchFirst {
@@ -322,7 +324,7 @@ struct AppModelTests {
     func returningRecordsAWarmAppOpened(minutesAway: Double, newSession: Bool) async throws {
         let clock = ManualClock()
         let log = try Fixture.eventLog(clock: clock)
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         await model.launch()
         model.sceneBecameActive()
         try await waitUntil { model.usageLogRevision >= 2 }
@@ -344,7 +346,7 @@ struct AppModelTests {
 
     @Test func activationWithoutABackgroundRecordsNothing() async throws {
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         model.sceneBecameActive()                            // the cold start
         model.sceneBecameActive()                            // inactive to active: Control Center, a system alert
         try await waitUntil { model.usageLogRevision >= 1 }
@@ -368,7 +370,7 @@ struct AppModelTests {
         // The scene phase handler starts sceneEnteredBackground() in a Task; an activation that
         // arrives before that Task runs must still see the background.
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         model.scenePhaseChanged(to: .active)                 // the cold start
         try await waitUntil { model.usageLogRevision >= 1 }
         model.scenePhaseChanged(to: .background)
@@ -384,7 +386,7 @@ struct AppModelTests {
         // must not mark a background again, or a later inactive-to-active return (Control
         // Center) records a third app_opened.
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         model.scenePhaseChanged(to: .active)                 // the cold start
         try await waitUntil { model.usageLogRevision >= 1 }
         model.scenePhaseChanged(to: .background)
@@ -397,14 +399,14 @@ struct AppModelTests {
         #expect(try await Fixture.events(log).filter { $0.name == "app_opened" }.count == 2)
     }
 
-    @Test func theExportDirectoryDefaultsToTheTemporaryDirectory() {
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
+    @Test func theExportDirectoryDefaultsToTheTemporaryDirectory() throws {
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() })
         #expect(model.exportDirectory == FileManager.default.temporaryDirectory)
     }
 
     @Test func enteringTheBackgroundWritesWhatWasRecorded() async throws {
         let log = try Fixture.eventLog()
-        let model = AppModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
+        let model = try Fixture.appModel(catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { log })
         // Enough events that the drain task is still writing when the loop ends, so the count
         // below is short unless sceneEnteredBackground() waited for it.
         let recorded = 5_000
@@ -445,5 +447,384 @@ struct SettingsCatalogRowsTests {
         #expect(rows[3].value == manifest.counts.prints.formatted())
         #expect(rows[4].value == manifest.counts.sets.formatted())
         #expect(rows[3].value.count > String(manifest.counts.prints).count)   // grouping separators
+    }
+}
+
+// MARK: - This change's members (change add-ios-catalog-and-collection, Decision 19)
+
+/// A Scryfall transport that answers in memory and records each request. `.notFound` answers a
+/// `/cards/collection` request naming every id not found and an image request with a PNG
+/// signature; `.hold` keeps each request until its task is cancelled; `.unexpected`, the
+/// fixtures' default, fails the test and throws for any request.
+final class StubTransport: ScryfallTransport {
+    enum Mode { case notFound, hold, unexpected }
+
+    private let mode: Mode
+    private let sent = Mutex<[URLRequest]>([])
+
+    init(_ mode: Mode = .notFound) { self.mode = mode }
+
+    var requests: [URLRequest] { sent.withLock { $0 } }
+
+    static let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        sent.withLock { $0.append(request) }
+        if mode == .unexpected {
+            Issue.record("Unexpected request: \(request.httpMethod ?? "GET") \(request.url?.absoluteString ?? "")")
+            throw URLError(.notConnectedToInternet)
+        }
+        if mode == .hold {
+            try await Task.sleep(for: .seconds(600))
+        }
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { throw URLError(.badURL) }
+        guard request.httpMethod == "POST" else { return (Self.png, response) }
+        guard let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any],
+              let identifiers = body["identifiers"] as? [[String: String]]
+        else { throw URLError(.cannotParseResponse) }
+        let answer: [String: Any] = ["object": "list", "not_found": identifiers, "data": [Any]()]
+        return (try JSONSerialization.data(withJSONObject: answer), response)
+    }
+}
+
+/// An available network whose `isAvailable` answers only once the test opens the gate.
+final class GatedNetworkStatus: NetworkStatus {
+    private struct State {
+        var open = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    /// The reads waiting at the gate.
+    var waiting: Int { state.withLock { $0.waiters.count } }
+
+    var isAvailable: Bool {
+        get async {
+            await withCheckedContinuation { continuation in
+                let pass = state.withLock { state -> Bool in
+                    if state.open { return true }
+                    state.waiters.append(continuation)
+                    return false
+                }
+                if pass { continuation.resume() }
+            }
+            return true
+        }
+    }
+
+    var isConstrained: Bool { false }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+
+    func open() {
+        let waiters = state.withLock { state in
+            state.open = true
+            defer { state.waiters = [] }
+            return state.waiters
+        }
+        waiters.forEach { $0.resume() }
+    }
+}
+
+/// A network status whose identity a test can compare.
+final class TestNetworkStatus: NetworkStatus {
+    private let available: Bool
+    init(available: Bool) { self.available = available }
+    var isAvailable: Bool { available }
+    var isConstrained: Bool { false }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+}
+
+extension Fixture {
+    /// An AppModel that cannot reach the network unless the test says so: a transport that
+    /// fails any request, a network that reads unavailable, and a scratch image folder.
+    @MainActor
+    static func appModel(
+        catalog: () throws -> CatalogStore, userDatabase: () throws -> UserDatabase, eventLog: () throws -> EventLog,
+        exportDirectory: URL? = nil,
+        transport: any ScryfallTransport = StubTransport(.unexpected),
+        network: any NetworkStatus = FixedNetworkStatus(available: false),
+        imageDirectory: URL? = nil
+    ) throws -> AppModel {
+        let images = try imageDirectory ?? ScratchFolder().url
+        guard let exportDirectory else {
+            // AppModel's own default export directory.
+            return AppModel(
+                catalog: catalog, userDatabase: userDatabase, eventLog: eventLog,
+                refreshTransport: transport, networkStatus: network, imageDirectory: images)
+        }
+        return AppModel(
+            catalog: catalog, userDatabase: userDatabase, eventLog: eventLog, exportDirectory: exportDirectory,
+            refreshTransport: transport, networkStatus: network, imageDirectory: images)
+    }
+
+    /// A bundled print the test can own.
+    static func knownPrint(_ catalog: CatalogStore) async throws -> CatalogPrint {
+        let hit = try #require(try await catalog.searchNames(prefix: "lightning", limit: 1).first)
+        return try #require(try await catalog.catalogPrints(oracleID: hit.oracleID).first)
+    }
+
+    /// An in-memory user database holding one copy of each of `printIDs`.
+    static func database(owning printIDs: [UUID?]) async throws -> UserDatabase {
+        let database = try UserDatabase.inMemory()
+        try await database.writer.write { db in
+            for id in printIDs { try copy(printID: id).insert(db) }
+        }
+        return database
+    }
+
+    static var marketingVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
+}
+
+@MainActor
+struct AppModelMembersTests {
+    @Test func everyStoreReadyBuildsEveryMember() async throws {
+        let folder = try ScratchFolder()
+        let images = try ScratchFolder()
+        let network = TestNetworkStatus(available: false)
+        let model = try Fixture.appModel(
+            catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },
+            userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() },
+            transport: StubTransport(), network: network, imageDirectory: images.url)
+        #expect(model.effectiveCatalog?.isCatalogAvailable == true)
+        #expect(model.collection != nil)
+        #expect(model.catalogSearch != nil)
+        #expect(model.refresher != nil)
+        #expect(model.images != nil)
+        #expect(model.toasts.current == nil)
+        #expect(model.networkStatus as AnyObject === network)
+    }
+
+    @Test func launchStartsNoRefreshAndAColdStartStartsOneScheduleRun() async throws {
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let print = try await Fixture.knownPrint(catalog)
+        let database = try await Fixture.database(owning: [print.id])
+        let transport = StubTransport()
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            transport: transport, network: TestNetworkStatus(available: true))
+
+        await model.launch()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(transport.requests.isEmpty)                  // launch() never calls the refresher
+
+        model.sceneBecameActive()                            // the cold start
+        try await waitForRefreshDone(log)
+        model.sceneBecameActive()                            // inactive to active: no new run
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests.first?.url?.path == "/cards/collection")
+        #expect(transport.requests.first?.value(forHTTPHeaderField: "User-Agent") == "Grimoire-iOS/\(Fixture.marketingVersion)")
+        let done = try await refreshDone(log)
+        #expect(done.count == 1)
+        let payload = try Fixture.payload(try #require(done.first))
+        #expect(payload["trigger"] as? String == "schedule")
+        #expect(payload["outcome"] as? String == "completed")
+        #expect(payload["requested"] as? Int == 1)
+        #expect(payload["updated"] as? Int == 0)
+        #expect(payload["not_found"] as? Int == 1)
+        #expect(payload["batches"] as? Int == 1)
+        #expect((payload["duration_ms"] as? Int).map { $0 >= 0 } == true)
+    }
+
+    @Test func enteringTheBackgroundInterruptsTheRunAndRecordsIt() async throws {
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport(.hold)
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            transport: transport, network: TestNetworkStatus(available: true))
+        model.sceneBecameActive()
+        try await waitUntil { transport.requests.count == 1 }
+
+        await model.sceneEnteredBackground()
+        try await waitForRefreshDone(log)
+        let payload = try Fixture.payload(try #require(try await refreshDone(log).first))
+        #expect(payload["trigger"] as? String == "schedule")
+        #expect(payload["outcome"] as? String == "interrupted")
+        #expect(payload["requested"] as? Int == 1)
+    }
+
+    @Test func theBackgroundRecordsTheStoppedRunBeforeItWritesTheLogAndOnlyOnce() async throws {
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport(.hold)
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            transport: transport, network: TestNetworkStatus(available: true))
+        model.sceneBecameActive()
+        try await waitUntil { transport.requests.count == 1 }
+
+        await model.sceneEnteredBackground()
+        // Read without a flush: sceneEnteredBackground() wrote the refresh_done itself.
+        let written = try await log.events(limit: 100).filter { $0.name == "refresh_done" }
+        #expect(written.count == 1)
+        #expect(try written.first.map(Fixture.payload)?["outcome"] as? String == "interrupted")
+        try await Task.sleep(for: .milliseconds(300))        // time for the run listener to see the run too
+        #expect(try await refreshDone(log).count == 1)
+    }
+
+    @Test func activationsAndBackgroundsReachTheRefresherOneAtATime() async throws {
+        // Active, background, and active in one turn. The first activation's call waits at the
+        // network gate; the background's and the second activation's calls must wait for it
+        // rather than reach the refresher alongside it.
+        let folder = try ScratchFolder()
+        let log = try Fixture.eventLog()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport(.hold)
+        let network = GatedNetworkStatus()
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { log },
+            transport: transport, network: network)
+        model.scenePhaseChanged(to: .active)
+        model.scenePhaseChanged(to: .background)
+        model.scenePhaseChanged(to: .active)
+        try await waitUntil { network.waiting == 1 }
+        try await Task.sleep(for: .milliseconds(300))      // time for a second call to reach the gate
+        #expect(network.waiting == 1)
+        #expect(transport.requests.isEmpty)
+
+        network.open()
+        // The first run starts and the background interrupts it (before or after its request
+        // goes out); the last activation then starts another run, which stays running.
+        try await waitForRefreshDone(log)
+        let done = try await refreshDone(log)
+        #expect(done.count == 1)
+        #expect(try Fixture.payload(try #require(done.first))["outcome"] as? String == "interrupted")
+        let refresher = try #require(model.refresher)
+        func isRunning() async -> Bool {
+            if case .running = await refresher.status { return true }
+            return false
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !(await isRunning()), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await isRunning())                          // the last activation started a run
+        await model.refresher?.appEnteredBackground()        // ends the held run
+    }
+
+    @Test func theRefresherReadsTheModelsNetworkStatus() async throws {
+        let folder = try ScratchFolder()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport()
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { try Fixture.eventLog() },
+            transport: transport, network: TestNetworkStatus(available: false))
+        let refresher = try #require(model.refresher)
+        model.sceneBecameActive()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await refresher.status != .waitingForNetwork, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await refresher.status == .waitingForNetwork)
+        #expect(transport.requests.isEmpty)
+    }
+
+    @Test func aCatalogThatFailsLeavesACollectionWithEveryGroupUnpriced() async throws {
+        let database = try await Fixture.database(owning: [UUID(), nil])
+        let model = try Fixture.appModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { database }, eventLog: { try Fixture.eventLog() })
+        #expect(model.catalogSearch == nil)
+        #expect(model.refresher == nil)
+        #expect(model.effectiveCatalog?.isCatalogAvailable == false)
+        let collection = try #require(model.collection)
+
+        let snapshot = try await collection.snapshot(CollectionQuery())
+        #expect(snapshot.groups.count == 2)
+        #expect(snapshot.groups.allSatisfy { $0.valuation.status == .missingPrice && $0.printState == .catalogUnavailable })
+
+        let first = try #require(snapshot.groups.first)
+        let edited = try await collection.updateGroup(addressedCopyID: first.representativeID, GroupChanges(condition: .lightPlayed))
+        #expect(edited.condition == .lightPlayed)
+        #expect(try await collection.deleteGroup(addressedCopyID: edited.representativeID) == 1)
+        await #expect(throws: CollectionError.catalogUnavailable) {
+            try await collection.add(AddCopiesRequest(identity: .print(UUID()), source: .search))
+        }
+    }
+
+    @Test func aUserDatabaseThatFailsLeavesSearchAndBundledPrices() async throws {
+        let folder = try ScratchFolder()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let model = try Fixture.appModel(
+            catalog: { catalog }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() })
+        #expect(model.collection == nil)
+        #expect(model.refresher == nil)
+        let search = try #require(model.catalogSearch)
+        let page = try await search.search(text: "lightning bolt", filters: CatalogSearchFilters())
+        let row = try #require(page.rows.first { $0.name == "Lightning Bolt" })
+
+        let effective = try #require(model.effectiveCatalog)
+        let prints = try await effective.prints(oracleID: row.oracleID)
+        #expect(!prints.isEmpty)
+        #expect(prints.allSatisfy { $0.prices == $0.base.prices && $0.refreshState == .base })
+    }
+
+    @Test func bothStoresFailingLeaveNoEffectiveCatalog() throws {
+        let network = TestNetworkStatus(available: false)
+        let model = try Fixture.appModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            network: network)
+        #expect(model.effectiveCatalog == nil)
+        #expect(model.collection == nil)
+        #expect(model.catalogSearch == nil)
+        #expect(model.refresher == nil)
+        #expect(model.networkStatus as AnyObject === network)   // present without a refresher
+    }
+
+    @Test func theImageCacheUsesTheTransportAndTheFolderItIsGiven() async throws {
+        let images = try ScratchFolder()
+        let transport = StubTransport()
+        let model = try Fixture.appModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            transport: transport, network: FixedNetworkStatus(available: true), imageDirectory: images.url)
+        let url = try #require(URL(string: "https://cards.scryfall.io/normal/front/a/b/\(UUID().uuidString.lowercased()).jpg"))
+        #expect(await model.images?.data(for: url) == StubTransport.png)
+        #expect(transport.requests.map(\.url) == [url])
+        #expect(transport.requests.first?.value(forHTTPHeaderField: "User-Agent") == "Grimoire-iOS/\(Fixture.marketingVersion)")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: images.url.path).count == 1)
+    }
+
+    @Test func noImageDirectoryMeansTheCachesFolder() async throws {
+        // AppModel itself, not the fixture: the fixture always gives a scratch folder.
+        let model = AppModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { throw Fixture.Failure() }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: StubTransport(), networkStatus: FixedNetworkStatus(available: true))
+        let url = try #require(URL(string: "https://cards.scryfall.io/normal/front/a/b/\(UUID().uuidString.lowercased()).jpg"))
+        #expect(await model.images?.data(for: url) == StubTransport.png)
+        let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        let hex = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = caches.appending(path: "Grimoire/CardImages/\(hex).jpg")
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    private func refreshDone(_ log: EventLog) async throws -> [StoredEvent] {
+        try await Fixture.events(log).filter { $0.name == "refresh_done" }
+    }
+
+    /// Waits until `log` holds a `refresh_done`, or 5 seconds pass.
+    private func waitForRefreshDone(_ log: EventLog) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try await refreshDone(log).isEmpty {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("Timed out waiting for refresh_done")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 }

@@ -12,6 +12,9 @@ struct ShippedMigrationTests {
     static let pinned: [(identifier: String, sha256: String)] = [
         ("0001_copies", "bebeca0962e96253f87624c551aff6935dc1fb9a477a4974ad2a990628f90413"),
         ("0002_app_state", "e175699147d8888b1d0810676ce9f70da53092f4237504a5a212159f24fe34ee"),
+        ("0010_catalog_print_overlay", "f8fcbd53f3cc07c3789d541c3c6764069265774d68d591e1160ebbd212bdc517"),
+        ("0011_catalog_refresh_runs", "4b5e2f9bcb63297f1a2272a9c65615bb09724112e80c1c873dcd9acf24f9c3d2"),
+        ("0012_recent_card_views", "3d73bfd3ac3715ee960ba1616eac9608055f8f8a71099fd20d1b24f56a9f21dd"),
     ]
 
     /// The SHA-256 of every schema object `migration` creates on an empty database: each

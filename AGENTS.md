@@ -9,7 +9,7 @@ TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core 
 - Keep documentation and infra in sync with the app shape.
 - Do not revert unrelated changes made by the user or another agent.
 - Keep repository references relative in docs and comments. Do not publish local machine paths.
-- Keep .NET source under `src/backend`, Vue source under `src/frontend`, Swift source under `src/ios`, the committed catalog seed bundle under `src/catalog-seed/mtg`, and .NET tests under root `tests/`. Repository-level build and package configuration may live at the root.
+- Keep .NET source under `src/backend`, Vue source under `src/frontend`, Swift source under `src/ios`, the committed catalog seed bundle under `src/catalog-seed/mtg`, files more than one platform reads under `src/contracts/`, and .NET tests under root `tests/`. Repository-level build and package configuration may live at the root.
 - The `grimoire-app` Compose project holds the owner's real data. Use the disposable `grimoire-validate` project (`--profile validate`) for tests, experiments, and tools, and never reset `grimoire-app` without the owner's approval.
 
 ## OpenSpec Governance
