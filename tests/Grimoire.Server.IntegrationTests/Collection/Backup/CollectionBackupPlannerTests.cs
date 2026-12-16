@@ -218,6 +218,12 @@ public sealed class CollectionBackupPlannerTests
         Assert.Equal(new CollectionBackupTotals(1, 0, 0, 0, 0, 0, 0), plan.Totals);
     }
 
+    [Fact]
+    public void ALocalClockIsRefused() =>
+        Assert.Throws<ArgumentException>(() => CollectionBackupPlanner.Plan(
+            CollectionBackupReader.Read(File(Copy())), CollectionBackupMode.Merge, true, CollectionBackupStates.Prints(), [], Owner,
+            DateTime.SpecifyKind(Now, DateTimeKind.Local)));
+
     // Check 9, the derived-chain half
 
     [Fact]
@@ -389,7 +395,7 @@ public sealed class CollectionBackupPlannerTests
     }
 
     [Fact]
-    public void ChangeGroupsAreOrderedByActionThenTheDefaultOrderKey()
+    public void ChangeGroupsAreOrderedByActionThenTheIdentityOrderKey()
     {
         var file = File(
             Copy(("id", Quoted(Id(1))), ("name", "\"beta\"")),
@@ -432,7 +438,7 @@ public sealed class CollectionBackupPlannerTests
     }
 
     [Fact]
-    public void TheDefaultOrderKeyIsTheCollectionsIdentityOrder()
+    public void TheIdentityOrderKeyIsCompareIdentity()
     {
         var file = File(
             Copy(("id", Quoted(Id(1))), ("name", "\"b\""), ("notes", "\"x\"")),
@@ -455,12 +461,14 @@ public sealed class CollectionBackupPlannerTests
         IReadOnlyList<CollectionBackupCopy> others)
     {
         var deleted = plan.Deletions.Select(static copy => copy.Id).ToHashSet();
+        Assert.DoesNotContain(plan.Rows, row => row.RestoredCopyId is { } restored && deleted.Contains(restored));
         var after = before.Where(copy => !deleted.Contains(copy.Id)).ToDictionary(static copy => copy.Id);
         var held = after.Keys.Concat(others.Select(static copy => copy.Id)).ToHashSet();
         foreach (var row in plan.Rows)
         {
             if (row.Action == CollectionBackupTokens.Update)
             {
+                Assert.True(after.ContainsKey(row.RestoredCopyId!.Value));
                 after[row.RestoredCopyId!.Value] = row.Written!;
             }
             else if (row.Action == CollectionBackupTokens.Create)

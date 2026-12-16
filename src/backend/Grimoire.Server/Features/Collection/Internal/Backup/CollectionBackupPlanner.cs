@@ -28,6 +28,10 @@ internal static class CollectionBackupPlanner
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(prints);
         ArgumentNullException.ThrowIfNull(ownerCopies);
+        if (now.Kind == DateTimeKind.Local)
+        {
+            throw new ArgumentException("The planner's clock is UTC, never local time.", nameof(now));
+        }
 
         if (document.FileIssue is { } readIssue)
         {
