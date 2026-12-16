@@ -136,7 +136,7 @@ Review tier: T1. Every statement is true on the build branch. Merge `main` first
 Review tier: T3 for the whole change.
 
 - [x] 13.1 Merge `main` into the build branch, then run the Acceptance commands below; record the results in the design's Build Record
-- [ ] 13.2 The owner, with the builder, installs the app on the owner's iPhone from Xcode and confirms: search finds a card offline; card detail loads its image online and shows it again offline; Add One and Undo work; Quick Add adds three cards in a row; the collection's value and copy tiles match the added cards; after a day online, Settings shows a completed refresh. Record the result (no device id) and the first real refresh's request count and duration in the Build Record
+- [x] 13.2 The owner, with the builder, installs the app on the owner's iPhone from Xcode and confirms: search finds a card offline; card detail loads its image online and shows it again offline; Add One and Undo work; Quick Add adds three cards in a row; the collection's value and copy tiles match the added cards; after a day online, Settings shows a completed refresh. Record the result (no device id) and the first real refresh's request count and duration in the Build Record
 - [x] 13.3 Independent whole-change review at tier T3 against the design's Review Focus until no material findings remain; record it in the Review Record
 - [ ] 13.4 Merge the build branch into `main` with `--no-ff`; archive the change on `main` with spec sync; run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
 - [ ] 13.5 Ask the owner before any upload of `main` or any retirement of the change's branch
