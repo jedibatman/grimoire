@@ -12,7 +12,8 @@ namespace Grimoire.Server.IntegrationTests.Collection.Portability;
 
 /// <summary>
 /// The provider registry and the format route constraints (design Decisions 14 and 16):
-/// exactly <c>manabox-csv</c> is registered for import and <c>grimoire-backup</c> for export,
+/// exactly <c>manabox-csv</c> and <c>grimoire-backup</c> are registered for import and
+/// <c>grimoire-backup</c> for export,
 /// with the values of the design's Import And Export Formats table; a second provider with the
 /// same id in one direction fails at startup; and each constraint admits only its direction's
 /// registered ids, ordinally.
@@ -20,14 +21,34 @@ namespace Grimoire.Server.IntegrationTests.Collection.Portability;
 public sealed class CollectionFormatRegistryTests
 {
     [Fact]
-    public void OnlyManaBoxCsvIsRegisteredForImport()
+    public void ManaBoxCsvAndGrimoireBackupAreRegisteredForImport()
     {
         using var host = CollectionTransportTestHost.Create();
 
         var registry = host.Factory.Services.GetRequiredService<CollectionFormatRegistry>();
 
-        Assert.Equal(["manabox-csv"], registry.ImportProviders.Select(static provider => provider.FormatId));
-        Assert.Equal(2_162_688, registry.LargestImportBodyLimitBytes);
+        Assert.Equal(["manabox-csv", "grimoire-backup"], registry.ImportProviders.Select(static provider => provider.FormatId));
+        Assert.Equal(67_174_400, registry.LargestImportBodyLimitBytes);
+    }
+
+    [Fact]
+    public void TheGrimoireBackupProviderCarriesTheFormatsTableValues()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        var registry = host.Factory.Services.GetRequiredService<CollectionFormatRegistry>();
+
+        Assert.True(registry.TryGetImport("grimoire-backup", out var provider));
+        Assert.Equal("Grimoire backup", provider.DisplayName);
+        Assert.Equal(
+            [".grimoirebackup", ".json", "application/json", "application/vnd.grimoire.collection-backup+json"],
+            provider.AcceptedFileTypes);
+        Assert.Equal(67_108_864, provider.FileLimitBytes);
+        Assert.Equal(67_174_400, provider.BodyLimitBytes);
+        Assert.Equal(["merge", "replace"], provider.Modes);
+        Assert.Equal("merge", provider.DefaultMode);
+        Assert.Equal(CollectionMutationKind.Update, provider.MutationKind);
+        Assert.Equal("backup", provider.KindToken);
+        Assert.Equal("Choose a Grimoire backup file.", provider.MissingFileMessage);
     }
 
     [Fact]
@@ -95,7 +116,7 @@ public sealed class CollectionFormatRegistryTests
 
         Assert.ThrowsAny<Exception>(() => duplicate.Services);
         Assert.Equal(
-            ["manabox-csv", "other-format"],
+            ["manabox-csv", "grimoire-backup", "other-format"],
             distinct.Services.GetRequiredService<CollectionFormatRegistry>().ImportProviders.Select(static provider => provider.FormatId));
     }
 
@@ -103,7 +124,8 @@ public sealed class CollectionFormatRegistryTests
     [InlineData("manabox-csv", true)]
     [InlineData("ManaBox-CSV", false)]
     [InlineData("MANABOX-CSV", false)]
-    [InlineData("grimoire-backup", false)]
+    [InlineData("grimoire-backup", true)]
+    [InlineData("Grimoire-Backup", false)]
     [InlineData("zip", false)]
     [InlineData("", false)]
     public void TheImportFormatConstraintMatchesOnlyRegisteredIds(string formatId, bool matches)
@@ -173,7 +195,11 @@ public sealed class CollectionFormatRegistryTests
 
         public string MissingFileMessage => "Choose a file.";
 
-        public Task<CollectionImportPlan> PlanAsync(CollectionImportPlanInput input, DbTransaction transaction, CancellationToken cancellationToken) =>
+        public Task<CollectionImportPlan> PlanAsync(
+            CollectionImportPlanInput input,
+            CollectionDbContext context,
+            DbTransaction transaction,
+            CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<CollectionImportApplied> WriteAsync(

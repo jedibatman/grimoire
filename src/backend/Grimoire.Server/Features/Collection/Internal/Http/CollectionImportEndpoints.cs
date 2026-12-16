@@ -31,6 +31,9 @@ internal static class CollectionImportEndpoints
         // Building the registry here fails startup when two providers share an id.
         var registry = endpoints.ServiceProvider.GetRequiredService<CollectionFormatRegistry>();
         string[] formatIds = [.. registry.ImportProviders.Select(static provider => provider.FormatId)];
+        var modes = string.Join(
+            "; ",
+            registry.ImportProviders.Select(static provider => $"{string.Join(" or ", provider.Modes)} for {provider.FormatId}"));
 
         // The route's request size limit is the largest format's; a handler reads at most its
         // own format's limit and answers 413 past it.
@@ -46,7 +49,7 @@ internal static class CollectionImportEndpoints
             .WithName("PreviewCollectionImport")
             .WithSummary("Preview one file of a registered format without changing the collection")
             .WithBodyLimit(bodyLimit)
-            .DescribesImport(formatIds, apply: false)
+            .DescribesImport(formatIds, modes, apply: false)
             .Produces<CollectionImportPreviewResponse>(StatusCodes.Status200OK)
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
@@ -57,7 +60,7 @@ internal static class CollectionImportEndpoints
             .WithName("ApplyCollectionImport")
             .WithSummary("Apply a re-uploaded file after rebuilding and verifying its preview")
             .WithBodyLimit(bodyLimit)
-            .DescribesImport(formatIds, apply: true)
+            .DescribesImport(formatIds, modes, apply: true)
             .Produces<CollectionImportApplyResponse>(StatusCodes.Status200OK)
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
@@ -194,7 +197,7 @@ internal static class CollectionImportEndpoints
     /// and the required multipart body: one <c>file</c> part, one <c>mode</c> field, and on
     /// apply one <c>previewFingerprint</c> field.
     /// </summary>
-    private static RouteHandlerBuilder DescribesImport(this RouteHandlerBuilder builder, string[] formatIds, bool apply) =>
+    private static RouteHandlerBuilder DescribesImport(this RouteHandlerBuilder builder, string[] formatIds, string modes, bool apply) =>
         builder.AddOpenApiOperationTransformer((operation, _, _) =>
         {
             foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
@@ -220,7 +223,7 @@ internal static class CollectionImportEndpoints
                 [CollectionImportBodies.ModeField] = new OpenApiSchema
                 {
                     Type = JsonSchemaType.String,
-                    Description = "One of the format's import modes: add for manabox-csv."
+                    Description = $"One of the format's import modes: {modes}."
                 }
             };
             var required = new HashSet<string>(StringComparer.Ordinal) { CollectionImportBodies.FileField, CollectionImportBodies.ModeField };

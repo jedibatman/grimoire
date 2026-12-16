@@ -58,6 +58,7 @@ internal sealed class ManaBoxCsvImportProvider(
 
     public async Task<CollectionImportPlan> PlanAsync(
         CollectionImportPlanInput input,
+        CollectionDbContext context,
         DbTransaction transaction,
         CancellationToken cancellationToken)
     {

@@ -62,8 +62,17 @@ internal interface ICollectionImportProvider
     /// <summary>The validation message for a request with no file part.</summary>
     string MissingFileMessage { get; }
 
-    /// <summary>Plans <paramref name="input"/> on <paramref name="transaction"/>, writing nothing.</summary>
-    Task<CollectionImportPlan> PlanAsync(CollectionImportPlanInput input, DbTransaction transaction, CancellationToken cancellationToken);
+    /// <summary>
+    /// Plans <paramref name="input"/> on <paramref name="context"/> and its open
+    /// <paramref name="transaction"/>. A plan MUST only read: the preview's transaction is read-only,
+    /// but an apply hands over the mutation's read-write transaction before the pipeline has held
+    /// the prints and compared the fingerprint, so a write here would bypass those checks.
+    /// </summary>
+    Task<CollectionImportPlan> PlanAsync(
+        CollectionImportPlanInput input,
+        CollectionDbContext context,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
 
     /// <summary>Writes a plan the pipeline has held, compared, and found complete.</summary>
     Task<CollectionImportApplied> WriteAsync(

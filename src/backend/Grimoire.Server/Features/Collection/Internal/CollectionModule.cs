@@ -50,6 +50,7 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<CollectionImportResolver>();
         services.AddSingleton<CollectionImportPreviewBuilder>();
         services.AddSingleton<ICollectionImportProvider, ManaBoxCsvImportProvider>();
+        services.AddSingleton<ICollectionImportProvider, GrimoireBackupImportProvider>();
         services.AddSingleton<CollectionFormatRegistry>();
         services.AddSingleton<CollectionImportPipeline>();
         services.Configure<RouteOptions>(static options =>

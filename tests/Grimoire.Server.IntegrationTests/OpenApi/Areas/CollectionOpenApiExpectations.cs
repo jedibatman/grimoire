@@ -99,19 +99,74 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     ],
                 ("/app-api/collection/import/{format}/preview", "post") =>
                     [
-                        .. FormatParameter(path, method, operation, ["manabox-csv"]),
+                        .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
                         .. TakesMultipart(path, method, operation, ["file", "mode"]),
-                        .. Answers(path, method, operation, "CollectionImportPreviewResponse")
+                        .. Answers(path, method, operation, "CollectionImportPreviewResponse"),
+                        .. BackupSections(path, method)
                     ],
                 ("/app-api/collection/import/{format}/apply", "post") =>
                     [
-                        .. FormatParameter(path, method, operation, ["manabox-csv"]),
+                        .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
                         .. TakesMultipart(path, method, operation, ["file", "mode", "previewFingerprint"]),
-                        .. Answers(path, method, operation, "CollectionImportApplyResponse")
+                        .. Answers(path, method, operation, "CollectionImportApplyResponse"),
+                        .. BackupSections(path, method)
                     ],
                 _ => []
             },
         ];
+
+    /// <summary>
+    /// The <c>grimoireBackup</c> sections (design, Preview Body): each envelope's member is null or
+    /// its section, and each section schema, down to its items, holds exactly the design's
+    /// members, every one required.
+    /// </summary>
+    private static IEnumerable<string> BackupSections(string path, string method)
+    {
+        using var document = AppOpenApiDocument.Load();
+        var root = document.RootElement;
+        (string Schema, string Section)[] envelopes =
+        [
+            ("CollectionImportPreviewResponse", "CollectionBackupPreviewResponse"),
+            ("CollectionImportApplyResponse", "CollectionBackupAppliedResponse")
+        ];
+        foreach (var (schema, section) in envelopes)
+        {
+            var member = root.GetProperty("components").GetProperty("schemas").GetProperty(schema).GetProperty("properties").GetProperty("grimoireBackup");
+            var references = member.TryGetProperty("oneOf", out var oneOf)
+                ? oneOf.EnumerateArray().Select(static option => option.TryGetProperty("$ref", out var reference) ? reference.GetString() : option.GetProperty("type").GetString()).ToArray()
+                : [];
+            if (!references.Order(StringComparer.Ordinal).SequenceEqual([$"#/components/schemas/{section}", "null"]))
+            {
+                yield return $"{method} {path}: {schema}.grimoireBackup is [{string.Join(", ", references)}], not null or {section}.";
+            }
+        }
+
+        (string Schema, string[] Members)[] sections =
+        [
+            ("CollectionBackupPreviewResponse", ["document", "totals", "issueCounts", "issues", "issuesTruncated", "changes", "changesTruncated"]),
+            ("CollectionBackupDocumentResponse", ["version", "exportedAt", "source", "copies"]),
+            ("CollectionBackupTotalsResponse", ["copiesRead", "copiesToCreate", "copiesToUpdate", "copiesUnchanged", "copiesKeptNewer", "copiesSkipped", "copiesToDelete"]),
+            ("CollectionBackupIssueCountResponse", ["severity", "code", "count"]),
+            ("CollectionBackupIssueResponse", ["severity", "code", "index", "copyId", "message", "details"]),
+            ("CollectionBackupChangeResponse", ["action", "game", "name", "setCode", "collectorNumber", "catalogPrintId", "finish", "condition", "notes", "copies"]),
+            ("CollectionBackupAppliedResponse", ["copiesCreated", "copiesUpdated", "copiesDeleted", "copiesUnchanged", "copiesKeptNewer", "copiesSkipped"])
+        ];
+        foreach (var (schema, members) in sections)
+        {
+            if (!root.GetProperty("components").GetProperty("schemas").TryGetProperty(schema, out _))
+            {
+                yield return $"{method} {path}: the document declares no {schema}.";
+                continue;
+            }
+
+            var (properties, required) = OpenApiConformance.SchemaProperties(root, schema);
+            if (!properties.Order(StringComparer.Ordinal).SequenceEqual(members.Order(StringComparer.Ordinal), StringComparer.Ordinal) ||
+                !required.Order(StringComparer.Ordinal).SequenceEqual(members.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            {
+                yield return $"{method} {path}: {schema} declares [{string.Join(", ", properties)}] with [{string.Join(", ", required)}] required, not [{string.Join(", ", members)}].";
+            }
+        }
+    }
 
     /// <summary>The operation's parameters are exactly these string query parameters, in order, each required or not.</summary>
     private static IEnumerable<string> QueryParameters(string path, string method, JsonElement operation, (string Name, bool Required)[] expected)

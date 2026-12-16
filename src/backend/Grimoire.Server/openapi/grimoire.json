@@ -3598,7 +3598,8 @@
             "required": true,
             "schema": {
               "enum": [
-                "manabox-csv"
+                "manabox-csv",
+                "grimoire-backup"
               ],
               "type": "string"
             }
@@ -3622,7 +3623,7 @@
                   },
                   "mode": {
                     "type": "string",
-                    "description": "One of the format's import modes: add for manabox-csv."
+                    "description": "One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup."
                   },
                   "previewFingerprint": {
                     "type": "string",
@@ -3744,7 +3745,8 @@
             "required": true,
             "schema": {
               "enum": [
-                "manabox-csv"
+                "manabox-csv",
+                "grimoire-backup"
               ],
               "type": "string"
             }
@@ -3767,7 +3769,7 @@
                   },
                   "mode": {
                     "type": "string",
-                    "description": "One of the format's import modes: add for manabox-csv."
+                    "description": "One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup."
                   }
                 }
               }
@@ -10935,6 +10937,304 @@
         ],
         "type": "string"
       },
+      "CollectionBackupAppliedResponse": {
+        "required": [
+          "copiesCreated",
+          "copiesUpdated",
+          "copiesDeleted",
+          "copiesUnchanged",
+          "copiesKeptNewer",
+          "copiesSkipped"
+        ],
+        "type": "object",
+        "properties": {
+          "copiesCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesDeleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesUnchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesKeptNewer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesSkipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionBackupChangeActionToken": {
+        "enum": [
+          "create",
+          "update",
+          "delete"
+        ],
+        "type": "string"
+      },
+      "CollectionBackupChangeResponse": {
+        "required": [
+          "action",
+          "game",
+          "name",
+          "setCode",
+          "collectorNumber",
+          "catalogPrintId",
+          "finish",
+          "condition",
+          "notes",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CollectionBackupChangeActionToken"
+          },
+          "game": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "setCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "collectorNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "catalogPrintId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionBackupDocumentResponse": {
+        "required": [
+          "version",
+          "exportedAt",
+          "source",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "exportedAt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copies": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionBackupIssueCountResponse": {
+        "required": [
+          "severity",
+          "code",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/CollectionImportIssueSeverityToken"
+          },
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionBackupIssueResponse": {
+        "required": [
+          "severity",
+          "code",
+          "index",
+          "copyId",
+          "message",
+          "details"
+        ],
+        "type": "object",
+        "properties": {
+          "severity": {
+            "$ref": "#/components/schemas/CollectionImportIssueSeverityToken"
+          },
+          "code": {
+            "type": "string"
+          },
+          "index": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "copyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CollectionBackupPreviewResponse": {
+        "required": [
+          "document",
+          "totals",
+          "issueCounts",
+          "issues",
+          "issuesTruncated",
+          "changes",
+          "changesTruncated"
+        ],
+        "type": "object",
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionBackupDocumentResponse"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/CollectionBackupTotalsResponse"
+          },
+          "issueCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionBackupIssueCountResponse"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionBackupIssueResponse"
+            }
+          },
+          "issuesTruncated": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionBackupChangeResponse"
+            }
+          },
+          "changesTruncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CollectionBackupTotalsResponse": {
+        "required": [
+          "copiesRead",
+          "copiesToCreate",
+          "copiesToUpdate",
+          "copiesUnchanged",
+          "copiesKeptNewer",
+          "copiesSkipped",
+          "copiesToDelete"
+        ],
+        "type": "object",
+        "properties": {
+          "copiesRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesToCreate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesToUpdate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesUnchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesKeptNewer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesSkipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesToDelete": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CollectionBrowserCreateResponse": {
         "required": [
           "data",
@@ -11370,7 +11670,16 @@
               }
             ]
           },
-          "grimoireBackup": { }
+          "grimoireBackup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionBackupAppliedResponse"
+              }
+            ]
+          }
         }
       },
       "CollectionImportIncompleteProblem": {
@@ -11483,7 +11792,16 @@
               }
             ]
           },
-          "grimoireBackup": { }
+          "grimoireBackup": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionBackupPreviewResponse"
+              }
+            ]
+          }
         }
       },
       "CollectionImportPrintResponse": {

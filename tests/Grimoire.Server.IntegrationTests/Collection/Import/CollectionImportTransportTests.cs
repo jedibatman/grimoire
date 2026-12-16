@@ -176,7 +176,7 @@ public sealed class CollectionImportTransportTests
     [InlineData("/app-api/collection/import/zip/preview")]
     [InlineData("/app-api/collection/import/zip/apply")]
     [InlineData("/app-api/collection/import/ManaBox-CSV/preview")]
-    [InlineData("/app-api/collection/import/grimoire-backup/apply")]
+    [InlineData("/app-api/collection/import/Grimoire-Backup/apply")]
     public async Task AnUnregisteredFormatAnswersTheFallbacksNotFound(string route)
     {
         using var host = CollectionTransportTestHost.Create();

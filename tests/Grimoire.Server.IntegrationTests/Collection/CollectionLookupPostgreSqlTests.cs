@@ -6,6 +6,7 @@ using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Reading;
@@ -438,22 +439,38 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
     /// <summary>
     /// Every SQL statement in the server that updates <c>public.cards</c> sets <c>updated_at</c>
     /// through <see cref="CollectionSql.UpdatedAtExpression"/>, so exact undo's invariant holds
-    /// for any later statement too.
+    /// for any later statement too, with one named exception: the backup restore's
+    /// <see cref="CollectionBackupStore.UpdateCopiesSql"/>, which writes each copy's
+    /// <c>inserted_at</c> and <c>updated_at</c> exactly as the backup holds them (design
+    /// Decision 5). It is the only statement in its file, and no other file names it.
     /// </summary>
     [Fact]
     public void EveryCardsUpdateSetsUpdatedAtThroughTheSharedExpression()
     {
         var server = Path.Combine(RepositoryRoot(), "src", "backend", "Grimoire.Server");
-        var statements = Directory
+        var exceptionFile = Path.Combine("src", "backend", "Grimoire.Server", "Features", "Collection", "Internal", "Backup", "CollectionBackupStore.cs");
+        var files = Directory
             .EnumerateFiles(server, "*.cs", SearchOption.AllDirectories)
             .Where(static file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
                                   !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .SelectMany(static file => CardsUpdate().Matches(File.ReadAllText(file))
-                .Select(match => (File: Path.GetRelativePath(RepositoryRoot(), file), Statement: match.Value)))
+            .Select(file => (File: Path.GetRelativePath(RepositoryRoot(), file), Text: File.ReadAllText(file)))
+            .ToList();
+        var statements = files
+            .SelectMany(static file => CardsUpdate().Matches(file.Text).Select(match => (file.File, Statement: match.Value)))
             .ToList();
 
         Assert.NotEmpty(statements);
-        Assert.All(statements, static statement => Assert.True(
+        var exception = Assert.Single(statements, statement => statement.File == exceptionFile);
+        Assert.StartsWith(
+            Regex.Replace(exception.Statement, @"\s+", " ").Trim(),
+            Regex.Replace(CollectionBackupStore.UpdateCopiesSql, @"\s+", " ").Trim(),
+            StringComparison.Ordinal);
+        Assert.Matches(@"\binserted_at\s*=\s*copy\.inserted_at\b", exception.Statement);
+        Assert.Matches(@"\bupdated_at\s*=\s*copy\.updated_at\b", exception.Statement);
+        Assert.All(
+            files.Where(file => file.File != exceptionFile),
+            static file => Assert.DoesNotContain("CollectionBackupStore.UpdateCopiesSql", file.Text, StringComparison.Ordinal));
+        Assert.All(statements.Where(statement => statement.File != exceptionFile), static statement => Assert.True(
             SetsSharedUpdatedAt().IsMatch(statement.Statement),
             $"{statement.File} updates public.cards without setting updated_at through CollectionSql.UpdatedAtExpression: {statement.Statement}"));
         Assert.Equal("GREATEST(@now, inserted_at + interval '1 second')", CollectionSql.UpdatedAtExpression);

@@ -2071,6 +2071,87 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
+        CollectionBackupAppliedResponse: {
+            /** Format: int32 */
+            copiesCreated: number;
+            /** Format: int32 */
+            copiesUpdated: number;
+            /** Format: int32 */
+            copiesDeleted: number;
+            /** Format: int32 */
+            copiesUnchanged: number;
+            /** Format: int32 */
+            copiesKeptNewer: number;
+            /** Format: int32 */
+            copiesSkipped: number;
+        };
+        /** @enum {string} */
+        CollectionBackupChangeActionToken: "create" | "update" | "delete";
+        CollectionBackupChangeResponse: {
+            action: components["schemas"]["CollectionBackupChangeActionToken"];
+            game: string;
+            name: string;
+            setCode: null | string;
+            collectorNumber: null | string;
+            /** Format: uuid */
+            catalogPrintId: null | string;
+            finish: string;
+            condition: string;
+            notes: null | string;
+            /** Format: int32 */
+            copies: number;
+        };
+        CollectionBackupDocumentResponse: {
+            /** Format: int32 */
+            version: null | number;
+            exportedAt: null | string;
+            source: null | string;
+            /** Format: int32 */
+            copies: null | number;
+        };
+        CollectionBackupIssueCountResponse: {
+            severity: components["schemas"]["CollectionImportIssueSeverityToken"];
+            code: string;
+            /** Format: int32 */
+            count: number;
+        };
+        CollectionBackupIssueResponse: {
+            severity: components["schemas"]["CollectionImportIssueSeverityToken"];
+            code: string;
+            /** Format: int32 */
+            index: null | number;
+            /** Format: uuid */
+            copyId: null | string;
+            message: string;
+            details: {
+                [key: string]: string;
+            };
+        };
+        CollectionBackupPreviewResponse: {
+            document: null | components["schemas"]["CollectionBackupDocumentResponse"];
+            totals: components["schemas"]["CollectionBackupTotalsResponse"];
+            issueCounts: components["schemas"]["CollectionBackupIssueCountResponse"][];
+            issues: components["schemas"]["CollectionBackupIssueResponse"][];
+            issuesTruncated: boolean;
+            changes: components["schemas"]["CollectionBackupChangeResponse"][];
+            changesTruncated: boolean;
+        };
+        CollectionBackupTotalsResponse: {
+            /** Format: int32 */
+            copiesRead: number;
+            /** Format: int32 */
+            copiesToCreate: number;
+            /** Format: int32 */
+            copiesToUpdate: number;
+            /** Format: int32 */
+            copiesUnchanged: number;
+            /** Format: int32 */
+            copiesKeptNewer: number;
+            /** Format: int32 */
+            copiesSkipped: number;
+            /** Format: int32 */
+            copiesToDelete: number;
+        };
         CollectionBrowserCreateResponse: {
             data: components["schemas"]["CollectionCardSummary"];
             added_copy_ids: string[];
@@ -2167,7 +2248,7 @@ export interface components {
         CollectionImportApplyResponse: {
             format: string;
             manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvAppliedResponse"];
-            grimoireBackup: unknown;
+            grimoireBackup: null | components["schemas"]["CollectionBackupAppliedResponse"];
         };
         CollectionImportIncompleteProblem: {
             type: string;
@@ -2197,7 +2278,7 @@ export interface components {
             previewFingerprint: string;
             sourceHash: string;
             manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvPreviewResponse"];
-            grimoireBackup: unknown;
+            grimoireBackup: null | components["schemas"]["CollectionBackupPreviewResponse"];
         };
         CollectionImportPrintResponse: {
             /** Format: uuid */
@@ -5590,7 +5671,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                format: "manabox-csv";
+                format: "manabox-csv" | "grimoire-backup";
             };
             cookie?: never;
         };
@@ -5602,7 +5683,7 @@ export interface operations {
                      * @description One file of the format named by the path; its raw bytes are read.
                      */
                     file: string;
-                    /** @description One of the format's import modes: add for manabox-csv. */
+                    /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
                     mode: string;
                     /** @description The preview's fingerprint: 64 lowercase hex characters. */
                     previewFingerprint: string;
@@ -5680,7 +5761,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                format: "manabox-csv";
+                format: "manabox-csv" | "grimoire-backup";
             };
             cookie?: never;
         };
@@ -5692,7 +5773,7 @@ export interface operations {
                      * @description One file of the format named by the path; its raw bytes are read.
                      */
                     file: string;
-                    /** @description One of the format's import modes: add for manabox-csv. */
+                    /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
                     mode: string;
                 };
             };

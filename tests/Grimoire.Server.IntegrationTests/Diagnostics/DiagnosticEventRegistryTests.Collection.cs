@@ -11,7 +11,8 @@ public sealed partial class DiagnosticEventRegistryTests
     /// The collection block, <c>1700</c>–<c>1799</c>:
     /// six disjoint sub-blocks inside it, and exactly the declared events, each in the
     /// server's one event registry. In the portability sub-block, <c>1750</c> and <c>1751</c>
-    /// are the export events and <c>1752</c>–<c>1759</c> stay reserved.
+    /// are the export events, <c>1752</c> to <c>1754</c> the backup import events, and
+    /// <c>1755</c>–<c>1759</c> stay reserved.
     /// </summary>
     [Fact]
     public void CollectionEventsAreDeclaredInTheirSubBlocks()
@@ -57,7 +58,10 @@ public sealed partial class DiagnosticEventRegistryTests
                 (1740, "CollectionAddUndone"),
                 (1741, "CollectionLookupRefused"),
                 (1750, "CollectionExported"),
-                (1751, "CollectionExportAborted")
+                (1751, "CollectionExportAborted"),
+                (1752, "CollectionBackupPreviewed"),
+                (1753, "CollectionBackupApplied"),
+                (1754, "CollectionBackupRefused")
             ],
             collection);
         Assert.All(collection, static entry => Assert.True(
@@ -68,7 +72,7 @@ public sealed partial class DiagnosticEventRegistryTests
             entry.Id is >= DiagnosticEvents.CollectionLookupFirstEventId and <= DiagnosticEvents.CollectionLookupLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionPortabilityFirstEventId and <= DiagnosticEvents.CollectionPortabilityLastEventId,
             $"{entry.Name} ({entry.Id}) is outside the collection sub-blocks."));
-        Assert.DoesNotContain(collection, static entry => entry.Id is >= 1752 and <= 1759);
+        Assert.DoesNotContain(collection, static entry => entry.Id is >= 1755 and <= 1759);
     }
 
     /// <summary>
@@ -82,14 +86,14 @@ public sealed partial class DiagnosticEventRegistryTests
         string[] tokenNames =
         [
             "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType",
-            "skippedCodes", "fileCodes", "format"
+            "skippedCodes", "fileCodes", "format", "mode", "issueCodes"
         ];
         Type[] valueTypes = [typeof(int), typeof(double)];
         var methods = typeof(DiagnosticEvents)
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 1700 and <= 1799 })
             .ToList();
-        Assert.Equal(20, methods.Count);
+        Assert.Equal(23, methods.Count);
 
         foreach (var method in methods)
         {
@@ -259,5 +263,59 @@ public sealed partial class DiagnosticEventRegistryTests
         Assert.Contains("reason=client_disconnected copiesWritten=2000", logs.Entries[5].Message, StringComparison.Ordinal);
         Assert.Contains("format=unknown transport=unknown reason=unknown copiesWritten=3", logs.Entries[6].Message, StringComparison.Ordinal);
         Assert.Equal("grimoire-backup", logs.Entries[0].Properties["format"]);
+    }
+
+    /// <summary>
+    /// The backup import events carry the mode, the outcome, the reason, and the issue codes as
+    /// tokens and every count and the elapsed time as numbers: never a name, set code, collector
+    /// number, note, or id, even when a hostile value reaches a wrapper.
+    /// </summary>
+    [Fact]
+    public void CollectionBackupEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt STA 105 trade binder 1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11";
+
+        DiagnosticEvents.CollectionBackupPreviewed(
+            logger, "merge", true, 5, 1, 1, 1, 1, 1, 0, ["print_not_in_catalog", "invalid_copy", "print_not_in_catalog", Hostile], [], 12.5);
+        DiagnosticEvents.CollectionBackupPreviewed(logger, "replace", false, 0, 0, 0, 0, 0, 0, 0, [], ["malformed_json"], 1.0);
+        DiagnosticEvents.CollectionBackupPreviewed(logger, Hostile, false, 0, 0, 0, 0, 0, 0, 0, [], [Hostile], 1.0);
+        DiagnosticEvents.CollectionBackupApplied(logger, "replace", 1, 2, 3, 4, 5, 6, 40.0);
+        DiagnosticEvents.CollectionBackupApplied(logger, Hostile, 0, 0, 0, 0, 0, 0, 2.0);
+        DiagnosticEvents.CollectionBackupRefused(logger, "merge", "stale", "preview_fingerprint");
+        DiagnosticEvents.CollectionBackupRefused(logger, "replace", "stale", "catalog_reference");
+        DiagnosticEvents.CollectionBackupRefused(logger, "replace", "incomplete", "incomplete");
+        DiagnosticEvents.CollectionBackupRefused(logger, Hostile, Hostile, Hostile);
+
+        Assert.Equal([1752, 1752, 1752, 1753, 1753, 1754, 1754, 1754, 1754], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.All(logs.Entries, static entry =>
+        {
+            Assert.Equal(LogLevel.Information, entry.Level);
+            foreach (var secret in ExportSecrets)
+            {
+                Assert.DoesNotContain(secret, entry.SearchableText, StringComparison.Ordinal);
+            }
+        });
+        Assert.Contains(
+            "route=collection_import outcome=complete mode=merge copiesRead=5 copiesToCreate=1 copiesToUpdate=1 copiesUnchanged=1 " +
+            "copiesKeptNewer=1 copiesSkipped=1 copiesToDelete=0 issueCodes=invalid_copy:1,print_not_in_catalog:2,unknown:1 fileCodes= elapsedMs=12.5",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=incomplete mode=replace copiesRead=0", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains("issueCodes= fileCodes=malformed_json:1", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains("mode=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains("fileCodes=unknown:1", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "route=collection_import outcome=applied mode=replace copiesCreated=1 copiesUpdated=2 copiesDeleted=3 copiesUnchanged=4 " +
+            "copiesKeptNewer=5 copiesSkipped=6 elapsedMs=40",
+            logs.Entries[3].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("outcome=applied mode=unknown copiesCreated=0", logs.Entries[4].Message, StringComparison.Ordinal);
+        Assert.Contains("route=collection_import outcome=stale mode=merge reason=preview_fingerprint", logs.Entries[5].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=stale mode=replace reason=catalog_reference", logs.Entries[6].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=incomplete mode=replace reason=incomplete", logs.Entries[7].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=unknown mode=unknown reason=unknown", logs.Entries[8].Message, StringComparison.Ordinal);
+        Assert.Equal("merge", logs.Entries[0].Properties["mode"]);
     }
 }

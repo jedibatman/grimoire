@@ -1,0 +1,497 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Catalog.Internal.Ingestion;
+using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
+using Grimoire.Server.Features.Collection.Internal.Import;
+using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
+using Grimoire.Server.Features.Collection.Internal.Reading;
+using Grimoire.Server.Infrastructure.Diagnostics;
+using Grimoire.Server.IntegrationTests.Persistence;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using static Grimoire.Server.Features.Collection.Internal.Backup.CollectionBackupFormat;
+using static Grimoire.Server.IntegrationTests.Collection.Backup.CollectionBackupTestFiles;
+
+namespace Grimoire.Server.IntegrationTests.Collection.Backup;
+
+/// <summary>
+/// The backup apply against PostgreSQL (design Decisions 5 to 9 and 14, Copy Id Across Owners):
+/// an owner change, a catalog replacement, a removed print, or a forged fingerprint between
+/// preview and apply is stale and writes nothing, and the hold blocks a print's removal; an
+/// incomplete rebuild is incomplete, after the stale check; a deadlock retries once under the
+/// kind token <c>backup</c>; a fault after the deletes rolls everything back; observers hear one
+/// <c>Update</c> only when a copy changed; restored copies are valued as stored; a row id
+/// another account holds is written under the derived chain, or a random id when all nine are
+/// planted; replace deletes exactly the copies the file lacks; every statement on
+/// <c>public.cards</c> carries the owner; and a plan only reads.
+/// </summary>
+[Collection(CollectionDomainPostgreSqlTestGroup.Name)]
+public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixture)
+{
+    private const string Transport = DiagnosticEvents.CollectionBrowserTransport;
+
+    private static readonly Guid Bolt = Guid.Parse("b14fae63-2e82-49c1-8e62-d84a65f27479");
+
+    private static readonly Guid Counterspell = Guid.Parse("3a8c2e5d-9f41-4b7a-a2c6-5e0d1f7b8c93");
+
+    private static readonly DateTime Time = CollectionBackupStates.Instant(Timestamp);
+
+    private static readonly DateTime Later = Time.AddDays(1);
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    private static Guid Owner => CollectionBackupDatabase.Owner;
+
+    // Stale and incomplete.
+
+    [Theory]
+    [InlineData("edit")]
+    [InlineData("create")]
+    [InlineData("delete")]
+    public async Task AnOwnerChangeBetweenPreviewAndApplyIsStaleAndWritesNothing(string change)
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
+        var file = File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3));
+        var preview = await PreviewAsync(database, file, MergeMode);
+        Assert.True(preview.Complete);
+
+        var sql = change switch
+        {
+            "edit" => $"UPDATE public.cards SET notes = 'changed', updated_at = updated_at + interval '1 second' WHERE id = '{Id(2)}'",
+            "create" => $"INSERT INTO public.cards (id, game, name, finish, condition, quantity, user_id, inserted_at, updated_at) VALUES ('{Id(9)}', 'other', 'New', 'nonfoil', 'near_mint', 1, '{Owner}', now(), now())",
+            _ => $"DELETE FROM public.cards WHERE id = '{Id(2)}'"
+        };
+        await database.Catalog.ExecuteAsync(sql, Cancellation);
+        var changed = await database.CopiesAsync(Owner, Cancellation);
+
+        var outcome = await ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
+        Assert.Equal(changed, await database.CopiesAsync(Owner, Cancellation));
+        var refused = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1754);
+        Assert.Contains("outcome=stale mode=merge reason=preview_fingerprint", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACatalogReplacementRemovingAResolvedPrintIsStale()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var file = File(BoltCopy(1));
+        var preview = await PreviewAsync(database, file, MergeMode);
+
+        await database.ReplaceCatalogAsync(Cancellation, [.. CatalogWithout(Bolt)]);
+        var outcome = await ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
+        Assert.Empty(await database.CopiesAsync(Owner, Cancellation));
+    }
+
+    [Fact]
+    public async Task APrintRemovedBetweenResolutionAndTheHoldIsStale()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var file = File(BoltCopy(1));
+        var preview = await PreviewAsync(database, file, MergeMode);
+        var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
+
+        var apply = Task.Run(() => ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint), Cancellation);
+        await gate.WaitReachedAsync(Cancellation);
+        await database.ReplaceCatalogAsync(Cancellation, [.. CatalogWithout(Bolt)]);
+        gate.Open();
+
+        Assert.Equal(new CollectionImportApplyOutcome.Stale("catalog_reference"), await apply);
+        Assert.Empty(await database.CopiesAsync(Owner, Cancellation));
+        var refused = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1754);
+        Assert.Contains("outcome=stale mode=merge reason=catalog_reference", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Once the apply holds its prints, a catalog replacement that removes one waits for the
+    /// apply to commit, so a print cannot disappear between the hold and the write; the
+    /// replacement then unlinks the restored copy.
+    /// </summary>
+    [Fact]
+    public async Task TheHoldBlocksAPrintRemovalUntilTheApplyCommits()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var file = File(BoltCopy(1));
+        var preview = await PreviewAsync(database, file, MergeMode);
+        var gate = database.Faults.Hold(CollectionFaultPoint.AfterInsert);
+
+        var apply = Task.Run(() => ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint), Cancellation);
+        await gate.WaitReachedAsync(Cancellation);
+        var replacement = Task.Run(() => database.ReplaceCatalogAsync(Cancellation, [.. CatalogWithout(Bolt)]), Cancellation);
+        await database.WaitForLockWaitersAsync(1, "public.catalog_prints", Cancellation);
+        Assert.False(replacement.IsCompleted);
+        gate.Open();
+
+        var applied = Assert.IsType<CollectionImportApplyOutcome.Applied>(await apply);
+        Assert.Equal(1, Assert.IsType<GrimoireBackupImportApplied>(applied.Result).CopiesCreated);
+        Assert.Equal(CatalogImportOutcome.Completed, (await replacement).Outcome);
+        var copy = Assert.Single(await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal((Guid.Parse(Id(1)), (Guid?)null), (copy.Id, copy.CatalogPrintId));
+    }
+
+    [Fact]
+    public async Task AForgedFingerprintIsStaleAndWritesNothing()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1)], Cancellation);
+        var file = File(BoltCopy(1, Later, "\"edited\""), BoltCopy(2));
+        var preview = await PreviewAsync(database, file, ReplaceMode);
+        var forged = new string('0', 64);
+        Assert.NotEqual(forged, preview.PreviewFingerprint);
+        database.ClearStatements();
+
+        var outcome = await ApplyAsync(database, file, ReplaceMode, forged);
+
+        Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
+        Assert.Equal([Stored(1)], await database.CopiesAsync(Owner, Cancellation));
+        // The rebuilt plan only read: the owner lock and the owner's copies, nothing written.
+        Assert.All(database.Statements, static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// A plan reads only: a replace preview whose plan creates, updates, and deletes runs in the
+    /// preview's read-only transaction, which refuses any write, and its statements are reads.
+    /// </summary>
+    [Fact]
+    public async Task APlanOnlyReads()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
+        database.ClearStatements();
+
+        var preview = await PreviewAsync(database, File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3)), ReplaceMode);
+
+        Assert.Equal((1, 1, 1), (preview.Backup.Totals.CopiesToCreate, preview.Backup.Totals.CopiesToUpdate, preview.Backup.Totals.CopiesToDelete));
+        Assert.Equal([Stored(1), Stored(2)], await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal("SET TRANSACTION READ ONLY", database.Statements[0].Trim());
+        Assert.All(database.Statements.Skip(1), static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task AnIncompleteRebuildIsIncompleteAndAStaleOneIsStaleFirst()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1)], Cancellation);
+        var file = File(BoltCopy(2), Copy(("id", Quoted(Id(3))), ("game", "\"chess\"")));
+        var preview = await PreviewAsync(database, file, ReplaceMode);
+        Assert.False(preview.Complete);
+        Assert.Equal(Codes.RowErrorsBlockReplace, preview.Backup.FileIssue!.Code);
+
+        var stale = await ApplyAsync(database, file, ReplaceMode, new string('a', 64));
+        var incomplete = await ApplyAsync(database, file, ReplaceMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), stale);
+        var plan = Assert.IsType<GrimoireBackupImportPlan>(Assert.IsType<CollectionImportApplyOutcome.Incomplete>(incomplete).Plan);
+        Assert.Equal(preview.PreviewFingerprint, plan.PreviewFingerprint);
+        Assert.Equal([Stored(1)], await database.CopiesAsync(Owner, Cancellation));
+        var refusals = database.Catalog.Logs.Entries.Where(static entry => entry.EventId.Id == 1754).ToList();
+        Assert.Equal(2, refusals.Count);
+        Assert.Contains("outcome=incomplete mode=replace reason=incomplete", refusals[1].Message, StringComparison.Ordinal);
+    }
+
+    // Retries, faults, and observers.
+
+    [Fact]
+    public async Task ADeadlockRetriesTheWholeApplyOnceUnderTheBackupKind()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        database.Faults.Throw(CollectionFaultPoint.AfterInsert, 1, ScriptedFaults.Deadlock());
+
+        var outcome = await PreviewAndApplyAsync(database, File(BoltCopy(1)), MergeMode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(1, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        Assert.Single(await database.CopiesAsync(Owner, Cancellation));
+        var retried = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1713);
+        Assert.Contains("kind=backup attempt=1 reason=deadlock", retried.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASecondDeadlockIsAConflictAndWritesNothing()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        database.Faults.Throw(CollectionFaultPoint.AfterInsert, 1, ScriptedFaults.Deadlock());
+        database.Faults.Throw(CollectionFaultPoint.AfterInsert, 2, ScriptedFaults.Deadlock());
+
+        var outcome = await PreviewAndApplyAsync(database, File(BoltCopy(1)), MergeMode);
+
+        Assert.IsType<CollectionImportApplyOutcome.Conflict>(outcome);
+        Assert.Empty(await database.CopiesAsync(Owner, Cancellation));
+        var exhausted = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1714);
+        Assert.Contains("kind=backup", exhausted.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A fault after the deletes, updates, and inserts rolls the whole apply back.</summary>
+    [Fact]
+    public async Task AFaultAfterTheWritesRollsEverythingBack()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
+        var before = await database.CopiesAsync(Owner, Cancellation);
+        var file = File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3));
+        var preview = await PreviewAsync(database, file, ReplaceMode);
+        Assert.Equal((1, 1, 1), (preview.Backup.Totals.CopiesToCreate, preview.Backup.Totals.CopiesToUpdate, preview.Backup.Totals.CopiesToDelete));
+        database.Faults.Throw(CollectionFaultPoint.AfterInsert, 1, new PostgresException("fault", "ERROR", "ERROR", "XX000"));
+
+        await Assert.ThrowsAsync<PostgresException>(() => ApplyAsync(database, file, ReplaceMode, preview.PreviewFingerprint));
+
+        Assert.Equal(before, await database.CopiesAsync(Owner, Cancellation));
+        Assert.Empty(observer.Calls);
+        Assert.Equal(0, database.EventCount(1753));
+    }
+
+    [Fact]
+    public async Task ObserversHearOneUpdateWhenACopyChanged()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
+
+        var outcome = await PreviewAndApplyAsync(database, File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3)), ReplaceMode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(1, 1, 1, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        Assert.Equal([(Owner, CollectionMutationKind.Update)], observer.Calls);
+        var applied = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1753);
+        Assert.Contains(
+            "mode=replace copiesCreated=1 copiesUpdated=1 copiesDeleted=1 copiesUnchanged=0 copiesKeptNewer=0 copiesSkipped=0",
+            applied.Message,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An apply whose rows are all unchanged, kept newer, or skipped writes nothing, ends as done
+    /// without committing, tells no observer, and still logs <c>1753</c> with its counts.
+    /// </summary>
+    [Fact]
+    public async Task AnApplyWithNothingToWriteEndsDoneAndTellsNoObserver()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var observer = new RecordingObserver();
+        database.Observers.Add(observer);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2) with { UpdatedAt = Later }], Cancellation);
+        var before = await database.CopiesAsync(Owner, Cancellation);
+        var file = File(BoltCopy(1), BoltCopy(2), Copy(("id", Quoted(Id(3))), ("game", "\"chess\"")));
+        var preview = await PreviewAsync(database, file, MergeMode);
+        database.ClearStatements();
+
+        var outcome = await ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint);
+
+        var result = Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 0, 1, 1, 1), result);
+        Assert.False(result.Changed);
+        Assert.Equal(before, await database.CopiesAsync(Owner, Cancellation));
+        Assert.Empty(observer.Calls);
+        Assert.All(database.Statements, static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+        var applied = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1753);
+        Assert.Contains("copiesCreated=0 copiesUpdated=0 copiesDeleted=0 copiesUnchanged=1 copiesKeptNewer=1 copiesSkipped=1", applied.Message, StringComparison.Ordinal);
+    }
+
+    // Values.
+
+    /// <summary>
+    /// Restored copies are valued as stored: one whose print the catalog lacks, one with no
+    /// print, and one of finish <c>unknown</c> on a priced print.
+    /// </summary>
+    [Fact]
+    public async Task RestoredCopiesAreValuedAsStored()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var absent = Guid.Parse("0f0f0f0f-0000-4000-8000-00000000000f");
+
+        await PreviewAndApplyAsync(
+            database,
+            File(
+                BoltCopy(1).Replace(IdText(Bolt), IdText(absent), StringComparison.Ordinal),
+                Copy(("id", Quoted(Id(2))), ("game", "\"mtg\""), ("name", "\"Homemade Proxy\"")),
+                BoltCopy(3).Replace("\"nonfoil\"", "\"unknown\"", StringComparison.Ordinal)),
+            MergeMode);
+
+        var list = await database.Reads().ListAsync(Owner, CollectionSort.NameIdentity, DisplayLocales.EnglishUnitedStates, Cancellation);
+        Assert.Equal(
+            [
+                ("Homemade Proxy", (Guid?)null, CollectionValuationStatus.MissingPrice),
+                ("Lightning Bolt", null, CollectionValuationStatus.MissingPrice),
+                ("Lightning Bolt", Bolt, CollectionValuationStatus.MissingFinish)
+            ],
+            list.Cards
+                .Select(static card => (card.Name, card.CatalogPrintId, card.ValuationStatus))
+                .OrderBy(static card => card.Name, StringComparer.Ordinal)
+                .ThenBy(static card => card.CatalogPrintId.HasValue));
+    }
+
+    // Copy ids across owners.
+
+    [Fact]
+    public async Task ARowIdAndDerivedIdHeldByAnotherAccountUseTheFirstNumberedChainId()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var third = await database.AddOwnerAsync(Cancellation);
+        var row = Guid.Parse(Id(1));
+        var chain = CollectionBackupIds.DeriveChain(Owner, row);
+        await database.InsertAsync(third, [Stored(1), Stored(1) with { Id = chain[0] }], Cancellation);
+        var file = File(BoltCopy(1));
+
+        var first = await PreviewAndApplyAsync(database, file, MergeMode);
+        var repeat = await PreviewAsync(database, file, MergeMode);
+        var second = await ApplyAsync(database, file, MergeMode, repeat.PreviewFingerprint);
+
+        Assert.Equal(1, Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(first).Result).CopiesCreated);
+        Assert.Equal(chain[1], Assert.Single(await database.CopiesAsync(Owner, Cancellation)).Id);
+        Assert.Equal((CollectionBackupTokens.Unchanged, (Guid?)chain[1]), (Assert.Single(repeat.Backup.Rows).Action, repeat.Backup.Rows[0].RestoredCopyId));
+        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 0, 1, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
+        Assert.Equal(2, (await database.CopiesAsync(third, Cancellation)).Count);
+    }
+
+    [Fact]
+    public async Task ARowIdWithEveryChainIdPlantedIsWrittenUnderARandomId()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var third = await database.AddOwnerAsync(Cancellation);
+        var row = Guid.Parse(Id(1));
+        var chain = CollectionBackupIds.DeriveChain(Owner, row);
+        await database.InsertAsync(third, [Stored(1), .. chain.Select(id => Stored(1) with { Id = id })], Cancellation);
+        var planted = (await database.CopiesAsync(third, Cancellation)).Select(static copy => copy.Id).ToHashSet();
+        var file = File(BoltCopy(1));
+
+        Assert.IsType<CollectionImportApplyOutcome.Applied>(await PreviewAndApplyAsync(database, file, MergeMode));
+        var written = Assert.Single(await database.CopiesAsync(Owner, Cancellation)).Id;
+        Assert.DoesNotContain(written, planted);
+        Assert.Equal(4, written.Version);
+
+        // The random id is not on the chain, so merging the same file again creates again.
+        var again = await PreviewAndApplyAsync(database, file, MergeMode);
+        Assert.Equal(1, Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(again).Result).CopiesCreated);
+        Assert.Equal(2, (await database.CopiesAsync(Owner, Cancellation)).Count);
+        Assert.Equal(10, (await database.CopiesAsync(third, Cancellation)).Count);
+    }
+
+    /// <summary>
+    /// Merging 100 copies whose ids another owner holds writes each under its derived id and
+    /// leaves the other owner untouched; merging again finds them all unchanged.
+    /// </summary>
+    [Fact]
+    public async Task MergingAnotherOwnersIdsWritesDerivedIdsAndRepeatsUnchanged()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var others = Enumerable.Range(1, 100).Select(static n => Stored(n)).ToList();
+        await database.InsertAsync(CollectionBackupDatabase.OtherOwner, others, Cancellation);
+        var otherBefore = await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation);
+        var file = File([.. Enumerable.Range(1, 100).Select(static n => BoltCopy(n))]);
+
+        var first = await PreviewAndApplyAsync(database, file, MergeMode);
+        var second = await PreviewAndApplyAsync(database, file, MergeMode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(100, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(first).Result);
+        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 0, 100, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
+        Assert.Equal(
+            others.Select(static copy => CollectionBackupIds.Derive(Owner, copy.Id)).Order(IdOrder),
+            (await database.CopiesAsync(Owner, Cancellation)).Select(static copy => copy.Id));
+        Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
+    }
+
+    // Replace and the owner predicate.
+
+    [Fact]
+    public async Task ReplaceDeletesExactlyTheCopiesTheFileLacks()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [.. Enumerable.Range(1, 5).Select(static n => Stored(n))], Cancellation);
+        await database.InsertAsync(CollectionBackupDatabase.OtherOwner, [Stored(6), Stored(7)], Cancellation);
+        var otherBefore = await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation);
+
+        var outcome = await PreviewAndApplyAsync(database, File(BoltCopy(2), BoltCopy(4)), ReplaceMode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 3, 2, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        Assert.Equal([Stored(2), Stored(4)], await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// Every statement the backup preview and apply run on <c>public.cards</c> (the owner read,
+    /// the delete, the update, and the insert) carries the owner parameter.
+    /// </summary>
+    [Fact]
+    public async Task EveryCardsStatementCarriesTheOwner()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1), Stored(2)], Cancellation);
+        database.ClearStatements();
+
+        await PreviewAndApplyAsync(database, File(BoltCopy(1, Later, "\"edited\""), BoltCopy(3)), ReplaceMode);
+
+        var cards = database.Statements.Where(static sql => sql.Contains("public.cards", StringComparison.Ordinal)).ToList();
+        Assert.Contains(cards, static sql => sql.TrimStart().StartsWith("DELETE", StringComparison.Ordinal));
+        Assert.Contains(cards, static sql => sql.TrimStart().StartsWith("UPDATE", StringComparison.Ordinal));
+        Assert.Contains(cards, static sql => sql.TrimStart().StartsWith("INSERT", StringComparison.Ordinal));
+        Assert.All(cards, static sql => Assert.Contains("@owner", sql, StringComparison.Ordinal));
+        Assert.All(
+            cards.Where(static sql => !sql.TrimStart().StartsWith("INSERT", StringComparison.Ordinal)),
+            static sql => Assert.Contains("user_id = @owner", sql, StringComparison.Ordinal));
+    }
+
+    /// <summary>The ManaBox CSV apply only adds copies: it issues no <c>UPDATE public.cards</c>.</summary>
+    [Fact]
+    public async Task AManaBoxCsvApplyIssuesNoCardsUpdate()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var (pipeline, _) = database.Imports();
+        var provider = new ManaBoxCsvImportProvider(
+            new CollectionImportPreviewBuilder(new CollectionImportResolver(database.Catalog.Services.GetRequiredService<ICatalogPrintLookup>())),
+            database.Logger<ManaBoxCsvImportProvider>());
+        var file = Encoding.UTF8.GetBytes(
+            "Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price," +
+            "Misprint,Altered,Signed,Condition,Language,Proxy,Purchase price currency,Added\n" +
+            $"Lightning Bolt,STA,Mystical Archive,105,normal,rare,2,1,{Bolt},1.00,false,false,false,near_mint,en,false,USD,2026-11-30T18:00:00Z\n");
+        var preview = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, Owner, Cancellation);
+        database.ClearStatements();
+
+        var outcome = await pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, preview.PreviewFingerprint, Owner, Transport, Cancellation);
+
+        Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome);
+        Assert.Equal(2, (await database.CopiesAsync(Owner, Cancellation)).Count);
+        Assert.Contains(database.Statements, static sql => sql.TrimStart().StartsWith("INSERT INTO public.cards", StringComparison.Ordinal));
+        Assert.DoesNotContain(database.Statements, static sql => sql.Contains("UPDATE public.cards", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static CollectionBackupCopy Stored(int number) =>
+        new(Guid.Parse(Id(number)), "mtg", "Lightning Bolt", "STA", "105", Bolt, "nonfoil", "near_mint", null, Time, Time);
+
+    /// <summary>A Bolt copy of id <see cref="CollectionBackupTestFiles.Id"/>(<paramref name="number"/>), as <see cref="Stored"/> writes it unless overridden.</summary>
+    private static string BoltCopy(int number, DateTime? updatedAt = null, string notes = "null") =>
+        Copy(
+            ("id", Quoted(Id(number))),
+            ("game", "\"mtg\""),
+            ("name", "\"Lightning Bolt\""),
+            ("set_code", "\"STA\""),
+            ("collector_number", "\"105\""),
+            ("catalog_print_id", Quoted(IdText(Bolt))),
+            ("notes", notes),
+            ("updated_at", Quoted(FormatTimestamp(updatedAt ?? Time))));
+
+    private static IEnumerable<JsonObject> CatalogWithout(Guid print) =>
+        CollectionBackupDatabase.CatalogCards().Where(card => card["id"]!.GetValue<string>() != print.ToString());
+
+    private static async Task<GrimoireBackupImportPlan> PreviewAsync(CollectionBackupDatabase database, byte[] file, string mode)
+    {
+        var (pipeline, provider) = database.Imports();
+        return Assert.IsType<GrimoireBackupImportPlan>(await pipeline.PreviewAsync(provider, file, mode, Owner, Cancellation));
+    }
+
+    private static Task<CollectionImportApplyOutcome> ApplyAsync(CollectionBackupDatabase database, byte[] file, string mode, string previewFingerprint)
+    {
+        var (pipeline, provider) = database.Imports();
+        return pipeline.ApplyAsync(provider, file, mode, previewFingerprint, Owner, Transport, Cancellation);
+    }
+
+    private static async Task<CollectionImportApplyOutcome> PreviewAndApplyAsync(CollectionBackupDatabase database, byte[] file, string mode) =>
+        await ApplyAsync(database, file, mode, (await PreviewAsync(database, file, mode)).PreviewFingerprint);
+}

@@ -76,6 +76,7 @@ internal sealed class CollectionImportPipeline(
             await context.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
             plan = await provider.PlanAsync(
                 new CollectionImportPlanInput(file, mode, ownerId, _runner.Now()),
+                context,
                 transaction.GetDbTransaction(),
                 cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -106,8 +107,9 @@ internal sealed class CollectionImportPipeline(
             var transaction = context.Database.CurrentTransaction?.GetDbTransaction()
                 ?? throw new InvalidOperationException("The import apply runs inside the mutation transaction.");
 
-            // Rebuild the plan, then hold every planned print before any collection row is touched.
-            var plan = await provider.PlanAsync(new CollectionImportPlanInput(file, mode, ownerId, _runner.Now()), transaction, ct);
+            // Rebuild the plan (a plan only reads), then hold every planned print before any
+            // collection row is touched.
+            var plan = await provider.PlanAsync(new CollectionImportPlanInput(file, mode, ownerId, _runner.Now()), context, transaction, ct);
             rebuilt = plan;
             await faults.AtAsync(CollectionFaultPoint.AfterPrintResolved, attempt, ct);
             if (plan.PrintIds.Count > 0)

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Portability;
 
@@ -21,7 +22,7 @@ internal sealed record CollectionImportPreviewResponse(
     string PreviewFingerprint,
     string SourceHash,
     CollectionManaBoxCsvPreviewResponse? ManaBoxCsv,
-    object? GrimoireBackup)
+    CollectionBackupPreviewResponse? GrimoireBackup)
 {
     public static CollectionImportPreviewResponse From(string format, string mode, CollectionImportPlan plan) => plan switch
     {
@@ -33,6 +34,14 @@ internal sealed record CollectionImportPreviewResponse(
             plan.SourceHash,
             CollectionManaBoxCsvPreviewResponse.From(csv.Preview),
             null),
+        GrimoireBackupImportPlan backup => new(
+            format,
+            mode,
+            plan.Complete,
+            plan.PreviewFingerprint,
+            plan.SourceHash,
+            null,
+            CollectionBackupPreviewResponse.From(backup.Backup)),
         _ => throw new InvalidOperationException("Unknown collection import plan.")
     };
 }
@@ -127,7 +136,7 @@ internal sealed record CollectionImportIssueResponse(
 internal sealed record CollectionImportApplyResponse(
     string Format,
     CollectionManaBoxCsvAppliedResponse? ManaBoxCsv,
-    object? GrimoireBackup)
+    CollectionBackupAppliedResponse? GrimoireBackup)
 {
     public static CollectionImportApplyResponse From(string format, CollectionImportApplied applied) => applied switch
     {
@@ -135,6 +144,7 @@ internal sealed record CollectionImportApplyResponse(
             format,
             new CollectionManaBoxCsvAppliedResponse(csv.CopiesAdded, csv.GroupsTouched, csv.RowsSkipped),
             null),
+        GrimoireBackupImportApplied backup => new(format, null, CollectionBackupAppliedResponse.From(backup)),
         _ => throw new InvalidOperationException("Unknown collection import result.")
     };
 }
