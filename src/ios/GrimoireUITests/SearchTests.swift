@@ -50,22 +50,26 @@ final class SearchTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts["Prints"].waitForExistence(timeout: timeout))
         XCTAssertTrue(element(app.staticTexts, "label BEGINSWITH %@", "Prices as of ").waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Not Owned"].waitForExistence(timeout: timeout))
-        XCTAssertFalse(app.staticTexts["Owned: 1"].exists)
-
         let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
+        // The print row Add One belongs to, found by its `{SET} #{number}`.
+        let title = String(addOne.label.dropFirst("Add One ".count))
+        let printRow = app.descendants(matching: .any).matching(identifier: "print \(title)").firstMatch
+        XCTAssertTrue(printRow.waitForExistence(timeout: timeout), "No row for \(title)")
+        XCTAssertTrue(printRow.staticTexts[title].exists)
+        XCTAssertTrue(printRow.staticTexts["Not Owned"].waitForExistence(timeout: timeout))
+        XCTAssertFalse(app.staticTexts["Owned: 1"].exists)
         addOne.tap()
         let added = element(
             app.staticTexts, "label BEGINSWITH %@ AND label ENDSWITH %@", "Added 1 Lightning Bolt (", "You now own 1.")
         XCTAssertTrue(added.waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Owned: 1"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(printRow.staticTexts["Owned: 1"].waitForExistence(timeout: timeout))
 
         app.buttons["Undo"].tap()
         let removed = element(app.staticTexts, "label BEGINSWITH %@", "Removed the copy of Lightning Bolt (")
         XCTAssertTrue(removed.waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Owned: 1"].waitForNonExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Not Owned"].exists)
+        XCTAssertTrue(printRow.staticTexts["Not Owned"].waitForExistence(timeout: timeout))
+        XCTAssertFalse(printRow.staticTexts["Owned: 1"].exists)
     }
 
     @MainActor

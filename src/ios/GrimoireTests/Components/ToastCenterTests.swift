@@ -1,6 +1,7 @@
 // Toasts (change add-ios-catalog-and-collection, Decision 17): one toast at a time, at most one
 // action; a toast without an action leaves after 5 seconds, one with an action stays until it
-// is dismissed, replaced, or its screen disappears. The clock is a sleep the test releases.
+// is dismissed, replaced, or its screen disappears; each toast is announced once, however many
+// hosts show it. The clock is a sleep the test releases.
 import Foundation
 import Synchronization
 import Testing
@@ -99,5 +100,15 @@ struct ToastCenterTests {
         toasts.show("Added 1 card.", key: "add-one", action: ToastCenter.Action(title: "Undo") {})
         toasts.dismiss()
         #expect(toasts.current == nil)
+    }
+
+    @Test func eachToastIsAnnouncedOnceWhateverTheNumberOfHosts() {
+        final class Announced { var messages: [String] = [] }
+        let announced = Announced()
+        let toasts = ToastCenter(sleep: ManualSleep().sleep, announce: { announced.messages.append($0) })
+        toasts.show("Added 1.", key: "add-one", action: .init(title: "Undo") {})
+        toasts.show("Removed.", key: "add-one")
+        toasts.dismiss()
+        #expect(announced.messages == ["Added 1.", "Removed."])
     }
 }

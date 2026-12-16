@@ -1,7 +1,9 @@
 // The full Add To Collection form (change add-ios-catalog-and-collection, Decisions 16 and 19),
 // locked to one print as the web's add-print dialog is: the print's finishes only (any concrete
 // finish when it declares none), a condition, notes of at most 255 code points, and 1 to 5,000
-// copies. Saving raises a toast without Undo, as the web's form offers none.
+// copies. Saving raises a toast without Undo, as the web's form offers none. A failed save
+// keeps the form open and shows its "Couldn't add" toast inside the sheet, which covers the
+// tab's own toast host.
 import GrimoireData
 import SwiftUI
 
@@ -11,6 +13,7 @@ struct AddToCollectionSheet: View {
 
     let model: CardDetailModel
     let print: EffectivePrint
+    let toasts: ToastCenter
 
     @Environment(\.dismiss) private var dismiss
     @State private var finish: Finish
@@ -19,9 +22,10 @@ struct AddToCollectionSheet: View {
     @State private var count = 1
     @State private var saving = false
 
-    init(model: CardDetailModel, print: EffectivePrint) {
+    init(model: CardDetailModel, print: EffectivePrint, toasts: ToastCenter) {
         self.model = model
         self.print = print
+        self.toasts = toasts
         _finish = State(initialValue: print.defaultFinish)
     }
 
@@ -63,6 +67,7 @@ struct AddToCollectionSheet: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { ToastHost(center: toasts) }
             .navigationTitle(CardDetailView.addToCollection)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

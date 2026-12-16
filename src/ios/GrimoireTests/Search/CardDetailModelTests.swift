@@ -68,7 +68,7 @@ struct CardDetailModelTests {
         #expect(CardDetailModel.printTitle(newest.base) == "TSB #7")
         #expect(model.releaseDateText(newest.base) == "Feb 9, 2024")
         #expect(model.releaseDateText(try print(model, SearchModelFixture.emberEUR).base) == "Jul 16, 2010")
-        // With no representative given, the newest released print.
+        // With no representative given, the search's: the newest released print that is not special.
         #expect(model.representativePrint?.id == SearchModelFixture.emberNew)
         #expect(model.card?.name == "Ember Spark")
         #expect(model.symbols["{R}"] == "one red mana")
@@ -88,6 +88,7 @@ struct CardDetailModelTests {
         await model.collectionChanged()
         #expect(model.priceDateText == "Prices as of Nov 27, 2026.")
 
+        try await fixture.addPresentOverlay(SearchModelFixture.emberSpecial, fetchedAt: "2026-11-30T12:00:00Z")
         try await fixture.addPresentOverlay(SearchModelFixture.emberEUR, fetchedAt: "2026-11-29T12:00:00Z")
         try await fixture.addPresentOverlay(SearchModelFixture.emberNoPrice, fetchedAt: "2026-11-28T08:00:00Z")
         await model.collectionChanged()
@@ -138,7 +139,7 @@ struct CardDetailModelTests {
         let viewed = try await fixture.events(named: "card_viewed")
         #expect(viewed.count == 1)
         #expect(viewed.first?["source"] as? String == "search")
-        #expect(viewed.first?["print_count"] as? Int == 3)
+        #expect(viewed.first?["print_count"] as? Int == 4)
         #expect(viewed.first?["online"] as? Bool == true)
         #expect(viewed.first.map { Set($0.keys) } == ["source", "print_count", "online"])
     }
@@ -152,9 +153,18 @@ struct CardDetailModelTests {
 
     @Test func aPrintsCountIsNothingUntilTheIndexLoadsThenItsCount() async throws {
         let appModel = try fixture.appModel()
-        let model = model(appModel)
+        let lookup = OwnedCountProbe(try #require(appModel.collection))
+        lookup.hold()
+        let model = CardDetailModel(
+            appModel: appModel, oracleID: SearchModelFixture.emberOracle, source: .search,
+            now: clock.now, timeZone: Self.utc, ownedCounts: lookup.function)
+        let opening = Task { await model.open() }
+        try await waitUntil { lookup.heldCount == 1 }
+        // The prints show while the index has not answered, with no count.
+        #expect(model.prints.count == 4)
         #expect(model.ownedText(for: SearchModelFixture.emberEUR) == nil)
-        await model.open()
+        lookup.release()
+        await opening.value
         #expect(model.ownedText(for: SearchModelFixture.emberEUR) == "Not Owned")
 
         let collection = try #require(appModel.collection)
@@ -168,7 +178,7 @@ struct CardDetailModelTests {
         let appModel = try fixture.appModel(userDatabase: false)
         let model = model(appModel)
         await model.open()
-        #expect(model.prints.count == 3)
+        #expect(model.prints.count == 4)
         #expect(CardDetailModel.priceLines(try print(model, SearchModelFixture.emberNew)).first?.value == "$1,234.57")
         #expect(model.priceDateText == "Prices as of Nov 27, 2026.")
         for id in SearchModelFixture.emberPrints {

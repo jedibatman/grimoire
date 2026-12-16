@@ -56,6 +56,47 @@ final class SearchProbe: Sendable {
     }
 }
 
+/// Wraps the collection's owned count lookup and, once `hold()` is called, keeps each new
+/// lookup waiting until `release()`.
+final class OwnedCountProbe: Sendable {
+    private struct State {
+        var holding = false
+        var held: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+    let collection: CollectionService
+
+    init(_ collection: CollectionService) { self.collection = collection }
+
+    var heldCount: Int { state.withLock { $0.held.count } }
+
+    func hold() { state.withLock { $0.holding = true } }
+
+    func release() {
+        let held = state.withLock { state in
+            state.holding = false
+            defer { state.held = [] }
+            return state.held
+        }
+        for continuation in held { continuation.resume() }
+    }
+
+    var function: @Sendable ([UUID]) async throws -> [UUID: OwnedCount] {
+        { [self] ids in
+            await withCheckedContinuation { continuation in
+                let wait = state.withLock { state -> Bool in
+                    guard state.holding else { return false }
+                    state.held.append(continuation)
+                    return true
+                }
+                if !wait { continuation.resume() }
+            }
+            return try await collection.ownedCounts(oracleIDs: ids)
+        }
+    }
+}
+
 @MainActor
 struct CatalogSearchModelTests {
     let fixture: SearchModelFixture
@@ -87,7 +128,7 @@ struct CatalogSearchModelTests {
         try await waitUntil { model.phase == .results }
         #expect(probe.texts == ["ember"])
         #expect(model.rows.map(\.name) == ["Ember Spark"])
-        #expect(model.rows.first?.printCount == 3)
+        #expect(model.rows.first?.printCount == 4)
         #expect(sleeper.pending.isEmpty)
     }
 
@@ -169,7 +210,7 @@ struct CatalogSearchModelTests {
         await model.appear()
         #expect(model.phase == .idle)
         #expect(model.recent.map(\.name) == ["Ember Spark", "Frost Shard"])
-        #expect(model.recent.map(\.printCount) == [3, 1])
+        #expect(model.recent.map(\.printCount) == [4, 1])
         // One code point is still idle, and searches nothing.
         model.updateText("e")
         #expect(model.phase == .idle)
@@ -180,17 +221,59 @@ struct CatalogSearchModelTests {
     @Test func ownedCountsShowNothingUntilKnownThenTheCount() async throws {
         let collection = try #require(appModel.collection)
         _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.frost), source: .search))
-        type("frost")
-        #expect(model.ownedText(for: SearchModelFixture.frostOracle) == nil)
+        let lookup = OwnedCountProbe(collection)
+        lookup.hold()
+        let model = CatalogSearchModel(
+            appModel: appModel, sleep: sleeper.sleep, search: probe.function, ownedCounts: lookup.function)
+        for count in 1...5 { model.updateText(String("frost".prefix(count))) }
         try await waitUntil { sleeper.pending.count == 1 }
         sleeper.resumeAll()
+        try await waitUntil { lookup.heldCount == 1 }
+        // The row shows while the index has not answered, with no count.
+        #expect(model.rows.map(\.name) == ["Frost Shard"])
+        #expect(model.ownedText(for: SearchModelFixture.frostOracle) == nil)
+        lookup.release()
         try await waitUntil { model.ownedText(for: SearchModelFixture.frostOracle) != nil }
         #expect(model.ownedText(for: SearchModelFixture.frostOracle) == "Owned: 1")
-        type("ember")
+        for count in 1...5 { model.updateText(String("ember".prefix(count))) }
         try await waitUntil { sleeper.pending.count == 1 }
         sleeper.resumeAll()
         try await waitUntil { model.ownedText(for: SearchModelFixture.emberOracle) != nil }
         #expect(model.ownedText(for: SearchModelFixture.emberOracle) == "Not Owned")
+    }
+
+    @Test func retypingTheTextOfASearchStillRunningKeepsItsAnswer() async throws {
+        probe.hold()
+        type("ember")
+        try await waitUntil { sleeper.pending.count == 1 }
+        sleeper.resumeAll()
+        try await waitUntil { probe.heldCount == 1 }
+        // A trailing space while the search runs settles on the same query.
+        model.updateText("ember ")
+        try await Task.sleep(for: .milliseconds(50))
+        sleeper.resumeAll()
+        probe.release()
+        try await waitUntil { model.phase == .results }
+        #expect(model.rows.map(\.name) == ["Ember Spark"])
+        #expect(probe.texts == ["ember"])
+        #expect(try await fixture.events(named: "catalog_search").count == 1)
+    }
+
+    @Test func returningToTheShownTextDropsAnAnswerForOtherText() async throws {
+        type("ember")
+        try await waitUntil { sleeper.pending.count == 1 }
+        sleeper.resumeAll()
+        try await waitUntil { model.phase == .results }
+        probe.hold()
+        model.updateText("frost")
+        try await waitUntil { sleeper.pending.count == 1 }
+        sleeper.resumeAll()
+        try await waitUntil { probe.heldCount == 1 }
+        model.updateText("ember")
+        probe.release()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.rows.map(\.name) == ["Ember Spark"])
+        #expect(model.phase == .results)
     }
 
     @Test func textIsCappedAt200CodePoints() {

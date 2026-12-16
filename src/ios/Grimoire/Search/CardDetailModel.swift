@@ -49,13 +49,17 @@ final class CardDetailModel {
     @ObservationIgnored private(set) var refreshWork: Task<Void, Never>?
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let representativePrintID: UUID?
+    /// The search's representative print for this card, read when none was given.
+    @ObservationIgnored private var searchRepresentativeID: UUID?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private var opened = false
+    @ObservationIgnored private let ownedCountLookup: CatalogSearchModel.OwnedCounts?
 
     init(
         appModel: AppModel, oracleID: UUID, representativePrintID: UUID? = nil, source: CardViewed.Source,
-        now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
+        now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current,
+        ownedCounts: CatalogSearchModel.OwnedCounts? = nil
     ) {
         self.appModel = appModel
         self.oracleID = oracleID
@@ -63,6 +67,13 @@ final class CardDetailModel {
         self.source = source
         self.now = now
         self.timeZone = timeZone
+        if let ownedCounts {
+            ownedCountLookup = ownedCounts
+        } else if let collection = appModel.collection {
+            ownedCountLookup = { ids in try await collection.ownedCounts(oracleIDs: ids) }
+        } else {
+            ownedCountLookup = nil
+        }
     }
 
     // MARK: Opening
@@ -100,6 +111,9 @@ final class CardDetailModel {
         }
         if let catalogSearch = appModel.catalogSearch {
             symbols = (try? await catalogSearch.symbols()) ?? [:]
+            if representativePrintID == nil, let card {
+                searchRepresentativeID = await Self.searchRepresentative(of: card, in: catalogSearch)
+            }
         }
         await loadOwnedCounts()
         loaded = true
@@ -122,9 +136,7 @@ final class CardDetailModel {
     }
 
     private func loadOwnedCounts() async {
-        guard let collection = appModel.collection,
-              let counts = try? await collection.ownedCounts(oracleIDs: [oracleID])
-        else { return }
+        guard let ownedCountLookup, let counts = try? await ownedCountLookup([oracleID]) else { return }
         ownedByPrint = counts[oracleID]?.byPrint ?? [:]
     }
 
@@ -135,11 +147,12 @@ final class CardDetailModel {
         appModel.collection != nil && appModel.effectiveCatalog?.isCatalogAvailable == true
     }
 
-    /// The print the filled Add To Collection adds and the image shows: the one given, else
-    /// the newest released print, else the newest.
+    /// The print the filled Add To Collection adds and the image shows: the one given, else the
+    /// search's (Decision 3: no special print, released first, newest first), else the newest
+    /// released print, else the newest.
     var representativePrint: EffectivePrint? {
-        if let representativePrintID, let given = prints.first(where: { $0.id == representativePrintID }) {
-            return given
+        for id in [representativePrintID, searchRepresentativeID].compactMap(\.self) {
+            if let print = prints.first(where: { $0.id == id }) { return print }
         }
         let today = Self.dayText(now())
         return prints.first { ($0.base.releasedAt ?? "~") <= today } ?? prints.first
@@ -155,6 +168,14 @@ final class CardDetailModel {
         return card.faces.map {
             Face(name: $0.name, manaCost: $0.manaCost, typeLine: $0.typeLine, oracleText: Self.trimmedOracleText($0.oracleText))
         }
+    }
+
+    /// The representative print the catalog search gives `card`, found by searching its exact
+    /// name, which ranks first; nil when the search does not list the card (a card with only
+    /// special prints, or a name shorter than a search).
+    static func searchRepresentative(of card: CatalogCard, in search: CatalogSearch) async -> UUID? {
+        let page = try? await search.search(text: card.name, filters: CatalogSearchFilters())
+        return page?.rows.first { $0.oracleID == card.id }?.representativePrintID
     }
 
     /// "Owned: {n}" or "Not Owned"; nil until the count is known, and always without a collection.

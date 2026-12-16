@@ -23,9 +23,12 @@ struct SearchModelFixture {
     static let emberEUR = UUID(uuidString: "6d000000-0000-4000-8000-000000000002")!
     /// Ember Spark, TSA #147, released 2010-07-16: nonfoil, no price.
     static let emberNoPrice = UUID(uuidString: "6d000000-0000-4000-8000-000000000003")!
+    /// Ember Spark, TSC #1, released 2025-03-01 in a memorabilia set: a special print, the
+    /// newest, with no price.
+    static let emberSpecial = UUID(uuidString: "6d000000-0000-4000-8000-000000000004")!
     /// Frost Shard, TSA #20, released 2010-07-16: nonfoil, USD 0.25.
     static let frost = UUID(uuidString: "6d000000-0000-4000-8000-000000000011")!
-    static let emberPrints = [emberNew, emberEUR, emberNoPrice]
+    static let emberPrints = [emberSpecial, emberNew, emberEUR, emberNoPrice]
 
     let folder: ScratchFolder
     let catalog: CatalogStore
@@ -47,7 +50,7 @@ struct SearchModelFixture {
               "builder_version": 1,
               "catalog_bytes": 4096,
               "catalog_sha256": "\(String(repeating: "a", count: 64))",
-              "counts": { "oracle_cards": 2, "prints": 4, "sets": 2, "symbols": 2 },
+              "counts": { "oracle_cards": 2, "prints": 5, "sets": 3, "symbols": 2 },
               "format": "grimoire-ios-catalog",
               "schema_sha256": "\(String(repeating: "b", count: 64))",
               "schema_version": 1,
@@ -122,11 +125,12 @@ struct SearchModelFixture {
         try db.execute(sql: """
             INSERT INTO sets (code, name, set_type, released_at, parent_set_code, card_count, digital, icon_svg_uri) VALUES
               ('tsa', 'Invented Alpha Set', 'core', '2010-07-16', NULL, 300, 0, NULL),
-              ('tsb', 'Invented Beta Set', 'expansion', '2024-02-09', NULL, 300, 0, NULL);
+              ('tsb', 'Invented Beta Set', 'expansion', '2024-02-09', NULL, 300, 0, NULL),
+              ('tsc', 'Invented Memorabilia', 'memorabilia', '2025-03-01', NULL, 10, 0, NULL);
             INSERT INTO oracle_cards (key, id, name, layout, mana_cost, mana_value, type_line, oracle_text, power, toughness,
                 loyalty, defense, colors, color_identity, keywords, legalities, reserved, print_count) VALUES
               (1, '\(emberOracle.uuidString.lowercased())', 'Ember Spark', 'normal', '{R}', 1.0, 'Instant',
-               'Invented: deal 3 damage to any target.', NULL, NULL, NULL, NULL, 'R', 'R', '[]', 'LL', 0, 3),
+               'Invented: deal 3 damage to any target.', NULL, NULL, NULL, NULL, 'R', 'R', '[]', 'LL', 0, 4),
               (2, '\(frostOracle.uuidString.lowercased())', 'Frost Shard', 'normal', '{U}', 1.0, 'Instant',
                'Invented: tap target creature.', NULL, NULL, NULL, NULL, 'U', 'U', '[]', 'LL', 0, 1);
             INSERT INTO oracle_search (rowid, name, type_line, oracle_text) VALUES
@@ -149,6 +153,7 @@ struct SearchModelFixture {
         let rows: [[(any DatabaseValueConvertible)?]] = [
             [emberNew, 1, "Ember Spark", "tsb", "7", "2024-02-09", "rare", 1, "1234.565", "2.00", nil, "highres_scan", image],
             [emberEUR, 1, "Ember Spark", "tsa", "146", "2010-07-16", "common", 0, nil, nil, "0.90", "missing", nil],
+            [emberSpecial, 1, "Ember Spark", "tsc", "1", "2025-03-01", "special", 0, nil, nil, nil, "missing", nil],
             [emberNoPrice, 1, "Ember Spark", "tsa", "147", "2010-07-16", "common", 0, nil, nil, nil, "missing", nil],
             [frost, 2, "Frost Shard", "tsa", "20", "2010-07-16", "common", 0, "0.25", nil, nil, "missing", nil],
         ]
@@ -161,12 +166,12 @@ struct SearchModelFixture {
             ("builder_version", "1"),
             ("legality_formats", "commander,modern"),
             ("oracle_count", "2"),
-            ("print_count", "4"),
+            ("print_count", "5"),
             ("schema_version", "1"),
             ("seed_generated_at", "2026-12-04T17:54:50Z"),
             ("seed_manifest_sha256", String(repeating: "d", count: 64)),
             ("seed_source_updated_at", sourceUpdatedAt),
-            ("set_count", "2"),
+            ("set_count", "3"),
             ("symbol_count", "2"),
         ]
         for (key, value) in info {

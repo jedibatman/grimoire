@@ -3,9 +3,11 @@
 // names the screen that owns it, so that screen can dismiss its own toast when it disappears
 // and leave another screen's alone. A toast with an action stays until it is dismissed (a
 // swipe), replaced, or its screen disappears; others leave after 5 seconds, even when their
-// screen disappears first.
+// screen disappears first. VoiceOver announces each toast once, here, rather than in each host:
+// every visited tab and an open sheet keep a host of their own.
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor @Observable
 final class ToastCenter {
@@ -27,10 +29,16 @@ final class ToastCenter {
     private(set) var current: Toast?
 
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let announce: @MainActor (String) -> Void
     @ObservationIgnored private var timer: Task<Void, Never>?
 
-    init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    /// `announce` tells VoiceOver a toast's message; tests replace it.
+    init(
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+    ) {
         self.sleep = sleep
+        self.announce = announce
     }
 
     /// Shows `message` in place of any toast shown now. Without an action it leaves after
@@ -38,6 +46,7 @@ final class ToastCenter {
     func show(_ message: String, key: String, action: Action? = nil) {
         let toast = Toast(id: UUID(), key: key, message: message, action: action)
         current = toast
+        announce(message)
         timer?.cancel()
         timer = nil
         guard action == nil else { return }

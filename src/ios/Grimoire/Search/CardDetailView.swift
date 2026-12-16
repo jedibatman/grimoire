@@ -59,7 +59,7 @@ struct CardDetailView: View {
         .task { await model.observeChanges() }
         .onDisappear { appModel.toasts.dismiss(key: AddOneModel.toastKey) }
         .sheet(item: $addingPrint) { print in
-            AddToCollectionSheet(model: model, print: print)
+            AddToCollectionSheet(model: model, print: print, toasts: appModel.toasts)
         }
         .fullScreenCover(isPresented: $viewingImage) {
             ImageViewer(url: model.representativePrint?.imageURL(.large), name: model.card?.name ?? "")
@@ -214,6 +214,8 @@ struct PrintRowView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("print \(title)")
         .contextMenu {
             if let addToCollection {
                 Button(CardDetailView.addToCollection, action: addToCollection)

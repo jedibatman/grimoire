@@ -57,6 +57,8 @@ final class CatalogSearchModel {
 
     /// A page of results for the text, the filters, and the offset.
     typealias Search = @Sendable (String, CatalogSearchFilters, Int) async throws -> CatalogSearchPage
+    /// The owner's copies of each Oracle card.
+    typealias OwnedCounts = @Sendable ([UUID]) async throws -> [UUID: OwnedCount]
 
     static let debounce: Duration = .milliseconds(300)
     static let maxLength = 200
@@ -87,12 +89,15 @@ final class CatalogSearchModel {
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let search: Search?
+    @ObservationIgnored private let ownedCountLookup: OwnedCounts?
     /// The latest settle-and-search; replaced on each change.
     @ObservationIgnored private var pending: Task<Void, Never>?
     /// Raised on each change, so an answer for earlier text or filters is dropped.
     @ObservationIgnored private var generation = 0
-    /// The query whose results are shown or being fetched; nil when idle.
+    /// The query whose results are shown; nil when idle or before the first answer.
     @ObservationIgnored private var shownQuery: Query?
+    /// The query of the search running now, whose answer is still wanted.
+    @ObservationIgnored private var runningQuery: Query?
     @ObservationIgnored private var loadingMore = false
 
     private struct Query: Equatable {
@@ -100,11 +105,11 @@ final class CatalogSearchModel {
         let filters: CatalogSearchFilters
     }
 
-    /// `search` replaces the catalog search, for tests.
+    /// `search` and `ownedCounts` replace the catalog search and the owned count lookup, for tests.
     init(
         appModel: AppModel,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        search: Search? = nil
+        search: Search? = nil, ownedCounts: OwnedCounts? = nil
     ) {
         self.appModel = appModel
         self.sleep = sleep
@@ -114,6 +119,13 @@ final class CatalogSearchModel {
             self.search = { text, filters, offset in try await catalogSearch.search(text: text, filters: filters, offset: offset) }
         } else {
             self.search = nil
+        }
+        if let ownedCounts {
+            ownedCountLookup = ownedCounts
+        } else if let collection = appModel.collection {
+            ownedCountLookup = { ids in try await collection.ownedCounts(oracleIDs: ids) }
+        } else {
+            ownedCountLookup = nil
         }
         phase = appModel.catalogSearch == nil ? .catalogUnavailable : .idle
     }
@@ -152,11 +164,14 @@ final class CatalogSearchModel {
     private func schedule() {
         guard let search else { return }
         let query = query
+        // The search running now is for this very query (a trailing space, a retyped letter):
+        // its answer is still wanted, so its task goes on, and nothing new is searched.
+        if let query, query == runningQuery { return }
+        // Any other change cancels the pending or running search and drops its answer.
         pending?.cancel()
         pending = nil
         generation += 1
-        // The results shown already answer this query; an earlier change's search is dropped.
-        guard query != shownQuery else { return }
+        runningQuery = nil
         guard let query else {
             shownQuery = nil
             rows = []
@@ -164,6 +179,8 @@ final class CatalogSearchModel {
             phase = .idle
             return
         }
+        // The results shown already answer this query.
+        guard query != shownQuery else { return }
         let generation = generation
         let sleep = sleep
         pending = Task { [weak self] in
@@ -174,7 +191,7 @@ final class CatalogSearchModel {
 
     private func run(_ query: Query, search: Search, generation: Int) async {
         guard generation == self.generation else { return }
-        shownQuery = query
+        runningQuery = query
         if phase == .idle { phase = .searching }
         let clock = ContinuousClock()
         let start = clock.now
@@ -183,12 +200,16 @@ final class CatalogSearchModel {
             page = try await search(query.text, query.filters, 0)
         } catch {
             guard generation == self.generation else { return }
+            runningQuery = nil
+            shownQuery = nil
             rows = []
             hasMore = false
             phase = .catalogUnavailable
             return
         }
         guard generation == self.generation else { return }
+        runningQuery = nil
+        shownQuery = query
         let elapsed = start.duration(to: clock.now)
         rows = page.rows.map(CardRow.init)
         hasMore = page.hasMore
@@ -242,9 +263,7 @@ final class CatalogSearchModel {
     }
 
     private func loadOwnedCounts(_ ids: [UUID]) async {
-        guard let collection = appModel.collection, !ids.isEmpty,
-              let counts = try? await collection.ownedCounts(oracleIDs: ids)
-        else { return }
+        guard let ownedCountLookup, !ids.isEmpty, let counts = try? await ownedCountLookup(ids) else { return }
         for (id, count) in counts { ownedCounts[id] = count.copies }
     }
 

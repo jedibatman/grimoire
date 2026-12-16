@@ -1,7 +1,7 @@
 // Where toasts show (change add-ios-catalog-and-collection, Decision 17): the shown toast, its
 // message and at most one action, placed by its container above the tab bar. It slides in from
-// the bottom, or fades under Reduce Motion; VoiceOver announces the message; a swipe down
-// dismisses it.
+// the bottom, or fades under Reduce Motion; a swipe down dismisses it. ToastCenter, not the
+// host, has VoiceOver announce the message, since several hosts can show one toast.
 import SwiftUI
 
 struct ToastHost: View {
@@ -21,10 +21,6 @@ struct ToastHost: View {
             }
         }
         .animation(Motion.fast, value: center.current?.id)
-        .onChange(of: center.current?.id) {
-            guard let message = center.current?.message else { return }
-            AccessibilityNotification.Announcement(message).post()
-        }
     }
 
     private func card(_ toast: ToastCenter.Toast) -> some View {
