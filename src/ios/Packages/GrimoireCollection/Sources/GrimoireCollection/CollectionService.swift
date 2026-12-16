@@ -1,5 +1,6 @@
 // The collection over user.sqlite's copies and the effective catalog (design, Decisions 11 to
-// 13): the snapshot the Collection screen shows, and a signal after each change to it.
+// 16): the snapshot the Collection screen shows, and a signal after each change to it. The
+// changes, the add path, Undo, and owned counts are in the files beside this one.
 import Foundation
 import GRDB
 import GrimoireData
@@ -9,6 +10,7 @@ public final class CollectionService: Sendable {
     let catalog: EffectiveCatalog
     let now: @Sendable () -> Date
     let newID: @Sendable () -> UUID
+    let ownedIndex: OwnedCountIndex
 
     public init(
         user: UserDatabase, catalog: EffectiveCatalog,
@@ -19,6 +21,7 @@ public final class CollectionService: Sendable {
         self.catalog = catalog
         self.now = now
         self.newID = newID
+        ownedIndex = OwnedCountIndex(user: user, catalog: catalog)
     }
 
     /// Reads every copy and the effective prints of their print ids, then groups, values,
@@ -36,16 +39,17 @@ public final class CollectionService: Sendable {
             matchingGroupCount: matching.count)
     }
 
-    /// Every copy, decoded column by column as `Copy`'s record decoding does: at 25,000 copies
-    /// this is several times faster than the Codable path. A row the record could not decode
-    /// throws `CopyRowError`.
-    static func fetchCopies(_ db: Database) throws -> [Copy] {
+    /// Every copy, or those matching the SQL condition `filter`, decoded column by column as
+    /// `Copy`'s record decoding does: at 25,000 copies this is several times faster than the
+    /// Codable path. A row the record could not decode throws `CopyRowError`.
+    static func fetchCopies(_ db: Database, where filter: String? = nil, arguments: StatementArguments = []) throws -> [Copy] {
         var copies: [Copy] = []
         let rows = try Row.fetchCursor(db, sql: """
             SELECT id, game, name, set_code, collector_number, catalog_print_id, finish, condition, notes,
               inserted_at, updated_at
             FROM copies
-            """)
+            \(filter.map { "WHERE \($0)" } ?? "")
+            """, arguments: arguments)
         while let row = try rows.next() {
             let printID: UUID?
             if let text = row[5] as String? {

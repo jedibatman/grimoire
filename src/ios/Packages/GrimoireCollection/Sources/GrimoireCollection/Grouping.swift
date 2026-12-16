@@ -25,6 +25,19 @@ public struct CollectionGroup: Sendable, Equatable, Identifiable {
     }
 }
 
+extension CollectionGroup {
+    /// This group answered under `id`, one of its copies: a create answers under its lowest
+    /// added id, and an update or a single-group read under the addressed copy (`collection-management`
+    /// "Deterministic Representative Copy And Group Resizing"). A list keeps the lowest id.
+    func addressed(by id: UUID) -> CollectionGroup {
+        CollectionGroup(
+            representativeID: id, copies: copies, game: game, name: name, setCode: setCode,
+            collectorNumber: collectorNumber, catalogPrintID: catalogPrintID, finish: finish, condition: condition,
+            notes: notes, print: print, valuation: valuation, newestInsertedAt: newestInsertedAt,
+            catalogAvailable: catalogAvailable)
+    }
+}
+
 enum Grouping {
     /// The groups of `copies`, in representative id order. `prints` holds the effective prints
     /// the catalog has, by id; a copy whose print id is not among them has no print.
