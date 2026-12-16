@@ -1,0 +1,6 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","copies":[
+{"id":"0e9a0001-0000-4000-8000-000000000001","game":"other","name":"Card A","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"},
+{"id":"0e9a0002-0000-4000-8000-000000000002","game":"other","name":"Card B","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"},
+{"id":"0e9a0004-0000-4000-8000-000000000004","game":"other","name":"Card D","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-07-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"},
+{"id":"0e9a0006-0000-4000-8000-000000000006","game":"other","name":"Card F","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"}
+]}

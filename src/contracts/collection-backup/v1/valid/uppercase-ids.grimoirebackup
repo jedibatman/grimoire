@@ -1,0 +1,4 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-01T09:30:00Z","source":"ios","copies":[
+{"id":"A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D","game":"mtg","name":"Lightning Bolt","set_code":"STA","collector_number":"105","catalog_print_id":" B14FAE63-2E82-49C1-8E62-D84A65F27479 ","finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"aBcDeF01-2345-4678-9abc-DEF012345678","game":"other","name":"Mixed Case Id","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}

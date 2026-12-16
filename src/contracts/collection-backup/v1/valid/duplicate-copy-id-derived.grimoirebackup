@@ -1,0 +1,4 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-01T09:30:00Z","source":"web","copies":[
+{"id":"11111111-1111-4111-8111-111111111111","game":"other","name":"Shared Card","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"light_played","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"50e1f4f7-8b08-5442-86a5-dcf9b8917fcc","game":"other","name":"Derived Twin","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"light_played","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}

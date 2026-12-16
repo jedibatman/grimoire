@@ -1,0 +1,7 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-01T09:30:00Z","source":"ios","copies":[
+{"id":"0a110001-0000-4000-8000-000000000001","game":"mtg","name":"Unlinked Card","set_code":"OLD","collector_number":"12","catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0a110002-0000-4000-8000-000000000002","game":"pokemon","name":"Pikachu","set_code":"BS","collector_number":"58","catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0a110003-0000-4000-8000-000000000003","game":"lorcana","name":"Mickey Mouse","set_code":"TFC","collector_number":"12","catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0a110004-0000-4000-8000-000000000004","game":"yugioh","name":"Dark Magician","set_code":"LOB","collector_number":"005","catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0a110005-0000-4000-8000-000000000005","game":"other","name":"Playmat","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}

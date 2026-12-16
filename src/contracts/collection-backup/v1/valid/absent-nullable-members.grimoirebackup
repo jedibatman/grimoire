@@ -1,0 +1,4 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-01T09:30:00Z","source":"web","copies":[
+{"id":"0ab50001-0000-4000-8000-000000000001","game":"other","name":"Sleeve Box","finish":"nonfoil","condition":"mint","inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0ab50002-0000-4000-8000-000000000002","game":"mtg","name":"Unlinked Bolt","finish":"nonfoil","condition":"near_mint","inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}
