@@ -164,7 +164,7 @@ public final class CatalogSearch: Sendable {
         // Print-level filters, which one print must satisfy together.
         var printFilters: [String] = []
         if let setCode = filters.setCode {
-            arguments["set"] = setCode.lowercased()
+            arguments["set"] = TextCase.lower(setCode)
             printFilters.append("p.set_code = :set")
         }
         if !filters.rarities.isEmpty {
@@ -175,20 +175,38 @@ public final class CatalogSearch: Sendable {
             printFilters.append("p.rarity IN (\(names.joined(separator: ", ")))")
         }
 
+        // The page's cards are chosen and ordered first, by whether a print that is not special
+        // passes the print filters; the representative is then found only for those cards. With
+        // no text every card is a candidate, so the qualifying cards are read in one pass over
+        // the prints; with text the few matched cards are each probed.
+        let printConditions = "NOT \(specialPrint)\(printFilters.map { " AND \($0)" }.joined())"
+        let qualifies = query.isEmpty
+            ? """
+                c.key IN (SELECT p.oracle_key FROM prints p JOIN sets s ON s.code = p.set_code
+                          JOIN oracle_cards c ON c.key = p.oracle_key WHERE \(printConditions))
+                """
+            : """
+                EXISTS (SELECT 1 FROM prints p JOIN sets s ON s.code = p.set_code
+                        WHERE p.oracle_key = c.key AND \(printConditions))
+                """
+        let order = "ORDER BY tier, CASE WHEN tier = 2 THEN score END, name, key"
         let sql = """
-            SELECT id, name, mana_cost, type_line, print_count, tier, representative FROM (
-              SELECT c.key, c.id, c.name, c.mana_cost, c.type_line, c.print_count, m.score,
-                \(tier) AS tier,
-                (SELECT p.id FROM prints p JOIN sets s ON s.code = p.set_code
-                 WHERE p.oracle_key = c.key AND NOT \(specialPrint)\(printFilters.map { " AND \($0)" }.joined())
-                 ORDER BY (p.released_at IS NOT NULL AND p.released_at <= :today) DESC, p.released_at DESC, p.id
-                 LIMIT 1) AS representative
-              FROM (\(matched)) m JOIN oracle_cards c ON c.key = m.key
-              \(cardFilters.isEmpty ? "" : "WHERE \(cardFilters.joined(separator: " AND "))")
-            )
-            WHERE representative IS NOT NULL
-            ORDER BY tier, CASE WHEN tier = 2 THEN score END, name, key
-            LIMIT :limit OFFSET :offset
+            SELECT id, name, mana_cost, type_line, print_count, tier,
+              (SELECT p.id FROM prints p JOIN sets s ON s.code = p.set_code
+               WHERE p.oracle_key = c.key AND \(printConditions)
+               ORDER BY (p.released_at IS NOT NULL AND p.released_at <= :today) DESC, p.released_at DESC, p.id
+               LIMIT 1) AS representative
+            FROM (
+              SELECT * FROM (
+                SELECT c.key, c.id, c.name, c.mana_cost, c.type_line, c.oracle_text, c.print_count, m.score,
+                  \(tier) AS tier
+                FROM (\(matched)) m JOIN oracle_cards c ON c.key = m.key
+                WHERE \((cardFilters + [qualifies]).joined(separator: " AND "))
+              )
+              \(order)
+              LIMIT :limit OFFSET :offset
+            ) c
+            \(order)
             """
         return (sql, StatementArguments(arguments))
     }

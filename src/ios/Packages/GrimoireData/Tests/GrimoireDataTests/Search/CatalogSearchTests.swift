@@ -2,6 +2,7 @@
 // word prefix and, from 3 code points, by substring; ranked exact, starts-with, other prefix
 // matches, then substring-only; the web's print-aware filters; special-only cards never shown.
 import Foundation
+import GRDB
 import Testing
 @testable import GrimoireData
 
@@ -221,5 +222,16 @@ struct CatalogSearchTests {
     @Test func filterCountCountsEachSelectedValue() {
         #expect(CatalogSearchFilters().count == 0)
         #expect(CatalogSearchFilters(setCode: "qxa", rarities: ["common", "rare"], colors: ["R"], types: ["Creature"]).count == 5)
+    }
+
+    @Test func theSetFilterLowerCasesByTheWebsTable() throws {
+        // U+A7CE: the system's case data lower-cases it (to U+A7CF); the web's table does not.
+        let code = "QX\u{A7CE}"
+        let statement = try #require(CatalogSearch.statement(
+            query: SearchQuery(""), filters: CatalogSearchFilters(setCode: code), today: "2026-12-15", limit: 51, offset: 0))
+        #expect(statement.arguments == StatementArguments([
+            "whitespace": CatalogSearch.whitespace, "today": "2026-12-15", "limit": 51, "offset": 0, "set": TextCase.lower(code),
+        ]))
+        #expect(TextCase.lower(code) == "qx\u{A7CE}")
     }
 }

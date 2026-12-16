@@ -1,6 +1,7 @@
 // TextCase maps text through the tables generated from the web's case table (change
 // add-ios-catalog-and-collection, Decision 22 and task 6.4), never through the system's
 // Unicode data, so the phone cases text as the web's TextCaseMapping does in production.
+import Foundation
 import Testing
 @testable import GrimoireData
 
@@ -78,5 +79,12 @@ import Testing
             #expect(table.expansionScalars.allSatisfy { table.scalars.contains($0) })
         }
         #expect(TextCaseTable.lower.expansionScalars == [0x130])
+    }
+
+    @Test func aCopysSetCodeUpperCasesByTheTable() {
+        // U+017F: production's Upcase keeps it, where the system's case data gives `S`.
+        let copy = Copy(id: UUID(), name: "Invented Relic", setCode: " ab\u{17F} ", collectorNumber: "1", catalogPrintID: nil,
+                        finish: .nonfoil, notes: nil, insertedAt: Date(), updatedAt: Date())
+        #expect(copy.normalized().setCode == "AB\u{17F}")
     }
 }
