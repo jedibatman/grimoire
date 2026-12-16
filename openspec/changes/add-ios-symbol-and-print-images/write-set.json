@@ -1,0 +1,42 @@
+{
+  "phase": "planned",
+  "owned": [
+    "scripts/ios/symbol-images.mjs",
+    "scripts/ios/symbol-images.test.mjs",
+    "scripts/ios/fixtures/symbol-images/**",
+    "src/ios/Config/symbol-images.lock.json",
+    "src/ios/Grimoire/Resources/Symbols.xcassets/**",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Symbols/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Symbols/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Search/SearchFixture.swift",
+    "src/ios/Grimoire/Components/Symbols/**",
+    "src/ios/Grimoire/Components/ManaSymbolsText.swift",
+    "src/ios/Grimoire/Components/FlowLayout.swift",
+    "src/ios/Grimoire/Components/PrintThumbnail.swift",
+    "src/ios/Grimoire/Components/CardImageView.swift",
+    "src/ios/Grimoire/Search/CardDetailView.swift",
+    "src/ios/Grimoire/Search/CardDetailModel.swift",
+    "src/ios/Grimoire/Search/CatalogSearchView.swift",
+    "src/ios/Grimoire/Search/CatalogSearchModel.swift",
+    "src/ios/Grimoire/Search/SearchFilterSheet.swift",
+    "src/ios/Grimoire/Collection/ChoosePrintingSheet.swift",
+    "src/ios/Grimoire/Settings/AboutNotice.swift",
+    "src/ios/GrimoireTests/Components/Symbols/**",
+    "src/ios/GrimoireTests/Components/ManaSymbolsTextTests.swift",
+    "src/ios/GrimoireTests/Components/CardImageViewTests.swift",
+    "src/ios/GrimoireTests/Search/CardDetailModelTests.swift",
+    "src/ios/GrimoireTests/Search/CatalogSearchModelTests.swift",
+    "src/ios/GrimoireTests/SymbolImagesTests.swift",
+    "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
+    "src/ios/GrimoireTests/Search/PrintThumbnailLoadingTests.swift",
+    "scripts/ios/about-notice.test.mjs"
+  ],
+  "shared": [
+    "package.json",
+    "README.md",
+    "docs/architecture.md",
+    "docs/development/ios.md",
+    "scripts/naming/terms.json"
+  ],
+  "exclude": []
+}

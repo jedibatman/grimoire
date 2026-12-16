@@ -1,0 +1,264 @@
+## Context
+
+`add-ios-catalog-and-collection` (archived 12/16/2026) drew mana symbols as capsules holding the symbol's text (its Decision 5: "no SVG is fetched") and showed no image in print lists (its Decision 6: "lists show no image"). The owner's phone check of a `main` build on 12/16/2026 passed and asked for the real symbols and for print images. This change revises those two decisions for the phone and nothing else.
+
+What exists today:
+
+- **Symbols.** The bundled catalog's `symbols` table holds Scryfall's whole symbology: 84 symbols (mana, hybrid, two-hybrid, colorless hybrid, Phyrexian, tap, untap, energy, snow, half, infinity, CHAOS, planeswalker, ticket, `{A}`, `{D}`, `{H}`, `{L}`, `{HR}`, `{HW}`, `{X}`, `{Y}`, `{Z}`, and numbers to 1,000,000), each with `english` and `svg_uri` on `https://svgs.scryfall.io/card-symbols/`. The 120,276 cards of the seed use 74 of them; the only other text in braces is `{w}`, `{u}`, `{b}`, `{r}`, `{g}` on one card. One app view, `Components/ManaSymbolsText.swift`, splits text into words and symbols and draws each symbol as a capsule; it is used for the mana cost in search rows (`.typeSmall`) and the mana cost and Oracle text on card detail (`.typeBody`). The search filter's colour toggles show the letters W U B R G C. Collection rows, group detail, Quick Add, and Choose Printing show no mana cost.
+- **Set symbols.** The catalog's `sets` table holds 1,070 sets, each with `icon_svg_uri` on `https://svgs.scryfall.io/sets/<code>.svg?<version>`, 369 distinct files. The phone shows set codes as text.
+- **The web.** `src/frontend/src/shared/cards/ManaSymbols.vue` loads each symbol's `svg_uri` as an `<img>`, falling back to a text capsule; `SetBadge.vue` shows the set's SVG at 70% of a 2rem box on `--set-badge-bg` with a border, decorative, falling back to the code.
+- **Why not fetch at run time.** iOS has no public API that draws an SVG downloaded at run time; that needs a third-party library, which AGENTS.md reserves for a design decision. Xcode's asset catalog compiles SVG files into vector images at build time ("Preserve Vector Data"), so bundling the files keeps the phone offline and dependency-free.
+- **Print rows.** `CardDetailView.PrintRowView` shows `{SET} #{number}`, set name, release date, prices, owned count, and Add One, in a `VStack` (every row built at once). `ChoosePrintingSheet` lists the prints of up to 5 cards in a `List`. `EffectivePrint.imageURL(.small)` already gives Scryfall's 146×204 image. `CardImageCache` downloads only `https` on `cards.scryfall.io`, 4 at a time, capped at 300 MB.
+- **The Xcode project** uses synchronized folders for `src/ios/Grimoire`, `GrimoireTests`, and `GrimoireUITests`, so new files there need no `project.pbxproj` edit. `Shared.xcconfig` already turns asset symbol generation off.
+- **Measured on 12/16/2026** (a throwaway download to a scratch folder, nothing committed): the 453 files total 893,623 bytes, the largest 20,327; every one passes the SVG Checks of Global Constraints. Xcode 27.2's `actool` compiles all 453. Compiled as served, the card symbols take 2.3 MB and the set symbols 40 MB, because set SVGs have no `width` or `height` and a 1,024-unit `viewBox`, so `actool` makes raster backups at 1,024 points; with a 32-point natural size (Decision 2) the set symbols take 2.2 MB and the card symbols 0.8 MB. Every one of the 453 served root elements has a valid four-number `viewBox` and neither `width` nor `height`. Four set files (`c21`, `iko`, `khc`, `znc`) make CoreSVG log an error, but each draws correctly when rendered and inspected.
+
+## Goals / Non-Goals
+
+**Goals:** real card and set symbols everywhere the phone draws one, through one layer; a print image in every print row of card detail and Choose Printing; no new dependency, no new network peer, no migration.
+
+**Non-Goals:** symbols in collection rows and group detail (neither shows a mana cost today); set symbols and thumbnails in Quick Add's Other Prints list and in collection rows, which show `{SET} #{number}` and stay text (the owner's answers named card detail's print list and Choose Printing only); rarity colouring of set symbols (the web has none); the web app; change 5's scan screens (they can use the layer when they build).
+
+## Decisions
+
+### Decision 1: The symbol images are committed (owner, 12/16/2026)
+
+Scryfall's SVGs, named by the seed bundle, are committed under `src/ios/Grimoire/Resources/Symbols.xcassets`, like the committed seed bundle. Builds need no network. The README's Data And Trademarks section and the About screen say where they come from. Alternatives the owner declined: downloading at build time into the Git-ignored `src/ios/Build/` (a fresh machine needs Scryfall before its first build) and the open-source Mana font (looks different from the web, and is a new third-party asset).
+
+### Decision 2: `pnpm ios:symbols` writes the images and the lock
+
+`scripts/ios/symbol-images.mjs`:
+
+- **Reads** `src/catalog-seed/mtg/symbology_seed.json` (each entry's `svg_uri`) and `src/catalog-seed/mtg/sets_seed.json` (each set's `icon_svg_uri`). The image name is the URL path's last segment without `.svg` (Global Constraints, "Image Names"). Sets that share a file share one image. A URL that is not `https` on `svgs.scryfall.io` with path `/card-symbols/<stem>.svg` or `/sets/<stem>.svg` fails the run, naming it.
+- **Downloads** one file at a time, each request starting at least 100 ms after the previous one, with `User-Agent: Grimoire-Scripts/1.0` and `Accept: image/svg+xml`, a 30-second timeout, `redirect: 'error'`, and no retry. A file whose lock entry has the same source URL and whose committed bytes match the lock's SHA-256 is reused without a request; `--force` downloads every file.
+- **Checks** each body as served (Global Constraints, "SVG Checks") and fails the run, naming the file, when one fails.
+- **Sizes** each file: it inserts `width` and `height` into the root `<svg>` element so the image's natural size fits 32 by 32 points at the `viewBox`'s proportions (Global Constraints, "Natural Size"). Nothing else in the file changes. Without this, `actool`'s raster backups of the set symbols take 40 MB (Context).
+- **Writes** nothing into the repository until every file is downloaded, checked, and sized. It deletes any leftover `src/ios/Build/symbol-images-staging/` (Git-ignored, outside the synchronized `Grimoire` folder, on the same volume), builds the new `CardSymbols` and `SetIcons` folders there, renames each old folder into that staging folder, renames each new one into place, deletes the staging folder, and writes the lock last, so a failed run leaves the committed images and lock as they were and an image the seed no longer names is removed. Output is byte-identical for the same inputs: sorted names, fixed JSON formatting, and the sized SVG bytes.
+- **A file that fails** any check, sizing, or `actool` in a later run stops that run, and the change (or the seed refresh that caused it) goes back to the owner; there is no way to leave a named image out. Every file passes today (Context).
+- **`--check`** downloads nothing and exits non-zero, naming each difference, when the committed images, the lock, and the seed disagree. The script test runs the same check over the real repository, so `pnpm test:scripts` (and so `pnpm validate` and CI) catches a seed refresh that was not followed by `pnpm ios:symbols`.
+
+### Decision 3: One symbol layer (owner, 12/16/2026)
+
+The rule that maps text to symbols is not a view, so it lives in `GrimoireData` (AGENTS.md: code that is not a view belongs in a package):
+
+- `CatalogSymbolTable` holds each card symbol's English label and image name, and each set's image name, read once from the bundled catalog by `CatalogSearch.symbolTable()`. It splits text into words and symbols with today's rule (a brace pair whose text, braces included, is a listed symbol, matched exactly; anything else stays text) and builds the spoken text.
+- The app's `Components/Symbols/` holds three views on it: `SymbolText` (text with symbols inline, replacing `ManaSymbolsText`), `SymbolImage` (one symbol alone), and `SetSymbol` (the set badge). `FlowLayout` moves unchanged to its own file.
+- Every symbol drawn on the phone goes through these views: search rows, card detail's costs and text, the search filter's colour toggles, and the set symbols of print lists. Change 5 can use them for its answers.
+
+The owner declined "fix only this pass" (swap the capsule inside `ManaSymbolsText`), which would leave the next screen to build its own.
+
+### Decision 4: How symbols look
+
+- **Inline.** A symbol's image is as tall as the text style's point size at the current Dynamic Type size (`UIFont.preferredFont(forTextStyle:compatibleWith:)` for the view's `dynamicTypeSize`), with its own aspect ratio (wide symbols such as `{1000000}` stay wide), vertically centred on its line by `FlowLayout`, `Spacing.hair` apart. `SymbolText` takes the text style (`.body` on card detail, `.subheadline` in search rows, matching `.typeBody` and `.typeSmall`).
+- **Fallback.** A listed symbol whose image is not in the bundle shows today's capsule. Unlisted brace text stays as written (`{w}` shows `{w}`), as today.
+- **Accessibility.** The whole text is one element read with each symbol's English label, adjacent symbols apart by commas, exactly as `ManaSymbolsText.spokenText` does today.
+- **Colours.** Card symbols keep Scryfall's own colours in light and dark mode, as the web does (`"template-rendering-intent": "original"`).
+- **Colour toggles.** Each toggle in the search filter's Colors section shows the symbol (`{W}`, `{U}`, `{B}`, `{R}`, `{G}`, `{C}`) in place of its letter; its accessibility label stays the colour name from `SearchFilterSheet.colorNames`.
+- **Set symbols.** `SetSymbol` is a 32-point square (the web's 2rem `SetBadge`) on `Color.grimoire.setBadgeBg` with a 1-point `border` stroke and `Radius.sm`, holding the set's image at 70% of the box, template-rendered in `Color.grimoire.setBadgeText`, the web's `SetBadge` look. It is hidden from VoiceOver (the row's text names the set). Without an image it shows the upper-cased code in `.typeMicro`.
+
+### Decision 5: Print thumbnails (owner, 12/16/2026)
+
+- **Card detail.** Each print row starts with a thumbnail of the print's front face at `small` (146×204), 56 points wide at the card's 488:680 ratio, then the row's text, whose title line starts with the `SetSymbol`. The prints sit in a `LazyVStack`, so a row's thumbnail loads only when SwiftUI builds the row, which is when it nears the screen; rows far below it download nothing. Tapping the thumbnail opens `ImageViewer` with that print's `large` image and the title `{card name}, {SET} #{number}`. Its accessibility label is "Image of {SET} #{number}" with the button trait. At accessibility text sizes the thumbnail sits above the stacked text.
+- **One viewer.** Card detail keeps one `fullScreenCover(item:)` whose item, `ViewedImage(url: URL?, title: String)`, is set by the top image (the representative print's `large` image, titled with the card name, as today) or by a thumbnail.
+- **Choose Printing.** Today each row is one default-style `Button` that chooses the print. It becomes an `HStack` of two sibling borderless buttons, never nested: the thumbnail, which opens the enlarged viewer (the sheet's own `fullScreenCover(item:)`), and the rest of the row (set symbol and today's text), which chooses as today. The sheet loads the symbol table once in its own `.task {}`, apart from its search `task(id: text)`.
+- **Size.** `small`, about 10–15 KB per print (the owner declined `normal`, about six times the data).
+- **Placeholder.** `CardImageView` gains `style: .compact`: the rounded card-shaped placeholder with no text, hidden from VoiceOver. `.full` (the default) is today's placeholder with the name. Thumbnails use `.compact`; card detail's top image, group detail, and the enlarged viewer keep `.full`. This revises the "Card Image Cache" requirement's placeholder sentence for print-list thumbnails only.
+- **The cache's other rules are unchanged:** the thumbnails are ordinary `CardImageCache` reads.
+
+The owner declined "tap a row to swap the big image" and "both".
+
+### Decision 6: Set symbols now (owner, 12/16/2026)
+
+Set symbols ship in this change with the card symbols, by the same script and lock, shown in print rows and Choose Printing only.
+
+### Decision 7: No events, no migration
+
+The change records no new usage event: viewing a symbol or a thumbnail is not an action the event contract measures, and opening the enlarged viewer records nothing today. No `user.sqlite` change; no catalog schema change (the columns already exist).
+
+### Decision 8: Build on one branch, after approval
+
+The change lands on `main` in phase `planned`, is claimed with `pnpm change:claim add-ios-symbol-and-print-images` after the owner approves, and is built on `change/add-ios-symbol-and-print-images/a` in its own worktree, groups in order. Nothing in it waits on changes 4 or 5; their write sets share only `package.json`, `README.md`, `docs/architecture.md`, and `docs/development/ios.md` with this one, all as shared; `scripts/naming/terms.json`, which `deck-builder-loop` also shares, is shared here in case task 2.4 needs it.
+
+### Plan Approval
+
+Approved by the Repository Owner on 12/16/2026 (see Owner Approval).
+
+## Global Constraints
+
+### Image Names
+
+| Source URL | Asset | Example |
+| --- | --- | --- |
+| `https://svgs.scryfall.io/card-symbols/<stem>.svg` | `CardSymbols/<stem>` | `{W/U}` → `CardSymbols/WU`, `{½}` → `CardSymbols/HALF` |
+| `https://svgs.scryfall.io/sets/<stem>.svg?<anything>` | `SetIcons/<stem>` | `m10` → `SetIcons/m10` |
+
+`<stem>` is 1 to 32 of `A-Z`, `a-z`, `0-9`, `_`, `-`. Any other URL gives no image name (the app shows the fallback; the script fails). Swift and the script apply the same rule; `SymbolImagesTests` (task 5.4) proves the app finds every name the script wrote.
+
+### Asset Catalog Layout
+
+```
+src/ios/Grimoire/Resources/Symbols.xcassets/
+  Contents.json                                  {"info":{"author":"xcode","version":1}}
+  CardSymbols/Contents.json                      {"info":{"author":"xcode","version":1},"properties":{"provides-namespace":true}}
+  CardSymbols/<stem>.imageset/<stem>.svg
+  CardSymbols/<stem>.imageset/Contents.json      {"images":[{"filename":"<stem>.svg","idiom":"universal"}],"info":{"author":"xcode","version":1},"properties":{"preserves-vector-representation":true,"template-rendering-intent":"original"}}
+  SetIcons/Contents.json                         (as CardSymbols)
+  SetIcons/<stem>.imageset/<stem>.svg
+  SetIcons/<stem>.imageset/Contents.json         (as above, with "template-rendering-intent":"template")
+```
+
+JSON is written with two-space indentation, keys in the order shown, and a final newline.
+
+### Natural Size
+
+For a root `viewBox` of width `vw` and height `vh` (both positive), the script inserts ` width="W" height="H"` immediately after `<svg`, where `W = 32 × vw / max(vw, vh)` and `H = 32 × vh / max(vw, vh)`, each rounded to 3 decimals with trailing zeros and a trailing `.` removed (`32`, `17.143`). A root element that already has a `width` or `height` attribute, or a `viewBox` that is not four numbers with positive width and height, fails the run.
+
+### Lock File, `src/ios/Config/symbol-images.lock.json`
+
+```json
+{
+  "version": 1,
+  "seed": {"symbology_seed.json": "<sha256>", "sets_seed.json": "<sha256>"},
+  "images": [
+    {"asset": "CardSymbols/W", "source": "https://svgs.scryfall.io/card-symbols/W.svg", "source_sha256": "<hex>", "sha256": "<hex>", "bytes": 590}
+  ]
+}
+```
+
+`source_sha256` is of the bytes as served; `sha256` and `bytes` are of the committed, sized file. `images` sorted by `asset` in code-point order. For sets sharing one file, `source` is the first such set's URL in code-point order of set code. The script reuses a file without a request when its lock entry's `source` equals the seed's URL and the committed file's SHA-256 equals `sha256`.
+
+### SVG Checks
+
+A body as served passes when it is at most 65,536 bytes, is UTF-8, its first element (after an optional XML declaration and whitespace) is `<svg` with a `viewBox`, and it contains none of `<script`, `<foreignObject`, `<image`, `<use`, `href=`, `url(http`, or `@import` (case-insensitive).
+
+### Counts For This Seed (2026-11-27 Bundle)
+
+84 card symbol images, 369 set symbol images, 1,070 sets mapped.
+
+### App Strings
+
+| Where | String |
+| --- | --- |
+| Thumbnail accessibility label | `Image of {SET} #{number}` (the row's title) |
+| Enlarged viewer title from a print row | `{card name}, {SET} #{number}` |
+| Colour toggle accessibility label | `White`, `Blue`, `Black`, `Red`, `Green`, `Colorless` (unchanged, `SearchFilterSheet.colorNames`) |
+| About, Scryfall notice | `Card data and prices, and the mana and set symbol images bundled in the app, come from [Scryfall](https://scryfall.com). Card images load from Scryfall when you view them. Grimoire is not produced by or endorsed by Scryfall.` |
+| About, Wizards notice | `Magic: The Gathering card names, card text, mana symbols, set symbols, and other game content belong to Wizards of the Coast.` |
+
+The non-endorsement sentence and the Fan Content Policy notice are unchanged, so `scripts/ios/about-notice.test.mjs`'s existing checks pass; task 6.1 adds one for the symbol sentence.
+
+## Interfaces Consumed
+
+- `CatalogSearch` (`GrimoireData/Search/CatalogSearch.swift`): its internal `catalog: CatalogStore` and `catalog.database.read`; the tables `symbols(symbol, english, svg_uri)` and `sets(code, icon_svg_uri)`.
+- `EffectivePrint.imageURL(_:back:)` with `.small` and `.large`; `CardDetailModel.printTitle(_:)`.
+- `CardImageView(url:placeholderName:)`, `ImageViewer(url:name:)`, `AppModel.catalogSearch`.
+- Design tokens `Color.grimoire.setBadgeBg`, `.setBadgeText`, `.border`, `.surfaceSunken`, `.textStrong`; `Spacing.hair`, `Spacing.xxs`; `Radius.sm`, `Radius.card`.
+
+## Interfaces Produced
+
+### `GrimoireData`, `Symbols/`
+
+```swift
+public struct CardSymbol: Sendable, Equatable {
+    public let symbol: String        // "{W/U}", braces included
+    public let english: String       // the symbol list's English text
+    public let imageName: String?    // "CardSymbols/WU", or nil when the URL fails Image Names
+}
+
+public enum SymbolSegment: Sendable, Equatable {
+    case text(String)
+    case symbol(CardSymbol)
+}
+
+public struct CatalogSymbolTable: Sendable, Equatable {
+    public static let empty: CatalogSymbolTable
+    public init(symbols: [CardSymbol], setImageNames: [String: String])   // set code, lower case → "SetIcons/m10"
+    public func symbol(_ braced: String) -> CardSymbol?                  // exact match
+    public func segments(_ text: String) -> [SymbolSegment]              // today's ManaSymbolsText.segments rule
+    public static func spokenText(_ segments: [SymbolSegment]) -> String // today's spokenText rule
+    public func setImageName(for setCode: String) -> String?             // matched lower-cased with TextCase.lower
+}
+
+public enum SymbolImageName {
+    public static func cardSymbol(svgURI: String?) -> String?
+    public static func setIcon(svgURI: String?) -> String?
+}
+
+extension CatalogSearch {
+    public func symbolTable() async throws -> CatalogSymbolTable
+}
+```
+
+`CatalogSearch.symbols()` stays as it is (its test is change 3's) but the app stops calling it.
+
+### App Target, `Components/`
+
+```swift
+/// How one symbol is drawn: its bundled image, or the capsule holding its text without braces.
+enum SymbolRendering: Equatable { case image(String), capsule(String) }
+
+struct SymbolText: View {
+    init(_ text: String, table: CatalogSymbolTable, textStyle: UIFont.TextStyle = .body)
+}
+struct SymbolImage: View {
+    init(_ symbol: String, table: CatalogSymbolTable, textStyle: UIFont.TextStyle = .body)
+    /// The text style's point size at `dynamicTypeSize`: the height of a symbol in that text.
+    static func height(textStyle: UIFont.TextStyle, dynamicTypeSize: DynamicTypeSize) -> CGFloat
+    /// `.image` when the symbol has an image name and `bundle` holds it, else `.capsule`.
+    static func rendering(_ symbol: CardSymbol, bundle: Bundle = .main) -> SymbolRendering
+}
+struct SetSymbol: View {
+    init(setCode: String, table: CatalogSymbolTable)
+    /// The image name when `bundle` holds it; nil means the code fallback.
+    static func imageName(setCode: String, table: CatalogSymbolTable, bundle: Bundle = .main) -> String?
+}
+struct FlowLayout: Layout { var spacing: CGFloat }          // moved unchanged
+struct ViewedImage: Identifiable { let url: URL?; let title: String; var id: String }  // id: url text + title; in PrintThumbnail.swift
+struct PrintThumbnail: View { init(print: EffectivePrint, title: String, onTap: (() -> Void)?) }
+struct CardImageView: View {
+    enum Style { case full, compact }
+    init(url: URL?, placeholderName: String, style: Style = .full)
+    /// The placeholder's text lines: `.full` the name, plus "Image not downloaded." when offline; `.compact` none.
+    static func placeholderLines(style: Style, offline: Bool, name: String) -> [String]
+}
+```
+
+`CatalogSearchModel.symbols` and `CardDetailModel.symbols` become `symbolTable: CatalogSymbolTable` (default `.empty`), loaded with `symbolTable()` where `symbols()` is loaded today. `SearchFilterSheet` takes the table from the search view. `ChoosePrintingSheet` loads it once in its own `.task {}` from `appModel.catalogSearch`.
+
+## Risks / Trade-offs
+
+- **An SVG Xcode cannot compile, or draws wrongly.** Asset catalogs support a subset of SVG. All 453 compile today and four log a harmless CoreSVG error (Context). Task 2.5 builds the app with the committed images and looks at those four, and `SymbolImagesTests` draws every image into a bitmap and requires visible pixels. A later failure goes back to the owner (Decision 2).
+- **The sized files differ from Scryfall's bytes** by two root attributes. The lock keeps both hashes, so the change is visible and checkable.
+- **The public repository holds Wizards of the Coast symbol art.** The owner's call (Decision 1); the README and About say where it comes from and whose it is, under the Fan Content Policy the README already carries.
+- **A seed refresh needs `pnpm ios:symbols`.** The script test fails until it runs, and the failure names the command.
+- **App size** grows by the compiled images, measured at about 3 MB with the natural size (0.8 MB card symbols, 2.2 MB set symbols); the Build Record records the real figure.
+- **`check:naming` scans SVG text** because `.svg` is not in `scripts/naming/terms.json`'s `dataExtensions`. Task 2.4 runs it over the committed images; if it reports a hit in Scryfall's path data, the task adds `.svg` to `dataExtensions` (a shared file).
+- **Thumbnail data.** About 1 MB for a card with 70 prints, loaded only as rows are built, within the existing cap.
+
+## Review Focus
+
+- **Offline and no new peer.** No code path requests `svgs.scryfall.io` from the app; thumbnails go only through `CardImageCache`.
+- **One layer.** No view draws a symbol or set symbol except through `SymbolText`, `SymbolImage`, or `SetSymbol`; `ManaSymbolsText` is gone.
+- **Text behaviour unchanged** except the drawing: the segment and spoken-text rules and their tests carry over exactly.
+- **The script** is deterministic, refuses other hosts and redirects, checks every SVG, writes nothing on failure, and its check covers the real repository.
+- **Accessibility.** Spoken labels, the thumbnail's label and button trait, set symbols hidden, colour toggles still named by colour, layouts at accessibility sizes.
+- **The write set** names every path the tasks touch.
+
+## Open Questions
+
+None. The owner answered all six on 12/16/2026.
+
+## Owner Approval
+
+Approved by the Repository Owner on 12/16/2026, on the plan page for this change, with no changes requested.
+
+## Review Record
+
+| Round | Reviewer | Material findings | Changes |
+| --- | --- | --- | --- |
+| Plan 1 (12/16/2026) | Independent subagent plan reviewer | Six material, seven minor. Material: (M1) the blank thumbnail placeholder contradicted "Card Image Cache"; (M2) "print lists" also covered Quick Add's Other Prints, which no task touched; (M3) "Compare prints" and "Mana cost and rules text" had no proving test, and `LazyVStack` builds rows ahead of the screen; (M4) the view tests needed statics the interfaces did not list; (M5) a failing SVG could not be left out as Risks said; (M6) groups 2 and 7 under-tiered. Minor: the search fixture's exact symbol test; today's Choose Printing button style; the search `task(id:)`; two viewer covers; non-atomic folder replacement; `check:naming` over SVGs; badge size, colour toggle names, a new test case called carried over, and no test for the About sentence | All applied. A scratch download and `actool` compile measured the files (Context), which also found the 40 MB set-symbol backups, fixed by the natural size (Decision 2, Global Constraints). (M1) MODIFIED "Card Image Cache"; (M2) the spec names card detail and Choose Printing, Non-Goals exclude Quick Add on purpose; (M3) the scenario says "far below", task 5.6 counts requests, task 5.5 opens Prodigal Pyromancer (`{2}{R}`, `{T}`); (M4) `SymbolImage.height`, `.rendering`, `SetSymbol.imageName`, `CardImageView.placeholderLines`; (M5) any failure goes back to the owner, no exclusion list; (M6) groups 2 and 7 T3. Minors: fixture rows gain URLs without new rows; sibling borderless buttons; a separate `.task {}`; one `ViewedImage` cover; staged folders renamed into place, lock last; task 2.4 runs `check:naming`; 32-point badge; toggles show the symbol in place of the letter; task 3.2 names the new case; task 6.1 extends `about-notice.test.mjs` |
+| Plan 2 (12/16/2026) | Same reviewer | Two material, eight minor. Material: (1) group 7 still said T2 in its heading and task 7.1; (2) the Natural Size rule was not shown to hold for the 84 card symbols. Minor: staging beside the synchronized asset catalog; the hosted test's setup (refresh traffic, stores, environment, waits, scrolling, wording); no file for `ViewedImage`; the spec still said Scryfall's SVGs unaltered; the offline placeholder string missing from the requirement; the proposal's "rules unchanged"; `terms.json` missing from Decision 8; an unclosed parenthesis | All applied. (1) Group 7 T3 throughout. (2) Checked all 453 served roots (Context: valid `viewBox`, no `width` or `height`) and measured the sized card symbols at 0.8 MB; Risks says about 3 MB. Staging in `src/ios/Build/symbol-images-staging/`; task 5.6 rewritten; `ViewedImage` in `PrintThumbnail.swift`; spec names the added natural size and both hashes, and the offline placeholder sentence; proposal says download and storage rules; Decision 8 names `terms.json` |
+| Plan 3 (12/16/2026) | Same reviewer, confirmation | None. Every round-2 fix verified. Minor (2): the design still said the about-notice test passes as is; a crash between the folder renames leaves the committed images missing until restored from Git | Both applied: the App Strings note names task 6.1's new check; task 6.3's docs say to run `git restore src/ios/Grimoire/Resources/Symbols.xcassets` after such a crash. **Closed: no further material findings** |
+
+## Build Record
+
+The builder records here: the script's first run (files, bytes, duration), the app size before and after, each group's test counts, and the acceptance results.
