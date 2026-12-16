@@ -107,11 +107,11 @@ private struct NameKey: GroupKey {
 /// The web's identity key (CollectionOrderingProductRule.CompareIdentity), which orders
 /// Highest Value ties, as UTF-8 bytes: the name lower-cased, the set code and collector number
 /// with nil as empty, the finish and condition tokens, then notes, present (lower-cased) before
-/// absent; and the representative id's text, which breaks a full tie.
+/// absent. The web sorts its Name-ordered list stably, so a full tie falls to the Name order.
 private struct IdentityKey: GroupKey {
     let name: [UInt8], setCode: [UInt8], collectorNumber: [UInt8], finish: [UInt8], condition: [UInt8]
     let notes: [UInt8]?
-    let id: [UInt8]
+    let nameOrder: NameKey
 
     init(_ group: CollectionGroup) {
         name = Array(TextCase.lower(group.name).utf8)
@@ -120,7 +120,7 @@ private struct IdentityKey: GroupKey {
         finish = Array(group.finish.rawValue.utf8)
         condition = Array(group.condition.rawValue.utf8)
         notes = group.notes.map { Array(TextCase.lower($0).utf8) }
-        id = Array(group.representativeID.uuidString.lowercased().utf8)
+        nameOrder = NameKey(group)
     }
 
     func compare(_ other: IdentityKey) -> Int {
@@ -130,6 +130,6 @@ private struct IdentityKey: GroupKey {
         if compared == 0 { compared = compareBytes(finish, other.finish) }
         if compared == 0 { compared = compareBytes(condition, other.condition) }
         if compared == 0 { compared = compareNilLast(notes, other.notes) }
-        return compared != 0 ? compared : compareBytes(id, other.id)
+        return compared != 0 ? compared : nameOrder.compare(other.nameOrder)
     }
 }

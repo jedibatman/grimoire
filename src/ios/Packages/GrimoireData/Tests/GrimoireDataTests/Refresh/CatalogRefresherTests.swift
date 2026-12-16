@@ -1170,6 +1170,22 @@ struct CatalogRefresherTests {
         #expect(headers?.count == 1)
     }
 
+    @Test func theURLSessionTransportFollowsRedirectsOnlyToScryfallOverHTTPS() throws {
+        let allowed = ["https://api.scryfall.com/cards/collection", "https://cards.scryfall.io/normal/front/a/b/c.jpg"]
+        for text in allowed {
+            #expect(URLSessionScryfallTransport.followsRedirect(to: URL(string: text)), "\(text)")
+        }
+        let refused = [
+            "http://cards.scryfall.io/normal/front/a/b/c.jpg", "https://example.com/c.jpg",
+            "https://cards.scryfall.io.example.com/c.jpg", "https://svgs.scryfall.io/card-symbols/W.svg",
+        ]
+        for text in refused {
+            #expect(!URLSessionScryfallTransport.followsRedirect(to: URL(string: text)), "\(text)")
+        }
+        #expect(!URLSessionScryfallTransport.followsRedirect(to: nil))
+        #expect(URLSessionScryfallTransport().session.delegate is URLSessionScryfallTransport.RedirectGuard)
+    }
+
     @Test func theSystemNetworkStatusAnswersAndItsChangeStreamsEnd() async {
         let status: any NetworkStatus = SystemNetworkStatus()
         _ = await status.isAvailable

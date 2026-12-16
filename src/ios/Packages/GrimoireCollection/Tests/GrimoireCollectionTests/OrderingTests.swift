@@ -67,6 +67,14 @@ import GrimoireData
         #expect(Ordering.sorted(sets, by: .value).map(\.setCode) == [nil, "A"])
     }
 
+    // The web sorts its Name-ordered list by value and the identity key, stably: groups that tie
+    // on both keep the Name order, never the representative id's.
+    @Test func valueTiesOnTheWholeIdentityKeyKeepTheNameOrder() {
+        let ties = [group("x", value: "1.00", notes: "note", id: 1), group("x", value: "1.00", notes: "Note", id: 2)]
+        #expect(Ordering.sorted(ties, by: .value).map(label) == ["x:Note", "x:note"])
+        #expect(Ordering.sorted(ties.reversed(), by: .value).map(label) == ["x:Note", "x:note"])
+    }
+
     // The web's list order: ORDER BY lower(name), set_code, collector_number, finish, condition,
     // notes, each as stored with nulls last.
     @Test func nameOrderLowerCasesOnlyTheNameAndPutsNilsLast() {

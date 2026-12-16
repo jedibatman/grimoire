@@ -148,6 +148,7 @@ final class QuickAddModel {
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var countsGeneration = 0
     @ObservationIgnored private let nameSearch: NameSearch?
     @ObservationIgnored private let ownedCountLookup: CatalogSearchModel.OwnedCounts?
     @ObservationIgnored private var shownKey: Key?
@@ -335,9 +336,14 @@ final class QuickAddModel {
         }
     }
 
+    /// Reads the options' owned counts; an answer older than the newest read is dropped.
     private func loadOwnedCounts() async {
+        countsGeneration += 1
+        let generation = countsGeneration
         let ids = options.map(\.oracleID)
-        guard let ownedCountLookup, !ids.isEmpty, let counts = try? await ownedCountLookup(ids) else { return }
+        guard let ownedCountLookup, !ids.isEmpty, let counts = try? await ownedCountLookup(ids),
+              generation == countsGeneration
+        else { return }
         for (id, count) in counts { ownedCounts[id] = count.copies }
     }
 

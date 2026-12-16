@@ -187,6 +187,29 @@ struct QuickAddModelTests {
         #expect(model.ownedText(for: option) == "Owned: 1")
     }
 
+    @Test func aCountThatAnswersLateDoesNotReplaceANewerOne() async throws {
+        let held = HeldFirstRead()
+        let collection = collection
+        let model = makeModel(ownedCounts: { ids in
+            let counts = try await collection.ownedCounts(oracleIDs: ids)
+            await held.pass()
+            return counts
+        })
+        let observing = Task { await model.observeChanges() }
+        defer { observing.cancel() }
+        try await Task.sleep(for: .milliseconds(100))         // let the observation start
+        // The search's read counts no copies, then waits.
+        try await settle(model, "frost")
+        let option = try #require(model.options.first)
+        try await waitUntil { held.calls == 1 }
+        // A commit's reread counts one copy and answers first.
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.frost), source: .search))
+        try await waitUntil { model.ownedText(for: option) == "Owned: 1" }
+        held.release()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.ownedText(for: option) == "Owned: 1")
+    }
+
     @Test func aFailedSearchSaysSoAndReturnTriesItAgain() async throws {
         let model = makeModel()
         probe.failNext()
