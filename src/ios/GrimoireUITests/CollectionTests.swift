@@ -136,4 +136,47 @@ final class CollectionTests: XCTestCase {
         app.navigationBars.buttons["Collection"].tap()
         waitForCount(boltRows(app), 2, "Lightning Bolt rows")
     }
+
+    @MainActor
+    func testConfirmADeleteCopyAndADeleteGroup() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["No Cards Yet"].waitForExistence(timeout: timeout))
+        addLightningBoltFromSearch(app)
+        let row = boltRows(app).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        row.tap()
+
+        // Two copies, then Delete Copy on one of them leaves one.
+        let editGroup = app.buttons["Edit Group"]
+        XCTAssertTrue(editGroup.waitForExistence(timeout: timeout))
+        editGroup.tap()
+        let increment = app.steppers.firstMatch.buttons["Increment"]
+        XCTAssertTrue(increment.waitForExistence(timeout: timeout))
+        increment.tap()
+        app.navigationBars["Edit Group"].buttons["Save"].tap()
+        XCTAssertTrue(element(app.staticTexts, "label == %@", "Copies, 2").waitForExistence(timeout: timeout))
+        let copyRow = element(app.staticTexts, "label BEGINSWITH %@", "Added ")
+        XCTAssertTrue(copyRow.waitForExistence(timeout: timeout))
+        copyRow.swipeLeft()
+        let deleteCopy = element(app.buttons, "label BEGINSWITH %@", "Delete Copy")
+        XCTAssertTrue(deleteCopy.waitForExistence(timeout: timeout))
+        deleteCopy.tap()
+        let copyAlert = app.alerts["Delete This Copy?"]
+        XCTAssertTrue(copyAlert.waitForExistence(timeout: timeout))
+        copyAlert.buttons["Delete"].tap()
+        XCTAssertTrue(element(app.staticTexts, "label == %@", "Copies, 1").waitForExistence(timeout: timeout),
+            "Delete Copy deleted nothing")
+
+        // Delete Group on the last copy empties the collection.
+        let deleteGroup = app.buttons["Delete Group"]
+        for _ in 0..<6 where !(deleteGroup.exists && deleteGroup.isHittable) {
+            app.swipeUp()
+        }
+        deleteGroup.tap()
+        let groupAlert = app.alerts["Delete 1 Copy Of Lightning Bolt?"]
+        XCTAssertTrue(groupAlert.waitForExistence(timeout: timeout))
+        groupAlert.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["No Cards Yet"].waitForExistence(timeout: timeout), "Delete Group deleted nothing")
+        waitForCount(boltRows(app), 0, "Lightning Bolt rows")
+    }
 }

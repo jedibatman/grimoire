@@ -4,6 +4,7 @@
 // filter change and for each settled search, and none on the first load; and the snapshot
 // rebuilt after `changes()`, debounced 100 ms. The debounces' sleep is injected.
 import Foundation
+import GRDB
 import GrimoireCollection
 import GrimoireData
 import GrimoireEvents
@@ -214,12 +215,108 @@ struct CollectionModelTests {
     }
 
     @Test func aFailedSnapshotShowsTheErrorAndTryAgainLoads() async throws {
-        let failing = CollectionModel(
+        try await add(SearchModelFixture.frost)
+        let failing = Mutex(true)
+        let collection = collection
+        let model = CollectionModel(
             appModel: appModel, sleep: sleeper.sleep, timeZone: TimeZone(identifier: "UTC")!,
-            snapshot: { _ in throw Fixture.Failure() })
-        await failing.load()
-        #expect(failing.phase == .failed)
-        #expect(failing.errorDetails?.isEmpty == false)
+            snapshot: { query in
+                if failing.withLock({ $0 }) { throw Fixture.Failure() }
+                return try await collection.snapshot(query)
+            })
+        await model.load()
+        #expect(model.phase == .failed)
+        #expect(model.errorDetails?.isEmpty == false)
+
+        failing.withLock { $0 = false }
+        await model.tryAgain()
+        #expect(model.phase == .ready)
+        #expect(model.errorDetails == nil)
+        #expect(model.groups.count == 1)
+        #expect(try await fixture.events(named: "collection_view_changed").isEmpty)
+    }
+
+    /// A sort change whose answer comes after a later filter change's still records, from its
+    /// own answer, and leaves the later change's snapshot shown.
+    @Test func aChangeAnsweredAfterANewerOneStillRecordsItsOwnEvent() async throws {
+        try await add(SearchModelFixture.emberNew)
+        try await add(SearchModelFixture.frost)
+        try await add(SearchModelFixture.emberNoPrice)
+        let held = HeldSnapshot(collection)
+        let model = CollectionModel(
+            appModel: appModel, sleep: sleeper.sleep, timeZone: TimeZone(identifier: "UTC")!, snapshot: held.function)
+        await model.load()
+
+        held.holdNext()
+        let sorting = Task { await model.setSort(.value) }
+        try await waitUntil { held.heldCount == 1 }
+        await model.setPriceFilter(.noPrice)
+        held.release()
+        await sorting.value
+
+        #expect(model.groups.map(\.catalogPrintID) == [SearchModelFixture.emberNoPrice])
+        let events = try await fixture.events(named: "collection_view_changed")
+        #expect(events.count == 2)
+        let sortEvent = try #require(events.first { $0["filter_count"] as? Int == 0 })
+        #expect(sortEvent["sort"] as? String == "value")
+        #expect(sortEvent["group_count"] as? Int == 3)
+        let filterEvent = try #require(events.first { $0["filter_count"] as? Int == 1 })
+        #expect(filterEvent["group_count"] as? Int == 1)
+    }
+
+    @Test func theUnknownFinishFilterFollowsTheCollection() async throws {
+        let user = try #require(appModel.userDatabase)
+        let date = Date(timeIntervalSince1970: 1_796_724_900)
+        let copy = Copy(
+            id: UUID(), name: "Ember Spark", setCode: "tsb", collectorNumber: "7",
+            catalogPrintID: SearchModelFixture.emberNew, finish: .unknown, notes: nil, insertedAt: date, updatedAt: date)
+        try await user.writer.write { db in try copy.insert(db) }
+        try await loaded()
+        #expect(model.hasUnknownFinish)
+
+        try await collection.deleteCopy(copyID: copy.id)
+        await model.load()
+        #expect(model.hasUnknownFinish == false)
+    }
+}
+
+/// The collection's snapshot; after `holdNext()`, the next read waits until `release()`.
+final class HeldSnapshot: Sendable {
+    private struct State {
+        var holdNext = false
+        var held: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+    private let collection: CollectionService
+
+    init(_ collection: CollectionService) { self.collection = collection }
+
+    var heldCount: Int { state.withLock { $0.held.count } }
+
+    func holdNext() { state.withLock { $0.holdNext = true } }
+
+    func release() {
+        let held = state.withLock { state in
+            defer { state.held = [] }
+            return state.held
+        }
+        for continuation in held { continuation.resume() }
+    }
+
+    var function: CollectionModel.Snapshot {
+        { [self] query in
+            await withCheckedContinuation { continuation in
+                let wait = state.withLock { state -> Bool in
+                    guard state.holdNext else { return false }
+                    state.holdNext = false
+                    state.held.append(continuation)
+                    return true
+                }
+                if !wait { continuation.resume() }
+            }
+            return try await collection.snapshot(query)
+        }
     }
 }
 

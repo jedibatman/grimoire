@@ -88,40 +88,55 @@ final class CollectionModel {
         _ = await reload()
     }
 
-    /// Reads the snapshot for the current query; answers whether this answer is the one shown.
-    private func reload() async -> Bool {
-        guard let read else { return false }
+    /// Try Again, after the snapshot could not be read.
+    func tryAgain() async {
+        await load()
+    }
+
+    /// Reads the snapshot for the current query and shows it unless a later read has started.
+    /// Answers the query and its snapshot, shown or not; nil when the read failed.
+    private func reload() async -> (query: CollectionQuery, snapshot: CollectionSnapshot)? {
+        guard let read else { return nil }
         generation += 1
         let generation = generation
         let query = query
         do {
             let answer = try await read(query)
-            guard generation == self.generation else { return false }
-            snapshot = answer
-            errorDetails = nil
-            phase = .ready
-            if answer.groups.contains(where: { $0.finish == .unknown }) || answer.totals.missingFinish > 0 {
+            if generation == self.generation {
+                snapshot = answer
+                errorDetails = nil
+                phase = .ready
+            }
+            // An answer with no search or filter holds every group, so it settles the
+            // filter sheet's Unknown; a narrower one can only show that some group has it.
+            let unknown = answer.groups.contains { $0.finish == .unknown }
+            if query.text.isEmpty, query.finishes.isEmpty, query.conditions.isEmpty, query.price == .all {
+                hasUnknownFinish = unknown
+            } else if unknown {
                 hasUnknownFinish = true
             }
-            return true
+            return (query, answer)
         } catch {
-            guard generation == self.generation else { return false }
-            errorDetails = String(describing: error)
-            phase = .failed
-            return false
+            if generation == self.generation {
+                errorDetails = String(describing: error)
+                phase = .failed
+            }
+            return nil
         }
     }
 
-    /// Reads the snapshot, then records one collection_view_changed for it.
+    /// Reads the snapshot, then records one collection_view_changed from this change's own
+    /// query and answer, even when a later change's answer is the one shown.
     private func reloadAndRecord() async {
-        guard await reload(), let snapshot else { return }
-        let sort: CollectionViewChanged.Sort = switch self.sort {
+        guard let (query, answer) = await reload() else { return }
+        let sort: CollectionViewChanged.Sort = switch query.sort {
         case .name: .name
         case .value: .value
         case .recent: .recent
         }
+        let filterCount = query.finishes.count + query.conditions.count + (query.price == .all ? 0 : 1)
         appModel.record(CollectionViewChanged(
-            sort: sort, filterCount: filterCount, searching: !settledText.isEmpty, groupCount: snapshot.groups.count))
+            sort: sort, filterCount: filterCount, searching: !query.text.isEmpty, groupCount: answer.groups.count))
     }
 
     /// Rebuilds the snapshot 100 ms after the last commit to the copies or the overlay, until

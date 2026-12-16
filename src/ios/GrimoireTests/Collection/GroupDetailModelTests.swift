@@ -10,6 +10,7 @@ import GRDB
 import GrimoireCollection
 import GrimoireData
 import GrimoireEvents
+import Synchronization
 import Testing
 
 @testable import Grimoire
@@ -114,6 +115,39 @@ struct GroupDetailModelTests {
         #expect(model.group?.finish == .nonfoil)
     }
 
+    @Test func aSaveWithNoChangesWritesAndRecordsNothing() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 2)
+        let before = try await Fixture.copies(user)
+        let copy = try #require(model.group?.copies.first)
+        #expect(await model.saveGroup(GroupChanges()))
+        #expect(await model.saveCopy(copy.id, CopyChanges()))
+        #expect(try await Fixture.copies(user).map(\.updatedAt) == before.map(\.updatedAt))
+        #expect(try await fixture.events(named: "copy_edited").isEmpty)
+        #expect(model.group?.copyCount == 2)
+    }
+
+    // MARK: Reading
+
+    @Test func aReadErrorIsNotAMissingGroup() async throws {
+        let added = try await collection.add(AddCopiesRequest(
+            identity: .print(SearchModelFixture.emberNew), finish: .printDefault, count: 1, source: .search))
+        let failing = Mutex(true)
+        let collection = collection
+        let model = GroupDetailModel(appModel: appModel, copyID: added.group.representativeID) { id in
+            if failing.withLock({ $0 }) { throw CocoaError(.fileReadUnknown) }
+            return try await collection.group(containing: id)
+        }
+        await model.load()
+        #expect(model.gone == false)
+        #expect(model.group == nil)
+        #expect(model.errorDetails != nil)
+
+        failing.withLock { $0 = false }
+        await model.load()
+        #expect(model.errorDetails == nil)
+        #expect(model.group?.copyCount == 1)
+    }
+
     // MARK: Deletes
 
     @Test func aConfirmedGroupDeleteRecordsOneCopyDeletedWithItsCount() async throws {
@@ -121,7 +155,7 @@ struct GroupDetailModelTests {
         model.requestDeleteGroup()
         #expect(model.deleteTitle == "Delete 2 Copies Of Ember Spark?")
         #expect(model.deleteMessage == "This removes them from your collection. It can't be undone.")
-        #expect(await model.confirmDelete())
+        #expect(await model.confirmDelete(.group))
         #expect(model.gone)
         #expect(try await Fixture.copies(user).isEmpty)
 
@@ -132,6 +166,19 @@ struct GroupDetailModelTests {
         #expect(events.first?["copy_count"] as? Int == 2)
     }
 
+    /// The alert clears its binding, and with it the pending delete, before its Delete action's
+    /// task runs; the action passes the delete it showed, so the delete still happens.
+    @Test func aDeleteConfirmedAfterTheAlertClosedStillDeletes() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 2)
+        model.requestDeleteGroup()
+        let pending = try #require(model.pendingDelete)
+        model.cancelDelete()
+        #expect(await model.confirmDelete(pending))
+        #expect(model.gone)
+        #expect(try await Fixture.copies(user).isEmpty)
+        #expect(try await fixture.events(named: "copy_deleted").count == 1)
+    }
+
     @Test func aCancelledDeleteRecordsNothing() async throws {
         let model = try await group(SearchModelFixture.emberNew, count: 1)
         model.requestDeleteGroup()
@@ -139,7 +186,7 @@ struct GroupDetailModelTests {
         #expect(model.deleteMessage == "This removes it from your collection. It can't be undone.")
         model.cancelDelete()
         #expect(model.deleteTitle == nil)
-        #expect(await model.confirmDelete() == false)
+        #expect(model.pendingDelete == nil)
         #expect(try await Fixture.copies(user).count == 1)
         #expect(try await fixture.events(named: "copy_deleted").isEmpty)
     }
@@ -150,7 +197,7 @@ struct GroupDetailModelTests {
         model.requestDeleteCopy(copy.id)
         #expect(model.deleteTitle == "Delete This Copy?")
         #expect(model.deleteMessage == "This removes it from your collection. It can't be undone.")
-        #expect(await model.confirmDelete())
+        #expect(await model.confirmDelete(.copy(copy.id)))
         #expect(model.group?.copyCount == 2)
         #expect(model.gone == false)
         let event = try #require(try await fixture.events(named: "copy_deleted").first)

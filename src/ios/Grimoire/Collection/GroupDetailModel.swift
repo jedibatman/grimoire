@@ -31,25 +31,46 @@ final class GroupDetailModel {
     /// leaves, another copy of the group.
     @ObservationIgnored private var addressedID: UUID
     @ObservationIgnored private let appModel: AppModel
+    @ObservationIgnored private let lookup: GroupLookup?
+    private(set) var errorDetails: String?
 
-    init(appModel: AppModel, copyID: UUID) {
+    typealias GroupLookup = @Sendable (UUID) async throws -> CollectionGroup?
+
+    init(appModel: AppModel, copyID: UUID, group: GroupLookup? = nil) {
         self.appModel = appModel
         addressedID = copyID
+        if let group {
+            lookup = group
+        } else if let collection = appModel.collection {
+            lookup = { id in try await collection.group(containing: id) }
+        } else {
+            lookup = nil
+        }
     }
 
     /// Reads the group again; when the addressed copy is gone, another copy shown before
-    /// addresses it, and when every copy is gone, the screen is `gone`.
+    /// addresses it, and when every copy is gone, the screen is `gone`. A read that fails is
+    /// not a missing copy: it sets `errorDetails`, and the screen offers Try Again.
     func load() async {
-        guard let collection = appModel.collection else { return }
+        guard let lookup else { return }
         defer { loaded = true }
         let candidates = [addressedID] + (group?.copies.map(\.id).filter { $0 != addressedID } ?? [])
         for id in candidates {
-            guard let found = try? await collection.group(containing: id) else { continue }
+            let found: CollectionGroup?
+            do {
+                found = try await lookup(id)
+            } catch {
+                errorDetails = String(describing: error)
+                return
+            }
+            guard let found else { continue }
             addressedID = id
             group = found
+            errorDetails = nil
             return
         }
         group = nil
+        errorDetails = nil
         gone = true
     }
 
@@ -64,8 +85,10 @@ final class GroupDetailModel {
 
     // MARK: Edits
 
-    /// Edit Group: applies `changes` to every copy. Answers whether it saved.
+    /// Edit Group: applies `changes` to every copy. Answers whether it saved; with no changes it
+    /// writes and records nothing and answers true.
     func saveGroup(_ changes: GroupChanges) async -> Bool {
+        guard changes != GroupChanges() else { return true }
         guard let collection = appModel.collection, let old = group else { return false }
         do {
             let new = try await collection.updateGroup(addressedCopyID: addressedID, changes)
@@ -86,8 +109,10 @@ final class GroupDetailModel {
         await saveGroup(GroupChanges(printID: printID))
     }
 
-    /// Edit Copy: applies `changes` to one copy, which leaves the group. Answers whether it saved.
+    /// Edit Copy: applies `changes` to one copy, which leaves the group. Answers whether it saved;
+    /// with no changes it writes and records nothing and answers true.
     func saveCopy(_ copyID: UUID, _ changes: CopyChanges) async -> Bool {
+        guard changes != CopyChanges() else { return true }
         guard let collection = appModel.collection, let old = group else { return false }
         do {
             let new = try await collection.updateCopy(copyID: copyID, changes)
@@ -132,10 +157,12 @@ final class GroupDetailModel {
         return "This removes it from your collection. It can't be undone."
     }
 
-    /// Deletes what the confirmation named. Answers whether it deleted; false with nothing asked.
-    func confirmDelete() async -> Bool {
-        guard let pending = pendingDelete, let collection = appModel.collection, let old = group else { return false }
+    /// Deletes `pending`, the delete the confirmation showed. The alert's action passes it in,
+    /// since the alert clears `pendingDelete` as it closes, before the action's task runs.
+    /// Answers whether it deleted.
+    func confirmDelete(_ pending: PendingDelete) async -> Bool {
         pendingDelete = nil
+        guard let collection = appModel.collection, let old = group else { return false }
         do {
             switch pending {
             case .group:

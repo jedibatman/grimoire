@@ -96,7 +96,10 @@ struct EditGroupSheet: View {
                 }
             }
             .sheet(isPresented: $choosingPrint) {
-                ChoosePrintingSheet(appModel: appModel, name: group.name) { print in draft.choose(print) }
+                ChoosePrintingSheet(appModel: appModel, name: group.name) { print in
+                    draft.choose(print)
+                    return true
+                }
             }
         }
     }
@@ -106,11 +109,9 @@ struct EditGroupSheet: View {
         Task {
             let saved: Bool
             if let copyID {
-                let changes = draft.copyChanges(from: group)
-                saved = changes == CopyChanges() ? true : await model.saveCopy(copyID, changes)
+                saved = await model.saveCopy(copyID, draft.copyChanges(from: group))
             } else {
-                let changes = draft.groupChanges(from: group)
-                saved = changes == GroupChanges() ? true : await model.saveGroup(changes)
+                saved = await model.saveGroup(draft.groupChanges(from: group))
             }
             saving = false
             if saved { dismiss() }

@@ -105,7 +105,7 @@ struct CollectionView: View {
             ContentUnavailableView {
                 Label(CollectionModel.errorTitle, systemImage: "exclamationmark.triangle")
             } actions: {
-                Button("Try Again") { Task { await model.load() } }
+                Button("Try Again") { Task { await model.tryAgain() } }
                     .buttonStyle(.borderedProminent)
                     .tint(Color.grimoire.accent)
                 Button("Details") { showingDetails = true }

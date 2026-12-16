@@ -1,8 +1,9 @@
 // Choose Printing (change add-ios-catalog-and-collection, Decisions 13 and 19): the catalog
 // searched by the group's stored name, which the reader may change, listing the prints of the
 // best-matching cards with their set, release date, and finishes. Choosing a print hands it
-// back and closes the sheet; the caller decides whether that saves at once (group detail) or
-// fills the edit form.
+// back, and the sheet closes once the caller answers that it took it: group detail saves at
+// once and answers false when the save fails, keeping the sheet open over the failure's toast;
+// the edit form fills its draft.
 import GrimoireData
 import SwiftUI
 
@@ -18,14 +19,16 @@ struct ChoosePrintingSheet: View {
     }
 
     let appModel: AppModel
-    let onChoose: (EffectivePrint) -> Void
+    /// Answers whether the print was taken; the sheet closes only then.
+    let onChoose: (EffectivePrint) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var cards: [CardPrints] = []
     @State private var searched = false
+    @State private var saving = false
 
-    init(appModel: AppModel, name: String, onChoose: @escaping (EffectivePrint) -> Void) {
+    init(appModel: AppModel, name: String, onChoose: @escaping (EffectivePrint) async -> Bool) {
         self.appModel = appModel
         self.onChoose = onChoose
         _text = State(initialValue: name)
@@ -38,11 +41,11 @@ struct ChoosePrintingSheet: View {
                     Section(card.name) {
                         ForEach(card.prints) { print in
                             Button {
-                                onChoose(print)
-                                dismiss()
+                                choose(print)
                             } label: {
                                 row(print)
                             }
+                            .disabled(saving)
                         }
                     }
                 }
@@ -54,6 +57,7 @@ struct ChoosePrintingSheet: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { ToastHost(center: appModel.toasts) }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: CatalogSearchView.prompt)
             .navigationTitle(GroupDetailView.choosePrinting)
             .navigationBarTitleDisplayMode(.inline)
@@ -69,6 +73,15 @@ struct ChoosePrintingSheet: View {
                 }
                 await search(text)
             }
+        }
+    }
+
+    private func choose(_ print: EffectivePrint) {
+        saving = true
+        Task {
+            let taken = await onChoose(print)
+            saving = false
+            if taken { dismiss() }
         }
     }
 

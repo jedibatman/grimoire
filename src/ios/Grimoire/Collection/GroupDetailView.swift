@@ -4,7 +4,9 @@
 // refused), Card Details, and Delete Group with its confirmation; and each copy with its added
 // date and swipe actions Edit Copy and Delete Copy, named with the card. A group whose print
 // this catalog lacks offers Choose Printing; one with no print must choose one, so there
-// Choose Printing is the filled action. Leaving the screen dismisses its Add One More toast.
+// Choose Printing is the filled action, and its sheet stays open until the save answers. A
+// read that fails shows the collection's error with Try Again. Leaving the screen dismisses
+// its Add One More toast.
 import GrimoireCollection
 import GrimoireData
 import SwiftUI
@@ -31,6 +33,7 @@ struct GroupDetailView: View {
     @State private var model: GroupDetailModel
     @State private var editing: Editing?
     @State private var choosingPrint = false
+    @State private var showingDetails = false
     @Environment(\.dismiss) private var dismiss
 
     init(appModel: AppModel, route: GroupRoute) {
@@ -40,7 +43,9 @@ struct GroupDetailView: View {
 
     var body: some View {
         Group {
-            if let group = model.group {
+            if model.errorDetails != nil {
+                failure
+            } else if let group = model.group {
                 detail(group)
             } else if !model.loaded {
                 ProgressView()
@@ -58,11 +63,13 @@ struct GroupDetailView: View {
         .onDisappear { appModel.toasts.dismiss(key: GroupDetailModel.toastKey) }
         .alert(
             model.deleteTitle ?? "",
-            isPresented: Binding(get: { model.pendingDelete != nil }, set: { if !$0 { model.cancelDelete() } })
-        ) {
-            Button("Delete", role: .destructive) { Task { await model.confirmDelete() } }
+            isPresented: Binding(get: { model.pendingDelete != nil }, set: { if !$0 { model.cancelDelete() } }),
+            presenting: model.pendingDelete
+        ) { pending in
+            // The alert clears its binding before this runs, so the delete travels with it.
+            Button("Delete", role: .destructive) { Task { await model.confirmDelete(pending) } }
             Button("Cancel", role: .cancel) { model.cancelDelete() }
-        } message: {
+        } message: { _ in
             Text(model.deleteMessage ?? "")
         }
         .sheet(item: $editing) { target in
@@ -78,9 +85,26 @@ struct GroupDetailView: View {
         .sheet(isPresented: $choosingPrint) {
             if let group = model.group {
                 ChoosePrintingSheet(appModel: appModel, name: group.name) { print in
-                    Task { _ = await model.choosePrinting(print.id) }
+                    await model.choosePrinting(print.id)
                 }
             }
+        }
+    }
+
+    /// A read that failed: the collection's error, with Try Again and Details.
+    private var failure: some View {
+        ContentUnavailableView {
+            Label(CollectionModel.errorTitle, systemImage: "exclamationmark.triangle")
+        } actions: {
+            Button("Try Again") { Task { await model.load() } }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.grimoire.accent)
+            Button("Details") { showingDetails = true }
+        }
+        .alert(CollectionModel.errorTitle, isPresented: $showingDetails) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorDetails ?? "")
         }
     }
 

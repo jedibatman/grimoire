@@ -45,7 +45,7 @@ struct QuickAddSheet: View {
                             fieldFocused = true
                         }
                         .frame(minHeight: Size.controlHeight)
-                    if let message = model.message {
+                    if let message = model.statusText {
                         Text(message)
                             .font(.typeSmall)
                             .foregroundStyle(Color.grimoire.warningText)

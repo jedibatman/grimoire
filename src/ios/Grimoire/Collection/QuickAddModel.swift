@@ -8,6 +8,8 @@
 // that search at once, waits for it, and adds its first option only if the text is still the
 // current one, so an add never comes from earlier text. Each add goes at the top of Added This
 // Visit with Undo; a successful add raises no toast, and a refusal shows in the status line.
+// A failed search says so there too, and Return, or the next settle of the same text, asks
+// again, as the web does.
 import Foundation
 import GrimoireCollection
 import GrimoireData
@@ -121,6 +123,14 @@ final class QuickAddModel {
     private(set) var ownedCounts: [UUID: Int] = [:]
     /// The status line: a refusal or a failure, cleared by the next add or Undo.
     private(set) var message: String?
+    /// The current text's search failed; Return searches again.
+    private(set) var searchFailed = false
+
+    /// The web's sentence for a failed card search.
+    static let searchFailedText = "The card search failed. Press Enter to try again."
+
+    /// The status line: the last add's or Undo's refusal or failure, else a failed search.
+    var statusText: String? { message ?? (searchFailed ? Self.searchFailedText : nil) }
     private(set) var log: [LogRow] = []
     /// Raised after each add whose text is still the field's, so the view selects that text.
     private(set) var selectionRequests = 0
@@ -234,6 +244,7 @@ final class QuickAddModel {
         searches = [:]
         options = []
         shownKey = nil
+        searchFailed = false
         activeIndex = 0
         otherPrints = nil
         guard let key else { return }
@@ -244,7 +255,7 @@ final class QuickAddModel {
         }
     }
 
-    /// The search for `key`, started once.
+    /// The search for `key`, started once until it fails (`load` drops a failed one).
     private func search(_ key: Key) -> Task<Results?, Never> {
         if let running = searches[key] { return running }
         let task = Task { await self.perform(key) }
@@ -253,11 +264,15 @@ final class QuickAddModel {
     }
 
     /// Shows the results for `key` when it is still the current search, and records its
-    /// catalog_search once.
+    /// catalog_search once. A failed search shows no options and says so; the next answer for
+    /// the same text replaces it.
     private func load(_ key: Key) async {
-        let results = await search(key).value
-        guard key == currentKey, shownKey != key else { return }
+        let task = search(key)
+        let results = await task.value
+        if results == nil, searches[key] == task { searches[key] = nil }
+        guard key == currentKey, shownKey != key || searchFailed else { return }
         shownKey = key
+        searchFailed = results == nil
         options = results?.options ?? []
         activeIndex = 0
         if let results {
@@ -343,7 +358,7 @@ final class QuickAddModel {
         let pressed: Pressed
         if let option = activeOption, shownKey == currentKey {
             pressed = .option(option)
-        } else if let key = currentKey, shownKey != key {
+        } else if let key = currentKey, shownKey != key || searchFailed {
             pendingSettle?.cancel()
             pendingSettle = nil
             let task = search(key)

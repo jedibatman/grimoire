@@ -17,13 +17,17 @@ import Testing
 @testable import Grimoire
 
 /// Wraps the catalog's name search, records each call's text, set, and limit, and, once
-/// `hold()` is called, keeps each new search waiting until `release()`.
+/// `hold()` is called, keeps each new search waiting until `release()`. After `failNext()`,
+/// the next search throws.
 final class QuickAddSearchProbe: Sendable {
     private struct State {
         var calls: [(text: String, setCode: String?, limit: Int)] = []
         var holding = false
         var held: [CheckedContinuation<Void, Never>] = []
+        var failNext = false
     }
+
+    struct Failure: Error {}
 
     private let state = Mutex(State())
     let search: CatalogSearch
@@ -36,6 +40,7 @@ final class QuickAddSearchProbe: Sendable {
     var heldCount: Int { state.withLock { $0.held.count } }
 
     func hold() { state.withLock { $0.holding = true } }
+    func failNext() { state.withLock { $0.failNext = true } }
 
     func release() {
         let held = state.withLock { state in
@@ -57,6 +62,11 @@ final class QuickAddSearchProbe: Sendable {
                 }
                 if !wait { continuation.resume() }
             }
+            let fail = state.withLock { state in
+                defer { state.failNext = false }
+                return state.failNext
+            }
+            if fail { throw Failure() }
             return try await search.search(text: text, filters: filters, limit: limit)
         }
     }
@@ -149,6 +159,22 @@ struct QuickAddModelTests {
         owned.release()
         try await waitUntil { model.ownedText(for: option) != nil }
         #expect(model.ownedText(for: option) == "Not Owned")
+    }
+
+    @Test func aFailedSearchSaysSoAndReturnTriesItAgain() async throws {
+        let model = makeModel()
+        probe.failNext()
+        try await settle(model, "frost")
+        try await waitUntil { model.statusText != nil }
+        #expect(model.statusText == "The card search failed. Press Enter to try again.")
+        #expect(model.options.isEmpty)
+
+        await model.submit()?.value
+        #expect(probe.texts == ["frost", "frost"])
+        #expect(model.statusText == nil)
+        #expect(model.options.first?.print.id == SearchModelFixture.frost)
+        let copies = try await Fixture.copies(user)
+        #expect(copies.map(\.catalogPrintID) == [SearchModelFixture.frost])
     }
 
     // MARK: Return
