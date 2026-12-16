@@ -3435,6 +3435,155 @@
         }
       }
     },
+    "/app-api/collection/export/{format}": {
+      "get": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Download the signed-in user's collection as one file of a registered format",
+        "operationId": "ExportCollection",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "grimoire-backup"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The collection in the format the path names, as an attachment named for the export date. No-store; a failure after the headers aborts the response.",
+            "content": {
+              "application/vnd.grimoire.collection-backup+json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "/app-api/collection/export/{format}/summary": {
+      "get": {
+        "tags": [
+          "Collection"
+        ],
+        "summary": "Count the copies an export of a registered format writes and leaves out",
+        "operationId": "GetCollectionExportSummary",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "grimoire-backup"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionExportSummaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Problem types: urn:grimoire:problem:unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"
+            ]
+          },
+          "503": {
+            "description": "Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionUnavailableProblem"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "urn:grimoire:problem:collection-unavailable",
+              "urn:grimoire:problem:identity-unavailable"
+            ]
+          }
+        }
+      }
+    },
     "/app-api/collection/import/{format}/apply": {
       "post": {
         "tags": [
@@ -11136,6 +11285,50 @@
           "damaged"
         ],
         "type": "string"
+      },
+      "CollectionExportLeftOutResponse": {
+        "required": [
+          "reason",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionExportSummaryResponse": {
+        "required": [
+          "format",
+          "copies",
+          "copiesIncluded",
+          "leftOut"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copiesIncluded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionExportLeftOutResponse"
+            }
+          }
+        }
       },
       "CollectionFinish": {
         "enum": [

@@ -601,6 +601,40 @@ export interface paths {
         patch: operations["UpdateCollectionCard"];
         trace?: never;
     };
+    "/app-api/collection/export/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the signed-in user's collection as one file of a registered format */
+        get: operations["ExportCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/collection/export/{format}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the copies an export of a registered format writes and leaves out */
+        get: operations["GetCollectionExportSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app-api/collection/import/{format}/apply": {
         parameters: {
             query?: never;
@@ -2113,6 +2147,19 @@ export interface components {
         };
         /** @enum {string} */
         CollectionCondition: "mint" | "near_mint" | "light_played" | "moderately_played" | "heavily_played" | "damaged";
+        CollectionExportLeftOutResponse: {
+            reason: string;
+            /** Format: int32 */
+            copies: number;
+        };
+        CollectionExportSummaryResponse: {
+            format: string;
+            /** Format: int32 */
+            copies: number;
+            /** Format: int32 */
+            copiesIncluded: number;
+            leftOut: components["schemas"]["CollectionExportLeftOutResponse"][];
+        };
         /** @enum {string} */
         CollectionFinish: "unknown" | "nonfoil" | "foil" | "etched";
         /** @enum {string} */
@@ -5422,6 +5469,104 @@ export interface operations {
             };
             /** @description Conflict. Problem types: urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    ExportCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format: "grimoire-backup";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collection in the format the path names, as an attachment named for the export date. No-store; a failure after the headers aborts the response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.grimoire.collection-backup+json": string;
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCollectionExportSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format: "grimoire-backup";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionExportSummaryResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

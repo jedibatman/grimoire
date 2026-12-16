@@ -4,6 +4,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using System.Text.Json;
+using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Ingestion;
 using Grimoire.Server.Features.Collection.Internal.Backup;
@@ -11,6 +12,7 @@ using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.Infrastructure.Persistence;
+using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Catalog.Ingestion;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +29,8 @@ namespace Grimoire.Server.IntegrationTests.Collection.Backup;
 /// <see cref="GrimoireBackupExportProvider"/> over a migrated database (design Decision 11 and
 /// Field Mapping, Export): the exact bytes of a <c>states/</c> fixture, the owner predicate,
 /// the empty file, the flush cadence, <c>exported_at</c>, the three abort reasons with
-/// <c>1751</c>, and stored values the create rules refuse written exactly as stored.
+/// <c>1751</c>, stored values the create rules refuse written exactly as stored, and, through
+/// the whole web host, the headers and the query parameters that change no byte.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixture)
@@ -297,6 +300,80 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
         var replace = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Replace, true, new Dictionary<Guid, CatalogPrintReference>(), [], importer, now);
         Assert.False(replace.Complete);
         Assert.Equal(Codes.RowErrorsBlockReplace, replace.FileIssue?.Code);
+    }
+
+    /// <summary>
+    /// Through the whole web host and the real pipeline: each transport exports only its own
+    /// caller's copies with the format's headers, a query (<c>?game=mtg&amp;sort=name</c>)
+    /// changes no byte, and the summary counts every copy included.
+    /// </summary>
+    [Fact]
+    public async Task ThroughTheWebHostQueryParametersChangeNoByte()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        await world.SeedGroupAsync(world.SessionOwner, "Seeded Card", 2, Cancellation);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var token = TestBearerHandler.Token(ApiScopes.CardsRead);
+
+        var (session, sessionQueried) = await PlainAndQueriedAsync(async path =>
+        {
+            using var response = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/app-api{path}"), Cancellation);
+            return await FileAsync(response);
+        });
+        var (bearer, bearerQueried) = await PlainAndQueriedAsync(async path =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1{path}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            using var response = await world.Client.SendAsync(request, Cancellation);
+            return await FileAsync(response);
+        });
+
+        AssertBytes(session, sessionQueried);
+        AssertBytes(bearer, bearerQueried);
+        Assert.Equal(2, CollectionBackupReader.Read(session).Rows.Count);
+        Assert.Empty(CollectionBackupReader.Read(bearer).Rows);
+
+        using var summary = await browser.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, "/app-api/collection/export/grimoire-backup/summary?game=mtg"),
+            Cancellation);
+        Assert.Equal(System.Net.HttpStatusCode.OK, summary.StatusCode);
+        Assert.Equal(
+            "{\"format\":\"grimoire-backup\",\"copies\":2,\"copiesIncluded\":2,\"leftOut\":[]}",
+            await summary.Content.ReadAsStringAsync(Cancellation));
+    }
+
+    // Exports without and with a query, again when the two straddle a second, so their exported_at agree.
+    private static async Task<(byte[] Plain, byte[] Queried)> PlainAndQueriedAsync(Func<string, Task<byte[]>> export)
+    {
+        const string Path = "/collection/export/grimoire-backup";
+        for (var attempt = 1; ; attempt++)
+        {
+            var plain = await export(Path);
+            var queried = await export($"{Path}?game=mtg&sort=name");
+            if (attempt == 3 || ExportedAt(plain) == ExportedAt(queried))
+            {
+                return (plain, queried);
+            }
+        }
+    }
+
+    private static string? ExportedAt(byte[] file)
+    {
+        using var document = JsonDocument.Parse(file);
+        return document.RootElement.GetProperty(Members.ExportedAt).GetString();
+    }
+
+    private static async Task<byte[]> FileAsync(HttpResponseMessage response)
+    {
+        var bytes = await response.Content.ReadAsByteArrayAsync(Cancellation);
+        Assert.True(response.StatusCode == System.Net.HttpStatusCode.OK, $"{response.StatusCode}: {Encoding.UTF8.GetString(bytes)}");
+        Assert.Equal(MediaType, response.Content.Headers.ContentType?.ToString());
+        Assert.Matches(
+            "^attachment; filename=\"grimoire-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.grimoirebackup\"$",
+            Assert.Single(response.Content.Headers.GetValues("Content-Disposition")));
+        Assert.Equal("no-store", Assert.Single(response.Headers.GetValues("Cache-Control")));
+        Assert.Null(response.Headers.ETag);
+        return bytes;
     }
 
     private static GrimoireBackupExportProvider Provider { get; } = new();

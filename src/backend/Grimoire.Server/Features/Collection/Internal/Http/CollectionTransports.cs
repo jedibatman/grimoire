@@ -15,6 +15,12 @@ internal static class CollectionProblemTypes
     public const string ImportStale = "urn:grimoire:problem:collection-import-stale";
     public const string ImportIncomplete = "urn:grimoire:problem:collection-import-incomplete";
 
+    /// <summary>
+    /// The <c>/app-api/{**path}</c> fallback's <c>404</c> type, which answers a route whose
+    /// format the registry does not list (<c>Http/BoundaryFallbacks.cs</c>).
+    /// </summary>
+    public const string FallbackNotFound = "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5";
+
     /// <summary>The incomplete-import member carrying the rebuilt preview.</summary>
     public const string PreviewMember = "preview";
 

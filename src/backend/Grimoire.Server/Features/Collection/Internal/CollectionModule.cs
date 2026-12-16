@@ -1,4 +1,5 @@
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Http;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
@@ -53,11 +54,19 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<CollectionImportPipeline>();
         services.Configure<RouteOptions>(static options =>
             options.SetParameterPolicy<CollectionImportFormatRouteConstraint>(CollectionImportFormatRouteConstraint.Name));
+
+        // The export on both transports: one pipeline, a provider per format, and the export
+        // route constraint built from the same registry.
+        services.AddSingleton<ICollectionExportProvider, GrimoireBackupExportProvider>();
+        services.AddSingleton<ICollectionExportPipeline, CollectionExportPipeline>();
+        services.Configure<RouteOptions>(static options =>
+            options.SetParameterPolicy<CollectionExportFormatRouteConstraint>(CollectionExportFormatRouteConstraint.Name));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         CollectionEndpoints.Map(endpoints);
         CollectionImportEndpoints.Map(endpoints);
+        CollectionExportEndpoints.Map(endpoints);
     }
 }

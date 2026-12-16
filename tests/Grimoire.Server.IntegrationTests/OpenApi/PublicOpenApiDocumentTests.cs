@@ -23,6 +23,7 @@ public sealed class PublicOpenApiDocumentTests
     private const string AdminImport = "/api/v1/admin/catalog/mtg/import";
     private const string CollectionCards = "/api/v1/cards";
     private const string CollectionCard = "/api/v1/cards/{id}";
+    private const string CollectionExport = "/api/v1/collection/export/{format}";
 
     [Fact]
     public void DocumentIsOpenApi31WithoutServersOrMachineValues()
@@ -67,6 +68,7 @@ public sealed class PublicOpenApiDocumentTests
                 RulesSupportFormats,
                 RulesSupportFormat,
                 RulesSupportCards,
+                CollectionExport,
             ],
             publicPaths);
         Assert.Empty(publicPaths.Intersect(applicationPaths, StringComparer.Ordinal));
@@ -264,6 +266,44 @@ public sealed class PublicOpenApiDocumentTests
     }
 
     /// <summary>
+    /// The collection export (design, Routes): <c>exportCollection</c> under the
+    /// <c>cards:read</c> scope, its <c>format</c> path parameter an enum of the registered export
+    /// ids, a <c>200</c> file in each format's media type, and the public <c>errors</c> envelope
+    /// for <c>401</c>, <c>403</c>, <c>404</c>, and <c>503</c>.
+    /// </summary>
+    [Fact]
+    public void CollectionExportDeclaresScopeFormatAndStatuses()
+    {
+        using var document = PublicOpenApiDocument.Load();
+        var operation = Assert.Single(document.RootElement.GetProperty("paths").GetProperty(CollectionExport).EnumerateObject());
+
+        Assert.Equal("get", operation.Name);
+        Assert.Equal("exportCollection", operation.Value.GetProperty("operationId").GetString());
+        Assert.Equal(["Collection"], operation.Value.GetProperty("tags").EnumerateArray().Select(static tag => tag.GetString()));
+        var requirement = Assert.Single(operation.Value.GetProperty("security").EnumerateArray());
+        Assert.Equal(["cards:read"], requirement.GetProperty("oauth2").EnumerateArray().Select(static value => value.GetString()));
+        Assert.False(operation.Value.TryGetProperty("requestBody", out _));
+
+        var parameter = Assert.Single(operation.Value.GetProperty("parameters").EnumerateArray());
+        Assert.Equal("format", parameter.GetProperty("name").GetString());
+        Assert.Equal("path", parameter.GetProperty("in").GetString());
+        Assert.True(parameter.GetProperty("required").GetBoolean());
+        Assert.Equal("string", parameter.GetProperty("schema").GetProperty("type").GetString());
+        Assert.Equal(["grimoire-backup"], parameter.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+
+        var responses = operation.Value.GetProperty("responses");
+        Assert.Equal(["200", "401", "403", "404", "503"], responses.EnumerateObject().Select(static response => response.Name));
+        var file = Assert.Single(responses.GetProperty("200").GetProperty("content").EnumerateObject());
+        Assert.Equal("application/vnd.grimoire.collection-backup+json", file.Name);
+        foreach (var failure in new[] { "401", "403", "404", "503" })
+        {
+            var content = Assert.Single(responses.GetProperty(failure).GetProperty("content").EnumerateObject());
+            Assert.Equal("application/json", content.Name);
+            Assert.Equal("#/components/schemas/PublicApiErrorResponse", content.Value.GetProperty("schema").GetProperty("$ref").GetString());
+        }
+    }
+
+    /// <summary>
     /// The administrator import (public-api <c>Administrator Catalog Import Contract</c>):
     /// its published operation id, the <c>catalog:admin</c> scope, a required JSON
     /// <c>CatalogImportRequest</c>, the <c>202</c> summary envelope, the public <c>errors</c>
@@ -353,9 +393,10 @@ public sealed class PublicOpenApiDocumentTests
         // /api/health 200, search's five responses, six on each of the three identifier
         // operations, the administrator import's seven, the collection card operations'
         // 44 (four on list, nine on create, six on get, nine on each update, seven on delete),
-        // and the rules support reads' 21 (six on the card, four on the formats, five on one
-        // format, six on its card list).
-        Assert.Equal(96, declared);
+        // the rules support reads' 21 (six on the card, four on the formats, five on one
+        // format, six on its card list), and the collection export's five (200, 401, 403,
+        // 404, and 503).
+        Assert.Equal(101, declared);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Grimoire.Server.Features.Accounts.Internal.Provider;
 using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
@@ -17,7 +18,8 @@ namespace Grimoire.Server.IntegrationTests.Collection;
 
 /// <summary>
 /// A host for the collection transports with no database: a collection-state double that
-/// counts its calls, a recording mutation service (or the stub mutation service), the in-memory
+/// counts its calls, a recording mutation service (or the stub mutation service), a recording
+/// export pipeline that writes a fixed file, the in-memory
 /// session store with the gate held open, and the catalog transport tests' bearer stand-in
 /// that authenticates <c>Bearer test-scopes:&lt;scopes&gt;</c>.
 /// </summary>
@@ -32,6 +34,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
         ScriptedCollectionSearchReads searchReads,
         ScriptedCollectionOwnedCountReads ownedCounts,
         RecordingCollectionAddUndo undo,
+        RecordingCollectionExportPipeline exports,
         string sessionCookie)
     {
         Factory = factory;
@@ -40,6 +43,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
         SearchReads = searchReads;
         OwnedCounts = ownedCounts;
         Undo = undo;
+        Exports = exports;
         SessionCookie = sessionCookie;
     }
 
@@ -57,6 +61,9 @@ internal sealed class CollectionTransportTestHost : IDisposable
 
     /// <summary>The default add undo, registered unless a test passes its own; it removes nothing and counts every identifier missing.</summary>
     public RecordingCollectionAddUndo Undo { get; }
+
+    /// <summary>The export pipeline, registered in place of the production one; no in-memory export reaches the database.</summary>
+    public RecordingCollectionExportPipeline Exports { get; }
 
     /// <summary>The cookie value of the signed-in test session.</summary>
     public string SessionCookie { get; }
@@ -84,6 +91,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
         var scriptedSearch = new ScriptedCollectionSearchReads();
         var scriptedCounts = new ScriptedCollectionOwnedCountReads();
         var recordingUndo = new RecordingCollectionAddUndo();
+        var exports = new RecordingCollectionExportPipeline();
         var holder = new SessionCookieHolder();
         var factory = GrimoireWebApplicationFactory.Unreachable(configure: builder =>
         {
@@ -114,6 +122,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
                 services.AddSingleton(searchReads ?? scriptedSearch);
                 services.AddSingleton(ownedCountReads ?? scriptedCounts);
                 services.AddSingleton(undo ?? recordingUndo);
+                services.AddSingleton<ICollectionExportPipeline>(exports);
 
                 services.AddSingleton(new TestBearerUserLocale(bearerLocale));
                 services.Configure<AuthenticationOptions>(options =>
@@ -128,7 +137,7 @@ internal sealed class CollectionTransportTestHost : IDisposable
 
         // Building the host runs the service configuration, which fills the cookie.
         _ = factory.Services;
-        return new CollectionTransportTestHost(factory, probe, mutations, scriptedSearch, scriptedCounts, recordingUndo, holder.Value!);
+        return new CollectionTransportTestHost(factory, probe, mutations, scriptedSearch, scriptedCounts, recordingUndo, exports, holder.Value!);
     }
 
     public HttpClient CreateClient()

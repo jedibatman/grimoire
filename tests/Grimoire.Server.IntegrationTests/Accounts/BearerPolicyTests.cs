@@ -309,7 +309,8 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
                      BearerPolicyProbes.SessionPolicyOnPublicApi,
                      BearerPolicyProbes.NoPolicy,
                      "/api/v1/cards",
-                     $"/api/v1/cards/{Guid.NewGuid():D}"
+                     $"/api/v1/cards/{Guid.NewGuid():D}",
+                     "/api/v1/collection/export/grimoire-backup"
                  })
         {
             using var response = await host.GetAsync(path, cancellationToken, cookie: cookie);
@@ -362,7 +363,8 @@ public sealed class BearerPolicyTests(PostgreSqlFixture fixture)
                      BearerPolicyProbes.ApiScope(ApiScopes.CatalogRead),
                      BearerPolicyProbes.Administrator,
                      "/api/v1/cards",
-                     $"/api/v1/cards/{Guid.NewGuid():D}"
+                     $"/api/v1/cards/{Guid.NewGuid():D}",
+                     "/api/v1/collection/export/grimoire-backup"
                  })
         {
             using var response = await host.GetAsync(path, cancellationToken, tokens.AccessToken);

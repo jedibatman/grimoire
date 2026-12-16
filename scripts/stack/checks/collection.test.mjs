@@ -18,14 +18,15 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.
 const backend = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server')
 const openApi = (name) => JSON.parse(readFileSync(join(backend, 'openapi', name), 'utf8'))
 
-// Each probe as "METHOD /template", with the probe identifier as {id} and the import format as {format}.
+// Each probe as "METHOD /template", with the probe identifier as {id} and the import or export format as {format}.
 const templates = (probes) =>
   probes
     .map(
       ([method, path]) =>
         `${method} ${path
           .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')
-          .replace(/^\/app-api\/collection\/import\/manabox-csv\//, '/app-api/collection/import/{format}/')}`,
+          .replace(/^\/app-api\/collection\/import\/manabox-csv\//, '/app-api/collection/import/{format}/')
+          .replace(/\/collection\/export\/grimoire-backup(?=\/|$)/, '/collection/export/{format}')}`,
     )
     .sort()
 const documented = (document, prefix) =>
@@ -68,10 +69,23 @@ const GATE =
 
 describe('collection stack checks', () => {
   test('the probes cover every documented collection operation on both transports', () => {
-    assert.deepEqual(templates(COLLECTION_PUBLIC_PROBES), documented(openApi('grimoire-public.json'), '/api/v1/cards'))
+    const publicDocument = openApi('grimoire-public.json')
+    assert.deepEqual(
+      templates(COLLECTION_PUBLIC_PROBES),
+      [...documented(publicDocument, '/api/v1/cards'), ...documented(publicDocument, '/api/v1/collection')].sort(),
+    )
     assert.deepEqual(templates(COLLECTION_BROWSER_PROBES), documented(openApi('grimoire.json'), '/app-api/collection'))
-    assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 6)
-    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 9)
+    assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 7)
+    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 11)
+  })
+
+  test('the export probes name the registered grimoire-backup format', () => {
+    const exports = [...COLLECTION_PUBLIC_PROBES, ...COLLECTION_BROWSER_PROBES].filter(([, path]) => path.includes('/collection/export/'))
+    assert.deepEqual(exports, [
+      ['GET', '/api/v1/collection/export/grimoire-backup'],
+      ['GET', '/app-api/collection/export/grimoire-backup'],
+      ['GET', '/app-api/collection/export/grimoire-backup/summary'],
+    ])
   })
 
   test('the import probes name the registered manabox-csv format', () => {

@@ -748,7 +748,7 @@ internal static class CollectionEndpoints
     private static ILogger Logger(HttpContext context) =>
         context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CollectionEndpoints).FullName!);
 
-    private static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
+    internal static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
     {
         // The public operation identifiers. WithName would also set an endpoint name, which
         // must be unique across both transports.
@@ -760,7 +760,7 @@ internal static class CollectionEndpoints
     }
 
     /// <summary>The documented <c>errors</c> envelope for each status, plus the bearer <c>401</c> and <c>403</c>.</summary>
-    private static RouteHandlerBuilder ProducesPublicFailures(this RouteHandlerBuilder builder, params int[] statuses)
+    internal static RouteHandlerBuilder ProducesPublicFailures(this RouteHandlerBuilder builder, params int[] statuses)
     {
         foreach (var status in statuses.Append(StatusCodes.Status401Unauthorized).Append(StatusCodes.Status403Forbidden).Order())
         {

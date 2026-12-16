@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Grimoire.Server.IntegrationTests.OpenApi.Areas;
 
-/// <summary>The collection cards, the collection import, the owned count lookup, and exact add undo.</summary>
+/// <summary>The collection cards, the collection export and import, the owned count lookup, and exact add undo.</summary>
 internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectations
 {
     public string Area => "collection";
@@ -15,6 +15,8 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
     [
         "/app-api/collection/cards",
         "/app-api/collection/cards/{id}",
+        "/app-api/collection/export/{format}",
+        "/app-api/collection/export/{format}/summary",
         "/app-api/collection/import/{format}/apply",
         "/app-api/collection/import/{format}/preview",
         "/app-api/collection/owned-counts",
@@ -44,6 +46,12 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         ("delete /app-api/collection/cards/{id} 404", ["urn:grimoire:problem:collection-card-not-found"]),
         ("delete /app-api/collection/cards/{id} 409", ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"]),
         ("delete /app-api/collection/cards/{id} 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("get /app-api/collection/export/{format} 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("get /app-api/collection/export/{format} 404", ["https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"]),
+        ("get /app-api/collection/export/{format} 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("get /app-api/collection/export/{format}/summary 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("get /app-api/collection/export/{format}/summary 404", ["https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"]),
+        ("get /app-api/collection/export/{format}/summary 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
         ("post /app-api/collection/import/{format}/preview 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
         ("post /app-api/collection/import/{format}/preview 401", ["urn:grimoire:problem:unauthenticated"]),
         ("post /app-api/collection/import/{format}/preview 409", ["urn:grimoire:problem:principal-changed"]),
@@ -79,6 +87,16 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     Answers(path, method, operation, "CollectionBrowserCreateResponse", "201"),
                 ("/app-api/collection/undo-add", "post") =>
                     Takes(path, method, operation, "CollectionUndoAddRequest").Concat(Answers(path, method, operation, "CollectionUndoAddResponse")),
+                ("/app-api/collection/export/{format}", "get") =>
+                    [
+                        .. FormatParameter(path, method, operation, ["grimoire-backup"]),
+                        .. AnswersFile(path, method, operation, ["application/vnd.grimoire.collection-backup+json"])
+                    ],
+                ("/app-api/collection/export/{format}/summary", "get") =>
+                    [
+                        .. FormatParameter(path, method, operation, ["grimoire-backup"]),
+                        .. Answers(path, method, operation, "CollectionExportSummaryResponse")
+                    ],
                 ("/app-api/collection/import/{format}/preview", "post") =>
                     [
                         .. FormatParameter(path, method, operation, ["manabox-csv"]),
@@ -157,6 +175,18 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         if (reference != $"#/components/schemas/{schema}")
         {
             yield return $"{method} {path} answers {reference}, not {schema}.";
+        }
+    }
+
+    /// <summary>The <c>200</c> body is a file in exactly <paramref name="mediaTypes"/>, and nothing else.</summary>
+    private static IEnumerable<string> AnswersFile(string path, string method, JsonElement operation, string[] mediaTypes)
+    {
+        var content = operation.GetProperty("responses").GetProperty("200").TryGetProperty("content", out var declared)
+            ? declared.EnumerateObject().Select(static media => media.Name).ToArray()
+            : [];
+        if (!content.SequenceEqual(mediaTypes))
+        {
+            yield return $"{method} {path} answers [{string.Join(", ", content)}], not a file in [{string.Join(", ", mediaTypes)}].";
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Portability;
 using Microsoft.AspNetCore.Http;
@@ -10,10 +11,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Grimoire.Server.IntegrationTests.Collection.Portability;
 
 /// <summary>
-/// The provider registry and the import format route constraint (design Decisions 14 and 16):
-/// this group registers exactly <c>manabox-csv</c> for import, with the values of the design's
-/// Import And Export Formats table; a second provider with the same id fails at startup; and the
-/// constraint admits only registered ids, ordinally.
+/// The provider registry and the format route constraints (design Decisions 14 and 16):
+/// exactly <c>manabox-csv</c> is registered for import and <c>grimoire-backup</c> for export,
+/// with the values of the design's Import And Export Formats table; a second provider with the
+/// same id in one direction fails at startup; and each constraint admits only its direction's
+/// registered ids, ordinally.
 /// </summary>
 public sealed class CollectionFormatRegistryTests
 {
@@ -55,6 +57,31 @@ public sealed class CollectionFormatRegistryTests
         Assert.Contains("manabox-csv", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OnlyGrimoireBackupIsRegisteredForExport()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        var registry = host.Factory.Services.GetRequiredService<CollectionFormatRegistry>();
+
+        Assert.Equal(["grimoire-backup"], registry.ExportProviders.Select(static provider => provider.FormatId));
+        Assert.True(registry.TryGetExport("grimoire-backup", out var provider));
+        Assert.Equal("Grimoire backup", provider.DisplayName);
+        Assert.Equal("application/vnd.grimoire.collection-backup+json", provider.MediaType);
+        Assert.Equal("grimoire-2026-12-08.grimoirebackup", provider.FileName(new DateTime(2026, 12, 8, 23, 59, 59, DateTimeKind.Utc)));
+        Assert.Equal(1_000, provider.ItemsPerFlush);
+        Assert.False(registry.TryGetExport("manabox-csv", out _));
+    }
+
+    [Fact]
+    public void TwoExportProvidersWithOneIdFailWhenTheRegistryIsBuilt()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            new CollectionFormatRegistry([], [new GrimoireBackupExportProvider(), new GrimoireBackupExportProvider()]));
+
+        Assert.Contains("export", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("grimoire-backup", exception.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Mapping the import routes builds the registry, so a second provider for a registered id stops
     /// the web host from starting (the process boundary reports <c>configuration_invalid</c> and
@@ -83,6 +110,29 @@ public sealed class CollectionFormatRegistryTests
     {
         using var host = CollectionTransportTestHost.Create();
         var constraint = new CollectionImportFormatRouteConstraint(host.Factory.Services.GetRequiredService<CollectionFormatRegistry>());
+
+        var matched = constraint.Match(
+            new DefaultHttpContext(),
+            null,
+            "format",
+            new RouteValueDictionary { ["format"] = formatId },
+            RouteDirection.IncomingRequest);
+
+        Assert.Equal(matches, matched);
+        Assert.False(constraint.Match(null, null, "format", [], RouteDirection.IncomingRequest));
+    }
+
+    [Theory]
+    [InlineData("grimoire-backup", true)]
+    [InlineData("Grimoire-Backup", false)]
+    [InlineData("GRIMOIRE-BACKUP", false)]
+    [InlineData("manabox-csv", false)]
+    [InlineData("zip", false)]
+    [InlineData("", false)]
+    public void TheExportFormatConstraintMatchesOnlyRegisteredIds(string formatId, bool matches)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        var constraint = new CollectionExportFormatRouteConstraint(host.Factory.Services.GetRequiredService<CollectionFormatRegistry>());
 
         var matched = constraint.Match(
             new DefaultHttpContext(),
