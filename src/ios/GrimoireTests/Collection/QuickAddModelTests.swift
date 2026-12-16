@@ -166,7 +166,7 @@ struct QuickAddModelTests {
         probe.failNext()
         try await settle(model, "frost")
         try await waitUntil { model.statusText != nil }
-        #expect(model.statusText == "The card search failed. Press Enter to try again.")
+        #expect(model.statusText == "The card search failed. Press Return to try again.")
         #expect(model.options.isEmpty)
 
         await model.submit()?.value

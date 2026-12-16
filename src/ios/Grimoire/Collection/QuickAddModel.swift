@@ -126,8 +126,8 @@ final class QuickAddModel {
     /// The current text's search failed; Return searches again.
     private(set) var searchFailed = false
 
-    /// The web's sentence for a failed card search.
-    static let searchFailedText = "The card search failed. Press Enter to try again."
+    /// The web's sentence for a failed card search, naming the phone's Return key.
+    static let searchFailedText = "The card search failed. Press Return to try again."
 
     /// The status line: the last add's or Undo's refusal or failure, else a failed search.
     var statusText: String? { message ?? (searchFailed ? Self.searchFailedText : nil) }
