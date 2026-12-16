@@ -150,5 +150,5 @@ The Vue application SHALL tell the owner, in the tab that made a collection chan
 
 #### Scenario: Check the export notice for accessibility
 
-- **WHEN** Playwright shows the export notice after a delete on `/cards`, at 390 and 1440 pixels in both color schemes
+- **WHEN** Playwright shows the export notice after a fresh user's delete on `/cards`, at 390 and 1440 pixels in each of the matrix's three color schemes
 - **THEN** axe reports no serious or critical finding, the notice's stripe is the warning color, and its Dismiss button is reachable by keyboard
