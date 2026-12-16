@@ -303,9 +303,19 @@ internal static class CollectionBackupFormat
         return value.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The writers' file name: <c>grimoire-YYYY-MM-DD.grimoirebackup</c>, the export date in UTC.</summary>
-    public static string FileName(DateTime exportedAt) =>
-        $"grimoire-{exportedAt.ToString("yyyy'-'MM'-'dd", CultureInfo.InvariantCulture)}.{FileExtension}";
+    /// <summary>
+    /// The writers' file name: <c>grimoire-YYYY-MM-DD.grimoirebackup</c>, the export date in
+    /// UTC. A local time is refused, as <see cref="FormatTimestamp"/> refuses it.
+    /// </summary>
+    public static string FileName(DateTime exportedAt)
+    {
+        if (exportedAt.Kind == DateTimeKind.Local)
+        {
+            throw new ArgumentException("A backup file name uses the UTC date, never local time.", nameof(exportedAt));
+        }
+
+        return $"grimoire-{exportedAt.ToString("yyyy'-'MM'-'dd", CultureInfo.InvariantCulture)}.{FileExtension}";
+    }
 
     /// <summary>An id as the format writes it: lowercase hyphenated.</summary>
     public static string IdText(Guid id) => id.ToString("D", CultureInfo.InvariantCulture);

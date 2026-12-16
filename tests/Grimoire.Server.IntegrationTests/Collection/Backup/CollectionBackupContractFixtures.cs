@@ -5,12 +5,13 @@ using System.Text.Json.Nodes;
 namespace Grimoire.Server.IntegrationTests.Collection.Backup;
 
 /// <summary>
-/// One row's expected outcome: its action, issue codes in issue order, and details by code.
-/// The row's expected copy id is read by the planner runner (group 3), not here.
+/// One row's expected outcome: its action, the restored copy id the planner resolves (null
+/// for a skipped row), issue codes in issue order, and details by code.
 /// </summary>
 internal sealed record CollectionBackupExpectedRow(
     int Index,
     string Action,
+    string? RestoredCopyId,
     IReadOnlyList<string> Issues,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Details);
 

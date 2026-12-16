@@ -162,6 +162,18 @@ public sealed class CollectionBackupContractTests
                     Assert.Contains(row.Action, Actions);
                     if (row.Action == "skipped")
                     {
+                        Assert.Null(row.RestoredCopyId);
+                    }
+                    else
+                    {
+                        Assert.True(
+                            Guid.TryParseExact(row.RestoredCopyId, "D", out var restored) &&
+                            CollectionBackupFormat.IdText(restored) == row.RestoredCopyId,
+                            $"{item.Name} row {row.Index}: restoredCopyId {row.RestoredCopyId} is not a lowercase hyphenated UUID");
+                    }
+
+                    if (row.Action == "skipped")
+                    {
                         Assert.Single(row.Issues);
                         Assert.Contains(row.Issues[0], CollectionBackupFormat.RowErrorCodes);
                     }
@@ -225,9 +237,31 @@ public sealed class CollectionBackupContractTests
         ];
 
         Assert.All(codes, static code => Assert.False(string.IsNullOrWhiteSpace(CollectionBackupFormat.MessageFor(code)), code));
-        Assert.Equal(12, CollectionBackupFormat.FileIssueCodes.Count);
-        Assert.Equal(12, CollectionBackupFormat.RowErrorCodes.Count);
-        Assert.Equal(6, CollectionBackupFormat.WarningCodes.Count);
+    }
+
+    [Fact]
+    public void TheIssueCodesAreInTheDesignsOrder()
+    {
+        Assert.Equal(
+            [
+                "file_too_large", "invalid_encoding", "malformed_json", "unsupported_format", "newer_version",
+                "unsupported_version", "invalid_document", "too_many_copies", "duplicate_copy_id", "catalog_not_synced",
+                "no_importable_copies", "row_errors_block_replace"
+            ],
+            CollectionBackupFormat.FileIssueCodes);
+        Assert.Equal(
+            [
+                "invalid_copy", "invalid_id", "invalid_game", "invalid_name", "invalid_set_code",
+                "invalid_collector_number", "invalid_print_id", "print_game_mismatch", "invalid_finish",
+                "invalid_condition", "invalid_notes", "invalid_timestamp"
+            ],
+            CollectionBackupFormat.RowErrorCodes);
+        Assert.Equal(
+            [
+                "print_not_in_catalog", "identity_from_catalog", "finish_not_offered", "future_timestamp",
+                "same_time_differs", "print_link_removed"
+            ],
+            CollectionBackupFormat.WarningCodes);
     }
 
     [Fact]
@@ -247,6 +281,9 @@ public sealed class CollectionBackupContractTests
     [Fact]
     public void TheGeneratedFilesFollowTheirRules()
     {
+        Assert.Equal(FileTooLargeLength - 1, CollectionBackupFormat.MaxFileBytes);
+        Assert.Equal(TooManyCopiesCount - 1, CollectionBackupFormat.MaxCopies);
+
         var large = Generate(FileTooLargeRule);
         Assert.Equal(FileTooLargeLength, large.Length);
         Assert.True(large.Length > CollectionBackupFormat.MaxFileBytes);
@@ -330,10 +367,13 @@ public sealed class CollectionBackupContractTests
         Assert.Equal(valid, CollectionBackupFormat.IsSource(source));
 
     [Fact]
-    public void TheFileNameIsTheExportDateInUtc() =>
+    public void TheFileNameIsTheExportDateInUtc()
+    {
         Assert.Equal(
             "grimoire-2026-12-08.grimoirebackup",
             CollectionBackupFormat.FileName(new DateTime(2026, 12, 8, 23, 59, 59, DateTimeKind.Utc)));
+        Assert.Throws<ArgumentException>(() => CollectionBackupFormat.FileName(new DateTime(2026, 12, 8, 23, 59, 59, DateTimeKind.Local)));
+    }
 
     // Golden bytes (task 2.4)
 

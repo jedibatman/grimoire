@@ -38,7 +38,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
             "issues": []
           }
         ],
@@ -74,7 +74,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
             "issues": []
           }
         ],
@@ -110,37 +110,37 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0f1c0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0f1c0001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0f1c0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0f1c0002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "0f1c0003-0000-4000-8000-000000000003",
+            "restoredCopyId": "0f1c0003-0000-4000-8000-000000000003",
             "issues": []
           },
           {
             "index": 3,
             "action": "create",
-            "targetCopyId": "0f1c0004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0f1c0004-0000-4000-8000-000000000004",
             "issues": []
           },
           {
             "index": 4,
             "action": "create",
-            "targetCopyId": "0f1c0005-0000-4000-8000-000000000005",
+            "restoredCopyId": "0f1c0005-0000-4000-8000-000000000005",
             "issues": []
           },
           {
             "index": 5,
             "action": "create",
-            "targetCopyId": "0f1c0006-0000-4000-8000-000000000006",
+            "restoredCopyId": "0f1c0006-0000-4000-8000-000000000006",
             "issues": []
           }
         ],
@@ -176,31 +176,31 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0a110001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0a110001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0a110002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0a110002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "0a110003-0000-4000-8000-000000000003",
+            "restoredCopyId": "0a110003-0000-4000-8000-000000000003",
             "issues": []
           },
           {
             "index": 3,
             "action": "create",
-            "targetCopyId": "0a110004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0a110004-0000-4000-8000-000000000004",
             "issues": []
           },
           {
             "index": 4,
             "action": "create",
-            "targetCopyId": "0a110005-0000-4000-8000-000000000005",
+            "restoredCopyId": "0a110005-0000-4000-8000-000000000005",
             "issues": []
           }
         ],
@@ -236,7 +236,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "02550001-0000-4000-8000-000000000001",
+            "restoredCopyId": "02550001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -272,7 +272,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0f000001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0f000001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -366,7 +366,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0e170001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e170001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -402,13 +402,13 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0ab50001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0ab50001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0ab50002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0ab50002-0000-4000-8000-000000000002",
             "issues": []
           }
         ],
@@ -444,13 +444,13 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+            "restoredCopyId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "abcdef01-2345-4678-9abc-def012345678",
+            "restoredCopyId": "abcdef01-2345-4678-9abc-def012345678",
             "issues": []
           }
         ],
@@ -486,7 +486,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0bad0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0bad0001-0000-4000-8000-000000000001",
             "issues": [
               "print_not_in_catalog"
             ]
@@ -527,11 +527,16 @@
           {
             "index": 0,
             "action": "update",
-            "targetCopyId": "011c0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
             "issues": [
               "print_not_in_catalog",
               "print_link_removed"
-            ]
+            ],
+            "details": {
+              "print_link_removed": {
+                "storedPrintId": "b14fae63-2e82-49c1-8e62-d84a65f27479"
+              }
+            }
           }
         ],
         "totals": {
@@ -550,7 +555,7 @@
             {
               "index": 0,
               "action": "update",
-              "targetCopyId": "011c0001-0000-4000-8000-000000000001",
+              "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
               "issues": [
                 "print_not_in_catalog"
               ]
@@ -579,10 +584,15 @@
           {
             "index": 0,
             "action": "update",
-            "targetCopyId": "011c0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
             "issues": [
               "print_link_removed"
-            ]
+            ],
+            "details": {
+              "print_link_removed": {
+                "storedPrintId": "b14fae63-2e82-49c1-8e62-d84a65f27479"
+              }
+            }
           }
         ],
         "totals": {
@@ -617,7 +627,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "01de0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "01de0001-0000-4000-8000-000000000001",
             "issues": [
               "identity_from_catalog"
             ],
@@ -630,13 +640,13 @@
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "01de0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "01de0002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "01de0003-0000-4000-8000-000000000003",
+            "restoredCopyId": "01de0003-0000-4000-8000-000000000003",
             "issues": [
               "identity_from_catalog"
             ],
@@ -649,7 +659,7 @@
           {
             "index": 3,
             "action": "create",
-            "targetCopyId": "01de0004-0000-4000-8000-000000000004",
+            "restoredCopyId": "01de0004-0000-4000-8000-000000000004",
             "issues": [
               "identity_from_catalog"
             ],
@@ -692,7 +702,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0f100001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0f100001-0000-4000-8000-000000000001",
             "issues": [
               "finish_not_offered"
             ]
@@ -700,7 +710,7 @@
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0f100002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0f100002-0000-4000-8000-000000000002",
             "issues": [
               "finish_not_offered"
             ]
@@ -708,13 +718,13 @@
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "0f100003-0000-4000-8000-000000000003",
+            "restoredCopyId": "0f100003-0000-4000-8000-000000000003",
             "issues": []
           },
           {
             "index": 3,
             "action": "create",
-            "targetCopyId": "0f100004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0f100004-0000-4000-8000-000000000004",
             "issues": []
           }
         ],
@@ -750,7 +760,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0f7e0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0f7e0001-0000-4000-8000-000000000001",
             "issues": [
               "future_timestamp"
             ]
@@ -758,7 +768,7 @@
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0f7e0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0f7e0002-0000-4000-8000-000000000002",
             "issues": []
           }
         ],
@@ -794,7 +804,7 @@
           {
             "index": 0,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -802,7 +812,7 @@
           {
             "index": 1,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -810,7 +820,7 @@
           {
             "index": 2,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -818,7 +828,7 @@
           {
             "index": 3,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -826,7 +836,7 @@
           {
             "index": 4,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -834,7 +844,7 @@
           {
             "index": 5,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -842,7 +852,7 @@
           {
             "index": 6,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -850,7 +860,7 @@
           {
             "index": 7,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -858,7 +868,7 @@
           {
             "index": 8,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -866,7 +876,7 @@
           {
             "index": 9,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -874,7 +884,7 @@
           {
             "index": 10,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -882,7 +892,7 @@
           {
             "index": 11,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -890,7 +900,7 @@
           {
             "index": 12,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -898,7 +908,7 @@
           {
             "index": 13,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -906,7 +916,7 @@
           {
             "index": 14,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -914,7 +924,7 @@
           {
             "index": 15,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -922,7 +932,7 @@
           {
             "index": 16,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_set_code"
             ]
@@ -930,7 +940,7 @@
           {
             "index": 17,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_set_code"
             ]
@@ -938,7 +948,7 @@
           {
             "index": 18,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_collector_number"
             ]
@@ -946,7 +956,7 @@
           {
             "index": 19,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_collector_number"
             ]
@@ -954,7 +964,7 @@
           {
             "index": 20,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_print_id"
             ]
@@ -962,7 +972,7 @@
           {
             "index": 21,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "print_game_mismatch"
             ]
@@ -970,7 +980,7 @@
           {
             "index": 22,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_finish"
             ]
@@ -978,7 +988,7 @@
           {
             "index": 23,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_finish"
             ]
@@ -986,7 +996,7 @@
           {
             "index": 24,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_condition"
             ]
@@ -994,7 +1004,7 @@
           {
             "index": 25,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_notes"
             ]
@@ -1002,7 +1012,7 @@
           {
             "index": 26,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_notes"
             ]
@@ -1010,7 +1020,7 @@
           {
             "index": 27,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1018,7 +1028,7 @@
           {
             "index": 28,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1026,7 +1036,7 @@
           {
             "index": 29,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1034,7 +1044,7 @@
           {
             "index": 30,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1042,7 +1052,7 @@
           {
             "index": 31,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1050,7 +1060,7 @@
           {
             "index": 32,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1058,7 +1068,7 @@
           {
             "index": 33,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1066,7 +1076,7 @@
           {
             "index": 34,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1074,7 +1084,7 @@
           {
             "index": 35,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -1082,7 +1092,7 @@
           {
             "index": 36,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_print_id"
             ]
@@ -1090,7 +1100,7 @@
           {
             "index": 37,
             "action": "create",
-            "targetCopyId": "0e440025-0000-4000-8000-000000000025",
+            "restoredCopyId": "0e440025-0000-4000-8000-000000000025",
             "issues": []
           }
         ],
@@ -1126,7 +1136,7 @@
           {
             "index": 0,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -1134,7 +1144,7 @@
           {
             "index": 1,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -1142,7 +1152,7 @@
           {
             "index": 2,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_copy"
             ]
@@ -1150,7 +1160,7 @@
           {
             "index": 3,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -1158,7 +1168,7 @@
           {
             "index": 4,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -1166,7 +1176,7 @@
           {
             "index": 5,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -1174,7 +1184,7 @@
           {
             "index": 6,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -1182,7 +1192,7 @@
           {
             "index": 7,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_id"
             ]
@@ -1190,7 +1200,7 @@
           {
             "index": 8,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -1198,7 +1208,7 @@
           {
             "index": 9,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -1206,7 +1216,7 @@
           {
             "index": 10,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -1214,7 +1224,7 @@
           {
             "index": 11,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -1222,7 +1232,7 @@
           {
             "index": 12,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -1230,7 +1240,7 @@
           {
             "index": 13,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -1238,7 +1248,7 @@
           {
             "index": 14,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -1246,7 +1256,7 @@
           {
             "index": 15,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_name"
             ]
@@ -1254,7 +1264,7 @@
           {
             "index": 16,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_set_code"
             ]
@@ -1262,7 +1272,7 @@
           {
             "index": 17,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_set_code"
             ]
@@ -1270,7 +1280,7 @@
           {
             "index": 18,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_collector_number"
             ]
@@ -1278,7 +1288,7 @@
           {
             "index": 19,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_collector_number"
             ]
@@ -1286,7 +1296,7 @@
           {
             "index": 20,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_print_id"
             ]
@@ -1294,7 +1304,7 @@
           {
             "index": 21,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "print_game_mismatch"
             ]
@@ -1302,7 +1312,7 @@
           {
             "index": 22,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_finish"
             ]
@@ -1310,7 +1320,7 @@
           {
             "index": 23,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_finish"
             ]
@@ -1318,7 +1328,7 @@
           {
             "index": 24,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_condition"
             ]
@@ -1326,7 +1336,7 @@
           {
             "index": 25,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_notes"
             ]
@@ -1334,7 +1344,7 @@
           {
             "index": 26,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_notes"
             ]
@@ -1342,7 +1352,7 @@
           {
             "index": 27,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1350,7 +1360,7 @@
           {
             "index": 28,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1358,7 +1368,7 @@
           {
             "index": 29,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1366,7 +1376,7 @@
           {
             "index": 30,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1374,7 +1384,7 @@
           {
             "index": 31,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1382,7 +1392,7 @@
           {
             "index": 32,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1390,7 +1400,7 @@
           {
             "index": 33,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1398,7 +1408,7 @@
           {
             "index": 34,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_timestamp"
             ]
@@ -1406,7 +1416,7 @@
           {
             "index": 35,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_game"
             ]
@@ -1414,7 +1424,7 @@
           {
             "index": 36,
             "action": "skipped",
-            "targetCopyId": null,
+            "restoredCopyId": null,
             "issues": [
               "invalid_print_id"
             ]
@@ -1422,7 +1432,7 @@
           {
             "index": 37,
             "action": "create",
-            "targetCopyId": "0e440025-0000-4000-8000-000000000025",
+            "restoredCopyId": "0e440025-0000-4000-8000-000000000025",
             "issues": []
           }
         ],
@@ -1458,25 +1468,25 @@
           {
             "index": 0,
             "action": "update",
-            "targetCopyId": "0e7e0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e7e0001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "unchanged",
-            "targetCopyId": "0e7e0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0e7e0002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "kept_newer",
-            "targetCopyId": "0e7e0003-0000-4000-8000-000000000003",
+            "restoredCopyId": "0e7e0003-0000-4000-8000-000000000003",
             "issues": []
           },
           {
             "index": 3,
             "action": "unchanged",
-            "targetCopyId": "0e7e0004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0e7e0004-0000-4000-8000-000000000004",
             "issues": [
               "same_time_differs"
             ]
@@ -1484,7 +1494,7 @@
           {
             "index": 4,
             "action": "create",
-            "targetCopyId": "0e7e0006-0000-4000-8000-000000000006",
+            "restoredCopyId": "0e7e0006-0000-4000-8000-000000000006",
             "issues": []
           }
         ],
@@ -1520,25 +1530,25 @@
           {
             "index": 0,
             "action": "update",
-            "targetCopyId": "0e9a0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e9a0001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "unchanged",
-            "targetCopyId": "0e9a0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0e9a0002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "0e9a0004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0e9a0004-0000-4000-8000-000000000004",
             "issues": []
           },
           {
             "index": 3,
             "action": "update",
-            "targetCopyId": "0e9a0006-0000-4000-8000-000000000006",
+            "restoredCopyId": "0e9a0006-0000-4000-8000-000000000006",
             "issues": []
           }
         ],
@@ -1574,25 +1584,25 @@
           {
             "index": 0,
             "action": "unchanged",
-            "targetCopyId": "0e9a0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e9a0001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "unchanged",
-            "targetCopyId": "0e9a0002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0e9a0002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "unchanged",
-            "targetCopyId": "0e9a0004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0e9a0004-0000-4000-8000-000000000004",
             "issues": []
           },
           {
             "index": 3,
             "action": "unchanged",
-            "targetCopyId": "0e9a0006-0000-4000-8000-000000000006",
+            "restoredCopyId": "0e9a0006-0000-4000-8000-000000000006",
             "issues": []
           }
         ],
@@ -1627,7 +1637,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "11111111-1111-4111-8111-111111111111",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
             "issues": []
           }
         ],
@@ -1662,7 +1672,7 @@
           {
             "index": 0,
             "action": "unchanged",
-            "targetCopyId": "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc",
+            "restoredCopyId": "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc",
             "issues": []
           }
         ],
@@ -1725,19 +1735,19 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11",
+            "restoredCopyId": "1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "5e7a9c1e-3f5b-4d7a-9c1e-3f5b7d9a1c22",
+            "restoredCopyId": "5e7a9c1e-3f5b-4d7a-9c1e-3f5b7d9a1c22",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "c4e6a8c0-2e4a-4c6e-b8a0-c2e4a6c8e044",
+            "restoredCopyId": "c4e6a8c0-2e4a-4c6e-b8a0-c2e4a6c8e044",
             "issues": []
           }
         ],
@@ -1801,7 +1811,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0aaa0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0aaa0001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -1837,7 +1847,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0de60001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0de60001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -1873,13 +1883,13 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "01000000-0000-4000-8000-000000000000",
+            "restoredCopyId": "01000000-0000-4000-8000-000000000000",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "00000001-0000-4000-8000-000000000000",
+            "restoredCopyId": "00000001-0000-4000-8000-000000000000",
             "issues": []
           }
         ],
@@ -1915,73 +1925,73 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0e700001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e700001-0000-4000-8000-000000000001",
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "targetCopyId": "0e700002-0000-4000-8000-000000000002",
+            "restoredCopyId": "0e700002-0000-4000-8000-000000000002",
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "targetCopyId": "0e700003-0000-4000-8000-000000000003",
+            "restoredCopyId": "0e700003-0000-4000-8000-000000000003",
             "issues": []
           },
           {
             "index": 3,
             "action": "create",
-            "targetCopyId": "0e700004-0000-4000-8000-000000000004",
+            "restoredCopyId": "0e700004-0000-4000-8000-000000000004",
             "issues": []
           },
           {
             "index": 4,
             "action": "create",
-            "targetCopyId": "0e700005-0000-4000-8000-000000000005",
+            "restoredCopyId": "0e700005-0000-4000-8000-000000000005",
             "issues": []
           },
           {
             "index": 5,
             "action": "create",
-            "targetCopyId": "0e700006-0000-4000-8000-000000000006",
+            "restoredCopyId": "0e700006-0000-4000-8000-000000000006",
             "issues": []
           },
           {
             "index": 6,
             "action": "create",
-            "targetCopyId": "0e700007-0000-4000-8000-000000000007",
+            "restoredCopyId": "0e700007-0000-4000-8000-000000000007",
             "issues": []
           },
           {
             "index": 7,
             "action": "create",
-            "targetCopyId": "0e700008-0000-4000-8000-000000000008",
+            "restoredCopyId": "0e700008-0000-4000-8000-000000000008",
             "issues": []
           },
           {
             "index": 8,
             "action": "create",
-            "targetCopyId": "0e700009-0000-4000-8000-000000000009",
+            "restoredCopyId": "0e700009-0000-4000-8000-000000000009",
             "issues": []
           },
           {
             "index": 9,
             "action": "create",
-            "targetCopyId": "0e70000a-0000-4000-8000-00000000000a",
+            "restoredCopyId": "0e70000a-0000-4000-8000-00000000000a",
             "issues": []
           },
           {
             "index": 10,
             "action": "create",
-            "targetCopyId": "0e70000b-0000-4000-8000-00000000000b",
+            "restoredCopyId": "0e70000b-0000-4000-8000-00000000000b",
             "issues": []
           },
           {
             "index": 11,
             "action": "create",
-            "targetCopyId": "0e70000c-0000-4000-8000-00000000000c",
+            "restoredCopyId": "0e70000c-0000-4000-8000-00000000000c",
             "issues": []
           }
         ],
@@ -2017,7 +2027,7 @@
           {
             "index": 0,
             "action": "create",
-            "targetCopyId": "0e5c0001-0000-4000-8000-000000000001",
+            "restoredCopyId": "0e5c0001-0000-4000-8000-000000000001",
             "issues": []
           }
         ],
@@ -2415,7 +2425,7 @@
     },
     {
       "name": "version-2",
-      "description": "version 2.",
+      "description": "version 2, with one readable copy.",
       "platforms": [
         "web",
         "ios"
@@ -2430,7 +2440,7 @@
         "fileIssue": "newer_version",
         "rows": [],
         "totals": {
-          "copiesRead": 0,
+          "copiesRead": 1,
           "copiesToCreate": 0,
           "copiesToUpdate": 0,
           "copiesUnchanged": 0,
@@ -2676,7 +2686,7 @@
     },
     {
       "name": "exported-at-invalid",
-      "description": "exported_at with a fraction.",
+      "description": "exported_at with a fraction, with one readable copy.",
       "platforms": [
         "web",
         "ios"
@@ -2691,7 +2701,7 @@
         "fileIssue": "invalid_document",
         "rows": [],
         "totals": {
-          "copiesRead": 0,
+          "copiesRead": 1,
           "copiesToCreate": 0,
           "copiesToUpdate": 0,
           "copiesUnchanged": 0,
