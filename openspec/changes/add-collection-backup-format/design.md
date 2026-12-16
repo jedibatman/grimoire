@@ -787,7 +787,19 @@ The provider registry, the route constraints, `CollectionImportPipeline` (previe
 
 ## Evidence
 
-None yet; tasks 6.7, 12.1, and the acceptance commands record theirs here.
+Tasks 6.7, 12.1, and the acceptance commands record theirs here.
+
+### Task 6.7: Backup At 100,000 Copies (12/16/2026)
+
+Measured on the `grimoire-validate` stack (Docker 29.10.2) with `web` and `db` limited to 2 CPUs and 2 GiB, as `scripts/perf/README.md` sets them, after importing the committed seed (120,276 prints). One user held 100,000 copies of 100,000 distinct seed prints. A second, empty user previewed and applied `replace` with the first user's export, so another account held every row id and every insert took the derived-id fallback. `web` restarted before each step and served one collection read before the timed request. Memory is the `web` container's cgroup `memory.peak`.
+
+| Step | Wall Time | Web Peak Memory (Before) | Result |
+| --- | --- | --- | --- |
+| Export | 0.25 s | 457 MiB (365 MiB) | 31,516,349 bytes |
+| Preview, `replace` | 2.6 s | 650 MiB (203 MiB) | complete, 100,000 to create, no issues |
+| Apply, `replace` | 9.2 s | 745 MiB (198 MiB) | 100,000 created |
+
+Preview is under 15 s and apply under 60 s, so neither is material. A one-off client (not committed) held the validate-profile lock for the whole run and stopped the stack afterwards.
 
 ## Owner Approval
 
