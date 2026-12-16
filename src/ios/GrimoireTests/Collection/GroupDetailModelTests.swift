@@ -135,13 +135,19 @@ struct GroupDetailModelTests {
         let online = try fixture.appModel(transport: transport, network: TestNetworkStatus(available: true))
         let added = try await collection.add(AddCopiesRequest(
             identity: .print(SearchModelFixture.emberNew), count: 2, source: .search))
+        let refresher = try #require(online.refresher)
+        let runs = await refresher.completedRuns()
         let model = GroupDetailModel(appModel: online, copyID: added.group.representativeID)
         await model.open()
+        let first = try #require(model.refreshWork)
         await model.open()
+        #expect(model.refreshWork == first)
         #expect(model.group?.copyCount == 2)
-        await model.refreshWork?.value
-        // The refresher starts its run after `refresh` returns; wait for the run's request.
-        try await waitUntil { transport.requests.contains { $0.httpMethod == "POST" } }
+        await first.value
+        // The refresher starts its run after `refresh` returns; wait for the run to end.
+        var iterator = runs.makeAsyncIterator()
+        let run = try #require(await iterator.next())
+        #expect(run.trigger == .view)
 
         let posts = transport.requests.filter { $0.httpMethod == "POST" }
         #expect(posts.count == 1)
