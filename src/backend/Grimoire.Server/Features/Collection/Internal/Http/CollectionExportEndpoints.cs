@@ -31,6 +31,18 @@ internal static class CollectionExportEndpoints
     public const string PublicPrefix = "/api/v1/collection/export";
     public const string BrowserPrefix = "/app-api/collection/export";
 
+    /// <summary>
+    /// The header a browser change answer carries when an export of the owner's collection was
+    /// running as the answer was built (design, Global Constraints, Export In Progress Notice).
+    /// </summary>
+    public const string ExportRunningHeader = "X-Grimoire-Collection-Export-Running";
+
+    private const string ExportRunningValue = "true";
+
+    private const string ExportRunningDescription =
+        "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. " +
+        "The change is not in that export.";
+
     private const string FormatParameter = "format";
     private const string ProblemContentType = "application/problem+json";
     private const string NoStore = "no-store";
@@ -113,6 +125,44 @@ internal static class CollectionExportEndpoints
         var summary = await Pipeline(context).SummarizeAsync(provider, CollectionEndpoints.OwnerId(context), cancellationToken);
         return TypedResults.Ok(CollectionExportSummaryResponse.From(provider.FormatId, summary));
     }
+
+    /// <summary>
+    /// Adds <see cref="ExportRunningHeader"/> to a browser change's success answer when
+    /// <paramref name="ownerId"/>'s export is running now, after the change committed. The
+    /// caller decides the answer changed at least one copy.
+    /// </summary>
+    public static void MarkChange(HttpContext context, Guid ownerId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.RequestServices.GetRequiredService<CollectionExportActivity>().IsRunning(ownerId))
+        {
+            context.Response.Headers[ExportRunningHeader] = ExportRunningValue;
+        }
+    }
+
+    /// <summary>Declares <see cref="ExportRunningHeader"/>, not required, on the operation's <paramref name="status"/> response.</summary>
+    public static RouteHandlerBuilder DeclaresExportRunningHeader(this RouteHandlerBuilder builder, int status) =>
+        builder.AddOpenApiOperationTransformer((operation, _, _) =>
+        {
+            var key = status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (operation.Responses?.TryGetValue(key, out var declared) is not true || declared is not OpenApiResponse response)
+            {
+                throw new InvalidOperationException($"The export-running header is declared for {key}, but the operation declares no {key} response.");
+            }
+
+            response.Headers ??= new Dictionary<string, IOpenApiHeader>(StringComparer.Ordinal);
+            response.Headers[ExportRunningHeader] = new OpenApiHeader
+            {
+                Description = ExportRunningDescription,
+                Required = false,
+                Schema = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    Enum = [JsonValue.Create(ExportRunningValue)]
+                }
+            };
+            return Task.CompletedTask;
+        });
 
     private static CollectionFormatRegistry Registry(HttpContext context) =>
         context.RequestServices.GetRequiredService<CollectionFormatRegistry>();

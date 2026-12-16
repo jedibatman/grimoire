@@ -5327,6 +5327,8 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5445,6 +5447,8 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5515,6 +5519,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5694,6 +5700,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5901,6 +5909,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {

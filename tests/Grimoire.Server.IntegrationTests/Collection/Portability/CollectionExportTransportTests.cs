@@ -3,8 +3,11 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Portability;
+using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Grimoire.Server.IntegrationTests.Collection.Portability;
 
@@ -63,6 +66,40 @@ public sealed class CollectionExportTransportTests
             ],
             host.Exports.Exports);
         Assert.Equal(2, host.Probe.Calls);
+    }
+
+    /// <summary>
+    /// Both export routes call the host's one registered pipeline, once each, with the
+    /// <c>public</c> and <c>browser</c> transport tokens, so a bearer export counts as running
+    /// exactly as a browser one does (design, Decision 21; the timing is proven for both tokens
+    /// in <c>CollectionExportActivityPostgreSqlTests</c>).
+    /// </summary>
+    [Fact]
+    public async Task BothExportRoutesReachTheOneRegisteredPipeline()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        Assert.Same(host.Exports, host.Factory.Services.GetRequiredService<ICollectionExportPipeline>());
+
+        using (var bearer = await GetAsync(client, PublicExport, TestBearerHandler.Token(ApiScopes.CardsRead)))
+        {
+            Assert.Equal(HttpStatusCode.OK, bearer.StatusCode);
+        }
+
+        Assert.Equal([("grimoire-backup", TestBearerHandler.UserId, DiagnosticEvents.CollectionPublicTransport)], host.Exports.Exports);
+
+        using (var session = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Get, BrowserExport), Cancellation))
+        {
+            Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+        }
+
+        Assert.Equal(
+            [
+                ("grimoire-backup", TestBearerHandler.UserId, DiagnosticEvents.CollectionPublicTransport),
+                ("grimoire-backup", CollectionTransportTestHost.SessionUserId, DiagnosticEvents.CollectionBrowserTransport)
+            ],
+            host.Exports.Exports);
     }
 
     [Fact]

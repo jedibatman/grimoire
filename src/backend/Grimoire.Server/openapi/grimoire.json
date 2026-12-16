@@ -3072,6 +3072,17 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "X-Grimoire-Collection-Export-Running": {
+                "description": "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3259,6 +3270,17 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Grimoire-Collection-Export-Running": {
+                "description": "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3363,7 +3385,18 @@
         ],
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "X-Grimoire-Collection-Export-Running": {
+                "description": "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request. Problem types: urn:grimoire:problem:antiforgery.",
@@ -3638,6 +3671,17 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Grimoire-Collection-Export-Running": {
+                "description": "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3950,6 +3994,17 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Grimoire-Collection-Export-Running": {
+                "description": "Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

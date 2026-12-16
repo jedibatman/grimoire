@@ -62,6 +62,7 @@ internal static class CollectionImportEndpoints
             .WithBodyLimit(bodyLimit)
             .DescribesImport(formatIds, modes, apply: true)
             .Produces<CollectionImportApplyResponse>(StatusCodes.Status200OK)
+            .DeclaresExportRunningHeader(StatusCodes.Status200OK)
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
             .WithProblemTypes(
@@ -109,6 +110,11 @@ internal static class CollectionImportEndpoints
             CollectionEndpoints.OwnerId(context),
             transport.Token,
             cancellationToken);
+        if (outcome is CollectionImportApplyOutcome.Applied { Result.Changed: true })
+        {
+            CollectionExportEndpoints.MarkChange(context, CollectionEndpoints.OwnerId(context));
+        }
+
         return outcome switch
         {
             CollectionImportApplyOutcome.Applied { Result: var applied } =>
