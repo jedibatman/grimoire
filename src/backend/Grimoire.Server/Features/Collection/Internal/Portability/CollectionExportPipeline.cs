@@ -49,10 +49,13 @@ internal interface ICollectionExportPipeline
 /// Each flush has a 60-second timeout over the request's abort token. Any failure after the
 /// headers rolls the transaction back, returns the connection to the pool, aborts the
 /// response, and logs <c>1751</c> with reason <c>write_timeout</c>, <c>client_disconnected</c>,
-/// or <c>database</c>; a whole file logs <c>1750</c>.
+/// or <c>database</c>; a whole file logs <c>1750</c>. The owner's export counts as running in
+/// <see cref="CollectionExportActivity"/> from before the transaction begins until the method
+/// returns, however it ends (Decision 21).
 /// </summary>
 internal sealed class CollectionExportPipeline(
     IDbContextFactory<CollectionDbContext> contexts,
+    CollectionExportActivity activity,
     TimeProvider time,
     ILogger<CollectionExportPipeline> logger) : ICollectionExportPipeline
 {
@@ -73,6 +76,9 @@ internal sealed class CollectionExportPipeline(
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(response);
 
+        // Registered before the snapshot is taken, so a change the snapshot does not hold is
+        // answered while the export counts as running; released on every way out.
+        using var running = activity.Begin(ownerId);
         var started = time.GetTimestamp();
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         await using var transaction = await BeginSnapshotAsync(context, cancellationToken);

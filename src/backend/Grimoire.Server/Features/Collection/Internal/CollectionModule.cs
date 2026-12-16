@@ -59,6 +59,7 @@ internal sealed class CollectionModule : IFeatureModule
         // The export on both transports: one pipeline, a provider per format, and the export
         // route constraint built from the same registry.
         services.AddSingleton<ICollectionExportProvider, GrimoireBackupExportProvider>();
+        services.AddSingleton<CollectionExportActivity>();
         services.AddSingleton<ICollectionExportPipeline, CollectionExportPipeline>();
         services.Configure<RouteOptions>(static options =>
             options.SetParameterPolicy<CollectionExportFormatRouteConstraint>(CollectionExportFormatRouteConstraint.Name));

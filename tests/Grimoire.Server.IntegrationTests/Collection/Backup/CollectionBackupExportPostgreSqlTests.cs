@@ -382,7 +382,7 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
         CollectionTestDatabase database,
         TimeProvider clock,
         IDbContextFactory<CollectionDbContext>? contexts = null) =>
-        new(contexts ?? database.Contexts, clock, database.Logger<CollectionExportPipeline>());
+        new(contexts ?? database.Contexts, new CollectionExportActivity(), clock, database.Logger<CollectionExportPipeline>());
 
     private static void AssertBytes(byte[] expected, byte[] actual) =>
         Assert.True(expected.AsSpan().SequenceEqual(actual), $"Expected:\n{Encoding.UTF8.GetString(expected)}\nActual:\n{Encoding.UTF8.GetString(actual)}");
@@ -525,7 +525,7 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
     /// The test database's context factory, with each data reader wrapped so that its read
     /// after <c>failAfterRows</c> rows throws a database exception.
     /// </summary>
-    private sealed class FaultingContextFactory : IDbContextFactory<CollectionDbContext>
+    internal sealed class FaultingContextFactory : IDbContextFactory<CollectionDbContext>
     {
         private readonly DbContextOptions<CollectionDbContext> _options;
         private int _faults;

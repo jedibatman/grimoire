@@ -124,7 +124,7 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
     private static async Task<byte[]> ExportAsync(CollectionBackupDatabase database, Guid owner, DateTimeOffset now)
     {
         var response = new CollectionBackupExportPostgreSqlTests.RecordingResponse();
-        await new CollectionExportPipeline(database.Contexts, new FakeTimeProvider(now), database.Logger<CollectionExportPipeline>())
+        await new CollectionExportPipeline(database.Contexts, new CollectionExportActivity(), new FakeTimeProvider(now), database.Logger<CollectionExportPipeline>())
             .ExportAsync(new GrimoireBackupExportProvider(), owner, DiagnosticEvents.CollectionBrowserTransport, response, Cancellation);
         Assert.False(response.Aborted);
         return response.Bytes;
