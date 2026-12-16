@@ -8,10 +8,12 @@ using static Grimoire.Server.IntegrationTests.Collection.Import.CollectionImport
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
 /// <summary>
-/// The import routes through the whole web host over a migrated database whose catalog was
-/// never imported: a preview answers <c>200</c> with camelCase members whatever the file's
-/// problem, <c>catalog_not_synced</c> leaves the collection list readable, and an apply
-/// judges staleness before completeness and answers an incomplete rebuild with its preview.
+/// The moved ManaBox CSV import routes through the whole web host over a migrated database
+/// (design Decision 15): a preview answers <c>200</c> with the envelope whatever the file's
+/// problem, its <c>manaBoxCsv</c> section holding today's totals, rows, and issues, and no
+/// source text; <c>catalog_not_synced</c> leaves the collection list readable; an apply
+/// re-uploads the file and answers the applied envelope; and it judges staleness before
+/// completeness and answers an incomplete rebuild with the rebuilt envelope.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixture)
@@ -36,13 +38,20 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
         Assert.False(preview.GetProperty("complete").GetBoolean());
         Assert.Equal(["catalog_not_synced"], Codes(preview));
         Assert.Equal(
-            ["sourceText", "sourceHash", "previewFingerprint", "complete", "totals", "rows", "issues"],
+            ["format", "mode", "complete", "previewFingerprint", "sourceHash", "manaBoxCsv", "grimoireBackup"],
             preview.EnumerateObject().Select(static member => member.Name));
+        Assert.Equal("manabox-csv", preview.GetProperty("format").GetString());
+        Assert.Equal("add", preview.GetProperty("mode").GetString());
+        Assert.Equal(JsonValueKind.Null, preview.GetProperty("grimoireBackup").ValueKind);
         Assert.Equal(64, preview.GetProperty("previewFingerprint").GetString()!.Length);
+        Assert.Equal(64, preview.GetProperty("sourceHash").GetString()!.Length);
+        Assert.Equal(
+            ["totals", "rows", "issues"],
+            Section(preview).EnumerateObject().Select(static member => member.Name));
         Assert.Equal(
             ["severity", "code", "message", "lineNumber", "details"],
-            preview.GetProperty("issues")[0].EnumerateObject().Select(static member => member.Name));
-        Assert.Equal("error", preview.GetProperty("issues")[0].GetProperty("severity").GetString());
+            Section(preview).GetProperty("issues")[0].EnumerateObject().Select(static member => member.Name));
+        Assert.Equal("error", Section(preview).GetProperty("issues")[0].GetProperty("severity").GetString());
 
         using var list = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/app-api/collection/cards"), Cancellation);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
@@ -84,7 +93,7 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
         }
 
         Assert.True(preview.GetProperty("complete").GetBoolean(), preview.ToString());
-        var row = preview.GetProperty("rows")[0];
+        var row = Section(preview).GetProperty("rows")[0];
         Assert.Equal(
             ["lineNumber", "status", "sourceName", "sourceSetCode", "sourceCollectorNumber", "print", "finish", "condition", "copies"],
             row.EnumerateObject().Select(static member => member.Name));
@@ -92,19 +101,19 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
             ["id", "name", "setCode", "collectorNumber"],
             row.GetProperty("print").EnumerateObject().Select(static member => member.Name));
         Assert.Equal("importable", row.GetProperty("status").GetString());
-        Assert.Equal("skipped", preview.GetProperty("rows")[1].GetProperty("status").GetString());
+        Assert.Equal("skipped", Section(preview).GetProperty("rows")[1].GetProperty("status").GetString());
         Assert.Equal(
             ["rowsRead", "importableRows", "skippedRows", "copiesToAdd", "importGroups"],
-            preview.GetProperty("totals").EnumerateObject().Select(static member => member.Name));
+            Section(preview).GetProperty("totals").EnumerateObject().Select(static member => member.Name));
 
         using var response = await browser.SendAsync(
-            ApplyRequest(
-                browser,
-                ApplyBody(preview.GetProperty("sourceText").GetString()!, preview.GetProperty("previewFingerprint").GetString()!)),
+            ApplyRequest(browser, file, preview.GetProperty("previewFingerprint").GetString()!),
             Cancellation);
 
         var applied = await OkAsync(response);
-        Assert.Equal("""{"copiesAdded":2,"groupsTouched":1,"rowsSkipped":1}""", applied.GetRawText());
+        Assert.Equal(
+            """{"format":"manabox-csv","manaBoxCsv":{"copiesAdded":2,"groupsTouched":1,"rowsSkipped":1},"grimoireBackup":null}""",
+            applied.GetRawText());
         Assert.Equal(2, await world.CopyCountAsync(world.SessionOwner, Cancellation));
     }
 
@@ -119,7 +128,7 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
         var preview = await OkAsync(response);
 
         Assert.Equal(["file_too_large"], Codes(preview));
-        Assert.Empty(preview.GetProperty("rows").EnumerateArray());
+        Assert.Empty(Section(preview).GetProperty("rows").EnumerateArray());
         Assert.False(preview.GetProperty("complete").GetBoolean());
     }
 
@@ -139,19 +148,17 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
     {
         using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
         var browser = await world.CreateBrowserAsync(Cancellation);
-        using var previewResponse = await browser.SendAsync(PreviewRequest(browser, Encoding.UTF8.GetBytes($"{Header}\n{Row}\n")), Cancellation);
+        var file = Encoding.UTF8.GetBytes($"{Header}\n{Row}\n");
+        using var previewResponse = await browser.SendAsync(PreviewRequest(browser, file), Cancellation);
         var preview = await OkAsync(previewResponse);
 
         using var response = await browser.SendAsync(
-            ApplyRequest(
-                browser,
-                ApplyBody(preview.GetProperty("sourceText").GetString()!, preview.GetProperty("previewFingerprint").GetString()!)),
+            ApplyRequest(browser, file, preview.GetProperty("previewFingerprint").GetString()!),
             Cancellation);
 
         var problem = await ProblemAsync(response, HttpStatusCode.UnprocessableEntity, "urn:grimoire:problem:collection-import-incomplete");
-        Assert.Equal(
-            preview.GetProperty("previewFingerprint").GetString(),
-            problem.GetProperty("preview").GetProperty("previewFingerprint").GetString());
+        Assert.Equal("The collection import is incomplete.", problem.GetProperty("title").GetString());
+        Assert.Equal(preview.GetRawText(), problem.GetProperty("preview").GetRawText());
         Assert.Equal(0, await world.CopyCountAsync(world.SessionOwner, Cancellation));
     }
 
@@ -161,15 +168,19 @@ public sealed class CollectionImportHttpPostgreSqlTests(PostgreSqlFixture fixtur
         using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
         var browser = await world.CreateBrowserAsync(Cancellation);
 
-        using var response = await browser.SendAsync(ApplyRequest(browser, ApplyBody($"{Header}\n", new string('0', 64))), Cancellation);
+        using var response = await browser.SendAsync(ApplyRequest(browser, Encoding.UTF8.GetBytes($"{Header}\n"), new string('0', 64)), Cancellation);
 
         var problem = await ProblemAsync(response, HttpStatusCode.Conflict, "urn:grimoire:problem:collection-import-stale");
+        Assert.Equal("The preview is out of date. Preview the file again.", problem.GetProperty("title").GetString());
         Assert.False(problem.TryGetProperty("preview", out _));
         Assert.Equal(0, await world.CopyCountAsync(world.SessionOwner, Cancellation));
     }
 
+    /// <summary>The envelope's <c>manaBoxCsv</c> section.</summary>
+    private static JsonElement Section(JsonElement preview) => preview.GetProperty("manaBoxCsv");
+
     private static string[] Codes(JsonElement preview) =>
-        [.. preview.GetProperty("issues").EnumerateArray().Select(static issue => issue.GetProperty("code").GetString()!)];
+        [.. Section(preview).GetProperty("issues").EnumerateArray().Select(static issue => issue.GetProperty("code").GetString()!)];
 
     private static async Task<JsonElement> OkAsync(HttpResponseMessage response)
     {

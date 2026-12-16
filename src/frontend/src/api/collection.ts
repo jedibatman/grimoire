@@ -1,5 +1,6 @@
 import { transport } from './client'
-import type { components } from './generated/schema'
+import { isCollectionImportEnvelope, type CollectionImportPreviewEnvelope } from './collectionProblem'
+import type { components, operations } from './generated/schema'
 import { settle, type RequestOptions } from './outcome'
 import { unreadableSuccessProblem, type ApiOutcome } from './problem'
 
@@ -31,12 +32,26 @@ export type CollectionGame = Schemas['CollectionGame']
 export type CollectionFinish = Schemas['CollectionFinish']
 export type CollectionCondition = Schemas['CollectionCondition']
 export type CollectionSortOrder = Schemas['CollectionSort']
-export type CollectionImportPreview = Schemas['CollectionImportPreviewResponse']
+/** A registered import format, the `{format}` segment of the import routes. */
+export type CollectionImportFormat = operations['PreviewCollectionImport']['parameters']['path']['format']
+/**
+ * The preview envelope: the format, mode, completeness, fingerprint, source hash, and one section
+ * per format, of which only the format's own is an object.
+ */
+export type CollectionImportPreview = CollectionImportPreviewEnvelope
+/** The `manaBoxCsv` section of a preview: totals, rows, and issues. */
+export type CollectionManaBoxCsvPreview = Schemas['CollectionManaBoxCsvPreviewResponse']
 export type CollectionImportRow = Schemas['CollectionImportRowResponse']
 export type CollectionImportIssue = Schemas['CollectionImportIssueResponse']
 export type CollectionImportTotals = Schemas['CollectionImportTotalsResponse']
-export type CollectionImportApply = Schemas['CollectionImportApplyRequestBody']
-export type CollectionImportApplyResult = Schemas['CollectionImportApplyResponse']
+/** The `manaBoxCsv` section of an applied import: copies added, groups touched, and rows skipped. */
+export type CollectionManaBoxCsvApplied = Schemas['CollectionManaBoxCsvAppliedResponse']
+/** The applied envelope: the format and one section per format, of which only the format's own is an object. */
+export type CollectionImportApplied = Omit<Schemas['CollectionImportApplyResponse'], 'format' | 'manaBoxCsv' | 'grimoireBackup'> & {
+  format: 'manabox-csv'
+  manaBoxCsv: CollectionManaBoxCsvApplied
+  grimoireBackup: null
+}
 
 /**
  * The `card` member of a browser write. Every member is optional: an update merges what it is
@@ -82,14 +97,23 @@ const isUndone = (body: unknown) =>
   typeof body['removed_copies'] === 'number' &&
   typeof body['changed_copies'] === 'number' &&
   typeof body['missing_copies'] === 'number'
-const isImportPreview = (body: unknown) =>
-  isObject(body) &&
-  typeof body['complete'] === 'boolean' &&
-  typeof body['previewFingerprint'] === 'string' &&
-  isObject(body['totals']) &&
-  Array.isArray(body['rows']) &&
-  Array.isArray(body['issues'])
-const isImportApplied = (body: unknown) => isObject(body) && typeof body['copiesAdded'] === 'number'
+const isManaBoxCsvApplied = (section: unknown) =>
+  isObject(section) &&
+  typeof section['copiesAdded'] === 'number' &&
+  typeof section['groupsTouched'] === 'number' &&
+  typeof section['rowsSkipped'] === 'number'
+/** The applied envelope names manabox-csv, whose section holds its counts, and has no other section. */
+const isImportApplied = (body: unknown): body is CollectionImportApplied =>
+  isObject(body) && body['format'] === 'manabox-csv' && isManaBoxCsvApplied(body['manaBoxCsv']) && body['grimoireBackup'] === null
+
+/** A JSON success body the guard narrows to `U`, else an unreadable success. */
+async function narrowed<T, U extends T>(pending: Promise<ApiOutcome<T>>, isShape: (body: T) => body is U): Promise<ApiOutcome<U>> {
+  const outcome = await pending
+  if (!outcome.ok) {
+    return outcome
+  }
+  return isShape(outcome.data) ? { ok: true, data: outcome.data } : { ok: false, problem: unreadableSuccessProblem(200) }
+}
 
 /**
  * Lists the signed-in owner's collection groups, by name or by highest value, and only those whose
@@ -183,45 +207,73 @@ export function deleteCollectionCard(id: string, options: RequestOptions = {}): 
   )
 }
 
+/** A multipart import body: the file, then each field in order. */
+function importForm(file: Blob, fileName: string, fields: readonly (readonly [string, string])[]): FormData {
+  const form = new FormData()
+  form.append('file', file, fileName)
+  for (const [name, value] of fields) {
+    form.append(name, value)
+  }
+  return form
+}
+
 /**
- * Previews one ManaBox CSV export without changing the collection. The server parses the file's
- * raw bytes and answers a preview, complete or not, which the browser holds until Save.
+ * Previews one file of `format` in `mode` without changing the collection. The server reads the
+ * file's raw bytes and answers a preview envelope, complete or not; the browser holds the chosen
+ * file until Save sends it again.
  */
 export function previewCollectionImport(
+  format: CollectionImportFormat,
   file: Blob,
   fileName: string,
+  mode: string,
   options: RequestOptions = {},
 ): Promise<ApiOutcome<CollectionImportPreview>> {
-  return shaped(
+  return narrowed(
     settle(
       () =>
-        transport.POST('/app-api/collection/import/preview', {
+        transport.POST('/app-api/collection/import/{format}/preview', {
+          params: { path: { format } },
           // The document types the binary part as a string; the serializer sends the file itself.
-          body: { file: '' },
-          bodySerializer: () => {
-            const form = new FormData()
-            form.append('file', file, fileName)
-            return form
-          },
+          body: { file: '', mode },
+          bodySerializer: () => importForm(file, fileName, [['mode', mode]]),
           ...options,
         }),
       options.signal,
     ),
-    isImportPreview,
+    isCollectionImportEnvelope,
   )
 }
 
 /**
- * Applies a held preview: the server rebuilds it from the source text and compares fingerprints.
- * A changed catalog or a forged fingerprint answers `collection-import-stale`; an incomplete
- * rebuild answers `collection-import-incomplete` with that preview.
+ * Applies a held preview: the browser sends the same file again with the preview's fingerprint,
+ * and the server rebuilds the preview from it and compares. An out-of-date preview answers
+ * `collection-import-stale`; an incomplete rebuild answers `collection-import-incomplete` with
+ * that envelope.
  */
 export function applyCollectionImport(
-  request: CollectionImportApply,
+  format: CollectionImportFormat,
+  file: Blob,
+  fileName: string,
+  mode: string,
+  previewFingerprint: string,
   options: RequestOptions = {},
-): Promise<ApiOutcome<CollectionImportApplyResult>> {
-  return shaped(
-    settle(() => transport.POST('/app-api/collection/import/apply', { body: request, ...options }), options.signal),
+): Promise<ApiOutcome<CollectionImportApplied>> {
+  return narrowed(
+    settle(
+      () =>
+        transport.POST('/app-api/collection/import/{format}/apply', {
+          params: { path: { format } },
+          body: { file: '', mode, previewFingerprint },
+          bodySerializer: () =>
+            importForm(file, fileName, [
+              ['mode', mode],
+              ['previewFingerprint', previewFingerprint],
+            ]),
+          ...options,
+        }),
+      options.signal,
+    ),
     isImportApplied,
   )
 }

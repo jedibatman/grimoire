@@ -16,8 +16,8 @@ export const COLLECTION_BROWSER_PROBES = [
   ['GET', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['PATCH', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['DELETE', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
-  ['POST', '/app-api/collection/import/preview'],
-  ['POST', '/app-api/collection/import/apply'],
+  ['POST', '/app-api/collection/import/manabox-csv/preview'],
+  ['POST', '/app-api/collection/import/manabox-csv/apply'],
   ['GET', '/app-api/collection/owned-counts'],
   ['POST', '/app-api/collection/undo-add'],
 ]

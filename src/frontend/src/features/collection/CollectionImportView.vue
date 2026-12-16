@@ -30,17 +30,25 @@ import {
 } from './presentation'
 import { useInvalidateCollection } from './queries'
 
-type Preview = CollectionImportIncompletePreview
+type Envelope = CollectionImportIncompletePreview
+/** The preview on screen: the envelope's completeness and fingerprint with its ManaBox CSV section. */
+type Preview = Pick<Envelope, 'complete' | 'previewFingerprint'> & Envelope['manaBoxCsv']
+
+function flatten(envelope: Envelope): Preview {
+  return { complete: envelope.complete, previewFingerprint: envelope.previewFingerprint, ...envelope.manaBoxCsv }
+}
 
 const router = useRouter()
 const invalidate = useInvalidateCollection()
 
 /**
  * The preview the server answered for the chosen file. The server keeps nothing between
- * requests: Save sends this preview's source text and fingerprint back, and the server rebuilds
- * it and refuses a stale one.
+ * requests: Save sends the chosen file again with this preview's fingerprint, and the server
+ * rebuilds the preview and refuses an out-of-date one.
  */
 const current = shallowRef<Preview | null>(null)
+/** The file the preview on screen was built from, which Save sends again. */
+const chosen = shallowRef<File | null>(null)
 /** The name of the file the preview on screen was built from. */
 const fileName = ref('')
 const uploading = ref(false)
@@ -83,7 +91,7 @@ const issuesByLine = computed(() => {
 const pageCount = computed(() => Math.max(1, Math.ceil((held.value?.rows.length ?? 0) / importPageSize)))
 const pageRows = computed(() => held.value?.rows.slice(page.value * importPageSize, (page.value + 1) * importPageSize) ?? [])
 const pageText = computed(() => (held.value ? importPageText(page.value, held.value.rows.length) : ''))
-const canSave = computed(() => held.value !== null && held.value.complete && held.value.sourceText !== null)
+const canSave = computed(() => held.value !== null && held.value.complete && chosen.value !== null)
 
 const statusText = computed(() => {
   if (pageProblem.value) {
@@ -137,6 +145,7 @@ async function onFile(event: Event): Promise<void> {
   }
   // A new file, or none, discards whatever preview was on screen.
   current.value = null
+  chosen.value = null
   notice.value = null
   fileError.value = null
   const upload = ++uploads
@@ -146,13 +155,14 @@ async function onFile(event: Event): Promise<void> {
   }
   uploading.value = true
   fileName.value = file.name
-  const outcome = await previewCollectionImport(file, file.name)
+  const outcome = await previewCollectionImport('manabox-csv', file, file.name, 'add')
   if (upload !== uploads) {
     return
   }
   uploading.value = false
   if (outcome.ok) {
-    show(outcome.data)
+    chosen.value = file
+    show(flatten(outcome.data))
     return
   }
   const problem = outcome.problem
@@ -175,19 +185,20 @@ async function onFile(event: Event): Promise<void> {
 
 async function save(): Promise<void> {
   const preview = held.value
-  if (preview === null || !canSave.value || preview.sourceText === null || saving.value || saved.value) {
+  const file = chosen.value
+  if (preview === null || file === null || !canSave.value || saving.value || saved.value) {
     return
   }
   saving.value = true
   notice.value = null
-  const outcome = await applyCollectionImport({ sourceText: preview.sourceText, previewFingerprint: preview.previewFingerprint })
+  const outcome = await applyCollectionImport('manabox-csv', file, file.name, 'add', preview.previewFingerprint)
   saving.value = false
 
   if (outcome.ok) {
     // The preview stays on screen, Save keeping focus, until the list replaces the view.
     saved.value = true
     await invalidate()
-    notify({ tone: 'success', text: importedMessage(outcome.data) })
+    notify({ tone: 'success', text: importedMessage(outcome.data.manaBoxCsv) })
     await router.push({ name: 'collection' })
     return
   }
@@ -195,13 +206,14 @@ async function save(): Promise<void> {
   switch (problem.kind) {
     case 'collection-import-stale':
       current.value = null
+      chosen.value = null
       clearFileInput()
       notice.value = { text: staleImportMessage, tone: 'error' }
       void announce(staleImportMessage)
       await focusAfterRender(() => noticeElement.value)
       return
     case 'collection-import-incomplete':
-      show(problem.preview)
+      show(flatten(problem.preview))
       return
     case 'collection-unavailable':
       pageProblem.value = problem
@@ -217,6 +229,7 @@ async function save(): Promise<void> {
 
 function discard(): void {
   current.value = null
+  chosen.value = null
   notice.value = null
   clearFileInput()
   void announce('Preview discarded. Nothing was saved.')

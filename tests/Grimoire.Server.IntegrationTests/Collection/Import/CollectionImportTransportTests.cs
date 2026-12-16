@@ -10,16 +10,29 @@ using Grimoire.Server.IntegrationTests.Catalog;
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
 /// <summary>
-/// Requests to the two import routes as a signed-in browser sends them: the antiforgery
-/// header and the expected-user header unless a test leaves them out.
+/// Requests to the two ManaBox CSV import routes as a signed-in browser sends them: one
+/// multipart body with the antiforgery header and the expected-user header unless a test leaves
+/// them out.
 /// </summary>
 internal static class CollectionImportRequests
 {
-    public const string Preview = "/app-api/collection/import/preview";
-    public const string Apply = "/app-api/collection/import/apply";
+    public const string Preview = "/app-api/collection/import/manabox-csv/preview";
+    public const string Apply = "/app-api/collection/import/manabox-csv/apply";
 
-    /// <summary>A multipart preview body with one <c>file</c> part per entry.</summary>
-    public static HttpRequestMessage PreviewRequest(AccountBrowser? browser, params byte[][] files)
+    /// <summary>A preview body: one <c>file</c> part per entry and the mode <c>add</c>.</summary>
+    public static HttpRequestMessage PreviewRequest(AccountBrowser? browser, params byte[][] files) =>
+        Multipart(browser, Preview, files, ("mode", "add"));
+
+    /// <summary>An apply body: the file again, the mode <c>add</c>, and the preview's fingerprint.</summary>
+    public static HttpRequestMessage ApplyRequest(AccountBrowser? browser, byte[] file, string previewFingerprint) =>
+        Multipart(browser, Apply, [file], ("mode", "add"), ("previewFingerprint", previewFingerprint));
+
+    /// <summary>A multipart body to <paramref name="route"/>: one <c>file</c> part per file, then the fields in order.</summary>
+    public static HttpRequestMessage Multipart(
+        AccountBrowser? browser,
+        string route,
+        byte[][] files,
+        params (string Name, string Value)[] fields)
     {
         var content = new MultipartFormDataContent();
         foreach (var file in files)
@@ -29,20 +42,24 @@ internal static class CollectionImportRequests
             content.Add(part, "file", "export.csv");
         }
 
-        return Protect(new HttpRequestMessage(HttpMethod.Post, Preview) { Content = content }, browser);
+        foreach (var (name, value) in fields)
+        {
+            content.Add(new StringContent(value, Encoding.UTF8), name);
+        }
+
+        return Protect(new HttpRequestMessage(HttpMethod.Post, route) { Content = content }, browser);
     }
 
-    public static HttpRequestMessage ApplyRequest(AccountBrowser? browser, string json, string? contentType = "application/json")
-    {
-        var content = new StringContent(json, Encoding.UTF8);
-        content.Headers.ContentType = contentType is null ? null : new MediaTypeHeaderValue(contentType);
-        return Protect(new HttpRequestMessage(HttpMethod.Post, Apply) { Content = content }, browser);
-    }
+    /// <summary>A JSON body, as today's page sent the apply before the move.</summary>
+    public static HttpRequestMessage JsonRequest(AccountBrowser? browser, string route, string json) =>
+        Protect(
+            new HttpRequestMessage(HttpMethod.Post, route)
+            {
+                Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"))
+            },
+            browser);
 
-    public static string ApplyBody(string sourceText, string previewFingerprint) =>
-        JsonSerializer.Serialize(new { sourceText, previewFingerprint });
-
-    private static HttpRequestMessage Protect(HttpRequestMessage request, AccountBrowser? browser)
+    public static HttpRequestMessage Protect(HttpRequestMessage request, AccountBrowser? browser)
     {
         if (browser?.AntiforgeryToken is { } token)
         {
@@ -59,13 +76,18 @@ internal static class CollectionImportRequests
 }
 
 /// <summary>
-/// The import routes' refusals that come before the import service, with no database: the
-/// session policy (anonymous and bearer callers), request protection, the collection gate, the
-/// body limits, and the request members. None of them reaches the service.
+/// The moved import routes' refusals that come before the import pipeline, with no database
+/// (design Decisions 15 and 16): the format, matched during routing before any authorization;
+/// the session policy (anonymous and bearer callers); request protection; the collection gate;
+/// the format's body limit; and the request members. None of them reaches the pipeline. The
+/// answers the pipeline gives run against PostgreSQL in <see cref="CollectionImportHttpPostgreSqlTests"/>.
 /// </summary>
 public sealed class CollectionImportTransportTests
 {
+    private const string FallbackNotFoundType = "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5";
+
     private static readonly byte[] SmallFile = Encoding.UTF8.GetBytes("Name,Set code\n");
+    private static readonly string Fingerprint = new('0', 64);
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -106,6 +128,8 @@ public sealed class CollectionImportTransportTests
     [InlineData("/api/v1/cards/import/preview")]
     [InlineData("/api/v1/cards/import/apply")]
     [InlineData("/api/v1/collection/import/preview")]
+    [InlineData("/api/v1/collection/import/manabox-csv/preview")]
+    [InlineData("/api/v1/collection/import/grimoire-backup/preview")]
     public async Task NoPublicApiRouteImports(string route)
     {
         using var host = CollectionTransportTestHost.Create();
@@ -118,6 +142,56 @@ public sealed class CollectionImportTransportTests
         using var response = await client.SendAsync(request, Cancellation);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(0, host.Probe.Calls);
+    }
+
+    /// <summary>The routes moved with no compatibility route: the old paths are unknown paths.</summary>
+    [Theory]
+    [InlineData("/app-api/collection/import/preview")]
+    [InlineData("/app-api/collection/import/apply")]
+    public async Task TheOldRoutesAnswerTheFallbacksNotFound(string route)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var multipart = await browser.SendAsync(
+            CollectionImportRequests.Multipart(browser, route, [SmallFile], ("mode", "add"), ("previewFingerprint", Fingerprint)),
+            Cancellation);
+        using var json = await browser.SendAsync(
+            CollectionImportRequests.JsonRequest(browser, route, JsonSerializer.Serialize(new { sourceText = "a", previewFingerprint = Fingerprint })),
+            Cancellation);
+
+        await AssertProblemAsync(multipart, HttpStatusCode.NotFound, FallbackNotFoundType);
+        await AssertProblemAsync(json, HttpStatusCode.NotFound, FallbackNotFoundType);
+        Assert.Equal(0, host.Probe.Calls);
+    }
+
+    /// <summary>
+    /// The format is matched during routing, before authorization, so an unregistered id is an
+    /// unknown path for a signed-in owner and for an anonymous caller with no request protection
+    /// token alike, and no collection service is called.
+    /// </summary>
+    [Theory]
+    [InlineData("/app-api/collection/import/zip/preview")]
+    [InlineData("/app-api/collection/import/zip/apply")]
+    [InlineData("/app-api/collection/import/ManaBox-CSV/preview")]
+    [InlineData("/app-api/collection/import/grimoire-backup/apply")]
+    public async Task AnUnregisteredFormatAnswersTheFallbacksNotFound(string route)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var signedIn = await browser.SendAsync(
+            CollectionImportRequests.Multipart(browser, route, [SmallFile], ("mode", "add"), ("previewFingerprint", Fingerprint)),
+            Cancellation);
+        using var anonymous = await client.SendAsync(
+            CollectionImportRequests.Multipart(null, route, [SmallFile], ("mode", "add"), ("previewFingerprint", Fingerprint)),
+            Cancellation);
+
+        await AssertProblemAsync(signedIn, HttpStatusCode.NotFound, FallbackNotFoundType);
+        await AssertProblemAsync(anonymous, HttpStatusCode.NotFound, FallbackNotFoundType);
         Assert.Equal(0, host.Probe.Calls);
     }
 
@@ -165,90 +239,152 @@ public sealed class CollectionImportTransportTests
         Assert.Equal("absent", body.GetProperty("collectionState").GetString());
     }
 
-    [Fact]
-    public async Task APreviewBodyOverItsLimitIsTooLarge()
+    /// <summary>Both routes hold a ManaBox CSV body to 2,162,688 bytes, the apply's included.</summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task ABodyOverTheFormatsLimitIsTooLarge(string route)
     {
         using var host = CollectionTransportTestHost.Create();
         using var client = host.CreateClient();
         var browser = await host.CreateBrowserAsync(client, Cancellation);
 
         using var response = await browser.SendAsync(
-            CollectionImportRequests.PreviewRequest(browser, new byte[2_162_688]),
+            CollectionImportRequests.Multipart(browser, route, [new byte[2_162_688]], ("mode", "add"), ("previewFingerprint", Fingerprint)),
             Cancellation);
 
         await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, "urn:grimoire:problem:payload-too-large");
-    }
-
-    [Fact]
-    public async Task AnApplyBodyOverItsLimitIsTooLarge()
-    {
-        using var host = CollectionTransportTestHost.Create();
-        using var client = host.CreateClient();
-        var browser = await host.CreateBrowserAsync(client, Cancellation);
-
-        using var response = await browser.SendAsync(
-            CollectionImportRequests.ApplyRequest(browser, CollectionImportRequests.ApplyBody(new string('a', 4_718_592), "f")),
-            Cancellation);
-
-        await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, "urn:grimoire:problem:payload-too-large");
-    }
-
-    [Fact]
-    public async Task APreviewNeedsExactlyOneFilePart()
-    {
-        using var host = CollectionTransportTestHost.Create();
-        using var client = host.CreateClient();
-        var browser = await host.CreateBrowserAsync(client, Cancellation);
-
-        using var none = await browser.SendAsync(CollectionImportRequests.PreviewRequest(browser), Cancellation);
-        using var two = await browser.SendAsync(CollectionImportRequests.PreviewRequest(browser, SmallFile, SmallFile), Cancellation);
-
-        var noneBody = await AssertProblemAsync(none, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
-        Assert.Equal("Choose a ManaBox CSV export file.", noneBody.GetProperty("errors").GetProperty("file")[0].GetString());
-        var twoBody = await AssertProblemAsync(two, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
-        Assert.Equal("Upload one file at a time.", twoBody.GetProperty("errors").GetProperty("file")[0].GetString());
     }
 
     [Theory]
-    [InlineData("""{"previewFingerprint":"f"}""", "sourceText", "can't be blank")]
-    [InlineData("""{"sourceText":" \n\t","previewFingerprint":"f"}""", "sourceText", "can't be blank")]
-    [InlineData("""{"sourceText":7,"previewFingerprint":"f"}""", "sourceText", "is invalid")]
-    [InlineData("""{"sourceText":"\ud800","previewFingerprint":"f"}""", "sourceText", "is invalid")]
-    [InlineData("""{"sourceText":"a","previewFingerprint":null}""", "previewFingerprint", "can't be blank")]
-    [InlineData("""{"source_text":"a","preview_fingerprint":"f"}""", "sourceText", "can't be blank")]
-    [InlineData("""[]""", "body", "must be a JSON object")]
-    [InlineData("""{""", "body", "must be a JSON object")]
-    public async Task AMalformedApplyMemberIsAValidationProblem(string json, string field, string message)
+    [MemberData(nameof(Routes))]
+    public async Task ARequestNeedsExactlyOneFilePart(string route)
     {
         using var host = CollectionTransportTestHost.Create();
         using var client = host.CreateClient();
         var browser = await host.CreateBrowserAsync(client, Cancellation);
 
-        using var response = await browser.SendAsync(CollectionImportRequests.ApplyRequest(browser, json), Cancellation);
+        using var none = await browser.SendAsync(
+            CollectionImportRequests.Multipart(browser, route, [], ("mode", "add"), ("previewFingerprint", Fingerprint)),
+            Cancellation);
+        using var two = await browser.SendAsync(
+            CollectionImportRequests.Multipart(browser, route, [SmallFile, SmallFile], ("mode", "add"), ("previewFingerprint", Fingerprint)),
+            Cancellation);
 
-        var body = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
-        Assert.Equal(message, body.GetProperty("errors").GetProperty(field)[0].GetString());
+        Assert.Equal(["Choose a ManaBox CSV export file."], await ErrorsAsync(none, "file"));
+        Assert.Equal(["Upload one file at a time."], await ErrorsAsync(two, "file"));
     }
 
-    [Fact]
-    public async Task AnApplyWithAnotherMediaTypeIsAValidationProblem()
+    [Theory]
+    [MemberData(nameof(ModeCases))]
+    public async Task TheModeMustBeOneOfTheFormatsModes(string route, string[] modes, string message)
     {
         using var host = CollectionTransportTestHost.Create();
         using var client = host.CreateClient();
         var browser = await host.CreateBrowserAsync(client, Cancellation);
 
         using var response = await browser.SendAsync(
-            CollectionImportRequests.ApplyRequest(browser, CollectionImportRequests.ApplyBody("a", "f"), "text/plain"),
+            CollectionImportRequests.Multipart(
+                browser,
+                route,
+                [SmallFile],
+                [.. modes.Select(static mode => ("mode", mode)), ("previewFingerprint", Fingerprint)]),
+            Cancellation);
+
+        Assert.Equal([message], await ErrorsAsync(response, "mode"));
+    }
+
+    public static TheoryData<string, string[], string> ModeCases()
+    {
+        var cases = new TheoryData<string, string[], string>();
+        foreach (var route in new[] { CollectionImportRequests.Preview, CollectionImportRequests.Apply })
+        {
+            cases.Add(route, [], "can't be blank");
+            cases.Add(route, [" "], "can't be blank");
+            cases.Add(route, ["merge"], "is invalid");
+            cases.Add(route, ["Add"], "is invalid");
+            cases.Add(route, ["add", "add"], "is invalid");
+        }
+
+        return cases;
+    }
+
+    [Theory]
+    [InlineData(null, "can't be blank")]
+    [InlineData("", "can't be blank")]
+    [InlineData("   ", "can't be blank")]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000000a", "is invalid")]
+    [InlineData("000000000000000000000000000000000000000000000000000000000000000", "is invalid")]
+    [InlineData("ABCDEF0000000000000000000000000000000000000000000000000000000000", "is invalid")]
+    [InlineData("g000000000000000000000000000000000000000000000000000000000000000", "is invalid")]
+    public async Task AnApplyNeedsAPreviewFingerprintOf64LowercaseHexCharacters(string? fingerprint, string message)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await browser.SendAsync(
+            CollectionImportRequests.Multipart(
+                browser,
+                CollectionImportRequests.Apply,
+                [SmallFile],
+                [("mode", "add"), .. fingerprint is null ? Array.Empty<(string, string)>() : [("previewFingerprint", fingerprint)]]),
+            Cancellation);
+
+        Assert.Equal([message], await ErrorsAsync(response, "previewFingerprint"));
+    }
+
+    /// <summary>Every member's error is collected together under one title.</summary>
+    [Fact]
+    public async Task TheMembersErrorsAreCollectedTogether()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await browser.SendAsync(
+            CollectionImportRequests.Multipart(browser, CollectionImportRequests.Apply, [], ("mode", "merge")),
             Cancellation);
 
         var body = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
-        Assert.True(body.GetProperty("errors").TryGetProperty("body", out _));
+        Assert.Equal("The collection import request is invalid.", body.GetProperty("title").GetString());
+        var errors = body.GetProperty("errors");
+        Assert.Equal(["file", "mode", "previewFingerprint"], errors.EnumerateObject().Select(static member => member.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Choose a ManaBox CSV export file.", errors.GetProperty("file")[0].GetString());
+        Assert.Equal("is invalid", errors.GetProperty("mode")[0].GetString());
+        Assert.Equal("can't be blank", errors.GetProperty("previewFingerprint")[0].GetString());
+    }
+
+    /// <summary>Today's JSON apply body has no file part, so it fails on every member.</summary>
+    [Fact]
+    public async Task AJsonApplyIsAValidationProblemKeyedByFile()
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+
+        using var response = await browser.SendAsync(
+            CollectionImportRequests.JsonRequest(
+                browser,
+                CollectionImportRequests.Apply,
+                JsonSerializer.Serialize(new { sourceText = "Name,Set code\n", previewFingerprint = Fingerprint })),
+            Cancellation);
+
+        var errors = (await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation")).GetProperty("errors");
+        Assert.Equal("Choose a ManaBox CSV export file.", errors.GetProperty("file")[0].GetString());
+        Assert.Equal("can't be blank", errors.GetProperty("mode")[0].GetString());
+        Assert.Equal("can't be blank", errors.GetProperty("previewFingerprint")[0].GetString());
     }
 
     private static HttpRequestMessage Request(string route, AccountBrowser? browser) =>
         route == CollectionImportRequests.Preview
             ? CollectionImportRequests.PreviewRequest(browser, SmallFile)
-            : CollectionImportRequests.ApplyRequest(browser, CollectionImportRequests.ApplyBody("a", "f"));
+            : CollectionImportRequests.ApplyRequest(browser, SmallFile, Fingerprint);
+
+    private static async Task<string[]> ErrorsAsync(HttpResponseMessage response, string field)
+    {
+        var body = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
+        return [.. body.GetProperty("errors").GetProperty(field).EnumerateArray().Select(static message => message.GetString()!)];
+    }
 
     private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string type)
     {

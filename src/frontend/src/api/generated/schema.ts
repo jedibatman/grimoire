@@ -601,7 +601,7 @@ export interface paths {
         patch: operations["UpdateCollectionCard"];
         trace?: never;
     };
-    "/app-api/collection/import/apply": {
+    "/app-api/collection/import/{format}/apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -610,7 +610,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a held preview's copies after rebuilding and verifying it */
+        /** Apply a re-uploaded file after rebuilding and verifying its preview */
         post: operations["ApplyCollectionImport"];
         delete?: never;
         options?: never;
@@ -618,7 +618,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/app-api/collection/import/preview": {
+    "/app-api/collection/import/{format}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -627,7 +627,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview one ManaBox CSV export without changing the collection */
+        /** Preview one file of a registered format without changing the collection */
         post: operations["PreviewCollectionImport"];
         delete?: never;
         options?: never;
@@ -2117,17 +2117,10 @@ export interface components {
         CollectionFinish: "unknown" | "nonfoil" | "foil" | "etched";
         /** @enum {string} */
         CollectionGame: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other";
-        CollectionImportApplyRequestBody: {
-            sourceText: string;
-            previewFingerprint: string;
-        };
         CollectionImportApplyResponse: {
-            /** Format: int32 */
-            copiesAdded: number;
-            /** Format: int32 */
-            groupsTouched: number;
-            /** Format: int32 */
-            rowsSkipped: number;
+            format: string;
+            manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvAppliedResponse"];
+            grimoireBackup: unknown;
         };
         CollectionImportIncompleteProblem: {
             type: string;
@@ -2151,13 +2144,13 @@ export interface components {
         /** @enum {string} */
         CollectionImportIssueSeverityToken: "error" | "warning";
         CollectionImportPreviewResponse: {
-            sourceText: null | string;
-            sourceHash: string;
-            previewFingerprint: string;
+            format: string;
+            mode: string;
             complete: boolean;
-            totals: components["schemas"]["CollectionImportTotalsResponse"];
-            rows: components["schemas"]["CollectionImportRowResponse"][];
-            issues: components["schemas"]["CollectionImportIssueResponse"][];
+            previewFingerprint: string;
+            sourceHash: string;
+            manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvPreviewResponse"];
+            grimoireBackup: unknown;
         };
         CollectionImportPrintResponse: {
             /** Format: uuid */
@@ -2197,6 +2190,19 @@ export interface components {
             sort: components["schemas"]["CollectionSort"];
             stats: components["schemas"]["CollectionStatsRepresentation"];
             pricing: components["schemas"]["CollectionPricingRepresentation"];
+        };
+        CollectionManaBoxCsvAppliedResponse: {
+            /** Format: int32 */
+            copiesAdded: number;
+            /** Format: int32 */
+            groupsTouched: number;
+            /** Format: int32 */
+            rowsSkipped: number;
+        };
+        CollectionManaBoxCsvPreviewResponse: {
+            totals: components["schemas"]["CollectionImportTotalsResponse"];
+            rows: components["schemas"]["CollectionImportRowResponse"][];
+            issues: components["schemas"]["CollectionImportIssueResponse"][];
         };
         CollectionOwnedCountEntry: {
             /** Format: uuid */
@@ -5438,12 +5444,24 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                format: "manabox-csv";
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionImportApplyRequestBody"];
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description One file of the format named by the path; its raw bytes are read.
+                     */
+                    file: string;
+                    /** @description One of the format's import modes: add for manabox-csv. */
+                    mode: string;
+                    /** @description The preview's fingerprint: 64 lowercase hex characters. */
+                    previewFingerprint: string;
+                };
             };
         };
         responses: {
@@ -5516,7 +5534,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                format: "manabox-csv";
+            };
             cookie?: never;
         };
         requestBody: {
@@ -5524,9 +5544,11 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description One ManaBox CSV export of at most 2 MiB; its raw bytes are parsed.
+                     * @description One file of the format named by the path; its raw bytes are read.
                      */
                     file: string;
+                    /** @description One of the format's import modes: add for manabox-csv. */
+                    mode: string;
                 };
             };
         };

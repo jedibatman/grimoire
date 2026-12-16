@@ -18,10 +18,15 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.
 const backend = join(repositoryRoot, 'src', 'backend', 'Grimoire.Server')
 const openApi = (name) => JSON.parse(readFileSync(join(backend, 'openapi', name), 'utf8'))
 
-// Each probe as "METHOD /template", with the probe identifier as {id}.
+// Each probe as "METHOD /template", with the probe identifier as {id} and the import format as {format}.
 const templates = (probes) =>
   probes
-    .map(([method, path]) => `${method} ${path.replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')}`)
+    .map(
+      ([method, path]) =>
+        `${method} ${path
+          .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')
+          .replace(/^\/app-api\/collection\/import\/manabox-csv\//, '/app-api/collection/import/{format}/')}`,
+    )
     .sort()
 const documented = (document, prefix) =>
   Object.entries(document.paths)
@@ -67,6 +72,14 @@ describe('collection stack checks', () => {
     assert.deepEqual(templates(COLLECTION_BROWSER_PROBES), documented(openApi('grimoire.json'), '/app-api/collection'))
     assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 6)
     assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 9)
+  })
+
+  test('the import probes name the registered manabox-csv format', () => {
+    const imports = COLLECTION_BROWSER_PROBES.filter(([, path]) => path.startsWith('/app-api/collection/import/'))
+    assert.deepEqual(imports, [
+      ['POST', '/app-api/collection/import/manabox-csv/preview'],
+      ['POST', '/app-api/collection/import/manabox-csv/apply'],
+    ])
   })
 
   test('a probe carries a JSON card body only on POST, PATCH, and PUT', () => {

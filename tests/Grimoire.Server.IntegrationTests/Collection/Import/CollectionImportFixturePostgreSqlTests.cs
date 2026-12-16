@@ -3,6 +3,7 @@ using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -121,17 +122,20 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var host = await DeckCatalogTestHost.CreateAsync(fixture);
         var lookup = new CatalogPrintLookup(UnusedCatalogContexts.Instance, host.Readiness);
-        var service = new CollectionImportService(
+        var pipeline = new CollectionImportPipeline(
             new Contexts(fixture.WebConnectionString),
-            new CollectionImportPreviewBuilder(new CollectionImportResolver(lookup)),
             host.Resolver,
             new FakeCollectionStateProbe(Grimoire.Server.Features.Collection.Contracts.CollectionState.Available),
             new CollectionMutationNotifier([], NullLogger<CollectionMutationNotifier>.Instance),
             NoCollectionFaults.Instance,
             host.Clock,
-            NullLogger<CollectionImportService>.Instance);
+            NullLogger<CollectionImportPipeline>.Instance);
+        var provider = new ManaBoxCsvImportProvider(
+            new CollectionImportPreviewBuilder(new CollectionImportResolver(lookup)),
+            NullLogger<ManaBoxCsvImportProvider>.Instance);
         var bytes = await File.ReadAllBytesAsync(PostgreSqlFixture.FixturePath(["collection", "manabox", .. name.Split('/')]), cancellationToken);
-        return await service.PreviewAsync(bytes, cancellationToken);
+        var plan = await pipeline.PreviewAsync(provider, bytes, ManaBoxCsvImportProvider.AddMode, Guid.Empty, cancellationToken);
+        return Assert.IsType<ManaBoxCsvImportPlan>(plan).Preview;
     }
 
     /// <summary>Each row as <c>line:status:set|number|finish|condition|copies</c>, then each issue as <c>line:code</c>.</summary>

@@ -3,6 +3,7 @@ using Grimoire.Server.Features.Collection.Internal.Http;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
@@ -43,10 +44,15 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<ICollectionAddUndo, CollectionMutationService>();
         services.AddSingleton<CollectionMutationNotifier>();
 
-        // The browser-only import.
+        // The browser-only import: one pipeline, a provider per format, the registry that lists
+        // them, and the route constraint built from it (design Decisions 14 and 16).
         services.AddSingleton<CollectionImportResolver>();
         services.AddSingleton<CollectionImportPreviewBuilder>();
-        services.AddSingleton<CollectionImportService>();
+        services.AddSingleton<ICollectionImportProvider, ManaBoxCsvImportProvider>();
+        services.AddSingleton<CollectionFormatRegistry>();
+        services.AddSingleton<CollectionImportPipeline>();
+        services.Configure<RouteOptions>(static options =>
+            options.SetParameterPolicy<CollectionImportFormatRouteConstraint>(CollectionImportFormatRouteConstraint.Name));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)

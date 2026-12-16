@@ -12,6 +12,7 @@ import {
   previewCollectionImport,
   undoCollectionAdd,
   updateCollectionCard,
+  type CollectionImportApplied,
   type CollectionImportPreview,
 } from './collection'
 
@@ -287,20 +288,36 @@ describe('collection adapter', () => {
   })
 })
 
-const previewUrl = '/app-api/collection/import/preview'
-const applyUrl = '/app-api/collection/import/apply'
+const previewUrl = '/app-api/collection/import/manabox-csv/preview'
+const applyUrl = '/app-api/collection/import/manabox-csv/apply'
 const importPreview: CollectionImportPreview = {
-  sourceText: 'Name,Set code\n',
-  sourceHash: 'a'.repeat(64),
-  previewFingerprint: 'f'.repeat(64),
+  format: 'manabox-csv',
+  mode: 'add',
   complete: true,
-  totals: { rowsRead: 1, importableRows: 1, skippedRows: 0, copiesToAdd: 2, importGroups: 1 },
-  rows: [],
-  issues: [],
+  previewFingerprint: 'f'.repeat(64),
+  sourceHash: 'a'.repeat(64),
+  manaBoxCsv: {
+    totals: { rowsRead: 1, importableRows: 1, skippedRows: 0, copiesToAdd: 2, importGroups: 1 },
+    rows: [],
+    issues: [],
+  },
+  grimoireBackup: null,
+}
+const importApplied: CollectionImportApplied = {
+  format: 'manabox-csv',
+  manaBoxCsv: { copiesAdded: 2, groupsTouched: 1, rowsSkipped: 0 },
+  grimoireBackup: null,
 }
 
+/** The multipart parts of a body, each as its headers and value. */
+const multipartParts = (body: string) =>
+  body
+    .split(/--[-\w]+/u)
+    .filter((part) => part.includes('Content-Disposition'))
+    .map((part) => part.replace(/^\r\n/u, '').replace(/\r\n$/u, ''))
+
 describe('collection import adapter', () => {
-  it('previews one file as a multipart body with the antiforgery header', async () => {
+  it('previews one file and the mode as a multipart body to the format route, with the antiforgery header', async () => {
     const seen: { contentType: string | null; token: string | null; body: string }[] = []
     server.use(
       http.post(previewUrl, async ({ request }) => {
@@ -314,52 +331,69 @@ describe('collection import adapter', () => {
     )
 
     const file = new File(['Name,Set code\n'], 'export.csv', { type: 'text/csv' })
-    expect(await previewCollectionImport(file, 'export.csv')).toEqual({ ok: true, data: importPreview })
+    expect(await previewCollectionImport('manabox-csv', file, 'export.csv', 'add')).toEqual({ ok: true, data: importPreview })
     expect(seen[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/u)
     expect(seen[0]?.token).toBe('token-1')
-    const parts = String(seen[0]?.body).split(/--[-\w]+/u).filter((part) => part.includes('Content-Disposition'))
-    // Only the part itself: the test runtime's multipart encoder cannot read jsdom's File.
-    expect(parts).toHaveLength(1)
+    const parts = multipartParts(String(seen[0]?.body))
+    // The file part's header only: the test runtime's multipart encoder cannot read jsdom's File.
+    expect(parts).toHaveLength(2)
     expect(parts[0]).toMatch(/name="file"; filename="[^"]+"\r\n/u)
+    expect(parts[1]).toMatch(/^Content-Disposition: form-data; name="mode"\r\n\r\nadd$/u)
   })
 
   it('treats a malformed preview as unexpected and classifies the size and file problems', async () => {
     let answer = () => HttpResponse.json({ complete: true })
     server.use(http.post(previewUrl, () => answer()))
     const file = new File(['x'], 'export.csv')
+    const preview = () => previewCollectionImport('manabox-csv', file, file.name, 'add')
 
-    expect(await previewCollectionImport(file, file.name)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    // Today's flat preview, and an envelope with no section, are not envelopes.
+    answer = () => HttpResponse.json(importPreview.manaBoxCsv)
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => HttpResponse.json({ ...importPreview, manaBoxCsv: null })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
     answer = () => problem(413, { type: 'urn:grimoire:problem:payload-too-large' })
-    expect(await previewCollectionImport(file, file.name)).toMatchObject({ ok: false, problem: { kind: 'payload-too-large' } })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'payload-too-large' } })
     answer = () => problem(400, { type: 'urn:grimoire:problem:validation', errors: { file: ['Upload one file at a time.'] } })
-    expect(await previewCollectionImport(file, file.name)).toMatchObject({
+    expect(await preview()).toMatchObject({
       ok: false,
       problem: { kind: 'validation', errors: { file: ['Upload one file at a time.'] } },
     })
   })
 
-  it('applies with the source text and fingerprint, and classifies stale and incomplete answers', async () => {
-    const bodies: unknown[] = []
-    let answer = () => HttpResponse.json({ copiesAdded: 2, groupsTouched: 1, rowsSkipped: 0 })
+  it('applies the file again with the mode and fingerprint, and classifies stale and incomplete answers', async () => {
+    const seen: { contentType: string | null; body: string }[] = []
+    let answer = () => HttpResponse.json(importApplied)
     server.use(
       http.post(applyUrl, async ({ request }) => {
-        bodies.push(await request.json())
+        seen.push({ contentType: request.headers.get('Content-Type'), body: await request.text() })
         return answer()
       }),
     )
-    const request = { sourceText: 'Name,Set code\n', previewFingerprint: 'f'.repeat(64) }
+    const file = new File(['Name,Set code\n'], 'export.csv', { type: 'text/csv' })
+    const fingerprint = 'f'.repeat(64)
+    const apply = () => applyCollectionImport('manabox-csv', file, 'export.csv', 'add', fingerprint)
 
-    expect(await applyCollectionImport(request)).toEqual({ ok: true, data: { copiesAdded: 2, groupsTouched: 1, rowsSkipped: 0 } })
-    expect(bodies).toEqual([request])
+    expect(await apply()).toEqual({ ok: true, data: importApplied })
+    expect(seen[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/u)
+    const parts = multipartParts(String(seen[0]?.body))
+    expect(parts).toHaveLength(3)
+    expect(parts[0]).toMatch(/name="file"; filename="[^"]+"\r\n/u)
+    expect(parts[1]).toMatch(/^Content-Disposition: form-data; name="mode"\r\n\r\nadd$/u)
+    expect(parts[2]).toMatch(new RegExp(`^Content-Disposition: form-data; name="previewFingerprint"\\r\\n\\r\\n${fingerprint}$`, 'u'))
+
+    answer = () => HttpResponse.json(importApplied.manaBoxCsv)
+    expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
     answer = () => problem(409, { type: 'urn:grimoire:problem:collection-import-stale' })
-    expect(await applyCollectionImport(request)).toMatchObject({ ok: false, problem: { kind: 'collection-import-stale' } })
+    expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'collection-import-stale' } })
     const incomplete = { ...importPreview, complete: false }
     answer = () => problem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', preview: incomplete })
-    expect(await applyCollectionImport(request)).toMatchObject({
+    expect(await apply()).toMatchObject({
       ok: false,
       problem: { kind: 'collection-import-incomplete', preview: incomplete },
     })
     answer = () => problem(422, { type: 'urn:grimoire:problem:collection-import-incomplete' })
-    expect(await applyCollectionImport(request)).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
   })
 })

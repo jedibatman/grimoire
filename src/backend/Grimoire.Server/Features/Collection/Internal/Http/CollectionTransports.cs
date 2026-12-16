@@ -39,7 +39,7 @@ internal static class CollectionFailureText
     /// <summary>The browser's field message for a body without a <c>card</c> object.</summary>
     public const string InvalidCardMessage = "is invalid";
 
-    public const string ImportStaleTitle = "The catalog or the file changed since the preview. Preview the file again.";
+    public const string ImportStaleTitle = "The preview is out of date. Preview the file again.";
     public const string ImportIncompleteTitle = "The collection import is incomplete.";
     public const string InvalidImportTitle = "The collection import request is invalid.";
     public const string PayloadTooLargeTitle = "The request body is too large.";
@@ -47,10 +47,9 @@ internal static class CollectionFailureText
     /// <summary>The import field message for a missing, null, or whitespace-only member.</summary>
     public const string Blank = "can't be blank";
 
-    /// <summary>The import field message for a body that is not a JSON object.</summary>
-    public const string BodyNotObject = "must be a JSON object";
+    /// <summary>The import field message for a member that names no valid value.</summary>
+    public const string InvalidMember = "is invalid";
 
-    public const string NoFile = "Choose a ManaBox CSV export file.";
     public const string TooManyFiles = "Upload one file at a time.";
 }
 

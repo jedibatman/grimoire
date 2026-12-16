@@ -15,8 +15,8 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
     [
         "/app-api/collection/cards",
         "/app-api/collection/cards/{id}",
-        "/app-api/collection/import/apply",
-        "/app-api/collection/import/preview",
+        "/app-api/collection/import/{format}/apply",
+        "/app-api/collection/import/{format}/preview",
         "/app-api/collection/owned-counts",
         "/app-api/collection/undo-add",
     ];
@@ -44,17 +44,17 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         ("delete /app-api/collection/cards/{id} 404", ["urn:grimoire:problem:collection-card-not-found"]),
         ("delete /app-api/collection/cards/{id} 409", ["urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"]),
         ("delete /app-api/collection/cards/{id} 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
-        ("post /app-api/collection/import/preview 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
-        ("post /app-api/collection/import/preview 401", ["urn:grimoire:problem:unauthenticated"]),
-        ("post /app-api/collection/import/preview 409", ["urn:grimoire:problem:principal-changed"]),
-        ("post /app-api/collection/import/preview 413", ["urn:grimoire:problem:payload-too-large"]),
-        ("post /app-api/collection/import/preview 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
-        ("post /app-api/collection/import/apply 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
-        ("post /app-api/collection/import/apply 401", ["urn:grimoire:problem:unauthenticated"]),
-        ("post /app-api/collection/import/apply 409", ["urn:grimoire:problem:collection-import-stale", "urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"]),
-        ("post /app-api/collection/import/apply 413", ["urn:grimoire:problem:payload-too-large"]),
-        ("post /app-api/collection/import/apply 422", ["urn:grimoire:problem:collection-import-incomplete"]),
-        ("post /app-api/collection/import/apply 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("post /app-api/collection/import/{format}/preview 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
+        ("post /app-api/collection/import/{format}/preview 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("post /app-api/collection/import/{format}/preview 409", ["urn:grimoire:problem:principal-changed"]),
+        ("post /app-api/collection/import/{format}/preview 413", ["urn:grimoire:problem:payload-too-large"]),
+        ("post /app-api/collection/import/{format}/preview 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
+        ("post /app-api/collection/import/{format}/apply 400", ["urn:grimoire:problem:validation", "urn:grimoire:problem:antiforgery"]),
+        ("post /app-api/collection/import/{format}/apply 401", ["urn:grimoire:problem:unauthenticated"]),
+        ("post /app-api/collection/import/{format}/apply 409", ["urn:grimoire:problem:collection-import-stale", "urn:grimoire:problem:collection-conflict", "urn:grimoire:problem:principal-changed"]),
+        ("post /app-api/collection/import/{format}/apply 413", ["urn:grimoire:problem:payload-too-large"]),
+        ("post /app-api/collection/import/{format}/apply 422", ["urn:grimoire:problem:collection-import-incomplete"]),
+        ("post /app-api/collection/import/{format}/apply 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
         ("get /app-api/collection/owned-counts 400", ["urn:grimoire:problem:validation"]),
         ("get /app-api/collection/owned-counts 401", ["urn:grimoire:problem:unauthenticated"]),
         ("get /app-api/collection/owned-counts 503", ["urn:grimoire:problem:collection-unavailable", "urn:grimoire:problem:identity-unavailable"]),
@@ -79,6 +79,18 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     Answers(path, method, operation, "CollectionBrowserCreateResponse", "201"),
                 ("/app-api/collection/undo-add", "post") =>
                     Takes(path, method, operation, "CollectionUndoAddRequest").Concat(Answers(path, method, operation, "CollectionUndoAddResponse")),
+                ("/app-api/collection/import/{format}/preview", "post") =>
+                    [
+                        .. FormatParameter(path, method, operation, ["manabox-csv"]),
+                        .. TakesMultipart(path, method, operation, ["file", "mode"]),
+                        .. Answers(path, method, operation, "CollectionImportPreviewResponse")
+                    ],
+                ("/app-api/collection/import/{format}/apply", "post") =>
+                    [
+                        .. FormatParameter(path, method, operation, ["manabox-csv"]),
+                        .. TakesMultipart(path, method, operation, ["file", "mode", "previewFingerprint"]),
+                        .. Answers(path, method, operation, "CollectionImportApplyResponse")
+                    ],
                 _ => []
             },
         ];
@@ -99,6 +111,41 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
             declared.Any(static parameter => parameter is not { In: "query", Type: "string" }))
         {
             yield return $"{method} {path} declares the parameters [{string.Join(", ", declared.Select(static parameter => $"{parameter.In} {parameter.Name} {parameter.Type} required={parameter.Required}"))}].";
+        }
+    }
+
+    /// <summary>The operation's only parameter is the required <c>format</c> path segment, a string enum of exactly <paramref name="formats"/>.</summary>
+    private static IEnumerable<string> FormatParameter(string path, string method, JsonElement operation, string[] formats)
+    {
+        var parameters = operation.TryGetProperty("parameters", out var declared) ? declared.EnumerateArray().ToArray() : [];
+        var schema = parameters.Length == 1 ? parameters[0].GetProperty("schema") : default;
+        if (parameters.Length != 1 ||
+            parameters[0].GetProperty("name").GetString() != "format" ||
+            parameters[0].GetProperty("in").GetString() != "path" ||
+            !parameters[0].TryGetProperty("required", out var required) || !required.GetBoolean() ||
+            !schema.TryGetProperty("type", out var type) || type.GetString() != "string" ||
+            !schema.TryGetProperty("enum", out var values) ||
+            !values.EnumerateArray().Select(static value => value.GetString()).SequenceEqual(formats))
+        {
+            yield return $"{method} {path} does not declare the format path parameter as an enum of [{string.Join(", ", formats)}].";
+        }
+    }
+
+    /// <summary>The required request body is <c>multipart/form-data</c> whose required members are exactly <paramref name="members"/>.</summary>
+    private static IEnumerable<string> TakesMultipart(string path, string method, JsonElement operation, string[] members)
+    {
+        var body = operation.GetProperty("requestBody");
+        var content = body.GetProperty("content");
+        var schema = content.TryGetProperty("multipart/form-data", out var multipart) ? multipart.GetProperty("schema") : default;
+        if (!body.TryGetProperty("required", out var required) || !required.GetBoolean() ||
+            content.EnumerateObject().Count() != 1 ||
+            schema.ValueKind != JsonValueKind.Object ||
+            !schema.GetProperty("required").EnumerateArray().Select(static member => member.GetString()).Order(StringComparer.Ordinal)
+                .SequenceEqual(members.Order(StringComparer.Ordinal)) ||
+            !schema.GetProperty("properties").EnumerateObject().Select(static member => member.Name).Order(StringComparer.Ordinal)
+                .SequenceEqual(members.Order(StringComparer.Ordinal)))
+        {
+            yield return $"{method} {path} does not take a required multipart body of [{string.Join(", ", members)}].";
         }
     }
 

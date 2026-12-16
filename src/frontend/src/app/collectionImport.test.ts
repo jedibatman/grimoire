@@ -2,10 +2,10 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
-import type { CollectionImportPreview, CollectionImportRow } from '@/api'
+import type { CollectionImportPreview, CollectionImportRow, CollectionManaBoxCsvPreview } from '@/api'
 
 import { notices } from '@/shared/notices'
 import { hasUnsavedWork } from '@/shared/unsavedWork'
@@ -15,8 +15,8 @@ import { collectionCard, listResponse } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
 
-const previewUrl = '/app-api/collection/import/preview'
-const applyUrl = '/app-api/collection/import/apply'
+const previewUrl = '/app-api/collection/import/manabox-csv/preview'
+const applyUrl = '/app-api/collection/import/manabox-csv/apply'
 const traceId = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
 const sourceText = 'Name,Set code,Collector number,Foil,Quantity,Scryfall ID\nLightning Bolt,STA,105,foil,2,b14fae63\n'
 const fingerprint = 'f'.repeat(64)
@@ -36,13 +36,24 @@ function row(overrides: Partial<CollectionImportRow> = {}): CollectionImportRow 
   }
 }
 
-/** A complete preview of one importable row and one skipped row. */
-function preview(overrides: Partial<CollectionImportPreview> = {}): CollectionImportPreview {
+/** The parts of a preview a test changes: its completeness and its `manaBoxCsv` section. */
+type PreviewParts = Partial<Pick<CollectionImportPreview, 'complete'> & CollectionManaBoxCsvPreview>
+
+/** A complete ManaBox CSV preview envelope of one importable row and one skipped row. */
+function preview({ complete = true, ...section }: PreviewParts = {}): CollectionImportPreview {
   return {
-    sourceText,
-    sourceHash: 'a'.repeat(64),
+    format: 'manabox-csv',
+    mode: 'add',
+    complete,
     previewFingerprint: fingerprint,
-    complete: true,
+    sourceHash: 'a'.repeat(64),
+    manaBoxCsv: manaBoxCsv(section),
+    grimoireBackup: null,
+  }
+}
+
+function manaBoxCsv(overrides: Partial<CollectionManaBoxCsvPreview>): CollectionManaBoxCsvPreview {
+  return {
     totals: { rowsRead: 2, importableRows: 1, skippedRows: 1, copiesToAdd: 2, importGroups: 1 },
     rows: [
       row(),
@@ -69,8 +80,23 @@ function preview(overrides: Partial<CollectionImportPreview> = {}): CollectionIm
   }
 }
 
+/**
+ * The parts of a multipart body by name: a file part as its file name, any other as its value.
+ * The test runtime's multipart encoder cannot read jsdom's File, so neither a file's bytes nor its
+ * name are compared here; the save test checks the File appended instead.
+ */
+function multipartFields(body: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const part of body.split(/--[-\w]+/u)) {
+    const match = /name="([^"]+)"(?:; filename="([^"]*)")?\r\n(?:[^\r]+\r\n)*\r\n([\s\S]*)\r\n$/u.exec(part)
+    if (match?.[1] !== undefined) {
+      fields[match[1]] = match[2] ?? match[3] ?? ''
+    }
+  }
+  return fields
+}
+
 const refusedPreview = preview({
-  sourceText: 'Name,Set code\n',
   complete: false,
   totals: { rowsRead: 0, importableRows: 0, skippedRows: 0, copiesToAdd: 0, importGroups: 0 },
   rows: [],
@@ -86,8 +112,13 @@ const refusedPreview = preview({
 })
 
 let previewAnswer: () => Response = () => HttpResponse.json(preview())
-let applyAnswer: () => Response = () => HttpResponse.json({ copiesAdded: 2, groupsTouched: 1, rowsSkipped: 1 })
-let applied: unknown[] = []
+const appliedEnvelope = {
+  format: 'manabox-csv',
+  manaBoxCsv: { copiesAdded: 2, groupsTouched: 1, rowsSkipped: 1 },
+  grimoireBackup: null,
+}
+let applyAnswer: () => Response = () => HttpResponse.json(appliedEnvelope)
+let applied: Record<string, string>[] = []
 let previews = 0
 
 function problem(status: number, body: Record<string, unknown>) {
@@ -116,7 +147,7 @@ const server = setupServer(
     return previewAnswer()
   }),
   http.post(applyUrl, async ({ request }) => {
-    applied.push(await request.json())
+    applied.push(multipartFields(await request.text()))
     return applyAnswer()
   }),
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
@@ -132,7 +163,7 @@ beforeAll(() => {
 })
 beforeEach(() => {
   previewAnswer = () => HttpResponse.json(preview())
-  applyAnswer = () => HttpResponse.json({ copiesAdded: 2, groupsTouched: 1, rowsSkipped: 1 })
+  applyAnswer = () => HttpResponse.json(appliedEnvelope)
   applied = []
   previews = 0
 })
@@ -140,6 +171,7 @@ afterEach(() => {
   cleanup()
   histories.splice(0).forEach((history) => history.destroy())
   server.resetHandlers()
+  vi.restoreAllMocks()
 })
 afterAll(() => server.close())
 
@@ -186,7 +218,8 @@ describe('collection import', () => {
     expect(screen.getByText(/Nothing is saved until you select Save\./u)).toBeTruthy()
     expect(fileInput().getAttribute('accept')).toBe('.csv')
 
-    await choose(csv())
+    const chosen = csv()
+    await choose(chosen)
     const heading = await screen.findByRole('heading', { level: 2, name: 'Import Preview Ready' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(announcement()).toBe('Preview ready: 2 copies to add. Nothing has been saved.')
@@ -219,9 +252,12 @@ describe('collection import', () => {
     ])
     expect(within(result).queryByRole('navigation', { name: 'Preview pages' })).toBeNull()
 
+    const appended = vi.spyOn(FormData.prototype, 'append')
     await fireEvent.click(within(result).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
-    expect(applied).toEqual([{ sourceText, previewFingerprint: fingerprint }])
+    // Save sends the held file again, with the mode and the preview's fingerprint.
+    expect(appended.mock.calls.filter(([name]) => name === 'file').map(([, value]) => value)).toEqual([chosen])
+    expect(applied).toEqual([{ file: expect.any(String), mode: 'add', previewFingerprint: fingerprint }])
     expect(announcement()).toBe('Imported 2 copies into 1 group and skipped 1 row.')
     // The list the save lands on shows the outcome as a success notice with no link.
     const saved = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(

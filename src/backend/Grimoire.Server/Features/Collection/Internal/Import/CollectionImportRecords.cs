@@ -58,12 +58,10 @@ internal sealed record CollectionImportTotals(
     int ImportGroups);
 
 /// <summary>
-/// A complete or incomplete import preview. <paramref name="SourceText"/> is the
-/// newline-normalized text, null when the upload is not valid UTF-8; <paramref name="SourceHash"/>
-/// is the lowercase SHA-256 hex of the newline-normalized bytes.
+/// A complete or incomplete import preview. <paramref name="SourceHash"/> is the lowercase
+/// SHA-256 hex of the newline-normalized bytes.
 /// </summary>
 internal sealed record CollectionImportPreview(
-    string? SourceText,
     string SourceHash,
     IReadOnlyList<CollectionImportRow> Rows,
     IReadOnlyList<CollectionImportIssue> Issues,

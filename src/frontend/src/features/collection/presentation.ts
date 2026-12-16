@@ -3,8 +3,8 @@ import type {
   CollectionCondition,
   CollectionFinish,
   CollectionGame,
-  CollectionImportApplyResult,
   CollectionImportIssue,
+  CollectionManaBoxCsvApplied,
   CollectionPricing,
   CollectionStats,
 } from '@/api'
@@ -216,7 +216,7 @@ export function importSkipNotice(skipped: number): string {
 }
 
 /** "Imported 5 copies into 2 groups and skipped 1 row." */
-export function importedMessage(result: CollectionImportApplyResult): string {
+export function importedMessage(result: CollectionManaBoxCsvApplied): string {
   const groups = `${String(result.groupsTouched)} ${result.groupsTouched === 1 ? 'group' : 'groups'}`
   const skipped = result.rowsSkipped > 0 ? ` and skipped ${rows(result.rowsSkipped)}` : ''
   return `Imported ${copyCount(result.copiesAdded)} into ${groups}${skipped}.`

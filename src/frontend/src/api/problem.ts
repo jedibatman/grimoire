@@ -1,12 +1,17 @@
+import {
+  classifyCollectionWriteProblem,
+  collectionProblemTypes,
+  isCollectionState,
+  type CollectionProblem,
+} from './collectionProblem'
 import type { components } from './generated/schema'
+
+export type { CollectionImportIncompletePreview, CollectionState } from './collectionProblem'
 
 export type CatalogState = components['schemas']['CatalogUnavailableStateToken']
 
 /** Why rules support cannot be read: the support manifest's state, or a failed format snapshot build. */
 export type RulesSupportUnavailableReason = components['schemas']['CatalogRulesSupportUnavailableReason']
-
-/** Why the collection is unavailable: its shape row is missing, or names another version. */
-export type CollectionState = 'absent' | 'incompatible'
 
 /** Why the deck feature is unavailable: its shape row is missing, or names another version. */
 export type DecksState = components['schemas']['DecksUnavailableStateToken']
@@ -25,7 +30,7 @@ export type PlaytestState = 'absent' | 'incompatible'
 export type GlossaryRulesState = components['schemas']['GlossaryRulesStateToken']
 
 /** `T` with every member and array read-only at every depth, so a `readonly()` session ref still fits. */
-type Immutable<T> = T extends readonly (infer U)[]
+export type Immutable<T> = T extends readonly (infer U)[]
   ? readonly Immutable<U>[]
   : T extends object
     ? { readonly [K in keyof T]: Immutable<T[K]> }
@@ -34,16 +39,13 @@ type Immutable<T> = T extends readonly (infer U)[]
 /** The preview a `deck-import-incomplete` Problem carries, as the import preview answers it. */
 export type DeckImportIncompletePreview = Immutable<components['schemas']['DeckImportPreviewResponse']>
 
-/** The preview a `collection-import-incomplete` Problem carries, as the import preview answers it. */
-export type CollectionImportIncompletePreview = Immutable<components['schemas']['CollectionImportPreviewResponse']>
-
 /** The readiness report a `playtest-not-ready` Problem carries, as the readiness route answers it. */
 export type PlaytestNotReadyReadiness = Immutable<components['schemas']['PlaytestReadinessResponse']>
 
 /** The current session a `playtest-state-conflict` Problem carries, as the session route answers it. */
 export type PlaytestConflictSession = Immutable<components['schemas']['PlaytestSessionResponse']>
 
-interface ProblemBase {
+export interface ProblemBase {
   /** HTTP status, or `null` when no HTTP response was received. */
   status: number | null
   title: string | null
@@ -66,14 +68,8 @@ export type ApiProblem =
    * edition with text is loaded; any state but `available` explains the miss.
    */
   | (ProblemBase & { kind: 'mechanic-not-found'; rulesState: GlossaryRulesState })
-  /** The collection cannot be used (`503`); `collectionState` says why. */
-  | (ProblemBase & { kind: 'collection-unavailable'; collectionState: CollectionState })
-  /** A collection write met a concurrent change and was not applied (`409`); it can be retried. */
-  | (ProblemBase & { kind: 'collection-conflict' })
-  /** A collection import apply found the file's preview changed since it was shown (`409`). */
-  | (ProblemBase & { kind: 'collection-import-stale' })
-  /** The rebuilt collection import preview is incomplete (`422`); `preview` says why. */
-  | (ProblemBase & { kind: 'collection-import-incomplete'; preview: CollectionImportIncompletePreview })
+  /** The collection Problem kinds, in `collectionProblem.ts`. */
+  | CollectionProblem
   /** The deck feature cannot be used (`503`); `decksState` says why. */
   | (ProblemBase & { kind: 'decks-unavailable'; decksState: DecksState })
   /** Analytics cannot be used (`503`); `analyticsState` says why. */
@@ -139,11 +135,7 @@ export const problemTypes = {
   rulesSupportUnavailable: 'urn:grimoire:problem:rules-support-unavailable',
   formatNotFound: 'urn:grimoire:problem:catalog-format-not-found',
   mechanicNotFound: 'urn:grimoire:problem:mechanic-not-found',
-  collectionUnavailable: 'urn:grimoire:problem:collection-unavailable',
-  collectionConflict: 'urn:grimoire:problem:collection-conflict',
-  collectionCardNotFound: 'urn:grimoire:problem:collection-card-not-found',
-  collectionImportStale: 'urn:grimoire:problem:collection-import-stale',
-  collectionImportIncomplete: 'urn:grimoire:problem:collection-import-incomplete',
+  ...collectionProblemTypes,
   reauthenticationRequired: 'urn:grimoire:problem:reauthentication-required',
   rateLimited: 'urn:grimoire:problem:rate-limited',
   identityUnavailable: 'urn:grimoire:problem:identity-unavailable',
@@ -201,15 +193,6 @@ function isRulesSupportReason(value: string | null): value is RulesSupportUnavai
   return value !== null && Object.hasOwn(rulesSupportReasons, value)
 }
 
-const collectionStates: Readonly<Record<CollectionState, true>> = {
-  absent: true,
-  incompatible: true,
-}
-
-function isCollectionState(value: string | null): value is CollectionState {
-  return value !== null && Object.hasOwn(collectionStates, value)
-}
-
 const decksStates: Readonly<Record<DecksState, true>> = {
   absent: true,
   incompatible: true,
@@ -263,18 +246,6 @@ function isIncompletePreview(value: unknown): value is DeckImportIncompletePrevi
     isRecord(value['mutationSummary']) &&
     typeof value['complete'] === 'boolean' &&
     typeof value['mode'] === 'string'
-  )
-}
-
-/** Enough of a collection import preview to render it: its totals, rows, issues, and completeness. */
-function isCollectionImportPreview(value: unknown): value is CollectionImportIncompletePreview {
-  return (
-    isRecord(value) &&
-    typeof value['complete'] === 'boolean' &&
-    typeof value['previewFingerprint'] === 'string' &&
-    isRecord(value['totals']) &&
-    Array.isArray(value['rows']) &&
-    Array.isArray(value['issues'])
   )
 }
 
@@ -457,18 +428,9 @@ export function classifyProblem(status: number, payload: unknown, headers?: Head
     return { ...base, kind: 'analytics-unavailable', analyticsState }
   }
   // Only the typed Problems: a bare 409 has no agreed meaning, so it stays unexpected.
-  if (type === problemTypes.collectionConflict) {
-    return { ...base, kind: 'collection-conflict' }
-  }
-  if (type === problemTypes.collectionImportStale) {
-    return { ...base, kind: 'collection-import-stale' }
-  }
-  // Like the deck import: an incomplete Problem without a readable preview is unexpected.
-  if (type === problemTypes.collectionImportIncomplete) {
-    const preview = body['preview']
-    return isCollectionImportPreview(preview)
-      ? { ...base, kind: 'collection-import-incomplete', preview }
-      : { ...base, kind: 'unexpected' }
+  const collection = classifyCollectionWriteProblem(type, body, base)
+  if (collection !== null) {
+    return collection
   }
   if (type === problemTypes.deckConflict) {
     return { ...base, kind: 'deck-conflict' }

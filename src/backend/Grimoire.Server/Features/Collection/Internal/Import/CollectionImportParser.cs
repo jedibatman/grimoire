@@ -59,31 +59,6 @@ internal static class CollectionImportParser
         return Read(sourceText, sourceHash);
     }
 
-    /// <summary>
-    /// Parses source text an apply sent back, by its strict UTF-8 bytes. Text that cannot be
-    /// encoded (a lone surrogate) is treated as bytes that are not UTF-8.
-    /// </summary>
-    public static CollectionImportParse Parse(string sourceText)
-    {
-        ArgumentNullException.ThrowIfNull(sourceText);
-        byte[] bytes;
-        try
-        {
-            bytes = StrictUtf8.GetBytes(sourceText);
-        }
-        catch (EncoderFallbackException)
-        {
-            bytes = Encoding.UTF8.GetBytes(sourceText);
-            var hash = Convert.ToHexStringLower(SHA256.HashData(NormalizeNewlines(bytes).Span));
-            return Failure(
-                null,
-                hash,
-                bytes.Length > MaximumFileBytes ? CollectionImportIssues.FileTooLarge : CollectionImportIssues.InvalidEncoding);
-        }
-
-        return Parse(bytes);
-    }
-
     private static CollectionImportParse Read(string sourceText, string sourceHash)
     {
         var reader = new CollectionCsvReader(sourceText);

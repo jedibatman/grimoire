@@ -3435,18 +3435,51 @@
         }
       }
     },
-    "/app-api/collection/import/apply": {
+    "/app-api/collection/import/{format}/apply": {
       "post": {
         "tags": [
           "Collection"
         ],
-        "summary": "Add a held preview's copies after rebuilding and verifying it",
+        "summary": "Apply a re-uploaded file after rebuilding and verifying its preview",
         "operationId": "ApplyCollectionImport",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "manabox-csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/CollectionImportApplyRequestBody"
+                "required": [
+                  "file",
+                  "mode",
+                  "previewFingerprint"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "One file of the format named by the path; its raw bytes are read.",
+                    "format": "binary"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "One of the format's import modes: add for manabox-csv."
+                  },
+                  "previewFingerprint": {
+                    "type": "string",
+                    "description": "The preview's fingerprint: 64 lowercase hex characters."
+                  }
+                }
               }
             }
           },
@@ -3548,26 +3581,44 @@
         }
       }
     },
-    "/app-api/collection/import/preview": {
+    "/app-api/collection/import/{format}/preview": {
       "post": {
         "tags": [
           "Collection"
         ],
-        "summary": "Preview one ManaBox CSV export without changing the collection",
+        "summary": "Preview one file of a registered format without changing the collection",
         "operationId": "PreviewCollectionImport",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "manabox-csv"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
               "schema": {
                 "required": [
-                  "file"
+                  "file",
+                  "mode"
                 ],
                 "type": "object",
                 "properties": {
                   "file": {
                     "type": "string",
-                    "description": "One ManaBox CSV export of at most 2 MiB; its raw bytes are parsed.",
+                    "description": "One file of the format named by the path; its raw bytes are read.",
                     "format": "binary"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "One of the format's import modes: add for manabox-csv."
                   }
                 }
               }
@@ -11105,41 +11156,28 @@
         ],
         "type": "string"
       },
-      "CollectionImportApplyRequestBody": {
-        "required": [
-          "sourceText",
-          "previewFingerprint"
-        ],
-        "type": "object",
-        "properties": {
-          "sourceText": {
-            "type": "string"
-          },
-          "previewFingerprint": {
-            "type": "string"
-          }
-        }
-      },
       "CollectionImportApplyResponse": {
         "required": [
-          "copiesAdded",
-          "groupsTouched",
-          "rowsSkipped"
+          "format",
+          "manaBoxCsv",
+          "grimoireBackup"
         ],
         "type": "object",
         "properties": {
-          "copiesAdded": {
-            "type": "integer",
-            "format": "int32"
+          "format": {
+            "type": "string"
           },
-          "groupsTouched": {
-            "type": "integer",
-            "format": "int32"
+          "manaBoxCsv": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionManaBoxCsvAppliedResponse"
+              }
+            ]
           },
-          "rowsSkipped": {
-            "type": "integer",
-            "format": "int32"
-          }
+          "grimoireBackup": { }
         }
       },
       "CollectionImportIncompleteProblem": {
@@ -11217,46 +11255,42 @@
       },
       "CollectionImportPreviewResponse": {
         "required": [
-          "sourceText",
-          "sourceHash",
-          "previewFingerprint",
+          "format",
+          "mode",
           "complete",
-          "totals",
-          "rows",
-          "issues"
+          "previewFingerprint",
+          "sourceHash",
+          "manaBoxCsv",
+          "grimoireBackup"
         ],
         "type": "object",
         "properties": {
-          "sourceText": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "sourceHash": {
+          "format": {
             "type": "string"
           },
-          "previewFingerprint": {
+          "mode": {
             "type": "string"
           },
           "complete": {
             "type": "boolean"
           },
-          "totals": {
-            "$ref": "#/components/schemas/CollectionImportTotalsResponse"
+          "previewFingerprint": {
+            "type": "string"
           },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CollectionImportRowResponse"
-            }
+          "sourceHash": {
+            "type": "string"
           },
-          "issues": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CollectionImportIssueResponse"
-            }
-          }
+          "manaBoxCsv": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionManaBoxCsvPreviewResponse"
+              }
+            ]
+          },
+          "grimoireBackup": { }
         }
       },
       "CollectionImportPrintResponse": {
@@ -11399,6 +11433,53 @@
           },
           "pricing": {
             "$ref": "#/components/schemas/CollectionPricingRepresentation"
+          }
+        }
+      },
+      "CollectionManaBoxCsvAppliedResponse": {
+        "required": [
+          "copiesAdded",
+          "groupsTouched",
+          "rowsSkipped"
+        ],
+        "type": "object",
+        "properties": {
+          "copiesAdded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "groupsTouched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rowsSkipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionManaBoxCsvPreviewResponse": {
+        "required": [
+          "totals",
+          "rows",
+          "issues"
+        ],
+        "type": "object",
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/CollectionImportTotalsResponse"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionImportRowResponse"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionImportIssueResponse"
+            }
           }
         }
       },
