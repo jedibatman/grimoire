@@ -25,7 +25,7 @@ const templates = (probes) =>
       ([method, path]) =>
         `${method} ${path
           .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')
-          .replace(/^\/app-api\/collection\/import\/manabox-csv\//, '/app-api/collection/import/{format}/')
+          .replace(/^\/app-api\/collection\/import\/(?:manabox-csv|grimoire-backup)\//, '/app-api/collection/import/{format}/')
           .replace(/\/collection\/export\/grimoire-backup(?=\/|$)/, '/collection/export/{format}')}`,
     )
     .sort()
@@ -74,9 +74,10 @@ describe('collection stack checks', () => {
       templates(COLLECTION_PUBLIC_PROBES),
       [...documented(publicDocument, '/api/v1/cards'), ...documented(publicDocument, '/api/v1/collection')].sort(),
     )
-    assert.deepEqual(templates(COLLECTION_BROWSER_PROBES), documented(openApi('grimoire.json'), '/app-api/collection'))
+    // Each import operation is probed once per registered format.
+    assert.deepEqual([...new Set(templates(COLLECTION_BROWSER_PROBES))], documented(openApi('grimoire.json'), '/app-api/collection'))
     assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 7)
-    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 11)
+    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 13)
   })
 
   test('the export probes name the registered grimoire-backup format', () => {
@@ -88,11 +89,13 @@ describe('collection stack checks', () => {
     ])
   })
 
-  test('the import probes name the registered manabox-csv format', () => {
+  test('the import probes name both registered import formats', () => {
     const imports = COLLECTION_BROWSER_PROBES.filter(([, path]) => path.startsWith('/app-api/collection/import/'))
     assert.deepEqual(imports, [
       ['POST', '/app-api/collection/import/manabox-csv/preview'],
       ['POST', '/app-api/collection/import/manabox-csv/apply'],
+      ['POST', '/app-api/collection/import/grimoire-backup/preview'],
+      ['POST', '/app-api/collection/import/grimoire-backup/apply'],
     ])
   })
 

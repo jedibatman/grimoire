@@ -20,6 +20,8 @@ export const COLLECTION_BROWSER_PROBES = [
   ['GET', '/app-api/collection/export/grimoire-backup/summary'],
   ['POST', '/app-api/collection/import/manabox-csv/preview'],
   ['POST', '/app-api/collection/import/manabox-csv/apply'],
+  ['POST', '/app-api/collection/import/grimoire-backup/preview'],
+  ['POST', '/app-api/collection/import/grimoire-backup/apply'],
   ['GET', '/app-api/collection/owned-counts'],
   ['POST', '/app-api/collection/undo-add'],
 ]
