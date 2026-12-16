@@ -48,6 +48,12 @@ public sealed class TextCaseContractTests(ITestOutputHelper output)
             Assert.True(
                 invariant is "true" or "1",
                 $"The table is written in invariant globalization mode, as production runs: set {InvariantVariable}=true.");
+
+            // The variable must also have taken effect: every ICU host upper-cases U+017F to S,
+            // and invariant mode leaves it.
+            Assert.True(
+                Rune.ToUpperInvariant(new Rune(LongS)).Value == LongS,
+                "Invariant globalization mode is not in effect, so the host's ICU would write the table.");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, HostTable.Value.Serialize(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }

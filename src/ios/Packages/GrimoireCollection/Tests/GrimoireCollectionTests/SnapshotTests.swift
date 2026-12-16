@@ -232,6 +232,8 @@ import GrimoireData
         await #expect(throws: CopyRowError.self) { try await service.snapshot(CollectionQuery()) }
     }
 
+    // The fixture's addOverlay calls notifyChanges(in:) itself, as the WITHOUT ROWID overlay
+    // table needs; CatalogRefresherTests covers the refresher's own call.
     @Test(.timeLimit(.minutes(1))) func changesFireAfterACommitToCopiesAndToTheOverlay() async throws {
         var changes = service.changes().makeAsyncIterator()
         try await fixture.insert([makeCopy(copyID(1))])
