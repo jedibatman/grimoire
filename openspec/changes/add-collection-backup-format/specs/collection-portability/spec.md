@@ -478,3 +478,34 @@ The header SHALL be exactly `Name,Set code,Set name,Collector number,Foil,Rarity
 
 - **WHEN** the same owner asks for the `grimoire-backup` summary
 - **THEN** it answers 120 copies, 120 included, and nothing left out
+
+### Requirement: Collection Changes During A Running Export
+
+An export SHALL hold the owner's collection as of its snapshot, and a change the owner makes while an export of their collection runs SHALL be saved at once, never blocked or delayed by the export, and SHALL NOT appear in that export's file when its commit is not in the export's snapshot. The web SHALL count an owner's export as running from before the export's read transaction begins until its stream has ended, whether the file was written whole, the response was aborted, or the export failed before its headers; every export through `/api/v1/collection/export/{format}` or `/app-api/collection/export/{format}` SHALL count, and the summary route SHALL NOT.
+
+A success answer of `POST /app-api/collection/cards` (`201`), `PATCH /app-api/collection/cards/{id}` (`200`), `DELETE /app-api/collection/cards/{id}` (`204`), `POST /app-api/collection/undo-add` (`200`, when it removed at least one copy), or `POST /app-api/collection/import/{format}/apply` (`200`, when the apply created, updated, deleted, or added at least one copy) SHALL carry the header `X-Grimoire-Collection-Export-Running` with the value `true` when an export of the same owner is running as the answer is built, after the change committed. No other answer SHALL carry it: not any `/api/v1` answer, any refusal or failure, any read, an import preview, an undo that removed no copy, or an apply that changed nothing. The application OpenAPI document SHALL declare the header, not required, on exactly those five success responses, and the public document SHALL NOT declare it.
+
+#### Scenario: Save a change while a backup downloads
+
+- **WHEN** an owner's backup export has begun streaming and the owner deletes a group through `DELETE /app-api/collection/cards/{id}` before the export ends
+- **THEN** the delete answers `204` without waiting for the export, carries `X-Grimoire-Collection-Export-Running: true`, and the exported file still holds the deleted copies
+
+#### Scenario: No export running
+
+- **WHEN** an owner with no running export, while another owner's export runs, adds a copy through `POST /app-api/collection/cards`
+- **THEN** the answer is `201` with no `X-Grimoire-Collection-Export-Running` header
+
+#### Scenario: Import during an export
+
+- **WHEN** an owner applies a Grimoire backup merge that creates a copy while an export of their collection runs
+- **THEN** the apply answers `200` with `X-Grimoire-Collection-Export-Running: true`, and the same apply with nothing to write answers `200` without it
+
+#### Scenario: A script's change is not told
+
+- **WHEN** a bearer client changes a card through `/api/v1/cards` while an export of the same owner runs
+- **THEN** the answer carries no `X-Grimoire-Collection-Export-Running` header
+
+#### Scenario: The export ended
+
+- **WHEN** an owner's export has written its last bytes, or was aborted, and the owner then edits a group
+- **THEN** the edit's answer carries no `X-Grimoire-Collection-Export-Running` header
