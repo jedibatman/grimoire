@@ -131,20 +131,24 @@ public final class CatalogStore: Sendable {
         }
     }
 
+    /// A set code as the catalog stores it: lower-cased by the web's table (`TextCase.lower`),
+    /// never the system's case data.
+    static func setCodeKey(_ code: String) -> String { TextCase.lower(code) }
+
     /// The prints with this set code, in any case, and exactly this collector number, by id.
     public func catalogPrints(setCode: String, collectorNumber: String) async throws -> [CatalogPrint] {
         try await queue.read { db in
             try Row.fetchAll(
                 db,
                 sql: "\(Self.printSelect) WHERE p.set_code = ? AND p.collector_number = ? ORDER BY p.id",
-                arguments: [setCode.lowercased(), collectorNumber]
+                arguments: [Self.setCodeKey(setCode), collectorNumber]
             ).map(Self.printRecord)
         }
     }
 
     public func set(code: String) async throws -> CatalogSet? {
         try await queue.read { db in
-            try Row.fetchOne(db, sql: "SELECT * FROM sets WHERE code = ?", arguments: [code.lowercased()]).map { row in
+            try Row.fetchOne(db, sql: "SELECT * FROM sets WHERE code = ?", arguments: [Self.setCodeKey(code)]).map { row in
                 CatalogSet(
                     code: row["code"], name: row["name"], setType: row["set_type"], releasedAt: row["released_at"],
                     parentSetCode: row["parent_set_code"], cardCount: row["card_count"], digital: row["digital"],

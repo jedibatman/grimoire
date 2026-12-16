@@ -109,7 +109,7 @@ In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts th
 
 ### No Network In Tests
 
-Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures, and every UI test, `LaunchTests.swift` included, launches under the switch above. Nothing in `src/ios` uses `URLSession.shared`. The app that hosts `GrimoireTests` runs without it and opens the simulator's own stores, but a Debug build that finds `XCTestConfigurationFilePath` in its environment gives it the same offline transport and a network that reads as unavailable, so it sends nothing even when that simulator's collection holds cards. A Release build has neither branch.
+Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures. In `GrimoireTests`, `Fixture.appModel(...)` builds each `AppModel` with a stub transport that fails the test on any request, a network that reads as unavailable, and a scratch image folder, unless the test passes its own transport or network. Every UI test, `LaunchTests.swift` included, launches under the switch above. Nothing in `src/ios` uses `URLSession.shared`. The app that hosts `GrimoireTests` runs without it and opens the simulator's own stores, but a Debug build that finds `XCTestConfigurationFilePath` in its environment gives it the same offline transport and a network that reads as unavailable, so it sends nothing even when that simulator's collection holds cards. A Release build has neither branch.
 
 ### What Validate And CI Run
 
@@ -162,11 +162,11 @@ The app's colours and spacing constants are generated from the web's `src/fronte
 
 ## The Shared Case Table
 
-The app changes the letter case of collection names, searches, and set codes exactly as the web's `TextCaseMapping` does, whatever Unicode version the phone ships. Three files form the chain:
+The app changes letter case exactly as the web does, whatever Unicode version the phone ships: collection names in the Name and Highest Value orders and set codes as the web's `TextCaseMapping` does, and the collection search as the web's `ToLowerInvariant` does, through the table's simple mappings. Three files form the chain:
 
 1. `src/contracts/text/case-v1.json`: every Unicode scalar whose full or simple lower or upper case mapping differs from itself, with the full mapping from `TextCaseMapping.Downcase` or `Upcase` and the simple one from `Rune.ToLowerInvariant` or `ToUpperInvariant`. `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs` writes it and checks it.
 2. `src/ios/Packages/GrimoireData/Sources/GrimoireData/Text/TextCaseTables.generated.swift`, which `node scripts/ios/text-tables.mjs` writes from the JSON. With `--check` it writes nothing and exits 1 when the committed file differs, and 2 when the JSON is not `grimoire-text-case` version 1; `scripts/ios/text-tables.test.mjs` runs that check in `pnpm test:scripts`, so CI holds the chain with no Xcode.
-3. `TextCase` in `GrimoireData`, which maps text scalar by scalar from the generated tables; a scalar in no table maps to itself.
+3. `TextCase` in `GrimoireData`, which maps text scalar by scalar from the generated tables; a scalar in no table maps to itself. `lower` and `upper` use the full mappings, and `lowerSimple` and `upperSimple` the simple ones.
 
 After a change to `TextCaseMapping` or a .NET SDK update, rewrite the table, regenerate the Swift file, review both diffs, and commit them:
 
@@ -183,7 +183,7 @@ Build first without the variable and run the writer with `--no-build`. If `dotne
 
 ## Catalog Refresh And Card Images
 
-When online, the app refreshes prices, finishes, and image links for the collection's printings at most once a day, for a card's printings when you open its detail, and for a group's printing when you open the group, from Scryfall's `/cards/collection`; [Architecture Overview](../architecture.md#iphone-app) has the limits and back-off. Settings shows the refresh status under the catalog facts, with Refresh Now. The section is missing when the catalog or the collection store could not be opened.
+When online, the app refreshes prices, finishes, and image links for the collection's printings at most once a day, for a card's printings when you open its detail, and for a group's printing when you open the group, from Scryfall's `/cards/collection`; [Architecture Overview](../architecture.md#iphone-app) has the limits and back-off. Settings shows the refresh status under the catalog facts, with Refresh Now, which turns on as soon as a collection printing is due, including one added since the last run. The section is missing when the catalog or the collection store could not be opened.
 
 | Status | Meaning |
 | --- | --- |
@@ -194,7 +194,7 @@ When online, the app refreshes prices, finishes, and image links for the collect
 | "Scryfall asked Grimoire to slow down. Will try again after {time}." | Scryfall answered `429` twice in a row. No refresh starts until then, including Refresh Now and opened cards |
 | "Couldn't refresh. Will try again after {time}." | Server errors, timeouts, or connection errors outlasted the retries, or Scryfall sent an unexpected answer. No refresh starts until then |
 
-A time that is not today reads "{date} at {time}". Each run that ends is also recorded in the Usage Log as a `refresh_done` event with its trigger, outcome, and counts. Card images download when viewed and stay in the app's `Caches` folder, at most 300 MB; Settings shows the cache's size, and Clear Image Cache deletes the images after asking.
+A time that is not today reads "{date} at {time}". Each run that ends is also recorded in the Usage Log as a `refresh_done` event with its trigger, outcome, and counts. Card images download when viewed, only from `https` links on `cards.scryfall.io`, and stay in the app's `Caches` folder, at most 300 MB; Settings shows the cache's size, and Clear Image Cache deletes the images after asking.
 
 ## Messages In The App
 

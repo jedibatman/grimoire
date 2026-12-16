@@ -234,4 +234,12 @@ struct CatalogSearchTests {
         ]))
         #expect(TextCase.lower(code) == "qx\u{A7CE}")
     }
+
+    @Test func theStoreLowerCasesSetCodesByTheWebsTable() async throws {
+        let fixture = try SearchFixture()
+        #expect("QX\u{A7CE}".lowercased() != "qx\u{A7CE}")              // the system's data differs here
+        #expect(try await fixture.catalog.set(code: "QX\u{A7CE}")?.name == "Invented Case Set")
+        #expect(CatalogStore.setCodeKey("QX\u{A7CE}") == TextCase.lower("QX\u{A7CE}"))
+        #expect(try await fixture.catalog.catalogPrints(setCode: "QXA", collectorNumber: "12").count == 1)
+    }
 }

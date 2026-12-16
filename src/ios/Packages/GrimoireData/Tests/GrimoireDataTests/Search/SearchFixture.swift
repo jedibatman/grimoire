@@ -72,6 +72,8 @@ struct SearchFixture {
         ("tkx", "Invented Tokens", "token", "2016-01-15"),
         ("mmx", "Invented Keepsakes", "memorabilia", nil),
         ("emx", "Invented Empty Set", "expansion", "2020-05-01"),
+        // No print. U+A7CE: the system's case data lower-cases it to U+A7CF, the web's table leaves it.
+        ("qx\u{A7CE}", "Invented Case Set", "expansion", "2021-01-01"),
     ]
 
     static let symbols: [(symbol: String, english: String)] = [

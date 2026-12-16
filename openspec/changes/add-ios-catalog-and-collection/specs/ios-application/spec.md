@@ -120,7 +120,7 @@ The phone SHALL group copies by the rule of `collection-management` "Per-Copy Pe
 
 #### Scenario: Sort by value
 - **WHEN** the reader sorts by Highest Value
-- **THEN** priced groups come first by estimated value, highest first, then unpriced groups, with ties in the Name order
+- **THEN** priced groups come first by estimated value, highest first, then unpriced groups, with ties ordered by the web's name-and-identity key: the lower-cased name, set code, collector number, finish, and condition, then notes, present before absent and lower-cased, with strings compared by UTF-8 bytes and a missing set code or collector number compared as empty
 
 #### Scenario: Sort by Recently Added
 - **WHEN** the reader adds a copy to an existing three-copy group and sorts by Recently Added
