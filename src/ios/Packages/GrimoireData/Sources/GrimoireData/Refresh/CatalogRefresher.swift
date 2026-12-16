@@ -77,6 +77,8 @@ public actor CatalogRefresher {
     private let sourceDate: Date?
 
     private var run: Run?
+    /// Counts the runs started, so a trigger whose due prints were read across a run's start reads them again.
+    private var runsStarted = 0
     private var backOff: (until: Date, rateLimited: Bool)?
     private var lastCompleted: (finishedAt: Date, updated: Int)?
     private var nextDue: Date?
@@ -183,12 +185,33 @@ public actor CatalogRefresher {
         }
         guard await checkNetwork() else { return }
         if trigger == .schedule, await network.isConstrained { return }
-        guard backgroundings == self.backgroundings, !isBackingOff else { return }
-        if run != nil {
-            join(due)
-            return
+        // A run that started and ended during those awaits may have stored some of `due`, so
+        // the due prints are read again, until no run has started while they were read.
+        var fresh = due
+        while true {
+            guard backgroundings == self.backgroundings, !isBackingOff else { return }
+            if run != nil {
+                join(fresh)
+                return
+            }
+            let started = runsStarted
+            guard let again = try? await dueState(among: printIDs).due else { return }
+            fresh = again
+            if started == runsStarted { break }
         }
-        start(trigger, pending: due, viewed: printIDs)
+        guard !fresh.isEmpty, backgroundings == self.backgroundings, !isBackingOff, run == nil else { return }
+        start(trigger, pending: fresh, viewed: printIDs)
+    }
+
+    /// Looks at the collection again, as a run's start and end do, so the status follows
+    /// copies added or deleted since: `nextDue` is set again (a never-refreshed status turns
+    /// idle once a collection print is known) and a changed status is published. It sends
+    /// nothing, and does nothing while a run is in progress or a back-off hour is under way.
+    public func lookAtCollection() async {
+        guard run == nil, !isBackingOff else { return }
+        guard let state = try? await collectionDueState(), run == nil, !isBackingOff else { return }
+        nextDue = state.nextDue
+        publishStatus()
     }
 
     // MARK: Status
@@ -265,11 +288,20 @@ public actor CatalogRefresher {
             publishStatus()
             return nil
         }
-        guard let state = try? await collectionDueState() else { return nil }
+        guard var state = try? await collectionDueState() else { return nil }
         nextDue = state.nextDue
         publishStatus()
         guard await checkNetwork() else { return nil }
         if trigger == .schedule, await network.isConstrained { return nil }
+        // A run that started and ended during those awaits may have stored some of the due
+        // prints, so they are read again, until no run has started while they were read.
+        while !state.due.isEmpty {
+            guard backgroundings == self.backgroundings, !runBlocks(trigger), !isBackingOff else { return nil }
+            let started = runsStarted
+            guard let again = try? await collectionDueState() else { return nil }
+            state = again
+            if started == runsStarted { break }
+        }
         guard !state.due.isEmpty, backgroundings == self.backgroundings, !runBlocks(trigger), !isBackingOff else { return nil }
         return start(trigger, pending: state.due, viewed: [])
     }
@@ -284,6 +316,7 @@ public actor CatalogRefresher {
 
     @discardableResult
     private func start(_ trigger: RefreshTrigger, pending: [UUID], viewed: Set<UUID>) -> Task<RefreshRunSummary, Never> {
+        runsStarted += 1
         run = Run(trigger: trigger, startedAt: now(), viewed: viewed, pending: pending, queued: Set(pending))
         let task = Task { await self.execute() }
         run?.task = task
@@ -368,11 +401,14 @@ public actor CatalogRefresher {
         } catch {
             return run?.stopReason ?? .failed
         }
+        // A view can join while the loop awaits, so the batch is taken from the run as it is
+        // after the last await, never from a copy made before it.
         while true {
             if let reason = run?.stopReason { return reason }
-            guard let current = run, !current.pending.isEmpty else { return .completed }
+            guard run?.pending.isEmpty == false else { return .completed }
             guard await checkNetwork() else { return .offline }
             if let reason = run?.stopReason { return reason }
+            guard let current = run, !current.pending.isEmpty else { return .completed }
             let batch = Array(current.pending.prefix(Self.batchSize))
             run?.pending.removeFirst(batch.count)
             run?.sent.formUnion(batch)

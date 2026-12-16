@@ -82,6 +82,29 @@ struct CatalogRefresherTests {
         }
     }
 
+    /// An available network, never constrained, whose `isAvailable` read number `heldRead`
+    /// (from 0) waits at `gate` until the test opens it.
+    final class HeldNetwork: NetworkStatus {
+        let gate = Gate()
+        private let heldRead: Int
+        private let reads = Mutex(0)
+
+        init(holdingRead heldRead: Int) { self.heldRead = heldRead }
+
+        var isAvailable: Bool {
+            get async {
+                let read = reads.withLock { count in
+                    defer { count += 1 }
+                    return count
+                }
+                if read == heldRead { await gate.wait() }
+                return true
+            }
+        }
+        var isConstrained: Bool { false }
+        func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+    }
+
     /// Answers each request through `reply` (the call's number from 0 and its ids), keeps every
     /// batch, and holds the calls the test names until it releases them.
     final class StubTransport: ScryfallTransport {
@@ -226,6 +249,20 @@ struct CatalogRefresherTests {
 
         func copies() async throws -> [[DatabaseValue]] {
             try await fixture.user.writer.read { try tableValues($0, "copies") }
+        }
+
+        /// Adds one near-mint nonfoil copy of `printID`; `number` keeps the copy ids apart.
+        func addCopy(of printID: UUID, number: Int) async throws {
+            try await fixture.user.writer.write { db in
+                try db.execute(
+                    sql: """
+                        INSERT INTO copies (id, game, name, set_code, collector_number, catalog_print_id, finish,
+                          condition, notes, inserted_at, updated_at)
+                        VALUES (?, 'mtg', 'Bulk Pebble', 'TST', 'added', ?, 'nonfoil', 'near_mint', NULL,
+                          '2026-12-03T09:00:00Z', '2026-12-03T09:00:00Z')
+                        """,
+                    arguments: [String(format: "7c1b2c3d-0000-4000-8000-2%011ld", number), printID.uuidString.lowercased()])
+            }
         }
 
         func addRun(trigger: String = "schedule", startedAt: String, finishedAt: String?, outcome: String?, updated: Int = 0) async throws {
@@ -388,6 +425,139 @@ struct CatalogRefresherTests {
         #expect(batches.map(\.count) == [75, 75, 3])
         #expect(Set(batches[1].prefix(4)) == viewed)
         #expect(Set(batches.flatMap { $0 }).count == 153)
+    }
+
+    @Test func aViewWhileTheRunReadsTheNetworkJoinsTheNextBatchAndNothingIsSentTwice() async throws {
+        let harness = try await Harness()
+        // Read 0 is the activation's and read 1 the first batch's; read 2, before the second batch, waits.
+        let network = HeldNetwork(holdingRead: 2)
+        let refresher = harness.makeRefresher(network: network)
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        try await Self.until { network.gate.waitingCount == 1 }
+
+        let viewed: Set<UUID> = [OverlayFixture.bulk[150], OverlayFixture.bulk[151], OverlayFixture.bulk[152]]
+        await refresher.refresh(printIDs: viewed, trigger: .view)
+        network.gate.open()
+        let summary = try #require(await runs.next())
+
+        let batches = harness.transport.batches
+        #expect(batches.map(\.count) == [75, 75, 3])
+        #expect(Set(batches[1].prefix(3)) == viewed)
+        let sent = harness.transport.sent
+        #expect(sent.count == Set(sent).count)
+        #expect(Set(sent) == Set(harness.collection).union(viewed))
+        #expect(summary.outcome == .completed && summary.requested == sent.count && summary.batches == 3)
+    }
+
+    @Test func aViewWhoseNetworkReadOutlastsARunSendsOnlyWhatIsStillDue() async throws {
+        let harness = try await Harness()
+        // Read 0, the view's, waits; the Refresh Now run's reads pass.
+        let network = HeldNetwork(holdingRead: 0)
+        let refresher = harness.makeRefresher(network: network)
+        let viewed = Set(harness.collection.prefix(3))
+        let view = Task { await refresher.refresh(printIDs: viewed, trigger: .view) }
+        try await Self.until { network.gate.waitingCount == 1 }
+
+        let manual = try #require(await refresher.refreshNow())
+        #expect(manual.requested == 150)
+        network.gate.open()
+        await view.value
+
+        #expect(!(await Self.isRunning(refresher)))
+        #expect(harness.transport.batches.count == 2)
+        #expect(try await harness.runRows().map(\.trigger) == ["manual"])
+    }
+
+    @Test func aRefreshNowWhoseNetworkReadOutlastsAViewRunSendsOnlyWhatIsStillDue() async throws {
+        let harness = try await Harness()
+        // Read 0, Refresh Now's, waits; the view run's reads pass.
+        let network = HeldNetwork(holdingRead: 0)
+        let refresher = harness.makeRefresher(network: network)
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        let manual = Task { await refresher.refreshNow() }
+        try await Self.until { network.gate.waitingCount == 1 }
+
+        let viewed = Set(harness.collection.prefix(3))
+        await refresher.refresh(printIDs: viewed, trigger: .view)
+        let viewRun = try #require(await runs.next())
+        #expect(viewRun.trigger == .view && viewRun.requested == 3)
+        network.gate.open()
+        let summary = try #require(await manual.value)
+
+        #expect(summary.trigger == .manual && summary.requested == 147)
+        #expect(harness.transport.batches.map(\.count) == [3, 75, 72])
+        let sent = harness.transport.sent
+        #expect(sent.count == Set(sent).count)
+        #expect(Set(sent) == Set(harness.collection))
+    }
+
+    // MARK: Looking at the collection
+
+    @Test func lookingAtTheCollectionAfterAnAddMakesTheNewPrintDueAndSendsNothing() async throws {
+        let harness = try await Harness(copies: 3)
+        let refresher = harness.makeRefresher()
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        let first = try #require(await runs.next())
+        let idle = RefreshStatus.idle(lastCompleted: first.finishedAt, updated: 3, nextDue: Clock.start.addingTimeInterval(Self.day))
+        #expect(await refresher.status == idle)
+
+        try await harness.addCopy(of: OverlayFixture.bulk[200], number: 1)
+        await refresher.lookAtCollection()
+
+        #expect(await refresher.status == .idle(lastCompleted: first.finishedAt, updated: 3, nextDue: Clock.start))
+        #expect(harness.transport.batches.count == 1)
+        #expect(try await harness.runRows().count == 1)
+    }
+
+    @Test func lookingAtANewCollectionTurnsNeverRefreshedIntoDueAndPublishesIt() async throws {
+        let harness = try await Harness(copies: 0)
+        let refresher = harness.makeRefresher()
+        let statuses = await refresher.statusUpdates()
+        let published = Locked<[RefreshStatus]>([])
+        let listener = Task { for await status in statuses { published.value.append(status) } }
+        await refresher.lookAtCollection()
+        #expect(await refresher.status == .neverRefreshed)
+
+        try await harness.addCopy(of: OverlayFixture.bulk[200], number: 1)
+        await refresher.lookAtCollection()
+
+        let due = RefreshStatus.idle(lastCompleted: nil, updated: 0, nextDue: Clock.start)
+        #expect(await refresher.status == due)
+        try await Self.until { published.value.last == due }
+        listener.cancel()
+        #expect(harness.transport.batches.isEmpty)
+        #expect(try await harness.runRows().isEmpty)
+    }
+
+    @Test func lookingAtTheCollectionDuringARunOrTheBackOffHourChangesNothing() async throws {
+        // During a run: the added print does not join it.
+        let harness = try await Harness(copies: 3)
+        harness.transport.hold(call: 0)
+        let refresher = harness.makeRefresher()
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        try await Self.until { harness.transport.heldCount == 1 }
+        try await harness.addCopy(of: OverlayFixture.bulk[200], number: 1)
+        await refresher.lookAtCollection()
+        #expect(await refresher.status == .running(done: 0, total: 3))
+        harness.transport.release()
+        _ = try #require(await runs.next())
+        #expect(harness.transport.batches.map(\.count) == [3])
+
+        // During the back-off hour: the new print's due time is not taken up.
+        let backingOff = try await Harness(copies: 0)
+        try await backingOff.addRun(startedAt: backingOff.at(-60), finishedAt: backingOff.at(-30), outcome: "rate_limited")
+        let waiting = backingOff.makeRefresher()
+        let until = Clock.start.addingTimeInterval(Self.hour - 30)
+        #expect(await waiting.status == .backingOff(until: until, rateLimited: true))
+        try await backingOff.addCopy(of: OverlayFixture.bulk[200], number: 1)
+        await waiting.lookAtCollection()
+        #expect(await waiting.status == .backingOff(until: until, rateLimited: true))
+        backingOff.clock.advance(.seconds(Self.hour))
+        #expect(await waiting.status == .neverRefreshed)
+        #expect(backingOff.transport.batches.isEmpty)
     }
 
     @Test func aViewOfPrintsFetchedAnHourAgoSendsNothing() async throws {
