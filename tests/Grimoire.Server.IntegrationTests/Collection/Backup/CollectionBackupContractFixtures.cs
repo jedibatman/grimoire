@@ -26,12 +26,15 @@ internal sealed record CollectionBackupExpectedTotals(
     int CopiesToDelete);
 
 /// <summary>
-/// A case's expected outcome. <see cref="After"/> and <see cref="OtherOwnerAfter"/> name state
-/// files, null when nothing is written or no other owner takes part.
+/// A case's expected outcome. <see cref="FileIssueDetails"/> is the file-level issue's details,
+/// null when it has none or there is no file-level issue. <see cref="After"/> and
+/// <see cref="OtherOwnerAfter"/> name state files, null when nothing is written or no other
+/// owner takes part.
 /// </summary>
 internal sealed record CollectionBackupExpectation(
     bool Complete,
     string? FileIssue,
+    IReadOnlyDictionary<string, string>? FileIssueDetails,
     IReadOnlyList<CollectionBackupExpectedRow> Rows,
     CollectionBackupExpectedTotals Totals,
     string? After,
@@ -102,6 +105,8 @@ internal static class CollectionBackupContractFixtures
     public const string TooManyCopiesRule = "too-many-copies";
     public const string FileTooLargeRule = "file-too-large";
     public const string MinimalFile = "valid/minimal.grimoirebackup";
+    public const string BomThenInvalidUtf8File = "invalid/bom-then-invalid-utf8.grimoirebackup";
+    public const string SurrogateMemberNameFile = "invalid/surrogate-member-name.grimoirebackup";
 
     /// <summary>The copies of the <see cref="TooManyCopiesRule"/> file.</summary>
     public const int TooManyCopiesCount = 100_001;

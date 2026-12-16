@@ -15,6 +15,8 @@ public sealed class CollectionBackupReaderTests
 
     [Theory]
     [InlineData("invalid/invalid-utf8.grimoirebackup", Codes.InvalidEncoding)]
+    [InlineData(CollectionBackupContractFixtures.BomThenInvalidUtf8File, Codes.InvalidEncoding)]
+    [InlineData(CollectionBackupContractFixtures.SurrogateMemberNameFile, Codes.MalformedJson)]
     [InlineData("invalid/malformed-empty.grimoirebackup", Codes.MalformedJson)]
     [InlineData("invalid/malformed-truncated.grimoirebackup", Codes.MalformedJson)]
     [InlineData("invalid/malformed-trailing-content.grimoirebackup", Codes.MalformedJson)]

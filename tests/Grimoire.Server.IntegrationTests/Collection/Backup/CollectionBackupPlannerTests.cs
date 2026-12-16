@@ -47,6 +47,21 @@ public sealed class CollectionBackupPlannerTests
 
         Assert.Equal(expect.Complete, plan.Complete);
         Assert.Equal(expect.FileIssue, plan.FileIssue?.Code);
+        if (plan.FileIssue is { } fileIssue)
+        {
+            // The file-level issue is listed first, with its details, and an incomplete plan
+            // deletes nothing and lists no delete group.
+            Assert.Equal(expect.FileIssue, plan.Issues[0].Code);
+            Assert.Same(fileIssue, Assert.Single(plan.Issues, static issue => issue.Index is null));
+            Assert.Equal(SortedDetails(expect.FileIssueDetails ?? CollectionBackupIssue.NoDetails), SortedDetails(fileIssue.Details));
+            Assert.Empty(plan.Deletions);
+            Assert.DoesNotContain(plan.Changes, static group => group.Action == CollectionBackupTokens.Delete);
+        }
+        else
+        {
+            Assert.Null(expect.FileIssueDetails);
+        }
+
         Assert.Equal(expect.Totals, new CollectionBackupExpectedTotals(
             plan.Totals.CopiesRead, plan.Totals.CopiesToCreate, plan.Totals.CopiesToUpdate, plan.Totals.CopiesUnchanged,
             plan.Totals.CopiesKeptNewer, plan.Totals.CopiesSkipped, plan.Totals.CopiesToDelete));
@@ -64,7 +79,7 @@ public sealed class CollectionBackupPlannerTests
                 var details = want.Details is not null && want.Details.TryGetValue(issue.Code, out var expected)
                     ? expected
                     : CollectionBackupIssue.NoDetails;
-                Assert.Equal(details.OrderBy(static pair => pair.Key, StringComparer.Ordinal), issue.Details.OrderBy(static pair => pair.Key, StringComparer.Ordinal));
+                Assert.Equal(SortedDetails(details), SortedDetails(issue.Details));
             }
         }
 
@@ -493,4 +508,7 @@ public sealed class CollectionBackupPlannerTests
         Stored(number) with { Game = "mtg", Name = "Lightning Bolt", SetCode = "STA", CollectorNumber = "105", CatalogPrintId = Guid.Parse(BoltPrint) };
 
     private static string Stamp(DateTime instant) => FormatTimestamp(instant);
+
+    private static List<KeyValuePair<string, string>> SortedDetails(IReadOnlyDictionary<string, string> details) =>
+        [.. details.OrderBy(static pair => pair.Key, StringComparer.Ordinal)];
 }

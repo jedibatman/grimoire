@@ -34,6 +34,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -70,6 +71,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -106,6 +108,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -172,6 +175,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -232,6 +236,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -268,6 +273,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -304,6 +310,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "no_importable_copies",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -333,6 +340,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -362,6 +370,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -398,6 +407,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -440,6 +450,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -482,6 +493,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -523,6 +535,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -580,6 +593,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -623,6 +637,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -698,6 +713,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -756,6 +772,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -800,6 +817,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1119,7 +1137,7 @@
     },
     {
       "name": "row-errors-replace",
-      "description": "Replace refuses a file with any row error.",
+      "description": "Replace refuses a file with any row error: it counts every row's action and deletes nothing, though the owner holds a copy no row restores.",
       "platforms": [
         "web",
         "ios"
@@ -1127,11 +1145,12 @@
       "catalog": "catalog.json",
       "file": "valid/row-errors.grimoirebackup",
       "mode": "replace",
-      "before": "states/empty.grimoirebackup",
+      "before": "states/minimal.grimoirebackup",
       "otherOwnerBefore": null,
       "expect": {
         "complete": false,
         "fileIssue": "row_errors_block_replace",
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1464,6 +1483,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1526,6 +1546,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1580,6 +1601,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1633,6 +1655,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1668,6 +1691,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1703,6 +1727,9 @@
       "expect": {
         "complete": false,
         "fileIssue": "duplicate_copy_id",
+        "fileIssueDetails": {
+          "copyId": "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc"
+        },
         "rows": [],
         "totals": {
           "copiesRead": 2,
@@ -1731,6 +1758,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1778,6 +1806,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "catalog_not_synced",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 1,
@@ -1807,6 +1836,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1843,6 +1873,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1879,6 +1910,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -1921,6 +1953,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -2023,6 +2056,7 @@
       "expect": {
         "complete": true,
         "fileIssue": null,
+        "fileIssueDetails": null,
         "rows": [
           {
             "index": 0,
@@ -2061,6 +2095,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "file_too_large",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2090,6 +2125,37 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_encoding",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "byte-order-mark-then-invalid-encoding",
+      "description": "A valid leading byte-order mark followed by bytes that are not UTF-8: the mark is stripped only after the encoding check.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/bom-then-invalid-utf8.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_encoding",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2119,6 +2185,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2148,6 +2215,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2177,6 +2245,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2206,6 +2275,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2235,6 +2305,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2264,6 +2335,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2293,6 +2365,37 @@
       "expect": {
         "complete": false,
         "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-surrogate-member-name",
+      "description": "An unpaired surrogate escape in the name of a copy's unknown member makes the file malformed.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/surrogate-member-name.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2322,6 +2425,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2351,6 +2455,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2380,6 +2485,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2409,6 +2515,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2438,6 +2545,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "newer_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 1,
@@ -2467,6 +2575,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "newer_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2496,6 +2605,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2525,6 +2635,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2554,6 +2665,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2583,6 +2695,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2612,6 +2725,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2641,6 +2755,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2670,6 +2785,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2699,6 +2815,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 1,
@@ -2728,6 +2845,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2757,6 +2875,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2786,6 +2905,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2815,6 +2935,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2844,6 +2965,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2873,6 +2995,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2902,6 +3025,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 0,
@@ -2933,6 +3057,7 @@
       "expect": {
         "complete": false,
         "fileIssue": "too_many_copies",
+        "fileIssueDetails": null,
         "rows": [],
         "totals": {
           "copiesRead": 100001,
@@ -2962,6 +3087,9 @@
       "expect": {
         "complete": false,
         "fileIssue": "duplicate_copy_id",
+        "fileIssueDetails": {
+          "copyId": "0d0d00aa-0000-4000-8000-0000000000aa"
+        },
         "rows": [],
         "totals": {
           "copiesRead": 2,

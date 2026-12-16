@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Grimoire.Server.Features.Collection.Internal.Backup;
@@ -23,6 +24,24 @@ public sealed class CollectionBackupContractTests
     private static readonly string[] Platforms = [Web, Ios];
 
     private static readonly string[] Catalogs = [CatalogFile, NoCatalog];
+
+    private const string DetailsMember = "details";
+
+    private const string FileIssueDetailsMember = "fileIssueDetails";
+
+    // The unknown member the surrogate fixture adds to the minimal file's copy.
+    private const string SurrogateMember = ",\"unknown\\ud800\":true";
+
+    private static readonly string[] RowMembers = ["index", "action", "restoredCopyId", "issues", DetailsMember];
+
+    private static readonly string[] IdentityFields = ["name", "set_code", "collector_number"];
+
+    // The row issue codes with details, each with its one key; every other row code has none.
+    private static readonly Dictionary<string, string> RowDetailKeys = new(StringComparer.Ordinal)
+    {
+        [CollectionBackupFormat.Codes.IdentityFromCatalog] = CollectionBackupFormat.FieldsDetail,
+        [CollectionBackupFormat.Codes.PrintLinkRemoved] = CollectionBackupTokens.StoredPrintIdDetail
+    };
 
     // schema.json
 
@@ -300,6 +319,181 @@ public sealed class CollectionBackupContractTests
     public void TheInvalidUtf8FixtureIsExactlyItsTwoBytes() =>
         Assert.Equal([0xC3, 0x28], Bytes("invalid/invalid-utf8.grimoirebackup"));
 
+    // The 12/16/2026 settlements (design, Owner Decisions 12/16/2026)
+
+    [Fact]
+    public void TheByteOrderMarkThenInvalidUtf8FixtureIsExactlyItsFiveBytes() =>
+        Assert.Equal([0xEF, 0xBB, 0xBF, 0xC3, 0x28], Bytes(BomThenInvalidUtf8File));
+
+    [Fact]
+    public void TheSurrogateMemberNameFixtureIsTheMinimalFileWithOneUnknownMemberWhoseNameHasAnUnpairedSurrogate()
+    {
+        var text = Encoding.UTF8.GetString(Bytes(SurrogateMemberNameFile));
+
+        Assert.Contains(SurrogateMember, text, StringComparison.Ordinal);
+        Assert.Equal(Encoding.UTF8.GetString(Bytes(MinimalFile)), text.Replace(SurrogateMember, string.Empty, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(BomThenInvalidUtf8File, "invalid_encoding")]
+    [InlineData(SurrogateMemberNameFile, "malformed_json")]
+    public void EachSettlementFixtureHasItsCaseOnBothPlatforms(string file, string code)
+    {
+        var item = Assert.Single(Cases, item => item.File.ValueKind == JsonValueKind.String && item.File.GetString() == file);
+
+        Assert.Equal(Platforms, item.Platforms);
+        Assert.All(item.Platforms, platform => Assert.Equal(code, item.ExpectationFor(platform).FileIssue));
+    }
+
+    [Fact]
+    public void EveryCaseRowHoldsOnlyTheRowMembersInOrder()
+    {
+        foreach (var item in Cases)
+        {
+            List<JsonElement> rowLists = [item.Expect.GetProperty("rows")];
+            if (item.Expect.TryGetProperty("ios", out var ios) && ios.TryGetProperty("rows", out var iosRows))
+            {
+                rowLists.Add(iosRows);
+            }
+
+            foreach (var row in rowLists.SelectMany(static rows => rows.EnumerateArray()))
+            {
+                var names = row.EnumerateObject().Select(static member => member.Name).ToList();
+                Assert.True(
+                    (row.TryGetProperty(DetailsMember, out _) ? RowMembers : RowMembers[..^1]).SequenceEqual(names),
+                    $"{item.Name}: a row holds [{string.Join(", ", names)}]");
+            }
+        }
+    }
+
+    [Fact]
+    public void OnlyRowsWhoseIssuesHaveDetailsCarryThemKeyedByIssueCode()
+    {
+        foreach (var item in Cases)
+        {
+            var storedPrints = CollectionBackupStates.Copies(item.Before)
+                .Select(static copy => copy.CatalogPrintId)
+                .OfType<Guid>()
+                .Select(CollectionBackupFormat.IdText)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var platform in item.Platforms)
+            {
+                foreach (var row in item.ExpectationFor(platform).Rows)
+                {
+                    var codes = row.Issues.Where(RowDetailKeys.ContainsKey).ToList();
+                    if (codes.Count == 0)
+                    {
+                        Assert.True(row.Details is null, $"{item.Name} row {row.Index}: details on issues that have none");
+                        continue;
+                    }
+
+                    Assert.NotNull(row.Details);
+                    Assert.Equal(codes.Order(StringComparer.Ordinal), row.Details.Keys.Order(StringComparer.Ordinal));
+                    foreach (var code in codes)
+                    {
+                        var details = row.Details[code];
+                        Assert.Equal([RowDetailKeys[code]], details.Keys);
+                        var value = details[RowDetailKeys[code]];
+                        if (code == CollectionBackupFormat.Codes.IdentityFromCatalog)
+                        {
+                            // The differing members, in table order, joined by "," with no spaces.
+                            var fields = value.Split(',');
+                            Assert.Equal(IdentityFields.Where(fields.Contains), fields);
+                        }
+                        else
+                        {
+                            Assert.True(IsIdText(value), $"{item.Name} row {row.Index}: storedPrintId {value}");
+                            Assert.Contains(value, storedPrints);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryCaseExpectsFileIssueDetailsWhichOnlyDuplicateCopyIdCarries()
+    {
+        var duplicateCases = 0;
+        foreach (var item in Cases)
+        {
+            Assert.True(item.Expect.TryGetProperty(FileIssueDetailsMember, out var raw), $"{item.Name}: expect has no {FileIssueDetailsMember}");
+            Assert.True(raw.ValueKind is JsonValueKind.Object or JsonValueKind.Null, $"{item.Name}: {FileIssueDetailsMember} is {raw.ValueKind}");
+
+            foreach (var platform in item.Platforms)
+            {
+                var expected = item.ExpectationFor(platform);
+                if (expected.FileIssue != CollectionBackupFormat.Codes.DuplicateCopyId)
+                {
+                    Assert.True(expected.FileIssueDetails is null, $"{item.Name}: {FileIssueDetailsMember} without a duplicate_copy_id");
+                    continue;
+                }
+
+                duplicateCases++;
+                Assert.NotNull(expected.FileIssueDetails);
+                Assert.Equal([CollectionBackupTokens.CopyIdDetail], expected.FileIssueDetails.Keys);
+                var copyId = expected.FileIssueDetails[CollectionBackupTokens.CopyIdDetail];
+                Assert.True(IsIdText(copyId), $"{item.Name}: copyId {copyId}");
+                var fileIds = Json(item.File.GetString()!).GetProperty("copies").EnumerateArray()
+                    .Select(static copy => copy.GetProperty("id").GetString()!.ToLowerInvariant());
+                Assert.Contains(copyId, fileIds);
+            }
+        }
+
+        Assert.NotEqual(0, duplicateCases);
+    }
+
+    [Fact]
+    public void EveryCasesTotalsFollowItsRowsOrItsFileLevelIssue()
+    {
+        var firstRowCheck = IndexOf(CollectionBackupFormat.FileIssueCodes, CollectionBackupFormat.Codes.NoImportableCopies);
+        var firstHeaderCheck = IndexOf(CollectionBackupFormat.FileIssueCodes, CollectionBackupFormat.Codes.NewerVersion);
+        foreach (var item in Cases)
+        {
+            foreach (var platform in item.Platforms)
+            {
+                var expected = item.ExpectationFor(platform);
+                var order = expected.FileIssue is { } code ? IndexOf(CollectionBackupFormat.FileIssueCodes, code) : int.MaxValue;
+                if (order < firstRowCheck)
+                {
+                    // No row is evaluated: copiesRead is the copies array's length when the read got
+                    // past the format check, else 0, and every other total is 0.
+                    Assert.Empty(expected.Rows);
+                    Assert.Equal(new CollectionBackupExpectedTotals(order < firstHeaderCheck ? 0 : CopiesLength(item), 0, 0, 0, 0, 0, 0), expected.Totals);
+                    continue;
+                }
+
+                var rows = expected.Rows;
+                Assert.Equal(
+                    new CollectionBackupExpectedTotals(
+                        rows.Count, Count("create"), Count("update"), Count("unchanged"), Count("kept_newer"), Count("skipped"), expected.Totals.CopiesToDelete),
+                    expected.Totals);
+                if (!expected.Complete || item.Mode == CollectionBackupFormat.MergeMode)
+                {
+                    Assert.Equal(0, expected.Totals.CopiesToDelete);
+                }
+
+                if (expected.FileIssue == CollectionBackupFormat.Codes.NoImportableCopies)
+                {
+                    Assert.Equal(CollectionBackupFormat.MergeMode, item.Mode);
+                    Assert.All(rows, static row => Assert.Equal("skipped", row.Action));
+                }
+                else if (expected.FileIssue == CollectionBackupFormat.Codes.RowErrorsBlockReplace)
+                {
+                    // An incomplete replace counts every row's action and deletes nothing, though
+                    // the owner holds a copy no row restores, which a complete replace would delete.
+                    Assert.Equal(CollectionBackupFormat.ReplaceMode, item.Mode);
+                    Assert.Contains(rows, static row => row.Action == "skipped");
+                    Assert.Contains(rows, static row => row.Action != "skipped");
+                    var restored = rows.Select(static row => row.RestoredCopyId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                    Assert.Contains(CollectionBackupStates.Copies(item.Before), copy => !restored.Contains(CollectionBackupFormat.IdText(copy.Id)));
+                }
+
+                int Count(string action) => rows.Count(row => row.Action == action);
+            }
+        }
+    }
+
     // CollectionBackupFormat
 
     [Theory]
@@ -456,6 +650,20 @@ public sealed class CollectionBackupContractTests
 
         stream.Write("]}\n"u8);
         return stream.ToArray();
+    }
+
+    private static bool IsIdText(string value) =>
+        Guid.TryParseExact(value, "D", out var id) && CollectionBackupFormat.IdText(id) == value;
+
+    // The copies array's length, or 0 when the file has none.
+    private static int CopiesLength(CollectionBackupCase item)
+    {
+        using var document = JsonDocument.Parse(item.FileBytes());
+        return document.RootElement.ValueKind == JsonValueKind.Object &&
+               document.RootElement.TryGetProperty(CollectionBackupFormat.Members.Copies, out var copies) &&
+               copies.ValueKind == JsonValueKind.Array
+            ? copies.GetArrayLength()
+            : 0;
     }
 
     private static List<string> PropertyNames(JsonElement schema) =>
