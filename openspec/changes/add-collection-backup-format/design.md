@@ -9,7 +9,7 @@ What the code does today (`main` at `6584973d`):
 | Copies | `public.cards`, one row per physical copy: `id` (uuid), `user_id`, `game`, `name`, `set_code`, `collector_number`, `catalog_print_id` (nullable, `ON DELETE SET NULL`), `finish`, `condition`, `notes`, `quantity` (always 1), `inserted_at`, `updated_at` (`timestamp(0)`, UTC, whole seconds) (`Features/Collection/Internal/Persistence/CollectionShapeDdl.cs`). Reads count rows, never `quantity` (`CollectionSql.cs`). An update rewrites every kept copy with `updated_at = @now` (`CollectionSql.UpdateCopiesSql`). |
 | Text bounds | Name, set code, collector number, and notes at most 255 code points (`CollectionChangesetProductRule.CodePoints`); print ids hyphenated UUIDs. |
 | Import | ManaBox CSV only, browser only, add-only: `POST /app-api/collection/import/preview` (multipart) and `/apply` (JSON `sourceText` and `previewFingerprint`), 2 MiB, 10,000 rows, 25,000 copies (`Internal/Import/**`, `Internal/Http/CollectionImportEndpoints.cs`). The apply rebuilds the preview inside one collection mutation under the owner's advisory lock, holds every print `FOR KEY SHARE` through `ICatalogImportResolver.LockReferencesAsync`, and answers stale, then incomplete, before it writes. |
-| Catalog reads | `ICatalogPrintLookup.ResolveForImportAsync(printIds, keys, transaction)` resolves any number of print ids in a bounded number of set-based queries and answers `CatalogNotSynced` while the catalog is not generally ready. No Catalog contract change is needed. |
+| Catalog reads | `ICatalogPrintLookup.ResolveForImportAsync(printIds, keys, transaction)` resolves any number of print ids in a bounded number of set-based queries and answers `CatalogNotSynced` while the catalog is not generally ready. Imports need no Catalog contract change; the ManaBox CSV export adds one read (Decision 18). |
 | Export | None, for the collection or decks. |
 | Diagnostics | The collection block is `1700`–`1799`; `1730`–`1739` is the CSV import; `collection-lookup-quick-add` holds `1740`–`1749`. |
 | Fixtures | `tests/Fixtures/**`, found by `PostgreSqlFixture.FixturePath`, with expected outcomes hard-coded in C# (`CollectionImportFixturePostgreSqlTests.cs`), so no other platform can read them. |
@@ -33,6 +33,7 @@ The Repository Owner redirected the web side on 12/16/2026:
 - **D-B, server providers too.** One import pipeline and one export pipeline that every format implements, with routes parameterized by format, the ManaBox CSV import reworked into a provider and its routes moved. Only the app's own frontend calls today's `/app-api/collection/import/**` routes, so they move with no compatibility route (single-owner app; fix forward).
 - **D-C, ManaBox CSV export now,** beside the Grimoire backup export.
 - **D-D, revise this change,** not a follow-up. Groups 2 and 3 stand: the format, the fixtures, the reader, the planner, the fingerprint, and the derived ids are unchanged.
+- **D-E, mechanics are the orchestrator's to settle.** Reviewing Open Questions 7 to 18, the owner ruled them small mechanics of import and export: "we could just assume the maximum compatibility on our side while ensuring support for manabox exports". They are settled under that rule (Open Questions, Resolved): every default stands except Open Question 8, where the ManaBox CSV export now fills `Set name` and `Rarity` so the file matches ManaBox's own export.
 
 Settled by the orchestrator from group 2's report, recorded here:
 
@@ -334,10 +335,10 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | --- | --- |
 | `Name` | the stored name |
 | `Set code` | the stored set code, empty when null |
-| `Set name` | empty (Open Question 8) |
+| `Set name` | the print's catalog set name; empty when the catalog no longer holds the print |
 | `Collector number` | the stored collector number, empty when null |
 | `Foil` | `normal` for `nonfoil`, `foil`, `etched` |
-| `Rarity` | empty (Open Question 8) |
+| `Rarity` | the print's catalog rarity token as stored (`common`, `uncommon`, `rare`, `mythic`, `special`, `bonus`); empty when the print has none or the catalog no longer holds it |
 | `Quantity` | the row's copy count in decimal |
 | `ManaBox ID` | empty |
 | `Scryfall ID` | `catalog_print_id`, lowercase hyphenated |
@@ -350,6 +351,7 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | `Added` | the group's earliest `inserted_at`, as a Timestamp |
 
 - **Bytes:** UTF-8 with no byte-order mark; the header line first; each line ends with a line feed, the last included. A field is written inside double quotes, with each inner quote doubled, only when it holds `,`, `"`, a carriage return, or a line feed; nothing else is escaped, and no spreadsheet-formula prefix is added, because a prefix would change the value the importer reads (Risks). A collection with no written copy exports the header line alone, which Grimoire's ManaBox import answers with `empty_import`.
+- **Set name and Rarity:** read through the Catalog contract `ICatalogPrintLookup.GetExportLabelsAsync(printIds, transaction, cancellationToken) → IReadOnlyDictionary<Guid, CatalogPrintExportLabels>`, where `CatalogPrintExportLabels(Guid Id, string SetName, string? Rarity)`. It reads the requested MTG Scryfall prints on the caller's transaction, in a bounded number of set-based queries independent of the count, without locks and without a readiness gate (a print it does not find has no labels, so its cells are empty); an empty request answers an empty map without a query. The export first reads the distinct `catalog_print_id` of the owner's written copies (owner predicate), then the labels, then streams, all inside the one snapshot transaction.
 - **Snapshot and stream:** as the backup export (Decision 11): one read-only `REPEATABLE READ` transaction, one grouped `SELECT` over the owner's copies with the owner predicate read through a data reader in row order, a flush every 1,000 rows, the 60-second flush timeout, and an abort after the headers on any failure.
 - **Read back:** importing the file into a collection on the same catalog adds, for every row, its count of copies with the same print, finish, and condition, and nothing else (no notes, timestamps, or copy ids); a copy whose stored finish its print no longer advertises (kept from before a catalog change) is written, and the import skips its row `finish_unavailable`, as for any ManaBox file (Open Question 11). The round trip holds for copies whose print still advertises their finish.
 
@@ -603,9 +605,9 @@ The pipeline judges stale and incomplete the same way for every format, so one p
 
 ManaBox CSV describes Magic prints by Scryfall id, finish, and condition, with a quantity, so only copies it can describe are written: Magic copies with a catalog print and a finish and condition the import maps back. Writing a non-Magic copy or a print-less copy would give the import a row it skips, and writing an `unknown` finish as `normal` would change the copy on the way back. The page shows how many copies are left out and why before the download, from the summary route, so nothing disappears silently; the Grimoire backup is the lossless choice and the page says so.
 
-The columns are the list export header the fixtures hold, so the file has ManaBox's shape as far as this repository knows it, and Grimoire's importer reads every column it needs. The condition is the import's mapping inverted, so each of the six conditions comes back as itself; `light_played` is written as ManaBox's `excellent`, because ManaBox's grades are Cardmarket's (as `ManaBoxFieldMapping.cs` records). Quantities split at 5,000 because the import refuses more on one row. `Added` is the group's earliest add, which is what ManaBox's own column means for a group. Columns Grimoire has no value for are empty; Set name and Rarity would need a Catalog contract read (Open Question 8).
+The columns are the list export header the fixtures hold, so the file has ManaBox's shape as far as this repository knows it, and Grimoire's importer reads every column it needs. The condition is the import's mapping inverted, so each of the six conditions comes back as itself; `light_played` is written as ManaBox's `excellent`, because ManaBox's grades are Cardmarket's (as `ManaBoxFieldMapping.cs` records). Quantities split at 5,000 because the import refuses more on one row. `Added` is the group's earliest add, which is what ManaBox's own column means for a group. Set name and Rarity come from the catalog through one added Catalog contract read, so the file matches ManaBox's own export as closely as Grimoire's data allows (owner decision D-E); columns Grimoire has no value for are empty.
 
-**Alternatives:** write every copy and let the import skip the rest (silent loss on the way back); a Grimoire-only CSV shape (ManaBox could not read it); fill Set name and Rarity now (a Catalog contract change this change otherwise avoids).
+**Alternatives:** write every copy and let the import skip the rest (silent loss on the way back); a Grimoire-only CSV shape (ManaBox could not read it); leave Set name and Rarity empty (no Catalog contract change, but a file less like ManaBox's own, which the owner's maximum-compatibility rule rejects).
 
 ### 19. Export Events Are Pipeline Events
 
@@ -721,7 +723,7 @@ The provider registry, the route constraints, `CollectionImportPipeline` (previe
 
 ### Group 7 Produces
 
-`ManaBoxCsvExportProvider` and `ManaBoxCsvWriter`, `manabox-csv` registered on the export routes, and the golden file `tests/Fixtures/collection/manabox/grimoire-export.csv`.
+`ICatalogPrintLookup.GetExportLabelsAsync` and `CatalogPrintExportLabels`, `ManaBoxCsvExportProvider` and `ManaBoxCsvWriter`, `manabox-csv` registered on the export routes, and the golden file `tests/Fixtures/collection/manabox/grimoire-export.csv`.
 
 ## Risks / Trade-offs
 
@@ -738,7 +740,7 @@ The provider registry, the route constraints, `CollectionImportPipeline` (previe
 - **Coupling to `collection-lookup-quick-add`.** Two deltas started from its text; task 1.4 refreshed them.
 - **The CSV import's wire changes under the owner's feet.** Moving the routes and the apply shape breaks any caller but the app's own page, and an open import tab from before the deploy gets a `404` on Save. Single owner, local app: the page reloads, and the move is one group with a human approval (Decision 15).
 - **ManaBox CSV loses detail by design.** Notes, timestamps, copy ids, non-Magic copies, print-less copies, and `unknown` finishes do not survive a ManaBox CSV; the page counts what is left out before the download and names the Grimoire backup as the lossless choice (Decision 18).
-- **ManaBox's own importer is unverified.** The file matches the list export header the fixtures hold and Grimoire's importer reads it back (task 7.2), but no test runs ManaBox itself, and Set name, Rarity, ManaBox ID, and the purchase columns are empty. If ManaBox refuses such a file, filling Set name and Rarity is Open Question 8.
+- **ManaBox's own importer is unverified.** The file matches the list export header the fixtures hold and Grimoire's importer reads it back (task 7.2), but no test runs ManaBox itself, and ManaBox ID and the purchase columns are empty. Set name and Rarity are filled from the catalog to keep the file as close to ManaBox's own as Grimoire's data allows.
 - **A ManaBox export can exceed what Grimoire's ManaBox import reads.** The import reads at most 2 MiB, 10,000 rows, and 25,000 copies; a larger collection's CSV imports back only after being split. The backup has no such limit below 100,000 copies.
 - **A truncated CSV can look whole.** CSV has no closing token, so a download cut on a line boundary reads as a shorter file. The server aborts the connection on every failure after the headers, so the browser marks the download failed; the backup's closing `]}` keeps that format safe (Decision 11).
 - **Spreadsheet formulas.** No cell is prefixed against formula injection, because a prefix changes the value the importer reads. Written names, set codes, and collector numbers of linked prints are the catalog's canonical values, not free text.
@@ -781,6 +783,8 @@ The provider registry, the route constraints, `CollectionImportPipeline` (previe
 17. **Export summary before each download.** The page reads a summary for the chosen format (one read-only query) so it can say what the file holds and leaves out before the download. (Default: keep.)
 18. **Format clarifications from building groups 2 and 3** (Owner Decisions, the settled lists): a leading byte-order mark is stripped after the UTF-8 validity check; an unpaired surrogate escape in a member name makes the file `malformed_json`; the file-level issue is listed first; a skipped row's fingerprint entry is fixed; an incomplete replace counts each row's action but no deletion; `duplicate_copy_id`'s `copyId` names the first row in file order. These narrow the approved format without changing any approved outcome. (Default: accept.)
 
+**Resolved 12/16/2026** under the owner's ruling D-E (Owner Decisions 12/16/2026): 7 A; 9 ManaBox CSV; 10 leave out as `no_print`; 11 write anyway; 12 as designed; 13 as designed; 14 Grimoire backup; 15 as designed, with `Added` the group's earliest add; 16 no prefix; 17 keep; 18 accept. 8 changes from its default: the export fills `Set name` and `Rarity` from the catalog through `ICatalogPrintLookup.GetExportLabelsAsync` (ManaBox CSV Export).
+
 ## Evidence
 
 None yet; tasks 6.7, 12.1, and the acceptance commands record theirs here.
@@ -789,7 +793,7 @@ None yet; tasks 6.7, 12.1, and the acceptance commands record theirs here.
 
 The Repository Owner approved the plan on 12/8/2026 on the plan approval page (version 2), with no changes. Open Questions 1 to 6 keep their defaults: the type identifier stays until a public release; the 100,000-copy and 64 MiB limits stay; the replace confirmation names the copies to delete; no backup events; the bearer export stays (Decision 11); the off-rule count is not run.
 
-Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D) and awaits independent review and the owner's approval, including answers to Open Questions 7 to 18.
+Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner settled Open Questions 7 to 18 by ruling D-E; Revision 2 records that and fills `Set name` and `Rarity`. It awaits independent review and the owner's approval of the plan (task 1.7).
 
 ## Review Record
 
