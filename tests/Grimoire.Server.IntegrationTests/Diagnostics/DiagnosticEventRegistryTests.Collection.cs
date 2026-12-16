@@ -9,8 +9,9 @@ public sealed partial class DiagnosticEventRegistryTests
 {
     /// <summary>
     /// The collection block, <c>1700</c>–<c>1799</c>:
-    /// five disjoint sub-blocks inside it, and exactly the declared events, each in the
-    /// server's one event registry.
+    /// six disjoint sub-blocks inside it, and exactly the declared events, each in the
+    /// server's one event registry. In the portability sub-block, <c>1750</c> and <c>1751</c>
+    /// are the export events and <c>1752</c>–<c>1759</c> stay reserved.
     /// </summary>
     [Fact]
     public void CollectionEventsAreDeclaredInTheirSubBlocks()
@@ -26,6 +27,9 @@ public sealed partial class DiagnosticEventRegistryTests
         Assert.Equal((1740, 1749), (DiagnosticEvents.CollectionLookupFirstEventId, DiagnosticEvents.CollectionLookupLastEventId));
         Assert.True(DiagnosticEvents.CollectionImportLastEventId < DiagnosticEvents.CollectionLookupFirstEventId);
         Assert.True(DiagnosticEvents.CollectionLookupLastEventId <= DiagnosticEvents.CollectionLastEventId);
+        Assert.Equal((1750, 1759), (DiagnosticEvents.CollectionPortabilityFirstEventId, DiagnosticEvents.CollectionPortabilityLastEventId));
+        Assert.True(DiagnosticEvents.CollectionLookupLastEventId < DiagnosticEvents.CollectionPortabilityFirstEventId);
+        Assert.True(DiagnosticEvents.CollectionPortabilityLastEventId <= DiagnosticEvents.CollectionLastEventId);
 
         var collection = Events
             .Where(static entry => entry.Id is >= DiagnosticEvents.CollectionFirstEventId and <= DiagnosticEvents.CollectionLastEventId)
@@ -51,7 +55,9 @@ public sealed partial class DiagnosticEventRegistryTests
                 (1731, "CollectionImportApplied"),
                 (1732, "CollectionImportRefused"),
                 (1740, "CollectionAddUndone"),
-                (1741, "CollectionLookupRefused")
+                (1741, "CollectionLookupRefused"),
+                (1750, "CollectionExported"),
+                (1751, "CollectionExportAborted")
             ],
             collection);
         Assert.All(collection, static entry => Assert.True(
@@ -59,8 +65,10 @@ public sealed partial class DiagnosticEventRegistryTests
             entry.Id is >= DiagnosticEvents.CollectionMutationFirstEventId and <= DiagnosticEvents.CollectionMutationLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionUnavailableFirstEventId and <= DiagnosticEvents.CollectionUnavailableLastEventId ||
             entry.Id is >= DiagnosticEvents.CollectionImportFirstEventId and <= DiagnosticEvents.CollectionImportLastEventId ||
-            entry.Id is >= DiagnosticEvents.CollectionLookupFirstEventId and <= DiagnosticEvents.CollectionLookupLastEventId,
+            entry.Id is >= DiagnosticEvents.CollectionLookupFirstEventId and <= DiagnosticEvents.CollectionLookupLastEventId ||
+            entry.Id is >= DiagnosticEvents.CollectionPortabilityFirstEventId and <= DiagnosticEvents.CollectionPortabilityLastEventId,
             $"{entry.Name} ({entry.Id}) is outside the collection sub-blocks."));
+        Assert.DoesNotContain(collection, static entry => entry.Id is >= 1752 and <= 1759);
     }
 
     /// <summary>
@@ -74,14 +82,14 @@ public sealed partial class DiagnosticEventRegistryTests
         string[] tokenNames =
         [
             "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType",
-            "skippedCodes", "fileCodes"
+            "skippedCodes", "fileCodes", "format"
         ];
         Type[] valueTypes = [typeof(int), typeof(double)];
         var methods = typeof(DiagnosticEvents)
             .GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
             .Where(static method => method.GetCustomAttribute<LoggerMessageAttribute>() is { EventId: >= 1700 and <= 1799 })
             .ToList();
-        Assert.Equal(18, methods.Count);
+        Assert.Equal(20, methods.Count);
 
         foreach (var method in methods)
         {
@@ -203,5 +211,53 @@ public sealed partial class DiagnosticEventRegistryTests
             "route=undo_add outcome=undone requestedCopies=3 removedCopies=1 changedCopies=1 missingCopies=1 elapsedMs=4.5",
             logs.Entries[4].Message,
             StringComparison.Ordinal);
+    }
+
+    private static readonly string[] ExportSecrets = ["secret", "Lightning", "STA", "105", "binder", "1d3f5b79"];
+
+    /// <summary>
+    /// The export events carry the format, the transport, and the reason as tokens and the
+    /// copies and elapsed time as numbers: never a name, set code, collector number, note, or id.
+    /// </summary>
+    [Fact]
+    public void CollectionExportEventsReduceHostileValuesToTokens()
+    {
+        using var logs = new TestLogCollectorProvider();
+        var logger = logs.CreateLogger("Collection");
+        const string Hostile = "Host=db;Password=secret Lightning Bolt STA 105 trade binder 1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11";
+
+        DiagnosticEvents.CollectionExported(logger, "grimoire-backup", DiagnosticEvents.CollectionPublicTransport, 2500, 0, 41.5);
+        DiagnosticEvents.CollectionExported(logger, "manabox-csv", DiagnosticEvents.CollectionBrowserTransport, 100, 20, 3.0);
+        DiagnosticEvents.CollectionExported(logger, Hostile, Hostile, 1, 0, 1.0);
+        DiagnosticEvents.CollectionExportAborted(logger, "grimoire-backup", DiagnosticEvents.CollectionBrowserTransport, "database", 1000, 12.0);
+        DiagnosticEvents.CollectionExportAborted(logger, "grimoire-backup", DiagnosticEvents.CollectionPublicTransport, "write_timeout", 0, 60000.0);
+        DiagnosticEvents.CollectionExportAborted(logger, "grimoire-backup", DiagnosticEvents.CollectionBrowserTransport, "client_disconnected", 2000, 9.0);
+        DiagnosticEvents.CollectionExportAborted(logger, Hostile, Hostile, Hostile, 3, 2.0);
+
+        Assert.Equal([1750, 1750, 1750, 1751, 1751, 1751, 1751], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.Equal(
+            [LogLevel.Information, LogLevel.Information, LogLevel.Information, LogLevel.Warning, LogLevel.Warning, LogLevel.Warning, LogLevel.Warning],
+            logs.Entries.Select(static entry => entry.Level));
+        Assert.All(logs.Entries, static entry =>
+        {
+            foreach (var secret in ExportSecrets)
+            {
+                Assert.DoesNotContain(secret, entry.SearchableText, StringComparison.Ordinal);
+            }
+        });
+        Assert.Contains(
+            "route=collection_export outcome=exported format=grimoire-backup transport=api_v1 copiesWritten=2500 copiesLeftOut=0 elapsedMs=41.5",
+            logs.Entries[0].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("format=manabox-csv transport=app_api copiesWritten=100 copiesLeftOut=20", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains("format=unknown transport=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "route=collection_export outcome=aborted format=grimoire-backup transport=app_api reason=database copiesWritten=1000 elapsedMs=12",
+            logs.Entries[3].Message,
+            StringComparison.Ordinal);
+        Assert.Contains("transport=api_v1 reason=write_timeout copiesWritten=0", logs.Entries[4].Message, StringComparison.Ordinal);
+        Assert.Contains("reason=client_disconnected copiesWritten=2000", logs.Entries[5].Message, StringComparison.Ordinal);
+        Assert.Contains("format=unknown transport=unknown reason=unknown copiesWritten=3", logs.Entries[6].Message, StringComparison.Ordinal);
+        Assert.Equal("grimoire-backup", logs.Entries[0].Properties["format"]);
     }
 }

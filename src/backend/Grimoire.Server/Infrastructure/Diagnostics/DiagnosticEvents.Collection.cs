@@ -16,6 +16,9 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// <item><c>1740</c>–<c>1749</c>, lookups: an exact add undo <c>1740</c>, by its four counts,
 /// and a lookup route's refused parameters <c>1741</c>, by route token and field keys
 /// only.</item>
+/// <item><c>1750</c>–<c>1759</c>, portability: an export written <c>1750</c> and an export
+/// aborted after its headers <c>1751</c>, each by format, transport, copy counts, and (for
+/// <c>1751</c>) reason; <c>1752</c>–<c>1759</c> are reserved.</item>
 /// </list>
 /// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
 /// reason, and field tokens: never a name, set code, collector number, note, card, print,
@@ -39,6 +42,8 @@ internal static partial class DiagnosticEvents
     internal const int CollectionImportLastEventId = 1739;
     internal const int CollectionLookupFirstEventId = 1740;
     internal const int CollectionLookupLastEventId = 1749;
+    internal const int CollectionPortabilityFirstEventId = 1750;
+    internal const int CollectionPortabilityLastEventId = 1759;
 
     /// <summary>The transport token of <c>/api/v1/cards/**</c>.</summary>
     public const string CollectionPublicTransport = "api_v1";
@@ -351,6 +356,76 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
+    /// <summary>
+    /// An export that wrote its whole file: the format, the transport, the copies written, the
+    /// copies the format leaves out, and the elapsed time.
+    /// </summary>
+    public static void CollectionExported(
+        ILogger logger,
+        string format,
+        string transport,
+        int copiesWritten,
+        int copiesLeftOut,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeFormat = SafeExportFormat(format);
+        var safeTransport = SafeCollectionTransport(transport);
+        LogCollectionExported(
+            logger,
+            traceId,
+            "collection_export",
+            "exported",
+            safeFormat,
+            safeTransport,
+            copiesWritten,
+            copiesLeftOut,
+            elapsedMs);
+    }
+
+    /// <summary>
+    /// An export aborted after its headers were sent: the format, the transport, the reason
+    /// (<c>database</c>, <c>write_timeout</c>, or <c>client_disconnected</c>), the copies
+    /// flushed before the abort, and the elapsed time.
+    /// </summary>
+    public static void CollectionExportAborted(
+        ILogger logger,
+        string format,
+        string transport,
+        string reason,
+        int copiesWritten,
+        double elapsedMs)
+    {
+        if (!logger.IsEnabled(LogLevel.Warning))
+        {
+            return;
+        }
+
+        var traceId = CollectionTraceId;
+        var safeFormat = SafeExportFormat(format);
+        var safeTransport = SafeCollectionTransport(transport);
+        var safeReason = reason is "database" or "write_timeout" or "client_disconnected" ? reason : "unknown";
+        LogCollectionExportAborted(
+            logger,
+            traceId,
+            "collection_export",
+            "aborted",
+            safeFormat,
+            safeTransport,
+            safeReason,
+            copiesWritten,
+            elapsedMs);
+    }
+
+    // The format ids hold a hyphen, which SafeToken refuses, so the known ids are a closed set.
+    private static string SafeExportFormat(string format) =>
+        format is "grimoire-backup" or "manabox-csv" ? format : "unknown";
+
     /// <summary>Each distinct code as <c>code:count</c>, in ordinal order, comma-separated.</summary>
     private static string CodeCounts(IEnumerable<string> codes)
     {
@@ -461,4 +536,16 @@ internal static partial class DiagnosticEvents
         Message = "Collection lookup traceId={traceId} route={route} outcome={outcome} fields={fields}")]
     private static partial void LogCollectionLookupRefused(
         ILogger logger, string traceId, string route, string outcome, string fields);
+
+    [LoggerMessage(EventId = 1750, EventName = "CollectionExported", Level = LogLevel.Information,
+        Message = "Collection export traceId={traceId} route={route} outcome={outcome} format={format} transport={transport} copiesWritten={copiesWritten} copiesLeftOut={copiesLeftOut} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionExported(
+        ILogger logger, string traceId, string route, string outcome, string format, string transport, int copiesWritten,
+        int copiesLeftOut, double elapsedMs);
+
+    [LoggerMessage(EventId = 1751, EventName = "CollectionExportAborted", Level = LogLevel.Warning,
+        Message = "Collection export traceId={traceId} route={route} outcome={outcome} format={format} transport={transport} reason={reason} copiesWritten={copiesWritten} elapsedMs={elapsedMs}")]
+    private static partial void LogCollectionExportAborted(
+        ILogger logger, string traceId, string route, string outcome, string format, string transport, string reason,
+        int copiesWritten, double elapsedMs);
 }

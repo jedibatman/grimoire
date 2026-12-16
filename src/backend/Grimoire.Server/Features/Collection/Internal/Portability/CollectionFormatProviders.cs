@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using Grimoire.Server.Features.Collection.Contracts;
@@ -80,33 +81,106 @@ internal interface ICollectionImportProvider
     void LogRefused(CollectionImportPlan? plan, string outcome, string reason, double elapsedMilliseconds);
 }
 
+/// <summary>What the export pipeline gives a provider's snapshot read: the owner and the export instant (the read transaction's start, whole seconds, UTC).</summary>
+internal sealed record CollectionExportInput(Guid OwnerId, DateTime ExportedAt);
+
+/// <summary>Copies a format leaves out for one reason token, such as <c>not_magic</c>.</summary>
+internal sealed record CollectionExportLeftOut(string Reason, int Copies);
+
 /// <summary>
-/// The registered formats by id. Ids match ordinally, so <c>ManaBox-CSV</c> is not
-/// <c>manabox-csv</c>. Two providers with one id fail when the registry is built, which mapping
-/// the routes does at startup.
+/// The export summary (design, Export Summary): the owner's copies, the copies the format
+/// writes, and the copies it leaves out by reason, only reasons with a copy, in the format's
+/// reason order.
+/// </summary>
+internal sealed record CollectionExportSummary(int Copies, int CopiesIncluded, IReadOnlyList<CollectionExportLeftOut> LeftOut);
+
+/// <summary>
+/// One export in progress on the pipeline's snapshot: the format's writer over its read. The
+/// pipeline writes the header, then one item at a time (a backup copy, a CSV row), flushing
+/// every <see cref="ICollectionExportProvider.ItemsPerFlush"/> items, then the trailer. Disposing
+/// it closes the read.
+/// </summary>
+internal interface ICollectionExportReader : IAsyncDisposable
+{
+    /// <summary>The copies the items written so far hold.</summary>
+    int CopiesWritten { get; }
+
+    /// <summary>The owner's copies the format leaves out; final once the read is open.</summary>
+    int CopiesLeftOut { get; }
+
+    void WriteHeader(IBufferWriter<byte> output);
+
+    /// <summary>Reads and writes the next item; false, writing nothing, when the read is done.</summary>
+    ValueTask<bool> WriteNextAsync(IBufferWriter<byte> output, CancellationToken cancellationToken);
+
+    void WriteTrailer(IBufferWriter<byte> output);
+}
+
+/// <summary>
+/// One export format, registered once in the collection module (design Decision 14). The
+/// pipeline owns the snapshot, the headers, the flush cadence and timeout, the abort, and the
+/// events; a provider supplies its identity, media type, file name, flush unit, summary, and
+/// the snapshot read and writer. The read gets the snapshot transaction and may run reads
+/// before its first item (the ManaBox CSV export's label read), then yields items in the
+/// format's order through a data reader.
+/// </summary>
+internal interface ICollectionExportProvider
+{
+    /// <summary>The path segment that names the format, such as <c>grimoire-backup</c>.</summary>
+    string FormatId { get; }
+
+    string DisplayName { get; }
+
+    /// <summary>The export's <c>Content-Type</c>.</summary>
+    string MediaType { get; }
+
+    /// <summary>The items written between two flushes.</summary>
+    int ItemsPerFlush { get; }
+
+    /// <summary>The <c>Content-Disposition</c> file name for an export at <paramref name="exportedAt"/> (UTC).</summary>
+    string FileName(DateTime exportedAt);
+
+    /// <summary>Counts the owner's copies, included and left out, on the snapshot transaction.</summary>
+    Task<CollectionExportSummary> SummarizeAsync(
+        Guid ownerId,
+        CollectionDbContext context,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
+
+    /// <summary>Opens the snapshot read and its writer, after the pipeline has sent the headers.</summary>
+    Task<ICollectionExportReader> OpenAsync(
+        CollectionExportInput input,
+        CollectionDbContext context,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The registered formats by id, for each direction. Ids match ordinally, so <c>ManaBox-CSV</c>
+/// is not <c>manabox-csv</c>. Two providers of one direction with one id fail when the registry
+/// is built, which mapping the routes does at startup.
 /// </summary>
 internal sealed class CollectionFormatRegistry
 {
     private readonly Dictionary<string, ICollectionImportProvider> _imports = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ICollectionExportProvider> _exports = new(StringComparer.Ordinal);
 
-    public CollectionFormatRegistry(IEnumerable<ICollectionImportProvider> importProviders)
+    public CollectionFormatRegistry(
+        IEnumerable<ICollectionImportProvider> importProviders,
+        IEnumerable<ICollectionExportProvider> exportProviders)
     {
         ArgumentNullException.ThrowIfNull(importProviders);
+        ArgumentNullException.ThrowIfNull(exportProviders);
 
-        var providers = importProviders.ToList();
-        foreach (var provider in providers)
-        {
-            if (!_imports.TryAdd(provider.FormatId, provider))
-            {
-                throw new InvalidOperationException($"Two collection import providers share the format id '{provider.FormatId}'.");
-            }
-        }
-
-        ImportProviders = providers;
+        ImportProviders = Index(importProviders, _imports, static provider => provider.FormatId, "import");
+        ExportProviders = Index(exportProviders, _exports, static provider => provider.FormatId, "export");
     }
 
     /// <summary>The import providers in registration order.</summary>
     public IReadOnlyList<ICollectionImportProvider> ImportProviders { get; }
+
+    /// <summary>The export providers in registration order.</summary>
+    public IReadOnlyList<ICollectionExportProvider> ExportProviders { get; }
 
     /// <summary>The largest import request body limit, the import routes' request size limit.</summary>
     public int LargestImportBodyLimitBytes => ImportProviders.Max(static provider => provider.BodyLimitBytes);
@@ -119,4 +193,27 @@ internal sealed class CollectionFormatRegistry
         TryGetImport(formatId, out var provider)
             ? provider
             : throw new InvalidOperationException("The route constraint admits only registered import formats.");
+
+    public bool TryGetExport(string formatId, [NotNullWhen(true)] out ICollectionExportProvider? provider) =>
+        _exports.TryGetValue(formatId, out provider);
+
+    /// <summary>The provider of a registered id; the route constraint admits no other.</summary>
+    public ICollectionExportProvider Export(string formatId) =>
+        TryGetExport(formatId, out var provider)
+            ? provider
+            : throw new InvalidOperationException("The route constraint admits only registered export formats.");
+
+    private static List<T> Index<T>(IEnumerable<T> providers, Dictionary<string, T> byId, Func<T, string> id, string direction)
+    {
+        var list = providers.ToList();
+        foreach (var provider in list)
+        {
+            if (!byId.TryAdd(id(provider), provider))
+            {
+                throw new InvalidOperationException($"Two collection {direction} providers share the format id '{id(provider)}'.");
+            }
+        }
+
+        return list;
+    }
 }

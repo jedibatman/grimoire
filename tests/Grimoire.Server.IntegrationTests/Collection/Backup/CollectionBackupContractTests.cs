@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Rules;
@@ -573,12 +572,11 @@ public sealed class CollectionBackupContractTests
     // Golden bytes (task 2.4)
 
     /// <summary>
-    /// Every web state file is byte for byte what the web writer writes for its copies. Until
-    /// the export writer lands (group 4), <see cref="WriteAsTheWebWriter"/> states the design's
-    /// writer configuration; task 4.2 replaces it with <c>CollectionBackupExportWriter</c> and
-    /// removes the skip.
+    /// Every web state file is byte for byte what <see cref="CollectionBackupExportWriter"/>
+    /// writes for its copies and <c>exported_at</c>, the copies mapped member by member with
+    /// no backup rule.
     /// </summary>
-    [Fact(Skip = "group 4")]
+    [Fact]
     public void EveryWebStateFileIsTheWebWritersExactBytes()
     {
         var states = Directory.GetFiles(PathOf("states"), "*.grimoirebackup")
@@ -594,63 +592,15 @@ public sealed class CollectionBackupContractTests
             var root = document.RootElement;
             Assert.Equal(CollectionBackupFormat.WebSource, root.GetProperty("source").GetString());
 
-            var copies = root.GetProperty("copies").EnumerateArray().ToList();
-            var ids = copies.Select(static copy => Guid.ParseExact(copy.GetProperty("id").GetString()!, "D")).ToList();
+            var copies = CollectionBackupStates.Copies($"states/{Path.GetFileName(path)}");
+            var ids = copies.Select(static copy => copy.Id).ToList();
             Assert.Equal(ids.Order(CollectionBackupFormat.IdOrder), ids);
 
-            var expected = WriteAsTheWebWriter(root.GetProperty("exported_at").GetString()!, copies);
+            var expected = CollectionBackupExportWriter.Write(
+                CollectionBackupStates.Instant(root.GetProperty("exported_at").GetString()!),
+                copies);
             Assert.True(expected.AsSpan().SequenceEqual(bytes), $"{Path.GetFileName(path)} is not the web writer's bytes");
         }
-    }
-
-    private static byte[] WriteAsTheWebWriter(string exportedAt, List<JsonElement> copies)
-    {
-        var options = new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, options))
-        {
-            writer.WriteStartObject();
-            writer.WriteString(CollectionBackupFormat.Members.Format, CollectionBackupFormat.FormatName);
-            writer.WriteNumber(CollectionBackupFormat.Members.Version, CollectionBackupFormat.Version);
-            writer.WriteString(CollectionBackupFormat.Members.ExportedAt, exportedAt);
-            writer.WriteString(CollectionBackupFormat.Members.Source, CollectionBackupFormat.WebSource);
-            writer.WriteStartArray(CollectionBackupFormat.Members.Copies);
-            writer.Flush();
-        }
-
-        stream.WriteByte((byte)'\n');
-        for (var index = 0; index < copies.Count; index++)
-        {
-            if (index > 0)
-            {
-                stream.Write(",\n"u8);
-            }
-
-            using var writer = new Utf8JsonWriter(stream, options);
-            writer.WriteStartObject();
-            foreach (var member in CollectionBackupFormat.CopyMembers)
-            {
-                var value = copies[index].GetProperty(member);
-                if (value.ValueKind == JsonValueKind.Null)
-                {
-                    writer.WriteNull(member);
-                }
-                else
-                {
-                    writer.WriteString(member, value.GetString());
-                }
-            }
-
-            writer.WriteEndObject();
-        }
-
-        if (copies.Count > 0)
-        {
-            stream.WriteByte((byte)'\n');
-        }
-
-        stream.Write("]}\n"u8);
-        return stream.ToArray();
     }
 
     private static bool IsIdText(string value) =>

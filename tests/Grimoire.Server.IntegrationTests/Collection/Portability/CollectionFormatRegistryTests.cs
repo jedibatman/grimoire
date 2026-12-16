@@ -50,7 +50,7 @@ public sealed class CollectionFormatRegistryTests
     public void TwoProvidersWithOneIdFailWhenTheRegistryIsBuilt()
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            new CollectionFormatRegistry([new StubImportProvider("manabox-csv"), new StubImportProvider("manabox-csv")]));
+            new CollectionFormatRegistry([new StubImportProvider("manabox-csv"), new StubImportProvider("manabox-csv")], []));
 
         Assert.Contains("manabox-csv", exception.Message, StringComparison.Ordinal);
     }
