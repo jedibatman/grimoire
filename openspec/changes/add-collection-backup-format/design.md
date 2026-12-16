@@ -793,7 +793,7 @@ None yet; tasks 6.7, 12.1, and the acceptance commands record theirs here.
 
 The Repository Owner approved the plan on 12/8/2026 on the plan approval page (version 2), with no changes. Open Questions 1 to 6 keep their defaults: the type identifier stays until a public release; the 100,000-copy and 64 MiB limits stay; the replace confirmation names the copies to delete; no backup events; the bearer export stays (Decision 11); the off-rule count is not run.
 
-Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner settled Open Questions 7 to 18 by ruling D-E; Revision 2 records that and fills `Set name` and `Rarity`. It awaits independent review and the owner's approval of the plan (task 1.7).
+Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner settled Open Questions 7 to 18 by ruling D-E; Revision 2 records that and fills `Set name` and `Rarity`. The Repository Owner approved Revision 2 on 12/16/2026 on the plan approval page (version 3), with no changes; Open Questions 7 to 18 stand as Resolved records them. The revised write set was claimed on `main` the same day (`40b3e214`, 28 owned).
 
 ## Review Record
 
