@@ -126,12 +126,12 @@ The collection feature SHALL serve `/cards/import-export`, titled Import And Exp
 
 ### Requirement: Collection Export In Progress Notice
 
-The Vue application SHALL tell the owner, in the tab that made a collection change, when the change was saved while an export of their collection was running. The generated-client adapter SHALL signal once for each `2xx` answer of the collection create, update, delete, undo, and import apply calls whose `X-Grimoire-Collection-Export-Running` header is exactly `true`, and no other answer SHALL signal. For each signal, after the change's own outcome has been handled in the same task, the shell SHALL raise one action notice with the text "This change was saved, but it won't be in the export of your collection that is running now. Export again after that export finishes to include it.", which MUST be spoken through the shell's polite live region, MUST stay until dismissed, and MUST replace, not repeat, a showing notice of the same kind. The change itself, its own notice or message, and any navigation after it MUST be unaffected, and the notice MUST be shown on every page that can make a collection change, including the Import And Export page.
+The Vue application SHALL tell the owner, in the tab that made a collection change, when the change was saved while an export of their collection was running. The generated-client adapter SHALL signal once for each `2xx` answer of the collection create, update, delete, undo, and import apply calls whose `X-Grimoire-Collection-Export-Running` header is exactly `true`, and no other answer SHALL signal. For each signal, no sooner than the next animation frame after the answer arrived and then after the current task, so that a notice the change raises in the same task is rendered first, the shell SHALL raise one warning action notice with the text "This change was saved, but it won't be in the export of your collection that is running now. Export again after that export finishes to include it.", which MUST be spoken through the shell's polite live region, MUST stay until dismissed, and MUST replace, not repeat, a showing notice of the same kind. The change itself, its own notice or message, and any navigation after it MUST be unaffected, and the notice MUST be shown on every page that can make a collection change, including the Import And Export page.
 
 #### Scenario: Delete during an export
 
 - **WHEN** an owner deletes a group from `/cards` and the delete's answer carries `X-Grimoire-Collection-Export-Running: true`
-- **THEN** the list shows the deletion as usual, and the Notices region also shows the export notice, which is announced and stays until dismissed
+- **THEN** the list shows the deletion as usual, and the Notices region also shows the export notice as a warning, which is announced and stays until dismissed
 
 #### Scenario: Save a card that redirects
 
@@ -147,3 +147,8 @@ The Vue application SHALL tell the owner, in the tab that made a collection chan
 
 - **WHEN** a change's answer has no export-running header
 - **THEN** no export notice appears
+
+#### Scenario: Check the export notice for accessibility
+
+- **WHEN** Playwright shows the export notice after a delete on `/cards`, at 390 and 1440 pixels in both color schemes
+- **THEN** axe reports no serious or critical finding, the notice's stripe is the warning color, and its Dismiss button is reachable by keyboard
