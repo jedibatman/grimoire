@@ -77,6 +77,26 @@ struct GroupDetailModelTests {
         #expect(event["notes_changed"] as? Bool == true)
     }
 
+    /// An edit that makes the group match another group merges them; the event counts the
+    /// copies the edit changed, not the merged group's.
+    @Test func aGroupEditThatMergesCountsTheCopiesItChanged() async throws {
+        let played = try await collection.add(AddCopiesRequest(
+            identity: .print(SearchModelFixture.emberNew), count: 2, source: .search))
+        _ = try await collection.updateGroup(
+            addressedCopyID: played.group.representativeID, GroupChanges(condition: .lightPlayed))
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberNew), count: 3, source: .search))
+        let model = GroupDetailModel(appModel: appModel, copyID: played.group.representativeID)
+        await model.load()
+        #expect(model.group?.copyCount == 2)
+
+        #expect(await model.saveGroup(GroupChanges(condition: .nearMint)))
+        #expect(model.group?.copyCount == 5)
+        let event = try #require(try await fixture.events(named: "copy_edited").first)
+        #expect(event["copy_count"] as? Int == 2)
+        #expect(event["quantity_delta"] as? Int == 0)
+        #expect(event["condition_changed"] as? Bool == true)
+    }
+
     @Test func aNewPrintThatLacksTheFinishChangesBothFlags() async throws {
         let model = try await group(SearchModelFixture.emberNew, count: 3, finish: .exactly(.foil))
         #expect(await model.choosePrinting(SearchModelFixture.emberEUR))
@@ -193,10 +213,10 @@ struct GroupDetailModelTests {
             identity: .print(SearchModelFixture.emberNew), finish: .printDefault, count: 1, source: .search))
         let failing = Mutex(true)
         let collection = collection
-        let model = GroupDetailModel(appModel: appModel, copyID: added.group.representativeID) { id in
+        let model = GroupDetailModel(appModel: appModel, copyID: added.group.representativeID, group: { id in
             if failing.withLock({ $0 }) { throw CocoaError(.fileReadUnknown) }
             return try await collection.group(containing: id)
-        }
+        })
         await model.load()
         #expect(model.gone == false)
         #expect(model.group == nil)
@@ -206,6 +226,53 @@ struct GroupDetailModelTests {
         await model.load()
         #expect(model.errorDetails == nil)
         #expect(model.group?.copyCount == 1)
+    }
+
+    @Test func aReadThatAnswersLateDoesNotReplaceANewerOne() async throws {
+        let added = try await collection.add(AddCopiesRequest(
+            identity: .print(SearchModelFixture.emberNew), count: 1, source: .search))
+        let held = HeldFirstRead()
+        let collection = collection
+        let model = GroupDetailModel(appModel: appModel, copyID: added.group.representativeID, group: { id in
+            let found = try await collection.group(containing: id)
+            await held.pass()
+            return found
+        })
+        let first = Task { await model.load() }
+        try await waitUntil { held.calls == 1 }               // the first read has read 1 copy
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberNew), count: 1, source: .search))
+        await model.load()
+        #expect(model.group?.copyCount == 2)
+        held.release()
+        await first.value
+        #expect(model.group?.copyCount == 2)
+    }
+
+    @Test func aBurstOfChangesReadsTheGroupOnce100MillisecondsAfterTheLast() async throws {
+        let added = try await collection.add(AddCopiesRequest(
+            identity: .print(SearchModelFixture.emberNew), count: 1, source: .search))
+        let reads = Mutex(0)
+        let collection = collection
+        let sleeper = ManualSleeper()
+        let model = GroupDetailModel(
+            appModel: appModel, copyID: added.group.representativeID, sleep: sleeper.sleep, group: { id in
+                reads.withLock { $0 += 1 }
+                return try await collection.group(containing: id)
+            })
+        await model.load()
+        let observing = Task { await model.observeChanges() }
+        defer { observing.cancel() }
+        try await Task.sleep(for: .milliseconds(100))         // let the observation start
+
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberNew), count: 1, source: .search))
+        try await waitUntil { sleeper.pending == [.milliseconds(100)] }
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberNew), count: 1, source: .search))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(sleeper.pending.count == 1)                   // the second change restarted the wait
+        #expect(reads.withLock { $0 } == 1)
+        sleeper.resumeAll()
+        try await waitUntil { model.group?.copyCount == 3 }
+        #expect(reads.withLock { $0 } == 2)                   // the first load and one reread
     }
 
     // MARK: Deletes

@@ -156,10 +156,12 @@ final class CollectionModel {
 
     // MARK: Search, sort, and filters
 
-    /// The search as typed, cut at 200 code points; it settles 300 ms after the last change.
+    /// The search as typed, without leading White_Space and cut at 200 code points, so leading
+    /// space never pushes a letter past the cap; it settles 300 ms after the last change.
+    /// Trailing space stays until `CollectionQuery` trims it.
     func updateText(_ newValue: String) {
         var scalars = String.UnicodeScalarView()
-        scalars.append(contentsOf: newValue.unicodeScalars.prefix(Self.maxLength))
+        scalars.append(contentsOf: newValue.unicodeScalars.drop { $0.properties.isWhitespace }.prefix(Self.maxLength))
         text = String(scalars)
         pendingSearch?.cancel()
         let sleep = sleep

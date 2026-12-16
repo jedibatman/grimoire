@@ -55,6 +55,16 @@ final class CollectionTests: XCTestCase {
         app.tabBars.buttons["Collection"].tap()
     }
 
+    /// `element` after swiping up until it is on screen: group detail's list builds only the
+    /// rows it shows, and the print's image pushes the copies down.
+    @MainActor
+    private func scrolledTo(_ element: XCUIElement, in app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<5 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        return element
+    }
+
     /// The Collection rows of Lightning Bolt groups.
     @MainActor
     private func boltRows(_ app: XCUIApplication) -> XCUIElementQuery {
@@ -90,6 +100,8 @@ final class CollectionTests: XCTestCase {
         row.tap()
         let editGroup = app.buttons["Edit Group"]
         XCTAssertTrue(editGroup.waitForExistence(timeout: timeout))
+        // The group's print shows its image (Decision 6).
+        XCTAssertTrue(app.descendants(matching: .any)["card image"].firstMatch.exists, "No card image")
         editGroup.tap()
         let increment = app.steppers.firstMatch.buttons["Increment"]
         XCTAssertTrue(increment.waitForExistence(timeout: timeout))
@@ -105,7 +117,8 @@ final class CollectionTests: XCTestCase {
 
         // Edit Copy on one copy to Light Played: two rows.
         tripled.tap()
-        let copyRow = element(app.staticTexts, "label BEGINSWITH %@", "Added ")
+        XCTAssertTrue(app.buttons["Edit Group"].waitForExistence(timeout: timeout))
+        let copyRow = scrolledTo(element(app.staticTexts, "label BEGINSWITH %@", "Added "), in: app)
         XCTAssertTrue(copyRow.waitForExistence(timeout: timeout))
         copyRow.swipeLeft()
         let editCopy = element(app.buttons, "label BEGINSWITH %@", "Edit Copy")
@@ -155,7 +168,7 @@ final class CollectionTests: XCTestCase {
         increment.tap()
         app.navigationBars["Edit Group"].buttons["Save"].tap()
         XCTAssertTrue(element(app.staticTexts, "label == %@", "Copies, 2").waitForExistence(timeout: timeout))
-        let copyRow = element(app.staticTexts, "label BEGINSWITH %@", "Added ")
+        let copyRow = scrolledTo(element(app.staticTexts, "label BEGINSWITH %@", "Added "), in: app)
         XCTAssertTrue(copyRow.waitForExistence(timeout: timeout))
         copyRow.swipeLeft()
         let deleteCopy = element(app.buttons, "label BEGINSWITH %@", "Delete Copy")

@@ -81,6 +81,12 @@ struct CollectionModelTests {
 
     // MARK: Search
 
+    @Test func leadingSpaceDoesNotCountTowardThe200CodePoints() async throws {
+        let letters = String(repeating: "a", count: 200)
+        model.updateText(" \u{3000}\t" + letters + "b")
+        #expect(model.text == letters)
+    }
+
     @Test func theSearchStatusSaysHowManyOfAllGroupsMatch() async throws {
         try await add(SearchModelFixture.emberNew)
         try await add(SearchModelFixture.frost)

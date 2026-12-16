@@ -72,17 +72,33 @@ struct CardImageView: View {
         }
         image = nil
         guard let images = appModel.images else { return }
-        var data = await images.cachedData(for: url)
-        if data == nil {
-            guard await appModel.networkStatus.isAvailable else {
-                offline = true
-                return
-            }
-            data = await images.data(for: url)
+        let data: Data
+        switch await Self.fetch(url, images: images, network: appModel.networkStatus) {
+        case .data(let fetched): data = fetched
+        case .notDownloaded:
+            offline = true
+            return
+        case .unavailable: return
         }
-        guard let data, let decoded = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled else { return }
+        guard let decoded = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled else { return }
         DecodedImageMemory.shared.insert(decoded, for: url)
         image = decoded
+    }
+
+    enum Fetched: Equatable {
+        case data(Data)
+        /// Offline with nothing cached: the placeholder says "Image not downloaded.".
+        case notDownloaded
+        /// No image to be had now (a 404, a body that is not an image, or a failed download).
+        case unavailable
+    }
+
+    /// The bytes for `url`: the disk cache's, else a download when the network is available.
+    /// Offline with nothing cached, it sends no request.
+    static func fetch(_ url: URL, images: CardImageCache, network: any NetworkStatus) async -> Fetched {
+        if let cached = await images.cachedData(for: url) { return .data(cached) }
+        guard await network.isAvailable else { return .notDownloaded }
+        return await images.data(for: url).map(Fetched.data) ?? .unavailable
     }
 }
 

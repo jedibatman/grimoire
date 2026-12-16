@@ -20,6 +20,8 @@ final class GroupDetailModel {
     }
 
     static let toastKey = "group-detail"
+    /// How long after the last commit the screen reads the group again.
+    static let changeDebounce: Duration = .milliseconds(100)
     static let undoTitle = "Undo"
 
     private(set) var group: CollectionGroup?
@@ -36,12 +38,21 @@ final class GroupDetailModel {
     @ObservationIgnored private var opened = false
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let lookup: GroupLookup?
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    /// Raised at the start of each read, so a read that answers after a newer one changes nothing.
+    @ObservationIgnored private var readGeneration = 0
+    @ObservationIgnored private var pendingRead: Task<Void, Never>?
     private(set) var errorDetails: String?
 
     typealias GroupLookup = @Sendable (UUID) async throws -> CollectionGroup?
 
-    init(appModel: AppModel, copyID: UUID, group: GroupLookup? = nil) {
+    init(
+        appModel: AppModel, copyID: UUID,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        group: GroupLookup? = nil
+    ) {
         self.appModel = appModel
+        self.sleep = sleep
         addressedID = copyID
         if let group {
             lookup = group
@@ -67,9 +78,12 @@ final class GroupDetailModel {
 
     /// Reads the group again; when the addressed copy is gone, another copy shown before
     /// addresses it, and when every copy is gone, the screen is `gone`. A read that fails is
-    /// not a missing copy: it sets `errorDetails`, and the screen offers Try Again.
+    /// not a missing copy: it sets `errorDetails`, and the screen offers Try Again. A read that
+    /// answers after a newer one has started changes nothing.
     func load() async {
         guard let lookup else { return }
+        readGeneration += 1
+        let generation = readGeneration
         defer { loaded = true }
         let candidates = [addressedID] + (group?.copies.map(\.id).filter { $0 != addressedID } ?? [])
         for id in candidates {
@@ -77,9 +91,11 @@ final class GroupDetailModel {
             do {
                 found = try await lookup(id)
             } catch {
+                guard generation == readGeneration else { return }
                 errorDetails = String(describing: error)
                 return
             }
+            guard generation == readGeneration else { return }
             guard let found else { continue }
             addressedID = id
             group = found
@@ -91,13 +107,20 @@ final class GroupDetailModel {
         gone = true
     }
 
-    /// Reads the group again after each commit, until the view goes away.
+    /// Reads the group again 100 ms after the last commit, until the view goes away.
     func observeChanges() async {
         guard let collection = appModel.collection else { return }
         for await _ in collection.changes() {
-            guard !gone else { return }
-            await load()
+            guard !gone else { break }
+            pendingRead?.cancel()
+            let sleep = sleep
+            pendingRead = Task { [weak self] in
+                do { try await sleep(Self.changeDebounce) } catch { return }
+                guard let self, !self.gone else { return }
+                await self.load()
+            }
         }
+        pendingRead?.cancel()
     }
 
     // MARK: Edits
@@ -109,8 +132,10 @@ final class GroupDetailModel {
         guard let collection = appModel.collection, let old = group else { return false }
         do {
             let new = try await collection.updateGroup(addressedCopyID: addressedID, changes)
+            // The copies the edit changed, not the group they may have merged into.
+            let copyCount = changes.copies ?? old.copyCount
             appModel.record(CopyEdited(
-                scope: .group, source: .collection, copyCount: new.copyCount, quantityDelta: new.copyCount - old.copyCount,
+                scope: .group, source: .collection, copyCount: copyCount, quantityDelta: copyCount - old.copyCount,
                 printChanged: new.catalogPrintID != old.catalogPrintID, finishChanged: new.finish != old.finish,
                 conditionChanged: new.condition != old.condition, notesChanged: new.notes != old.notes))
             group = new

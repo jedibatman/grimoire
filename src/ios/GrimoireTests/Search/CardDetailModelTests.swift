@@ -174,6 +174,57 @@ struct CardDetailModelTests {
         #expect(model.ownedText(for: SearchModelFixture.emberNew) == "Not Owned")
     }
 
+    @Test func aCountThatAnswersLateDoesNotReplaceANewerOne() async throws {
+        let appModel = try fixture.appModel()
+        let collection = try #require(appModel.collection)
+        let held = HeldFirstRead()
+        let opened = Mutex(false)
+        let model = CardDetailModel(
+            appModel: appModel, oracleID: SearchModelFixture.emberOracle, source: .search,
+            now: clock.now, timeZone: Self.utc, ownedCounts: { ids in
+                let counts = try await collection.ownedCounts(oracleIDs: ids)
+                if opened.withLock({ $0 }) { await held.pass() }
+                return counts
+            })
+        await model.open()
+        opened.withLock { $0 = true }
+        let first = Task { await model.collectionChanged() }
+        try await waitUntil { held.calls == 1 }               // the first reread has read no copies
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberEUR), source: .search))
+        await model.collectionChanged()
+        #expect(model.ownedText(for: SearchModelFixture.emberEUR) == "Owned: 1")
+        held.release()
+        await first.value
+        #expect(model.ownedText(for: SearchModelFixture.emberEUR) == "Owned: 1")
+    }
+
+    @Test func aBurstOfChangesRereadsOnce100MillisecondsAfterTheLast() async throws {
+        let appModel = try fixture.appModel()
+        let collection = try #require(appModel.collection)
+        let reads = Mutex(0)
+        let sleeper = ManualSleeper()
+        let model = CardDetailModel(
+            appModel: appModel, oracleID: SearchModelFixture.emberOracle, source: .search,
+            now: clock.now, timeZone: Self.utc, sleep: sleeper.sleep, ownedCounts: { ids in
+                reads.withLock { $0 += 1 }
+                return try await collection.ownedCounts(oracleIDs: ids)
+            })
+        await model.open()
+        let observing = Task { await model.observeChanges() }
+        defer { observing.cancel() }
+        try await Task.sleep(for: .milliseconds(100))         // let the observation start
+
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberEUR), source: .search))
+        try await waitUntil { sleeper.pending == [.milliseconds(100)] }
+        _ = try await collection.add(AddCopiesRequest(identity: .print(SearchModelFixture.emberEUR), source: .search))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(sleeper.pending.count == 1)                   // the second change restarted the wait
+        #expect(reads.withLock { $0 } == 1)
+        sleeper.resumeAll()
+        try await waitUntil { model.ownedText(for: SearchModelFixture.emberEUR) == "Owned: 2" }
+        #expect(reads.withLock { $0 } == 2)                   // the open and one reread
+    }
+
     @Test func withoutTheUserDatabaseEveryPrintShowsBundledPricesAndNothingToAdd() async throws {
         let appModel = try fixture.appModel(userDatabase: false)
         let model = model(appModel)

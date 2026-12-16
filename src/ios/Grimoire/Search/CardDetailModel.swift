@@ -55,13 +55,22 @@ final class CardDetailModel {
     @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private var opened = false
     @ObservationIgnored private let ownedCountLookup: CatalogSearchModel.OwnedCounts?
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    /// Raised at the start of each reread, so a read that answers after a newer one changes nothing.
+    @ObservationIgnored private var readGeneration = 0
+    @ObservationIgnored private var pendingReread: Task<Void, Never>?
+
+    /// How long after the last commit the screen rereads the prints and owned counts.
+    static let changeDebounce: Duration = .milliseconds(100)
 
     init(
         appModel: AppModel, oracleID: UUID, representativePrintID: UUID? = nil, source: CardViewed.Source,
         now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         ownedCounts: CatalogSearchModel.OwnedCounts? = nil
     ) {
         self.appModel = appModel
+        self.sleep = sleep
         self.oracleID = oracleID
         self.representativePrintID = representativePrintID
         self.source = source
@@ -120,23 +129,36 @@ final class CardDetailModel {
     }
 
     /// Rereads the prints and the owned counts after a commit to the collection or the overlay.
+    /// A reread that answers after a newer one has started changes nothing.
     func collectionChanged() async {
+        readGeneration += 1
+        let generation = readGeneration
         if let effective = appModel.effectiveCatalog, let reread = try? await effective.prints(oracleID: oracleID) {
+            guard generation == readGeneration else { return }
             prints = reread
         }
         await loadOwnedCounts()
     }
 
-    /// Calls `collectionChanged()` after each commit, until the view goes away.
+    /// Calls `collectionChanged()` 100 ms after the last commit, until the view goes away.
     func observeChanges() async {
         guard let collection = appModel.collection else { return }
         for await _ in collection.changes() {
-            await collectionChanged()
+            pendingReread?.cancel()
+            let sleep = sleep
+            pendingReread = Task { [weak self] in
+                do { try await sleep(Self.changeDebounce) } catch { return }
+                await self?.collectionChanged()
+            }
         }
+        pendingReread?.cancel()
     }
 
     private func loadOwnedCounts() async {
-        guard let ownedCountLookup, let counts = try? await ownedCountLookup([oracleID]) else { return }
+        let generation = readGeneration
+        guard let ownedCountLookup, let counts = try? await ownedCountLookup([oracleID]),
+              generation == readGeneration
+        else { return }
         ownedByPrint = counts[oracleID]?.byPrint ?? [:]
     }
 
