@@ -1,6 +1,6 @@
 # iOS Development
 
-The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build its bundled catalog with `pnpm ios:catalog`, run its tests with `pnpm ios:test`, and install it on your own iPhone from Xcode with free Apple signing, after copying `Local.example.xcconfig` to `Local.xcconfig`. The app today is a shell: four tabs, a Settings screen with the catalog facts and the Usage Log, and an About screen. The collection, catalog search, and scanning are not built yet. `pnpm validate` and CI never run Xcode, so a change to `src/ios` or `scripts/ios` also passes `pnpm ios:test` before it merges.
+The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build its bundled catalog with `pnpm ios:catalog`, run its tests with `pnpm ios:test`, and install it on your own iPhone from Xcode with free Apple signing, after copying `Local.example.xcconfig` to `Local.xcconfig`. The app has the collection with Quick Add, catalog search and card detail, and a Settings screen with the catalog facts, catalog refresh, the image cache, the Usage Log, and About. Scanning, import, and export are not built yet. `pnpm validate` and CI never run Xcode, so a change to `src/ios` or `scripts/ios` also passes `pnpm ios:test` before it merges.
 
 [Architecture Overview](../architecture.md#iphone-app) describes how the app is built, and decision record [0009](../decisions/0009-native-ios-app.md) why.
 
@@ -17,11 +17,12 @@ The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build it
 | --- | --- |
 | `src/ios/Grimoire.xcodeproj` | The project: the app target `Grimoire`, the test targets `GrimoireTests` and `GrimoireUITests`, and the shared scheme `Grimoire` |
 | `src/ios/Grimoire.xctestplan` | The test plan `Grimoire`: the app's unit and UI tests and the five package test targets |
-| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Settings/`, `Design/`, and `Resources/Assets.xcassets` |
+| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Collection/`, `Search/`, `Components/` (the toast, card image, and mana symbol views), `Settings/`, `Design/`, and `Resources/Assets.xcassets` |
 | `src/ios/Packages/` | Five local Swift packages: `GrimoireData`, `GrimoireEvents`, `GrimoireCollection`, `GrimoirePortability`, and `GrimoireRecognition` |
 | `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity) and `Local.example.xcconfig`; your `Local.xcconfig` goes here and is ignored |
 | `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, both ignored; only the folder's `.gitignore` is tracked |
-| `scripts/ios/` | The catalog build, the test command, the design token generator, the usage report, and their Node tests |
+| `scripts/ios/` | The catalog build, the test command, the design token and text case table generators, the usage report, and their Node tests |
+| `src/contracts/text/` | `case-v1.json`, the web's letter case table that the app's text case tables are generated from (see [The Shared Case Table](#the-shared-case-table)) |
 | `.tmp/ios/` | Build products and test result bundles from `pnpm ios:test` (ignored) |
 
 The app, unit test, and UI test targets use folder-synchronized groups, so adding, renaming, or deleting a Swift file in them does not change `project.pbxproj`. Each package is in the project twice, as a local package reference and as a folder reference under `Packages`. Keep both: with the package references alone, Xcode skips the package test targets in the test plan. `scripts/ios/xcode-project.test.mjs` checks both are there.
@@ -102,20 +103,24 @@ For a faster loop on one package, run `swift test` in its folder, such as `src/i
 
 ### The UI Test Switch
 
-In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts the app with an empty user database and usage log in memory, the real bundled catalog, and the Collection tab selected. The tests in `src/ios/GrimoireUITests/ShellTests.swift` launch with it. `GrimoireApp.swift` reads it once, inside `#if DEBUG`, and passes it to `AppModel` as `uiTesting`, so a Release build does not contain the switch. Later code reads `appModel.uiTesting`, never the environment. Under the switch only, `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY` names the folder Export Usage Log writes to; the UI tests set it to a path that cannot be a folder to see the export fail.
+In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts the app with an empty user database and usage log in memory, the real bundled catalog, and the Collection tab selected. Under it, the app also cannot reach Scryfall: the refresher and the image cache share an `OfflineScryfallTransport`, which fails every request as not connected, the network reads as unavailable (`FixedNetworkStatus(available: false)`), so no refresh run starts, and card images go to a new folder in the temporary directory. `ShellTests.swift`, `CollectionTests.swift`, `QuickAddTests.swift`, and `SearchTests.swift` in `src/ios/GrimoireUITests` launch with it, and name real cards such as Lightning Bolt. `GrimoireApp.swift` reads it once, inside `#if DEBUG`, and passes it to `AppModel` as `uiTesting`, so a Release build does not contain the switch. Later code reads `appModel.uiTesting`, never the environment. Under the switch only, `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY` names the folder Export Usage Log writes to; the UI tests set it to a path that cannot be a folder to see the export fail.
 
 `ShellTests.swift` expects the usage log to hold 3 events after a cold launch and one tap on Settings. A change that records an event during a cold launch or on a tab selection updates that count.
 
+### No Network In Tests
+
+Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures, and the UI tests launch under the switch above. Nothing in `src/ios` uses `URLSession.shared`. Two launches run without the switch: the app that hosts `GrimoireTests`, and `LaunchTests.swift`'s launch. They open the simulator's own stores with the real transport, so they send nothing while that simulator's collection is empty, but if you add cards to the app on the simulator `pnpm ios:test` uses, those launches may refresh their prices from Scryfall.
+
 ### What Validate And CI Run
 
-`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the test command, the design tokens, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
+`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
 
 ## User Database Migrations
 
 The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules, which [Append-Only User Database Migrations](../../openspec/specs/ios-application/spec.md#requirement-append-only-user-database-migrations) states as requirements:
 
 - A migration is one file, `Migrations/Migration<NNNN><Name>.swift` in `GrimoireData`, with identifier `<NNNN>_<snake_name>`, and one line in the ordered list in `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/UserDatabaseMigrations.swift`. That list is the one file iPhone changes share to register a migration; each change appends only its own lines.
-- Each change takes its own block of ten identifiers, named in its design and in the list's comment, so changes built at the same time never reuse one. This app's first change uses `0001` to `0009`. A migration registered before ones already applied is still applied, and the others are not run again.
+- Each change takes its own block of ten identifiers, named in its design and in the list's comment, so changes built at the same time never reuse one. This app's first change uses `0001` to `0009`. The collection and catalog change uses `0010` to `0019`: `0010_catalog_print_overlay` (refreshed print values), `0011_catalog_refresh_runs` (refresh run history), and `0012_recent_card_views` (recently viewed cards). A migration registered before ones already applied is still applied, and the others are not run again.
 - A migration creates only tables, indexes, and rows its own change owns, and never alters or drops another change's table. A shipped migration never changes; a fix is a new migration. `ShippedMigrationTests.swift`, in the `GrimoireData` and `GrimoireEvents` package tests, pins every shipped migration's resulting schema by its SHA-256 and fails when one is edited.
 - The database is never erased on a schema change, in any build configuration.
 - A store holding a migration this build does not know, as after installing an older build over a newer one, or a store that cannot be opened or whose pending migrations fail a rehearsal on a copy in memory, is refused and left exactly as found. Each migration is atomic: if one fails while the real file is being migrated, as on a full disk, the migrations before it stay applied, the store is refused for this launch, and the next open continues from there. The Collection tab then shows "Your collection could not be opened. Nothing in it was changed. Install the newest Grimoire build from Xcode." Install a build of the current `main`; do not delete the app, which deletes the store.
@@ -154,6 +159,42 @@ It prints the date range, the number of sessions, each event's count, the events
 ## Design Tokens And Icon
 
 The app's colours and spacing constants are generated from the web's `src/frontend/src/app/styles.css` by `node scripts/ios/design-tokens.mjs`. After a palette or foundation token changes, run it and commit what it writes; `pnpm test:scripts` fails until you do. [iPhone Mapping](../design/design-system.md#iphone-mapping) in the design system guide has the rules, and its App Icon bullet names the icon files.
+
+## The Shared Case Table
+
+The app changes the letter case of collection names, searches, and set codes exactly as the web's `TextCaseMapping` does, whatever Unicode version the phone ships. Three files form the chain:
+
+1. `src/contracts/text/case-v1.json`: every Unicode scalar whose full or simple lower or upper case mapping differs from itself, with the full mapping from `TextCaseMapping.Downcase` or `Upcase` and the simple one from `Rune.ToLowerInvariant` or `ToUpperInvariant`. `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs` writes it and checks it.
+2. `src/ios/Packages/GrimoireData/Sources/GrimoireData/Text/TextCaseTables.generated.swift`, which `node scripts/ios/text-tables.mjs` writes from the JSON. With `--check` it writes nothing and exits 1 when the committed file differs, and 2 when the JSON is not `grimoire-text-case` version 1; `scripts/ios/text-tables.test.mjs` runs that check in `pnpm test:scripts`, so CI holds the chain with no Xcode.
+3. `TextCase` in `GrimoireData`, which maps text scalar by scalar from the generated tables; a scalar in no table maps to itself.
+
+After a change to `TextCaseMapping` or a .NET SDK update, rewrite the table, regenerate the Swift file, review both diffs, and commit them:
+
+```bash
+dotnet build tests/Grimoire.Server.Tests -c Release
+GRIMOIRE_TEXT_CASE_WRITE=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true dotnet test --project tests/Grimoire.Server.Tests -c Release --no-build --filter-class Grimoire.Server.Tests.Contracts.TextCaseContractTests
+node scripts/ios/text-tables.mjs
+```
+
+Build first without the variable and run the writer with `--no-build`. If `dotnet test` has to rebuild `Grimoire.Server` with the variable set, the OpenAPI document generated at build time in invariant mode differs from the committed one, and the build fails on OpenAPI drift.
+
+- **Why invariant mode.** `Rune.ToLowerInvariant` and `ToUpperInvariant` follow the host's ICU when one is loaded, so macOS and CI's Ubuntu map some letters differently. Production's `runtime` image installs no `icu-libs`, so it runs in .NET's invariant globalization mode, whose case data ships inside the .NET runtime. Running the writer on your Mac with the SDK pinned in `global.json` and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true` uses the same runtime's data, so it reproduces production with no Docker. The writer refuses to write unless the variable is `true` or `1` and invariant mode is in effect. Revisit this if the `runtime` image ever installs `icu-libs`: production would then follow Alpine's ICU, and the writer would have to run in that image.
+- **Host skew.** Without the variable, the test parses the file and compares it with the host's own mappings, so it passes on a host whose ICU differs from production's, such as a Mac or CI's Ubuntu, as well as in invariant mode. A scalar that both the file and the host map must have exactly the file's values. A scalar that only one side maps is tolerated, and listed in the test output, at or above U+0250; below U+0250 the only one-sided entry allowed is U+017F (`ſ`) upper-casing to `S`, which every ICU host does and invariant mode does not. `TextCaseMapping`'s own overrides (U+0130's lower case, its SpecialCasing upper-case entries, and U+0131's upper case) must match exactly on every host.
+
+## Catalog Refresh And Card Images
+
+When online, the app refreshes prices, finishes, and image links for the collection's printings at most once a day, and for a card's printings when you open its detail, from Scryfall's `/cards/collection`; [Architecture Overview](../architecture.md#iphone-app) has the limits and back-off. Settings shows the refresh status under the catalog facts, with Refresh Now. The section is missing when the catalog or the collection store could not be opened.
+
+| Status | Meaning |
+| --- | --- |
+| "Never refreshed." | No run has completed yet |
+| "Refreshed {day} at {time}. {n} cards updated." | The newest completed run, where `{day}` is "today" or its date, and how many printings it updated. Refresh Now is on when a collection printing is due; otherwise "Next refresh after {time}" says when the next one is |
+| "Refreshing {done} of {total} cards." | A run is in progress |
+| "Waiting for a network." | The network was unavailable at the last look; refresh resumes when it returns |
+| "Scryfall asked Grimoire to slow down. Will try again after {time}." | Scryfall answered `429` twice in a row. No refresh starts until then, including Refresh Now and opened cards |
+| "Couldn't refresh. Will try again after {time}." | Server errors, timeouts, or connection errors outlasted the retries, or Scryfall sent an unexpected answer. No refresh starts until then |
+
+A time that is not today reads "{date} at {time}". Each run that ends is also recorded in the Usage Log as a `refresh_done` event with its trigger, outcome, and counts. Card images download when viewed and stay in the app's `Caches` folder, at most 300 MB; Settings shows the cache's size, and Clear Image Cache deletes the images after asking.
 
 ## Messages In The App
 

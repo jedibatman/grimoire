@@ -14,8 +14,11 @@ namespace Grimoire.Server.Tests.Contracts;
 /// <para>
 /// The web's casing follows the host's ICU when one is loaded, and production loads none, so
 /// the table is written in invariant globalization mode on the host with the SDK pinned in
-/// <c>global.json</c>. To rewrite it, review the diff, and commit it:
-/// GRIMOIRE_TEXT_CASE_WRITE=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true dotnet test --project tests/Grimoire.Server.Tests -c Release --filter-class Grimoire.Server.Tests.Contracts.TextCaseContractTests
+/// <c>global.json</c>. To rewrite it, build first without the variable (a rebuild of the server
+/// in invariant mode fails on OpenAPI drift), run the writer with <c>--no-build</c>, review the
+/// diff, and commit it:
+/// dotnet build tests/Grimoire.Server.Tests -c Release
+/// GRIMOIRE_TEXT_CASE_WRITE=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true dotnet test --project tests/Grimoire.Server.Tests -c Release --no-build --filter-class Grimoire.Server.Tests.Contracts.TextCaseContractTests
 /// </para>
 /// <para>
 /// The check parses the file as JSON and tolerates host skew: a scalar that both the file

@@ -200,6 +200,7 @@ The iPhone app under `src/ios` reads the same tokens. `scripts/ios/design-tokens
   | `Font.typeMicro` | `.caption2` | `--type-micro` |
 
   Display headings use `design: .serif`, the system serif (New York), at medium weight, as the web's `h1` and `h2` use `--font-serif` at the display weight. The app ships no font file.
+- **Toasts.** The toast is the phone's action notice: one at a time, above the tab bar, with a sentence-case message and at most one action, such as Undo. A new toast replaces the one shown. A toast with an action stays until it is swiped away, replaced, or its screen goes away; one without an action leaves after 5 seconds. It slides up from the bottom, or fades under Reduce Motion, and VoiceOver announces its message. Every screen uses the one component, `ToastCenter` and `ToastHost` in `src/ios/Grimoire/Components/`.
 - **Appearance.** The app follows the system's light or dark setting and has no Appearance control. The scanner planned in the `add-ios-card-scanning` change always uses the dark appearance; that change's specs hold the rule.
 
 ## Allowed Literals And System Fonts
