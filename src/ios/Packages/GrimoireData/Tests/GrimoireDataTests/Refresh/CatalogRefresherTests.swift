@@ -871,6 +871,23 @@ struct CatalogRefresherTests {
         #expect(try await harness.overlay().count == 12)
     }
 
+    @Test func thePurgeAndEachBatchWriteNotifyOverlayObservers() async throws {
+        // catalog_print_overlay is a WITHOUT ROWID table, whose changes SQLite's update hook does
+        // not report to GRDB, so the refresher notifies observers itself; CollectionService.changes()
+        // relies on it to rebuild the snapshot after refreshed prices arrive.
+        let harness = try await Harness()
+        let commits = Locked(0)
+        let cancellable = DatabaseRegionObservation(tracking: Table("catalog_print_overlay")).start(
+            in: harness.fixture.user.writer, onError: { _ in }, onChange: { _ in commits.value += 1 })
+        defer { cancellable.cancel() }
+        let refresher = harness.makeRefresher()
+        var runs = await refresher.completedRuns().makeAsyncIterator()
+        await refresher.appBecameActive()
+        #expect(try #require(await runs.next()).batches == 2)
+        // The purge at the run's start, then the two batches.
+        #expect(commits.value == 3)
+    }
+
     // MARK: Status and summaries
 
     @Test func statusUpdatesReportRunningPerBatchAndCompletedRunsYieldEachSummary() async throws {

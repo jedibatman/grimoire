@@ -452,6 +452,7 @@ public actor CatalogRefresher {
                         + StatementArguments(card.priceTexts) + [card.imageStatus, card.imageFront, card.imageBack])
             }
             if let rowID { try RefreshRuns.record(db, id: rowID, counts: counts) }
+            try Self.notifyOverlayChanged(db)
         }
         run?.counts = counts
     }
@@ -560,7 +561,14 @@ public actor CatalogRefresher {
                     sql: "DELETE FROM catalog_print_overlay WHERE print_id IN (\(placeholders))",
                     arguments: StatementArguments(chunk))
             }
+            try Self.notifyOverlayChanged(db)
         }
+    }
+
+    /// catalog_print_overlay is a WITHOUT ROWID table, whose changes SQLite's update hook does not
+    /// report, so GRDB's observers (CollectionService.changes()) see them only through this call.
+    private static func notifyOverlayChanged(_ db: Database) throws {
+        try db.notifyChanges(in: Table("catalog_print_overlay"))
     }
 
     // MARK: Database access
