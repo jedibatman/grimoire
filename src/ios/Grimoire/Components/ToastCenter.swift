@@ -2,7 +2,8 @@
 // with a message and at most one action. The newest toast replaces whatever is shown; its key
 // names the screen that owns it, so that screen can dismiss its own toast when it disappears
 // and leave another screen's alone. A toast with an action stays until it is dismissed (a
-// swipe), replaced, or its screen disappears; others leave after 5 seconds.
+// swipe), replaced, or its screen disappears; others leave after 5 seconds, even when their
+// screen disappears first.
 import Foundation
 import Observation
 
@@ -56,9 +57,10 @@ final class ToastCenter {
         current = nil
     }
 
-    /// Dismisses the toast shown now when `key` owns it: its screen disappeared.
+    /// Dismisses the toast shown now when `key` owns it and it has an action: its screen
+    /// disappeared. A toast without an action leaves on its timer.
     func dismiss(key: String) {
-        guard current?.key == key else { return }
+        guard current?.key == key, current?.action != nil else { return }
         dismiss()
     }
 

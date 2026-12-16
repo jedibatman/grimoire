@@ -2,7 +2,7 @@
 // Global Constraints, "App Strings"): the refresher's status as a sentence and Refresh Now,
 // which is enabled only when a collection print is due and no run, back-off hour, or network
 // wait is under way. Dates are the medium style of en-US and times the short style, in the
-// phone's time zone. Each run Refresh Now starts is recorded as refresh_done by AppModel.
+// phone's time zone; a time that is not today reads "{date} at {time}". Each run Refresh Now starts is recorded as refresh_done by AppModel.
 import Combine
 import GrimoireData
 import SwiftUI
@@ -31,6 +31,11 @@ struct CatalogRefreshSection: View {
         calendar.locale = locale
         let dateStyle = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: timeZone)
         let timeStyle = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: timeZone)
+        /// A time today, or the date and time on another day.
+        func moment(_ date: Date) -> String {
+            let time = date.formatted(timeStyle)
+            return calendar.isDate(date, inSameDayAs: now) ? time : "\(date.formatted(dateStyle)) at \(time)"
+        }
         func count(_ value: Int, _ noun: String) -> String {
             "\(value.formatted(.number.locale(locale))) \(noun)\(value == 1 ? "" : "s")"
         }
@@ -46,7 +51,7 @@ struct CatalogRefreshSection: View {
             }
             guard let nextDue else { return Display(status: sentence, refreshNowEnabled: false, note: nil) }
             guard nextDue > now else { return Display(status: sentence, refreshNowEnabled: true, note: nil) }
-            return Display(status: sentence, refreshNowEnabled: false, note: "Next refresh after \(nextDue.formatted(timeStyle))")
+            return Display(status: sentence, refreshNowEnabled: false, note: "Next refresh after \(moment(nextDue))")
         case let .running(done, total):
             return Display(
                 status: "Refreshing \(done.formatted(.number.locale(locale))) of \(count(total, "card")).",
@@ -56,7 +61,7 @@ struct CatalogRefreshSection: View {
         case let .backingOff(until, rateLimited):
             let reason = rateLimited ? "Scryfall asked Grimoire to slow down." : "Couldn't refresh."
             return Display(
-                status: "\(reason) Will try again after \(until.formatted(timeStyle)).", refreshNowEnabled: false, note: nil)
+                status: "\(reason) Will try again after \(moment(until)).", refreshNowEnabled: false, note: nil)
         }
     }
 

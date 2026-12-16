@@ -484,6 +484,45 @@ final class StubTransport: ScryfallTransport {
     }
 }
 
+/// An available network whose `isAvailable` answers only once the test opens the gate.
+final class GatedNetworkStatus: NetworkStatus {
+    private struct State {
+        var open = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    /// The reads waiting at the gate.
+    var waiting: Int { state.withLock { $0.waiters.count } }
+
+    var isAvailable: Bool {
+        get async {
+            await withCheckedContinuation { continuation in
+                let pass = state.withLock { state -> Bool in
+                    if state.open { return true }
+                    state.waiters.append(continuation)
+                    return false
+                }
+                if pass { continuation.resume() }
+            }
+            return true
+        }
+    }
+
+    var isConstrained: Bool { false }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+
+    func open() {
+        let waiters = state.withLock { state in
+            state.open = true
+            defer { state.waiters = [] }
+            return state.waiters
+        }
+        waiters.forEach { $0.resume() }
+    }
+}
+
 /// A network status whose identity a test can compare.
 final class TestNetworkStatus: NetworkStatus {
     private let available: Bool
@@ -588,25 +627,63 @@ struct AppModelMembersTests {
         #expect(payload["requested"] as? Int == 1)
     }
 
-    @Test func aBackgroundAndAnActivationInOneTurnLeaveTheRefresherActive() async throws {
-        // The background's refresher call must reach the refresher before the activation's, or
-        // the refresher stays in the background and the next run never starts.
+    @Test func activationsAndBackgroundsReachTheRefresherOneAtATime() async throws {
+        // Active, background, and active in one turn. The first activation's call waits at the
+        // network gate; the background's and the second activation's calls must wait for it
+        // rather than reach the refresher alongside it.
         let folder = try ScratchFolder()
         let log = try Fixture.eventLog()
         let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
         let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
         let transport = StubTransport(.hold)
+        let network = GatedNetworkStatus()
         let model = AppModel(
             catalog: { catalog }, userDatabase: { database }, eventLog: { log },
-            refreshTransport: transport, networkStatus: TestNetworkStatus(available: true), imageDirectory: try ScratchFolder().url)
+            refreshTransport: transport, networkStatus: network, imageDirectory: try ScratchFolder().url)
         model.scenePhaseChanged(to: .active)
-        try await waitUntil { transport.requests.count == 1 }
-
         model.scenePhaseChanged(to: .background)
-        model.scenePhaseChanged(to: .active)                 // in the same main-actor turn
-        try await waitUntil { transport.requests.count == 2 }   // the print is still due: a new run
-        #expect(try await refreshDone(log).count == 1)
+        model.scenePhaseChanged(to: .active)
+        try await waitUntil { network.waiting == 1 }
+        try await Task.sleep(for: .milliseconds(300))      // time for a second call to reach the gate
+        #expect(network.waiting == 1)
+        #expect(transport.requests.isEmpty)
+
+        network.open()
+        // The first run starts and the background interrupts it (before or after its request
+        // goes out); the last activation then starts another run, which stays running.
+        try await waitForRefreshDone(log)
+        let done = try await refreshDone(log)
+        #expect(done.count == 1)
+        #expect(try Fixture.payload(try #require(done.first))["outcome"] as? String == "interrupted")
+        let refresher = try #require(model.refresher)
+        func isRunning() async -> Bool {
+            if case .running = await refresher.status { return true }
+            return false
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !(await isRunning()), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await isRunning())                          // the last activation started a run
         await model.refresher?.appEnteredBackground()        // ends the held run
+    }
+
+    @Test func theRefresherReadsTheModelsNetworkStatus() async throws {
+        let folder = try ScratchFolder()
+        let catalog = try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash)
+        let database = try await Fixture.database(owning: [try await Fixture.knownPrint(catalog).id])
+        let transport = StubTransport()
+        let model = AppModel(
+            catalog: { catalog }, userDatabase: { database }, eventLog: { try Fixture.eventLog() },
+            refreshTransport: transport, networkStatus: TestNetworkStatus(available: false), imageDirectory: try ScratchFolder().url)
+        let refresher = try #require(model.refresher)
+        model.sceneBecameActive()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await refresher.status != .waitingForNetwork, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await refresher.status == .waitingForNetwork)
+        #expect(transport.requests.isEmpty)
     }
 
     @Test func aCatalogThatFailsLeavesACollectionWithEveryGroupUnpriced() async throws {

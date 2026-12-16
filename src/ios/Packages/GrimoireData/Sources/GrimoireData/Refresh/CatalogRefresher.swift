@@ -122,9 +122,13 @@ public actor CatalogRefresher {
         lastCompleted = launch?.lastCompleted
     }
 
+    /// Ends every listener's stream, so a loop over `statusUpdates()` or `completedRuns()`
+    /// finishes when the refresher goes away.
     deinit {
         networkWatch?.cancel()
         backOffTimer?.cancel()
+        statusListeners.values.forEach { $0.finish() }
+        runListeners.values.forEach { $0.finish() }
     }
 
     // MARK: Test seams

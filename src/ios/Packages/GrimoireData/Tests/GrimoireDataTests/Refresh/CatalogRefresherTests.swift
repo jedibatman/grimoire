@@ -260,6 +260,29 @@ struct CatalogRefresherTests {
                           batches: batches, startedAt: startedAt, finishedAt: finishedAt)
     }
 
+    // MARK: Listeners
+
+    @Test func droppingTheRefresherEndsItsListenerStreams() async throws {
+        let harness = try await Harness()
+        var refresher: CatalogRefresher? = harness.makeRefresher()
+        let runs = await refresher!.completedRuns()
+        let statuses = await refresher!.statusUpdates()
+        let runsEnded = Locked(false)
+        let statusesEnded = Locked(false)
+        let runsLoop = Task {
+            for await _ in runs {}
+            runsEnded.value = true
+        }
+        let statusLoop = Task {
+            for await _ in statuses {}
+            statusesEnded.value = true
+        }
+        refresher = nil
+        try await Self.until { runsEnded.value && statusesEnded.value }
+        runsLoop.cancel()
+        statusLoop.cancel()
+    }
+
     // MARK: A collection run
 
     @Test func activationSendsTwoBatchesOf75WritesEachBatchAndCompletes() async throws {

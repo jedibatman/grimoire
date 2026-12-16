@@ -77,6 +77,13 @@ struct ToastCenterTests {
         #expect(toasts.current == nil)
     }
 
+    @Test func leavingTheOwningScreenKeepsAToastWithoutAnAction() {
+        let toasts = ToastCenter(sleep: ManualSleep().sleep)
+        toasts.show("Saved.", key: "save")
+        toasts.dismiss(key: "save")                        // it leaves after its 5 seconds instead
+        #expect(toasts.current?.message == "Saved.")
+    }
+
     @Test func theActionRunsOnceAndDismissesTheToast() {
         let toasts = ToastCenter(sleep: ManualSleep().sleep)
         let runs = Mutex(0)
