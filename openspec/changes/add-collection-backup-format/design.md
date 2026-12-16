@@ -38,7 +38,7 @@ The Repository Owner redirected the web side on 12/16/2026:
 Settled by the orchestrator from group 2's report, recorded here:
 
 - The fixture member `targetCopyId` is renamed `restoredCopyId` everywhere (`cases.json`, this design, the tests), because `pnpm check:naming` rejects the word; the rename landed with group 2, through `da2de903`.
-- Totals when no row is evaluated (a file-level issue of order 1 to 9): `copiesRead` is the `copies` array's length when the document was readable that far, else 0; every other total is 0.
+- Totals when no row is evaluated (a file-level issue of order 1 to 10, through `catalog_not_synced`): `copiesRead` is the `copies` array's length when the document was readable that far, else 0; every other total is 0. Readable that far means the reader got past the format check (order 4, `unsupported_format`) and `copies` is an array.
 - An incomplete replace (`row_errors_block_replace`) still counts each row's action in the totals, so the owner sees what the file would do, but reports zero deletions and lists no `delete` change group, because nothing would be deleted.
 - Issue `details` keys: `identity_from_catalog` carries `fields`; `print_link_removed` carries `storedPrintId`; `duplicate_copy_id` carries `copyId`. Every other code has empty details.
 - `cases.json` rows carry, when any of their issues has details, a `details` object keyed by issue code, each value that issue's details object; a row whose issues have no details carries none. A case's file-level issue details live in `expect.fileIssueDetails` (Revision 1 review), because `duplicate_copy_id` is a file-level issue and belongs to no row.

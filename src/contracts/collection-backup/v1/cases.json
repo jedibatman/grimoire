@@ -2142,7 +2142,7 @@
     },
     {
       "name": "byte-order-mark-then-invalid-encoding",
-      "description": "A valid leading byte-order mark followed by bytes that are not UTF-8: the mark is stripped only after the encoding check.",
+      "description": "A valid leading byte-order mark followed by bytes that are not UTF-8 is invalid_encoding.",
       "platforms": [
         "web",
         "ios"
@@ -3093,6 +3093,38 @@
         "rows": [],
         "totals": {
           "copiesRead": 2,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "duplicate-copy-id-two-pairs",
+      "description": "Two pairs of ids equal ignoring case, in file order A, B, b, a: the detail names A, the first row with any duplicate.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/duplicate-copy-id-two-pairs.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "duplicate_copy_id",
+        "fileIssueDetails": {
+          "copyId": "0d0d00ff-0000-4000-8000-0000000000ff"
+        },
+        "rows": [],
+        "totals": {
+          "copiesRead": 4,
           "copiesToCreate": 0,
           "copiesToUpdate": 0,
           "copiesUnchanged": 0,

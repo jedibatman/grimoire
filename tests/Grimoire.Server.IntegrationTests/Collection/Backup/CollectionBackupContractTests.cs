@@ -337,6 +337,7 @@ public sealed class CollectionBackupContractTests
     [Theory]
     [InlineData(BomThenInvalidUtf8File, "invalid_encoding")]
     [InlineData(SurrogateMemberNameFile, "malformed_json")]
+    [InlineData(DuplicateCopyIdTwoPairsFile, "duplicate_copy_id")]
     public void EachSettlementFixtureHasItsCaseOnBothPlatforms(string file, string code)
     {
         var item = Assert.Single(Cases, item => item.File.ValueKind == JsonValueKind.String && item.File.GetString() == file);

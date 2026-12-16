@@ -107,6 +107,7 @@ internal static class CollectionBackupContractFixtures
     public const string MinimalFile = "valid/minimal.grimoirebackup";
     public const string BomThenInvalidUtf8File = "invalid/bom-then-invalid-utf8.grimoirebackup";
     public const string SurrogateMemberNameFile = "invalid/surrogate-member-name.grimoirebackup";
+    public const string DuplicateCopyIdTwoPairsFile = "invalid/duplicate-copy-id-two-pairs.grimoirebackup";
 
     /// <summary>The copies of the <see cref="TooManyCopiesRule"/> file.</summary>
     public const int TooManyCopiesCount = 100_001;

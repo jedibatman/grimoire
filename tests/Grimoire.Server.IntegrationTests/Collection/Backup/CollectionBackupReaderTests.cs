@@ -46,6 +46,7 @@ public sealed class CollectionBackupReaderTests
     [InlineData("invalid/copies-absent.grimoirebackup", Codes.InvalidDocument)]
     [InlineData("invalid/copies-not-array.grimoirebackup", Codes.InvalidDocument)]
     [InlineData("invalid/duplicate-copy-id.grimoirebackup", Codes.DuplicateCopyId)]
+    [InlineData(CollectionBackupContractFixtures.DuplicateCopyIdTwoPairsFile, Codes.DuplicateCopyId)]
     public void AnInvalidFixtureGivesItsFileLevelCodeAndNoRow(string file, string code) =>
         AssertFileIssue(CollectionBackupReader.Read(CollectionBackupContractFixtures.Bytes(file)), code);
 
@@ -220,6 +221,16 @@ public sealed class CollectionBackupReaderTests
         Assert.Null(row.Error);
         Assert.Equal(CollectionBackupStates.Copies("states/minimal.grimoirebackup").Single(), row.Copy);
         Assert.Equal(row.Copy!.Id, row.CopyId);
+    }
+
+    [Fact]
+    public void TwoDuplicatePairsNameTheFirstRowInFileOrderThatHasADuplicate()
+    {
+        // Rows A, B, b, a: B's pair closes first, but A is the first row with any duplicate.
+        var document = CollectionBackupReader.Read(CollectionBackupContractFixtures.Bytes(CollectionBackupContractFixtures.DuplicateCopyIdTwoPairsFile));
+
+        AssertFileIssue(document, Codes.DuplicateCopyId);
+        Assert.Equal("0d0d00ff-0000-4000-8000-0000000000ff", document.FileIssue!.Details[CollectionBackupTokens.CopyIdDetail]);
     }
 
     [Fact]
