@@ -4,7 +4,7 @@ The Repository Owner wants one lossless backup format that both the web app and 
 
 This is change 2 of the iPhone app program. Changes 3 and 4 (`add-ios-catalog-and-collection`, `add-ios-collection-portability`) consume the format, its shared fixtures, and the import rules this change defines.
 
-**Status: drafted 12/8/2026; plan review closed after four rounds with no further material findings (design, Review Record); approved by the Repository Owner 12/8/2026 (design, Owner Approval). Builds only after `collection-lookup-quick-add` is archived (design, Decision 12).**
+**Status: drafted 12/8/2026; plan review closed after five rounds with no further material findings (design, Review Record); approved by the Repository Owner 12/8/2026 (design, Owner Approval). `collection-lookup-quick-add` archived 12/9/2026 (design, Decision 12); this change was claimed 12/16/2026 and builds on `change/add-collection-backup-format/a`.**
 
 ## What Changes
 

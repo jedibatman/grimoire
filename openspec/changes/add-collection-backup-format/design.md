@@ -14,7 +14,7 @@ What the code does today (`main` at `6584973d`):
 | Diagnostics | The collection block is `1700`–`1799`; `1730`–`1739` is the CSV import; `collection-lookup-quick-add` holds `1740`–`1749`. |
 | Fixtures | `tests/Fixtures/**`, found by `PostgreSqlFixture.FixturePath`, with expected outcomes hard-coded in C# (`CollectionImportFixturePostgreSqlTests.cs`), so no other platform can read them. |
 
-`collection-lookup-quick-add` is `building` and owns `src/backend/Grimoire.Server/Features/Collection/**`, the collection tests, the collection frontend feature, and `DiagnosticEvents.Collection.cs`. It adds the invariant that every statement changing a copy sets `updated_at` later than `inserted_at` (its "Exact Add Undo" requirement, guarded by a test over every `UPDATE public.cards`), and it modifies "Collection Experience". This change touches the same files and two of the same requirements, so it builds after that change archives (Decision 12).
+`collection-lookup-quick-add` owned `src/backend/Grimoire.Server/Features/Collection/**`, the collection tests, the collection frontend feature, and `DiagnosticEvents.Collection.cs` while it was building. It added the invariant that every statement changing a copy sets `updated_at` later than `inserted_at` (its "Exact Add Undo" requirement, guarded by a test over every `UPDATE public.cards`), and it modified "Collection Experience". This change touches the same files and two of the same requirements, so it builds after that change archives (Decision 12). That change archived 12/9/2026 and synced into the main specs, task 1.4 refreshed this change against the synced specs and code, and this change was claimed 12/16/2026.
 
 ## Owner Decisions (12/8/2026, Recorded In The iPhone App Brief)
 
@@ -265,7 +265,8 @@ When the row's `id` names no copy of the owner, the id written is the row's id i
 ### Frontend
 
 - **Route:** `/cards/backup`, name `collection-backup`, lazy in the collection feature, meta `{ title: 'Backup And Restore', navSection: 'collection', requiresSession: true }`.
-- **Collection list:** the "Add cards" region gains a last link, "Backup And Restore", to `/cards/backup`, after the Import link.
+- **Collection list:** the "Add cards" region gains a last link, "Backup And Restore", to `/cards/backup`, after the Import link, so the region's link addresses are, in order: `/catalog/mtg/cards?acquisition_context=single_card`, `/catalog/mtg/cards?acquisition_context=pack`, `/cards/new?game=other&acquisition_context=manual`, `/cards/quick-add`, `/cards/import`, `/cards/backup`.
+- **Collection section routes:** with `collection-backup`, the routes whose meta names `navSection: 'collection'` are, sorted: `collection-backup`, `collection-card`, `collection-edit`, `collection-import`, `collection-new`, `collection-quick-add` (the list route `collection` carries no `navSection`).
 - **Adapter** (`src/frontend/src/api/collection.ts`, exported through `src/frontend/src/api/index.ts`): `collectionBackupDownloadPath` (the typed path string `/app-api/collection/backup`, taken from the generated schema's path keys; the page renders it as the `href` of a plain `<a download>` link, so the browser's own GET with the session cookie downloads the file and no generated-client call or page memory is involved), `previewCollectionBackup(file, mode)` and `applyCollectionBackup(file, mode, previewFingerprint)` (generated-client calls to `/app-api/collection/backup/preview` and `/apply`).
 - **Problem kinds** (`src/frontend/src/api/problem.ts`): `collection-backup-stale` and `collection-backup-incomplete` (with `preview`).
 
