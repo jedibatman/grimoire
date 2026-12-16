@@ -28,7 +28,8 @@ public struct CollectionQuery: Sendable, Equatable {
     }
 
     /// The search as lower-cased UTF-8: the text trimmed of Unicode white space, cut to 200
-    /// code points, and lower-cased by `TextCase.lower`; nil when nothing is left.
+    /// code points, and lower-cased by `TextCase.lowerSimple`, the web's `ToLowerInvariant`
+    /// (clarified 12/16/2026 by the orchestrator); nil when nothing is left.
     var searchNeedle: [UInt8]? {
         let scalars = text.unicodeScalars
         guard let first = scalars.firstIndex(where: { !$0.properties.isWhitespace }),
@@ -36,7 +37,7 @@ public struct CollectionQuery: Sendable, Equatable {
         else { return nil }
         var view = String.UnicodeScalarView()
         view.append(contentsOf: scalars[first...last].prefix(Self.maxTextLength))
-        return Array(TextCase.lower(String(view)).utf8)
+        return Array(TextCase.lowerSimple(String(view)).utf8)
     }
 
     /// Whether `group` passes the finish, condition, and price filters.
@@ -51,10 +52,10 @@ public struct CollectionQuery: Sendable, Equatable {
         }
     }
 
-    /// Whether the group's name, set code, or notes, lower-cased, contain `needle`.
+    /// Whether the group's name, set code, or notes, lower-cased as the needle is, contain `needle`.
     static func matches(_ group: CollectionGroup, needle: [UInt8]) -> Bool {
         [group.name, group.setCode, group.notes].contains { field in
-            field.map { contains(Array(TextCase.lower($0).utf8), needle) } ?? false
+            field.map { contains(Array(TextCase.lowerSimple($0).utf8), needle) } ?? false
         }
     }
 

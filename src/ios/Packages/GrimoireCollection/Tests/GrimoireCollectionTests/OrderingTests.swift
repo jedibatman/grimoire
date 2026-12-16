@@ -1,6 +1,6 @@
-// The Name, Highest Value, and Recently Added orders (task 6.5; design, Decision 11), including
-// the web's CollectionOrderingProductRule examples from CollectionRuleTests' value order and
-// identity key cases.
+// The Name, Highest Value, and Recently Added orders (task 6.5; design, Decision 11): the Name
+// order is the web's grouped list order (CollectionSql's ORDER BY), and Highest Value ties use
+// the web's CollectionOrderingProductRule identity key, with its CollectionRuleTests examples.
 import Foundation
 import Testing
 import GrimoireData
@@ -36,7 +36,7 @@ import GrimoireData
     }
 
     // The web's ValueOrderPutsUnpricedLastAndIsStable.
-    @Test func valueOrderPutsUnpricedLastWithTiesInNameOrder() {
+    @Test func valueOrderPutsUnpricedLastWithTiesInIdentityOrder() {
         let groups = [
             group("a"),
             group("b", value: "1.00"),
@@ -59,12 +59,21 @@ import GrimoireData
         #expect(Ordering.sorted(groups, by: .value).map(\.name) == ["y", "z", "x", "w"])
     }
 
-    // The web's IdentityKeyDowncasesNameAndNotesAndPutsPresentNotesFirst.
-    @Test func nameOrderLowerCasesNameAndNotesAndPutsPresentNotesFirst() {
+    // The web's IdentityKeyDowncasesNameAndNotesAndPutsPresentNotesFirst, for value ties.
+    @Test func valueTiesLowerCaseNameAndNotesAndPutNilSetCodesFirst() {
+        let ties = [group("x", value: "1.00", notes: "B"), group("x", value: "1.00", notes: "a")]
+        #expect(Ordering.sorted(ties, by: .value).map(label) == ["x:a", "x:B"])
+        let sets = [group("x", value: "1.00", setCode: "A"), group("x", value: "1.00", setCode: nil)]
+        #expect(Ordering.sorted(sets, by: .value).map(\.setCode) == [nil, "A"])
+    }
+
+    // The web's list order: ORDER BY lower(name), set_code, collector_number, finish, condition,
+    // notes, each as stored with nulls last.
+    @Test func nameOrderLowerCasesOnlyTheNameAndPutsNilsLast() {
         #expect(before(group("apple"), group("Banana")))
-        #expect(before(group("x", notes: "a"), group("x", notes: "B")))
+        #expect(before(group("x", notes: "B"), group("x", notes: "a")))
         #expect(before(group("x", notes: "zzz"), group("x")))
-        #expect(before(group("x", setCode: nil), group("x", setCode: "A")))
+        #expect(before(group("x", setCode: "A"), group("x", setCode: nil)))
     }
 
     // The web's IdentityKeyComparesUtf8Bytes. UTF-16 order would put U+1F600 first.
@@ -79,8 +88,8 @@ import GrimoireData
         #expect(before(group("Alpha", setCode: "ZZZ"), group("beta", setCode: "AAA")))
         // Then the set code, as stored (upper case).
         #expect(before(group("x", setCode: "A"), group("x", setCode: "B")))
-        // Then the collector number, nil as empty.
-        #expect(before(group("x", number: nil), group("x", number: "1")))
+        // Then the collector number, nil last.
+        #expect(before(group("x", number: "1"), group("x", number: nil)))
         #expect(before(group("x", number: "10"), group("x", number: "9")))
         // Then the finish token: etched, foil, nonfoil, unknown.
         #expect(before(group("x", finish: .etched), group("x", finish: .foil)))
@@ -91,8 +100,8 @@ import GrimoireData
         #expect(before(group("x", condition: .lightPlayed), group("x", condition: .mint)))
         #expect(before(group("x", condition: .mint), group("x", condition: .moderatelyPlayed)))
         #expect(before(group("x", condition: .moderatelyPlayed), group("x", condition: .nearMint)))
-        // Then the notes.
-        #expect(before(group("x", notes: "binder 1"), group("x", notes: "Binder 2")))
+        // Then the notes, as stored.
+        #expect(before(group("x", notes: "Binder 2"), group("x", notes: "binder 1")))
     }
 
     @Test func nameOrderLowerCasesAsTheWebsDowncase() {
@@ -112,6 +121,9 @@ import GrimoireData
             group("d", inserted: 20),
         ]
         #expect(Ordering.sorted(groups, by: .recent).map(\.name) == ["c", "d", "a", "b"])
+        // The Name order, not the identity key: notes as stored.
+        let ties = [group("x", notes: "a", inserted: 10), group("x", notes: "B", inserted: 10)]
+        #expect(Ordering.sorted(ties, by: .recent).map(label) == ["x:B", "x:a"])
     }
 
     @Test func fullTiesFallBackToTheRepresentativeID() {

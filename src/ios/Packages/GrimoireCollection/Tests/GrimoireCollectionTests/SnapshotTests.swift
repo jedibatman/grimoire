@@ -126,18 +126,24 @@ import GrimoireData
         #expect(none.matchingGroupCount == 0)
     }
 
-    @Test func searchLowerCasesAsTheWebsDowncase() async throws {
+    @Test func searchLowerCasesAsTheWebsToLowerInvariant() async throws {
         try await fixture.insert([
             makeCopy(copyID(1), name: "\u{130}zzet Charm", print: nil),
             makeCopy(copyID(2), name: "\u{3A3}\u{3A3}", print: nil),
+            makeCopy(copyID(3), name: "Trade Bait", print: nil, notes: "\u{130}zmir trade"),
         ])
-        // U+0130 lowers to i + U+0307 on both sides.
-        #expect(try await service.snapshot(CollectionQuery(text: "i\u{307}zz")).groups.map(\.representativeID) == [id(1)])
-        #expect(try await service.snapshot(CollectionQuery(text: "\u{130}ZZ")).groups.map(\.representativeID) == [id(1)])
-        // A plain i does not match the dotted capital I, as on the web's stored text.
-        #expect(try await service.snapshot(CollectionQuery(text: "izz")).groups.isEmpty)
+        func found(_ text: String) async throws -> [UUID] {
+            try await service.snapshot(CollectionQuery(text: text)).groups.map(\.representativeID)
+        }
+        // ToLowerInvariant keeps U+0130 on both sides, where Downcase gives i + U+0307.
+        #expect(try await found("\u{130}z") == [id(1), id(3)])
+        #expect(try await found("\u{130}ZM") == [id(3)])
+        #expect(try await found("i\u{307}z").isEmpty)
+        // A plain i does not match the dotted capital I, as on the web.
+        #expect(try await found("iz").isEmpty)
+        #expect(try await found("izz").isEmpty)
         // No final sigma: "ΣΣ" lowers to "σσ".
-        #expect(try await service.snapshot(CollectionQuery(text: "\u{3C3}\u{3C3}")).groups.map(\.representativeID) == [id(2)])
+        #expect(try await found("\u{3C3}\u{3C3}") == [id(2)])
     }
 
     @Test func searchTextIsTrimmedThenCutTo200CodePoints() async throws {
