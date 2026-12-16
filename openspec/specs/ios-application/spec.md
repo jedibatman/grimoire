@@ -517,4 +517,3 @@ Search and collection events SHALL be recorded once per settled result, never pe
 #### Scenario: A refresh run ends
 - **WHEN** a schedule run requests 150 prints in 2 batches and completes
 - **THEN** one `refresh_done` event is stored with `trigger` `schedule`, `outcome` `completed`, `requested` 150, and `batches` 2
-
