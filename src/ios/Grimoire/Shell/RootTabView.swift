@@ -1,7 +1,8 @@
 // The tab bar (design, Decision 12): Collection, Search, Scan, and Settings, in that order.
 // The last selected tab is restored from scene storage, and a first launch, or any launch
 // under GRIMOIRE_UI_TESTING, opens Collection. Only a selection the reader makes records
-// tab_selected; the restore does not.
+// tab_selected; the restore does not. Change add-ios-catalog-and-collection shows catalog
+// search in the Search tab and the toast host above the tab bar (Decision 17).
 import GrimoireEvents
 import SwiftUI
 
@@ -14,12 +15,17 @@ struct RootTabView: View {
         TabView(selection: Binding(get: { selectedTab }, set: select)) {
             ForEach(AppTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
-                    switch tab {
-                    case .settings:
-                        NavigationStack { SettingsView() }
-                    case .collection, .search, .scan:
-                        PlaceholderView(tab: tab)
+                    Group {
+                        switch tab {
+                        case .settings:
+                            NavigationStack { SettingsView() }
+                        case .search:
+                            CatalogSearchView(appModel: appModel)
+                        case .collection, .scan:
+                            PlaceholderView(tab: tab)
+                        }
                     }
+                    .safeAreaInset(edge: .bottom) { ToastHost(center: appModel.toasts) }
                 }
             }
         }

@@ -1,0 +1,77 @@
+// The Search tab, driven as the reader drives it (change add-ios-catalog-and-collection, task
+// 10.5, Decisions 5, 16, and 19). Each test launches with GRIMOIRE_UI_TESTING=1: an empty user
+// database in memory, the real bundled catalog, and no network.
+import XCTest
+
+final class SearchTests: XCTestCase {
+    private let timeout: TimeInterval = 30
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func launchOnSearch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["GRIMOIRE_UI_TESTING"] = "1"
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: timeout))
+        let search = app.tabBars.buttons["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: timeout))
+        search.tap()
+        return app
+    }
+
+    @MainActor
+    private func search(_ app: XCUIApplication, _ text: String) {
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: timeout))
+        field.tap()
+        field.typeText(text)
+    }
+
+    @MainActor
+    private func element(_ query: XCUIElementQuery, _ format: String, _ arguments: String...) -> XCUIElement {
+        query.matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch
+    }
+
+    @MainActor
+    func testSearchOpenAddOneAndUndo() throws {
+        let app = launchOnSearch()
+        search(app, "lightning bolt")
+
+        let row = element(app.buttons, "label BEGINSWITH %@", "Lightning Bolt,")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        let notOwned = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", "Not Owned"), object: row)
+        XCTAssertEqual(XCTWaiter().wait(for: [notOwned], timeout: timeout), .completed, "Row: \(row.label)")
+        XCTAssertNotNil(row.label.range(of: #"\d[\d,]* Prints"#, options: .regularExpression), "Row: \(row.label)")
+
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Prints"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(element(app.staticTexts, "label BEGINSWITH %@", "Prices as of ").waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["Not Owned"].waitForExistence(timeout: timeout))
+        XCTAssertFalse(app.staticTexts["Owned: 1"].exists)
+
+        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
+        addOne.tap()
+        let added = element(
+            app.staticTexts, "label BEGINSWITH %@ AND label ENDSWITH %@", "Added 1 Lightning Bolt (", "You now own 1.")
+        XCTAssertTrue(added.waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["Owned: 1"].waitForExistence(timeout: timeout))
+
+        app.buttons["Undo"].tap()
+        let removed = element(app.staticTexts, "label BEGINSWITH %@", "Removed the copy of Lightning Bolt (")
+        XCTAssertTrue(removed.waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["Owned: 1"].waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["Not Owned"].exists)
+    }
+
+    @MainActor
+    func testANonsenseQueryShowsNoCardsFound() {
+        let app = launchOnSearch()
+        search(app, "qzxvqzxv")
+        XCTAssertTrue(app.staticTexts["No Cards Found"].waitForExistence(timeout: timeout))
+    }
+}
