@@ -77,6 +77,8 @@ git clean -fd src/ios/Grimoire/Resources/Symbols.xcassets
 
 `Shared.xcconfig` sets `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO`, beside `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO`. Otherwise Xcode generates a Swift symbol for each asset, and some asset names, such as `SetIcons/all` (Alliances), are not valid Swift names: the generated file then holds a warning, which `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` makes a build error. The app uses no generated asset symbols; it names each image by its asset name, such as `CardSymbols/W`.
 
+The repository is built on macOS and checked on Linux, not on Windows. A Windows checkout cannot hold `SetIcons/con.imageset`, Conflux's set symbol, because `CON` is a reserved file name there; the folder keeps Scryfall's name, as every image does.
+
 ## Running In Xcode
 
 Open `src/ios/Grimoire.xcodeproj`, pick the `Grimoire` scheme and an iPhone simulator, and run. A simulator build needs no signing team and no local file: `Shared.xcconfig` builds with the placeholder bundle id prefix `org.example`. Run `pnpm ios:catalog` first, or the Bundle Catalog phase stops the build.
