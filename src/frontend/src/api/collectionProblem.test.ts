@@ -20,6 +20,33 @@ const manaBoxCsvEnvelope = {
   grimoireBackup: null,
 }
 
+/** An incomplete Grimoire backup preview envelope: a replace blocked by a row error. */
+const grimoireBackupEnvelope = {
+  format: 'grimoire-backup',
+  mode: 'replace',
+  complete: false,
+  previewFingerprint: 'b'.repeat(64),
+  sourceHash: 'c'.repeat(64),
+  manaBoxCsv: null,
+  grimoireBackup: {
+    document: { version: 1, exportedAt: '2026-12-08T12:00:00Z', source: 'ios', account: 'none', copies: 1 },
+    totals: {
+      copiesRead: 1,
+      copiesToCreate: 0,
+      copiesToUpdate: 0,
+      copiesUnchanged: 0,
+      copiesKeptNewer: 0,
+      copiesSkipped: 1,
+      copiesToDelete: 0,
+    },
+    issueCounts: [{ severity: 'error', code: 'invalid_name', count: 1 }],
+    issues: [],
+    issuesTruncated: false,
+    changes: [],
+    changesTruncated: false,
+  },
+}
+
 describe('collection problem classification', () => {
   it('classifies the collection-unavailable Problem with its collection state', () => {
     for (const collectionState of ['absent', 'incompatible'] as const) {
@@ -102,6 +129,24 @@ describe('collection problem classification', () => {
     expect(
       classifyProblem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', traceId, preview: manaBoxCsvEnvelope }),
     ).toEqual({ kind: 'collection-import-incomplete', status: 422, title: null, traceId, preview: manaBoxCsvEnvelope })
+  })
+
+  it('classifies collection-import-incomplete with a grimoire-backup envelope as its preview', () => {
+    expect(
+      classifyProblem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', traceId, preview: grimoireBackupEnvelope }),
+    ).toEqual({ kind: 'collection-import-incomplete', status: 422, title: null, traceId, preview: grimoireBackupEnvelope })
+    const incomplete = (preview: unknown) =>
+      classifyProblem(422, { type: 'urn:grimoire:problem:collection-import-incomplete', preview }).kind
+    // The backup section must be the object, and the ManaBox CSV section null.
+    expect(incomplete({ ...grimoireBackupEnvelope, grimoireBackup: null })).toBe('unexpected')
+    expect(incomplete({ ...grimoireBackupEnvelope, manaBoxCsv: manaBoxCsvEnvelope.manaBoxCsv })).toBe('unexpected')
+    expect(incomplete({ ...grimoireBackupEnvelope, grimoireBackup: { ...grimoireBackupEnvelope.grimoireBackup, totals: null } })).toBe(
+      'unexpected',
+    )
+  })
+
+  it('keeps an unrelated 409 principal-changed', () => {
+    expect(classifyProblem(409, { type: 'urn:grimoire:problem:principal-changed', traceId }).kind).toBe('principal-changed')
   })
 
   it('classifies an incomplete Problem whose preview is no envelope as unexpected', () => {

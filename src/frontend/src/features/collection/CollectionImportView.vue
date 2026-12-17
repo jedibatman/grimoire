@@ -30,7 +30,7 @@ import {
 } from './presentation'
 import { useInvalidateCollection } from './queries'
 
-type Envelope = CollectionImportIncompletePreview
+type Envelope = Extract<CollectionImportIncompletePreview, { format: 'manabox-csv' }>
 /** The preview on screen: the envelope's completeness and fingerprint with its ManaBox CSV section. */
 type Preview = Pick<Envelope, 'complete' | 'previewFingerprint'> & Envelope['manaBoxCsv']
 
@@ -160,13 +160,13 @@ async function onFile(event: Event): Promise<void> {
     return
   }
   uploading.value = false
-  if (outcome.ok) {
+  if (outcome.ok && outcome.data.format === 'manabox-csv') {
     chosen.value = file
     show(flatten(outcome.data))
     return
   }
-  const problem = outcome.problem
-  switch (problem.kind) {
+  const problem = outcome.ok ? null : outcome.problem
+  switch (problem?.kind) {
     case 'collection-unavailable':
       pageProblem.value = problem
       return
@@ -194,7 +194,7 @@ async function save(): Promise<void> {
   const outcome = await applyCollectionImport('manabox-csv', file, file.name, 'add', preview.previewFingerprint)
   saving.value = false
 
-  if (outcome.ok) {
+  if (outcome.ok && outcome.data.format === 'manabox-csv') {
     // The preview stays on screen, Save keeping focus, until the list replaces the view.
     saved.value = true
     await invalidate()
@@ -202,8 +202,8 @@ async function save(): Promise<void> {
     await router.push({ name: 'collection' })
     return
   }
-  const problem = outcome.problem
-  switch (problem.kind) {
+  const problem = outcome.ok ? null : outcome.problem
+  switch (problem?.kind) {
     case 'collection-import-stale':
       current.value = null
       chosen.value = null
@@ -213,8 +213,12 @@ async function save(): Promise<void> {
       await focusAfterRender(() => noticeElement.value)
       return
     case 'collection-import-incomplete':
-      show(flatten(problem.preview))
-      return
+      if (problem.preview.format === 'manabox-csv') {
+        show(flatten(problem.preview))
+        return
+      }
+      notice.value = { text: 'The import could not be saved. Check your connection, then try again.', tone: 'error' }
+      break
     case 'collection-unavailable':
       pageProblem.value = problem
       return

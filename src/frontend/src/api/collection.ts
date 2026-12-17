@@ -1,6 +1,6 @@
 import { transport } from './client'
 import { isCollectionImportEnvelope, type CollectionImportPreviewEnvelope } from './collectionProblem'
-import type { components, operations } from './generated/schema'
+import type { components, operations, paths } from './generated/schema'
 import { settle, type RequestOptions } from './outcome'
 import { unreadableSuccessProblem, type ApiOutcome } from './problem'
 
@@ -34,6 +34,18 @@ export type CollectionCondition = Schemas['CollectionCondition']
 export type CollectionSortOrder = Schemas['CollectionSort']
 /** A registered import format, the `{format}` segment of the import routes. */
 export type CollectionImportFormat = operations['PreviewCollectionImport']['parameters']['path']['format']
+/** A registered export format, the `{format}` segment of the export routes. */
+export type CollectionExportFormat = operations['ExportCollection']['parameters']['path']['format']
+/**
+ * How a Grimoire backup that names no account is imported: `use` its copy ids (the default) or
+ * add every copy as `new`.
+ */
+export type CollectionNoAccountIds = NonNullable<
+  operations['PreviewCollectionImport']['requestBody']['content']['multipart/form-data']['noAccountIds']
+>
+/** What an export of a format writes and leaves out, counted in copies. */
+export type CollectionExportSummary = Schemas['CollectionExportSummaryResponse']
+export type CollectionExportLeftOut = Schemas['CollectionExportLeftOutResponse']
 /**
  * The preview envelope: the format, mode, completeness, fingerprint, source hash, and one section
  * per format, of which only the format's own is an object.
@@ -44,14 +56,21 @@ export type CollectionManaBoxCsvPreview = Schemas['CollectionManaBoxCsvPreviewRe
 export type CollectionImportRow = Schemas['CollectionImportRowResponse']
 export type CollectionImportIssue = Schemas['CollectionImportIssueResponse']
 export type CollectionImportTotals = Schemas['CollectionImportTotalsResponse']
+/** The `grimoireBackup` section of a preview: the document, totals, issues, and change groups. */
+export type CollectionGrimoireBackupPreview = Schemas['CollectionBackupPreviewResponse']
+export type CollectionBackupDocument = Schemas['CollectionBackupDocumentResponse']
+export type CollectionBackupTotals = Schemas['CollectionBackupTotalsResponse']
+export type CollectionBackupIssue = Schemas['CollectionBackupIssueResponse']
+export type CollectionBackupChange = Schemas['CollectionBackupChangeResponse']
 /** The `manaBoxCsv` section of an applied import: copies added, groups touched, and rows skipped. */
 export type CollectionManaBoxCsvApplied = Schemas['CollectionManaBoxCsvAppliedResponse']
+/** The `grimoireBackup` section of an applied import: the six counts. */
+export type CollectionGrimoireBackupApplied = Schemas['CollectionBackupAppliedResponse']
+type AppliedBase = Omit<Schemas['CollectionImportApplyResponse'], 'format' | 'manaBoxCsv' | 'grimoireBackup'>
 /** The applied envelope: the format and one section per format, of which only the format's own is an object. */
-export type CollectionImportApplied = Omit<Schemas['CollectionImportApplyResponse'], 'format' | 'manaBoxCsv' | 'grimoireBackup'> & {
-  format: 'manabox-csv'
-  manaBoxCsv: CollectionManaBoxCsvApplied
-  grimoireBackup: null
-}
+export type CollectionImportApplied =
+  | (AppliedBase & { format: 'manabox-csv'; manaBoxCsv: CollectionManaBoxCsvApplied; grimoireBackup: null })
+  | (AppliedBase & { format: 'grimoire-backup'; manaBoxCsv: null; grimoireBackup: CollectionGrimoireBackupApplied })
 
 /**
  * The `card` member of a browser write. Every member is optional: an update merges what it is
@@ -102,9 +121,24 @@ const isManaBoxCsvApplied = (section: unknown) =>
   typeof section['copiesAdded'] === 'number' &&
   typeof section['groupsTouched'] === 'number' &&
   typeof section['rowsSkipped'] === 'number'
-/** The applied envelope names manabox-csv, whose section holds its counts, and has no other section. */
+const isGrimoireBackupApplied = (section: unknown) =>
+  isObject(section) &&
+  ['copiesCreated', 'copiesUpdated', 'copiesDeleted', 'copiesUnchanged', 'copiesKeptNewer', 'copiesSkipped'].every(
+    (member) => typeof section[member] === 'number',
+  )
+/** The applied envelope names a format whose section holds its counts, and has no other section. */
 const isImportApplied = (body: unknown): body is CollectionImportApplied =>
-  isObject(body) && body['format'] === 'manabox-csv' && isManaBoxCsvApplied(body['manaBoxCsv']) && body['grimoireBackup'] === null
+  isObject(body) &&
+  ((body['format'] === 'manabox-csv' && isManaBoxCsvApplied(body['manaBoxCsv']) && body['grimoireBackup'] === null) ||
+    (body['format'] === 'grimoire-backup' && isGrimoireBackupApplied(body['grimoireBackup']) && body['manaBoxCsv'] === null))
+const isLeftOut = (entry: unknown) => isObject(entry) && typeof entry['reason'] === 'string' && typeof entry['copies'] === 'number'
+const isExportSummary = (body: unknown) =>
+  isObject(body) &&
+  typeof body['format'] === 'string' &&
+  typeof body['copies'] === 'number' &&
+  typeof body['copiesIncluded'] === 'number' &&
+  Array.isArray(body['leftOut']) &&
+  body['leftOut'].every(isLeftOut)
 
 /** A JSON success body the guard narrows to `U`, else an unreadable success. */
 async function narrowed<T, U extends T>(pending: Promise<ApiOutcome<T>>, isShape: (body: T) => body is U): Promise<ApiOutcome<U>> {
@@ -217,18 +251,28 @@ function importForm(file: Blob, fileName: string, fields: readonly (readonly [st
   return form
 }
 
+/** The `noAccountIds` part a request of `format` carries: one for a Grimoire backup, none otherwise. */
+function noAccountIdsFields(
+  format: CollectionImportFormat,
+  noAccountIds: CollectionNoAccountIds,
+): (readonly [string, string])[] {
+  return format === 'grimoire-backup' ? [['noAccountIds', noAccountIds]] : []
+}
+
 /**
  * Previews one file of `format` in `mode` without changing the collection. The server reads the
  * file's raw bytes and answers a preview envelope, complete or not; the browser holds the chosen
- * file until Save sends it again.
+ * file until Save sends it again. A Grimoire backup's preview also sends `noAccountIds`, which
+ * decides how a backup that names no account is planned; no other format sends it.
  */
 export function previewCollectionImport(
   format: CollectionImportFormat,
   file: Blob,
   fileName: string,
   mode: string,
-  options: RequestOptions = {},
+  noAccountIds: CollectionNoAccountIds = 'use',
 ): Promise<ApiOutcome<CollectionImportPreview>> {
+  const fields = [['mode', mode] as const, ...noAccountIdsFields(format, noAccountIds)]
   return narrowed(
     settle(
       () =>
@@ -236,10 +280,9 @@ export function previewCollectionImport(
           params: { path: { format } },
           // The document types the binary part as a string; the serializer sends the file itself.
           body: { file: '', mode },
-          bodySerializer: () => importForm(file, fileName, [['mode', mode]]),
-          ...options,
+          bodySerializer: () => importForm(file, fileName, fields),
         }),
-      options.signal,
+      undefined,
     ),
     isCollectionImportEnvelope,
   )
@@ -257,23 +300,49 @@ export function applyCollectionImport(
   fileName: string,
   mode: string,
   previewFingerprint: string,
-  options: RequestOptions = {},
+  noAccountIds: CollectionNoAccountIds = 'use',
 ): Promise<ApiOutcome<CollectionImportApplied>> {
+  const fields = [
+    ['mode', mode] as const,
+    ['previewFingerprint', previewFingerprint] as const,
+    ...noAccountIdsFields(format, noAccountIds),
+  ]
   return narrowed(
     settle(
       () =>
         transport.POST('/app-api/collection/import/{format}/apply', {
           params: { path: { format } },
           body: { file: '', mode, previewFingerprint },
-          bodySerializer: () =>
-            importForm(file, fileName, [
-              ['mode', mode],
-              ['previewFingerprint', previewFingerprint],
-            ]),
-          ...options,
+          bodySerializer: () => importForm(file, fileName, fields),
         }),
-      options.signal,
+      undefined,
     ),
     isImportApplied,
+  )
+}
+
+/** The browser export route's path key in the generated schema. */
+const exportPathKey = '/app-api/collection/export/{format}' satisfies keyof paths
+
+/**
+ * The address of the browser export of `format`: the schema's path key with the format filled in.
+ * A page renders it as the `href` of a plain download link, so the browser's own request, with the
+ * session cookie, saves the file the server names and the page never holds it.
+ */
+export function collectionExportPath(format: CollectionExportFormat): string {
+  return exportPathKey.replace('{format}', encodeURIComponent(format))
+}
+
+/** Counts the copies an export of `format` writes and leaves out, with the reasons. */
+export function getCollectionExportSummary(
+  format: CollectionExportFormat,
+  options: RequestOptions = {},
+): Promise<ApiOutcome<CollectionExportSummary>> {
+  return shaped(
+    settle(
+      () => transport.GET('/app-api/collection/export/{format}/summary', { params: { path: { format } }, ...options }),
+      options.signal,
+    ),
+    isExportSummary,
   )
 }

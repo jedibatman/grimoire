@@ -19,8 +19,21 @@ export type CollectionManaBoxCsvPreviewEnvelope = Omit<
   grimoireBackup: null
 }
 
+/**
+ * A Grimoire backup preview envelope as the guard admits it: the generated envelope with its
+ * format fixed, its `grimoireBackup` section present, and no other section.
+ */
+export type CollectionGrimoireBackupPreviewEnvelope = Omit<
+  Schemas['CollectionImportPreviewResponse'],
+  'format' | 'manaBoxCsv' | 'grimoireBackup'
+> & {
+  format: 'grimoire-backup'
+  manaBoxCsv: null
+  grimoireBackup: Schemas['CollectionBackupPreviewResponse']
+}
+
 /** A preview envelope of a registered import format. */
-export type CollectionImportPreviewEnvelope = CollectionManaBoxCsvPreviewEnvelope
+export type CollectionImportPreviewEnvelope = CollectionManaBoxCsvPreviewEnvelope | CollectionGrimoireBackupPreviewEnvelope
 
 /** The preview envelope a `collection-import-incomplete` Problem carries, as the import preview answers it. */
 export type CollectionImportIncompletePreview = Immutable<CollectionImportPreviewEnvelope>
@@ -63,11 +76,29 @@ function isManaBoxCsvSection(value: unknown): boolean {
 }
 
 /**
+ * Enough of a `grimoireBackup` section to render it: the document (null when the read stopped
+ * early), the totals, the issue counts, issues, and change groups, and both truncation flags.
+ */
+function isGrimoireBackupSection(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    (value['document'] === null || isRecord(value['document'])) &&
+    isRecord(value['totals']) &&
+    Array.isArray(value['issueCounts']) &&
+    Array.isArray(value['issues']) &&
+    Array.isArray(value['changes']) &&
+    typeof value['issuesTruncated'] === 'boolean' &&
+    typeof value['changesTruncated'] === 'boolean'
+  )
+}
+
+/**
  * Each import format's section member and the guard for it. An envelope names one of these
  * formats; that format's section is an object and every other section is null.
  */
 const envelopeSections: Readonly<Record<string, { member: string; isSection: (value: unknown) => boolean }>> = {
   'manabox-csv': { member: 'manaBoxCsv', isSection: isManaBoxCsvSection },
+  'grimoire-backup': { member: 'grimoireBackup', isSection: isGrimoireBackupSection },
 }
 const sectionMembers = ['manaBoxCsv', 'grimoireBackup'] as const
 

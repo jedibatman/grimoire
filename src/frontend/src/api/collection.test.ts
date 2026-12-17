@@ -4,9 +4,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 
 import {
   applyCollectionImport,
+  collectionExportPath,
   createCollectionCard,
   deleteCollectionCard,
   getCollectionCard,
+  getCollectionExportSummary,
   getCollectionOwnedCounts,
   listCollectionCards,
   previewCollectionImport,
@@ -15,6 +17,7 @@ import {
   type CollectionImportApplied,
   type CollectionImportPreview,
 } from './collection'
+import * as api from './index'
 
 const cardsUrl = '/app-api/collection/cards'
 const cardUrl = '/app-api/collection/cards/:id'
@@ -395,5 +398,186 @@ describe('collection import adapter', () => {
     })
     answer = () => problem(422, { type: 'urn:grimoire:problem:collection-import-incomplete' })
     expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+  })
+})
+
+const backupPreviewUrl = '/app-api/collection/import/grimoire-backup/preview'
+const backupApplyUrl = '/app-api/collection/import/grimoire-backup/apply'
+const backupPreview: CollectionImportPreview = {
+  format: 'grimoire-backup',
+  mode: 'merge',
+  complete: true,
+  previewFingerprint: 'b'.repeat(64),
+  sourceHash: 'c'.repeat(64),
+  manaBoxCsv: null,
+  grimoireBackup: {
+    document: { version: 1, exportedAt: '2026-12-08T12:00:00Z', source: 'web', account: 'none', copies: 1 },
+    totals: {
+      copiesRead: 1,
+      copiesToCreate: 1,
+      copiesToUpdate: 0,
+      copiesUnchanged: 0,
+      copiesKeptNewer: 0,
+      copiesSkipped: 0,
+      copiesToDelete: 0,
+    },
+    issueCounts: [],
+    issues: [],
+    issuesTruncated: false,
+    changes: [],
+    changesTruncated: false,
+  },
+}
+const backupApplied: CollectionImportApplied = {
+  format: 'grimoire-backup',
+  manaBoxCsv: null,
+  grimoireBackup: { copiesCreated: 1, copiesUpdated: 0, copiesDeleted: 0, copiesUnchanged: 0, copiesKeptNewer: 0, copiesSkipped: 0 },
+}
+
+/** The parts of a multipart body by name, a file part as its file name. */
+const partsByName = (body: string) =>
+  Object.fromEntries(
+    multipartParts(body).map((part) => {
+      const match = /name="([^"]+)"(?:; filename="[^"]*")?\r\n(?:[^\r]+\r\n)*\r\n([\s\S]*)$/u.exec(part)
+      return [match?.[1] ?? '', /filename=/u.test(part) ? '(file)' : (match?.[2] ?? '')]
+    }),
+  )
+
+describe('the no-account choice on the import calls', () => {
+  it('sends noAccountIds only for a grimoire-backup preview, use when omitted', async () => {
+    const seen: Record<string, string>[] = []
+    server.use(
+      http.post(backupPreviewUrl, async ({ request }) => {
+        seen.push(partsByName(await request.text()))
+        return HttpResponse.json(backupPreview)
+      }),
+      http.post(previewUrl, async ({ request }) => {
+        seen.push(partsByName(await request.text()))
+        return HttpResponse.json(importPreview)
+      }),
+    )
+    const file = new File(['{}'], 'grimoire.grimoirebackup')
+
+    expect(await previewCollectionImport('grimoire-backup', file, file.name, 'merge')).toEqual({ ok: true, data: backupPreview })
+    await previewCollectionImport('grimoire-backup', file, file.name, 'replace', 'new')
+    await previewCollectionImport('grimoire-backup', file, file.name, 'merge', 'use')
+    await previewCollectionImport('manabox-csv', file, file.name, 'add', 'new')
+    await previewCollectionImport('manabox-csv', file, file.name, 'add')
+
+    expect(seen).toEqual([
+      { file: '(file)', mode: 'merge', noAccountIds: 'use' },
+      { file: '(file)', mode: 'replace', noAccountIds: 'new' },
+      { file: '(file)', mode: 'merge', noAccountIds: 'use' },
+      { file: '(file)', mode: 'add' },
+      { file: '(file)', mode: 'add' },
+    ])
+  })
+
+  it('sends noAccountIds only for a grimoire-backup apply, use when omitted', async () => {
+    const seen: Record<string, string>[] = []
+    server.use(
+      http.post(backupApplyUrl, async ({ request }) => {
+        seen.push(partsByName(await request.text()))
+        return HttpResponse.json(backupApplied)
+      }),
+      http.post(applyUrl, async ({ request }) => {
+        seen.push(partsByName(await request.text()))
+        return HttpResponse.json(importApplied)
+      }),
+    )
+    const file = new File(['{}'], 'grimoire.grimoirebackup')
+    const fingerprint = 'b'.repeat(64)
+
+    expect(await applyCollectionImport('grimoire-backup', file, file.name, 'merge', fingerprint)).toEqual({
+      ok: true,
+      data: backupApplied,
+    })
+    await applyCollectionImport('grimoire-backup', file, file.name, 'replace', fingerprint, 'new')
+    await applyCollectionImport('manabox-csv', file, file.name, 'add', fingerprint, 'new')
+
+    expect(seen).toEqual([
+      { file: '(file)', mode: 'merge', previewFingerprint: fingerprint, noAccountIds: 'use' },
+      { file: '(file)', mode: 'replace', previewFingerprint: fingerprint, noAccountIds: 'new' },
+      { file: '(file)', mode: 'add', previewFingerprint: fingerprint },
+    ])
+  })
+
+  it('reads a grimoire-backup envelope and refuses one whose section is not the backup shape', async () => {
+    let answer = () => HttpResponse.json(backupPreview)
+    server.use(http.post(backupPreviewUrl, () => answer()))
+    const file = new File(['{}'], 'grimoire.grimoirebackup')
+    const preview = () => previewCollectionImport('grimoire-backup', file, file.name, 'merge')
+
+    expect(await preview()).toEqual({ ok: true, data: backupPreview })
+    answer = () => HttpResponse.json({ ...backupPreview, grimoireBackup: null })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => HttpResponse.json({ ...backupPreview, manaBoxCsv: importPreview.manaBoxCsv })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => HttpResponse.json({ ...backupPreview, grimoireBackup: { ...backupPreview.grimoireBackup, changes: null } })
+    expect(await preview()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+  })
+
+  it('reads a grimoire-backup applied envelope and refuses a malformed one', async () => {
+    let answer = () => HttpResponse.json(backupApplied)
+    server.use(http.post(backupApplyUrl, () => answer()))
+    const file = new File(['{}'], 'grimoire.grimoirebackup')
+    const apply = () => applyCollectionImport('grimoire-backup', file, file.name, 'merge', 'b'.repeat(64))
+
+    expect(await apply()).toEqual({ ok: true, data: backupApplied })
+    answer = () => HttpResponse.json({ ...backupApplied, grimoireBackup: { copiesCreated: 1 } })
+    expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => HttpResponse.json({ ...backupApplied, manaBoxCsv: importApplied.manaBoxCsv })
+    expect(await apply()).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+  })
+})
+
+describe('the collection export adapter', () => {
+  it('fills the format into the schema path key of the browser export', () => {
+    expect(collectionExportPath('grimoire-backup')).toBe('/app-api/collection/export/grimoire-backup')
+    expect(collectionExportPath('manabox-csv')).toBe('/app-api/collection/export/manabox-csv')
+  })
+
+  it('reads the export summary from the summary route, and classifies a malformed answer and the problems', async () => {
+    const formats: string[] = []
+    const summary = {
+      format: 'manabox-csv',
+      copies: 120,
+      copiesIncluded: 100,
+      leftOut: [
+        { reason: 'not_magic', copies: 12 },
+        { reason: 'no_print', copies: 8 },
+      ],
+    }
+    let answer: () => Response = () => HttpResponse.json(summary)
+    server.use(
+      http.get('/app-api/collection/export/:format/summary', ({ params }) => {
+        formats.push(String(params['format']))
+        return answer()
+      }),
+    )
+
+    expect(await getCollectionExportSummary('manabox-csv')).toEqual({ ok: true, data: summary })
+    expect(formats).toEqual(['manabox-csv'])
+    answer = () => HttpResponse.json({ ...summary, leftOut: [{ reason: 'not_magic' }] })
+    expect(await getCollectionExportSummary('manabox-csv')).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => HttpResponse.json({ format: 'grimoire-backup', copies: 3 })
+    expect(await getCollectionExportSummary('grimoire-backup')).toMatchObject({ ok: false, problem: { kind: 'unexpected' } })
+    answer = () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
+    expect(await getCollectionExportSummary('grimoire-backup')).toMatchObject({
+      ok: false,
+      problem: { kind: 'collection-unavailable', collectionState: 'absent' },
+    })
+  })
+
+  it('exports the formats, the export calls, and the envelope types from the API module', () => {
+    expect(api.collectionExportPath).toBe(collectionExportPath)
+    expect(api.getCollectionExportSummary).toBe(getCollectionExportSummary)
+    expect(api.previewCollectionImport).toBe(previewCollectionImport)
+    expect(api.applyCollectionImport).toBe(applyCollectionImport)
+    // Type exports: these compile only while the API module names them.
+    const formats: [api.CollectionImportFormat, api.CollectionExportFormat] = ['grimoire-backup', 'manabox-csv']
+    const envelopes: [api.CollectionImportPreview, api.CollectionImportApplied] = [backupPreview, backupApplied]
+    const sections: [api.CollectionGrimoireBackupPreview | null, api.CollectionNoAccountIds] = [backupPreview.grimoireBackup, 'use']
+    expect([formats, envelopes, sections]).toHaveLength(3)
   })
 })
