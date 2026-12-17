@@ -339,7 +339,7 @@ The app has no shared component library. The global classes below live in `src/f
 - It is labelled by its heading through `aria-labelledby`, and focus moves into it when it opens.
 - When it closes, focus returns to the control that opened it, with the focus ring showing.
 - A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, or Go Back in the admin dialog).
-- Six dialogs exist, each with its own shell styles.
+- Eight dialogs exist: the catalog's image viewer and filters, the collection's add-print dialog and delete confirmation, the backup import's replace and another-account confirmations, the deck confirmation, and the admin confirmation. Each component carries its own shell styles; the two backup import confirmations share one component, `BackupReplaceDialog.vue`.
 
 ### State Panels
 
@@ -420,7 +420,7 @@ Each item is something the app does not do today.
 **Components**
 
 - There is no shared problem panel. Ten components carry their own copy of the panel styles, and the copies behave in two ways.
-- There is no shared dialog shell or confirm dialog. The six dialogs use two different backgrounds, three of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
+- There is no shared dialog shell or confirm dialog. The eight dialogs use two different backgrounds, four of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
 - There is no shared segmented control. The five copies differ in markup and size.
 - There is no shared badge. About fourteen badge, chip, and tag styles exist.
 - There is no shared card image, page header, pagination, data table, fact list, stat tile, panel surface, empty state, or status line. Each exists as copies.

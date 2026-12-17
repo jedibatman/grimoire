@@ -1093,8 +1093,8 @@ for (const scheme of schemes) {
 // | Re-identify redirect message          | available | fixture owner  | `/cards/{print-less}/edit`: the catalog with the banner |
 // | Catalog, pack context without a set   | available | fixture owner  | `/catalog/mtg/cards?acquisition_context=pack`           |
 // | Catalog, pack context with a set      | available | fixture owner  | `…&sets[]=TLE`                                          |
-// | Import, preview                       | available | fixture owner  | `/cards/import`, then a ManaBox export chosen           |
-// | Import, file refused                  | available | fixture owner  | `/cards/import`, then another app's CSV chosen          |
+// | Import, preview                       | available | fixture owner  | `/cards/import-export`, then a ManaBox export chosen    |
+// | Import, file refused                  | available | fixture owner  | `/cards/import-export`, then another app's CSV chosen   |
 // | Delete dialog open (focus checks)     | available | fixture owner  | Delete Wastes, then Tab, Escape, and Cancel             |
 // | Add-print dialog open (focus checks)  | available | fixture owner  | Add this print on the Lightning Bolt detail, then Escape |
 // | Form, field errors and summary        | available | stored (fresh) | Save Card on the blank form (the server refuses it)     |
@@ -1189,18 +1189,18 @@ const fixtureCollectionRows: Row[] = [
   },
   {
     name: 'collection import, preview',
-    heading: 'Import Cards',
-    open: openAt('/cards/import', async (page) => {
+    heading: 'Import And Export',
+    open: openAt('/cards/import-export', async (page) => {
       await page.getByLabel('ManaBox CSV export').setInputFiles(manaBoxExport)
-      await expect(page.getByRole('heading', { level: 2, name: 'Import Preview Ready' })).toBeFocused()
+      await expect(page.getByRole('heading', { level: 3, name: 'Import Preview Ready' })).toBeFocused()
     }),
   },
   {
     name: 'collection import, file refused',
-    heading: 'Import Cards',
-    open: openAt('/cards/import', async (page) => {
+    heading: 'Import And Export',
+    open: openAt('/cards/import-export', async (page) => {
       await page.getByLabel('ManaBox CSV export').setInputFiles(otherAppExport)
-      await expect(page.getByRole('heading', { level: 2, name: 'File Not Imported' })).toBeFocused()
+      await expect(page.getByRole('heading', { level: 3, name: 'File Not Imported' })).toBeFocused()
     }),
   },
   {

@@ -4,7 +4,6 @@ import type {
   CollectionFinish,
   CollectionGame,
   CollectionImportIssue,
-  CollectionManaBoxCsvApplied,
   CollectionPricing,
   CollectionStats,
 } from '@/api'
@@ -146,9 +145,6 @@ export function formSubtitle(options: { context: EntryContext | null; hasPrint: 
   return 'Use the MTG catalog for Magic cards, or capture a manual fallback entry for other games.'
 }
 
-/** Import preview rows shown per page. */
-export const importPageSize = 100
-
 const importIssueLabels: Readonly<Record<string, string>> = {
   file_too_large: 'File too large',
   invalid_encoding: 'Not UTF-8 text',
@@ -206,7 +202,8 @@ export function importConditionLabel(condition: string | null): string {
   return condition === null ? '—' : conditionLabel(condition as CollectionCondition)
 }
 
-function rows(count: number): string {
+/** "3 rows". */
+export function rows(count: number): string {
   return `${String(count)} ${count === 1 ? 'row' : 'rows'}`
 }
 
@@ -214,20 +211,3 @@ function rows(count: number): string {
 export function importSkipNotice(skipped: number): string {
   return `Save will skip ${rows(skipped)}.`
 }
-
-/** "Imported 5 copies into 2 groups and skipped 1 row." */
-export function importedMessage(result: CollectionManaBoxCsvApplied): string {
-  const groups = `${String(result.groupsTouched)} ${result.groupsTouched === 1 ? 'group' : 'groups'}`
-  const skipped = result.rowsSkipped > 0 ? ` and skipped ${rows(result.rowsSkipped)}` : ''
-  return `Imported ${copyCount(result.copiesAdded)} into ${groups}${skipped}.`
-}
-
-/** "Showing rows 101 to 200 of 250." */
-export function importPageText(page: number, total: number): string {
-  const first = page * importPageSize + 1
-  const last = Math.min(total, (page + 1) * importPageSize)
-  return `Showing rows ${String(first)} to ${String(last)} of ${String(total)}.`
-}
-
-export const staleImportMessage =
-  'The catalog changed since this preview, so nothing was saved. Choose the file again to preview it with the current catalog.'

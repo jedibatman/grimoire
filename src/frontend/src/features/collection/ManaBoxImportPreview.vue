@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   applyCollectionImport,
@@ -9,24 +9,19 @@ import {
   type CollectionImportIncompletePreview,
 } from '@/api'
 import { announce } from '@/shared/announcer'
-import { useFocusRecovery } from '@/shared/focusRecovery'
 import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
-import CollectionProblem from './CollectionProblem.vue'
+import { importedMessage, importPageSize, importPageText, staleImportMessage } from './importExportPresentation'
 import {
   conflictMessage,
   copyCount,
   importConditionLabel,
-  importedMessage,
   importFinishLabel,
   importIssueDetails,
   importIssueLabel,
   importIssueWhere,
-  importPageSize,
-  importPageText,
   importSkipNotice,
-  staleImportMessage,
 } from './presentation'
 import { useInvalidateCollection } from './queries'
 
@@ -37,6 +32,15 @@ type Preview = Pick<Envelope, 'complete' | 'previewFingerprint'> & Envelope['man
 function flatten(envelope: Envelope): Preview {
   return { complete: envelope.complete, previewFingerprint: envelope.previewFingerprint, ...envelope.manaBoxCsv }
 }
+
+const emit = defineEmits<{
+  /** The status line's text: reading, saving, or nothing. */
+  status: [text: string]
+  /** A problem that replaces the page, such as an unavailable collection. */
+  unavailable: [problem: ApiProblem]
+  /** True while a save is in flight or has committed, so the page holds its format choice. */
+  locked: [locked: boolean]
+}>()
 
 const router = useRouter()
 const invalidate = useInvalidateCollection()
@@ -59,8 +63,6 @@ const saved = ref(false)
 const locked = computed(() => saving.value || saved.value)
 const fileError = ref<string | null>(null)
 const notice = ref<{ text: string; tone: 'info' | 'error' } | null>(null)
-/** A problem that replaces the view, such as an unavailable collection. */
-const pageProblem = shallowRef<ApiProblem | null>(null)
 const page = ref(0)
 /** Counts uploads, so an answer for a file that was since replaced is dropped. */
 let uploads = 0
@@ -94,23 +96,17 @@ const pageText = computed(() => (held.value ? importPageText(page.value, held.va
 const canSave = computed(() => held.value !== null && held.value.complete && chosen.value !== null)
 
 const statusText = computed(() => {
-  if (pageProblem.value) {
-    return 'The import cannot be used right now.'
-  }
   if (uploading.value) {
     return 'Reading the file…'
   }
   return saving.value ? 'Saving the import…' : ''
 })
+watch(statusText, (text) => emit('status', text))
+watch(locked, (value) => emit('locked', value))
 
 const fileInput = useTemplateRef<HTMLInputElement>('file-input')
 const resultHeading = useTemplateRef<HTMLElement>('result-heading')
 const noticeElement = useTemplateRef<HTMLElement>('notice')
-const pageRoot = useTemplateRef<HTMLElement>('page-root')
-const pageHeading = useTemplateRef<HTMLElement>('page-heading')
-
-// The unavailable state replaces the control that had focus; focus moves to the page heading.
-useFocusRecovery(() => pageProblem.value, pageRoot, pageHeading)
 
 async function focusAfterRender(target: () => HTMLElement | null): Promise<void> {
   await nextTick()
@@ -168,7 +164,7 @@ async function onFile(event: Event): Promise<void> {
   const problem = outcome.ok ? null : outcome.problem
   switch (problem?.kind) {
     case 'collection-unavailable':
-      pageProblem.value = problem
+      emit('unavailable', problem)
       return
     case 'payload-too-large':
       fileError.value = 'The file is larger than 2 MiB. Export one binder at a time.'
@@ -220,7 +216,7 @@ async function save(): Promise<void> {
       notice.value = { text: 'The import could not be saved. Check your connection, then try again.', tone: 'error' }
       break
     case 'collection-unavailable':
-      pageProblem.value = problem
+      emit('unavailable', problem)
       return
     case 'collection-conflict':
       notice.value = { text: conflictMessage, tone: 'error' }
@@ -248,361 +244,302 @@ function turnPage(step: -1 | 1): void {
   page.value = next
   void announce(importPageText(next, held.value?.rows.length ?? 0))
 }
-
-function checkAgain(): void {
-  pageProblem.value = null
-}
 </script>
 
 <template>
-  <section
-    ref="page-root"
-    class="collection-page"
-    aria-labelledby="collection-import-title"
-  >
-    <header class="collection-header">
-      <h1
-        id="collection-import-title"
-        ref="page-heading"
-        tabindex="-1"
+  <div class="manabox-import">
+    <div class="field import-file">
+      <label for="collection-import-file">ManaBox CSV export</label>
+      <input
+        id="collection-import-file"
+        ref="file-input"
+        type="file"
+        accept=".csv"
+        :disabled="locked"
+        :aria-invalid="fileError ? 'true' : undefined"
+        :aria-describedby="fileError ? 'collection-import-file-hint collection-import-file-error' : 'collection-import-file-hint'"
+        @change="onFile"
       >
-        Import Cards
-      </h1>
-      <p class="lede">
-        Add MTG copies from a ManaBox CSV export. Nothing is saved until you select Save.
+      <p
+        id="collection-import-file-hint"
+        class="field-hint"
+      >
+        One .csv file of at most 2 MiB, exported from ManaBox. Choosing a file previews it.
       </p>
-    </header>
+      <p
+        v-if="fileError"
+        id="collection-import-file-error"
+        class="field-error"
+      >
+        {{ fileError }}
+      </p>
+    </div>
 
     <p
-      class="collection-status"
-      role="status"
-      aria-live="polite"
+      v-if="notice"
+      ref="notice"
+      tabindex="-1"
+      class="notice"
+      :class="{ 'notice-error': notice.tone === 'error' }"
+      data-testid="import-notice"
     >
-      {{ statusText }}
+      {{ notice.text }}
     </p>
 
-    <CollectionProblem
-      v-if="pageProblem"
-      :problem="pageProblem"
-      @retry="checkAgain"
-    />
-
-    <template v-else>
-      <div class="field import-file">
-        <label for="collection-import-file">ManaBox CSV export</label>
-        <input
-          id="collection-import-file"
-          ref="file-input"
-          type="file"
-          accept=".csv"
-          :disabled="locked"
-          :aria-invalid="fileError ? 'true' : undefined"
-          :aria-describedby="fileError ? 'collection-import-file-hint collection-import-file-error' : 'collection-import-file-hint'"
-          @change="onFile"
-        >
-        <p
-          id="collection-import-file-hint"
-          class="field-hint"
-        >
-          One .csv file of at most 2 MiB, exported from ManaBox. Choosing a file previews it.
-        </p>
-        <p
-          v-if="fileError"
-          id="collection-import-file-error"
-          class="field-error"
-        >
-          {{ fileError }}
-        </p>
-      </div>
-
-      <p
-        v-if="notice"
-        ref="notice"
+    <section
+      v-if="refused && current"
+      class="import-result is-refused"
+      aria-labelledby="collection-import-refused-title"
+      data-testid="import-refused"
+    >
+      <h3
+        id="collection-import-refused-title"
+        ref="result-heading"
         tabindex="-1"
-        class="notice"
-        :class="{ 'notice-error': notice.tone === 'error' }"
-        data-testid="import-notice"
       >
-        {{ notice.text }}
+        File Not Imported
+      </h3>
+      <p class="import-file-name">
+        From {{ fileName }}
+      </p>
+      <p class="import-unsaved">
+        Nothing has been saved. Resolve what is listed, then choose the file again.
+      </p>
+      <ul
+        class="import-issues"
+        aria-labelledby="collection-import-refused-title"
+      >
+        <li
+          v-for="(issue, index) in fileIssues"
+          :key="`${issue.code}-${index}`"
+          class="import-issue is-error"
+        >
+          <strong>{{ importIssueLabel(issue) }}:</strong> {{ issue.message }}
+          <span
+            v-for="detail in importIssueDetails(issue)"
+            :key="detail"
+            class="import-issue-detail"
+          >{{ detail }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section
+      v-else-if="held"
+      class="import-result"
+      :class="{ 'is-incomplete': !held.complete }"
+      aria-labelledby="collection-import-preview-title"
+      data-testid="import-preview"
+    >
+      <h3
+        id="collection-import-preview-title"
+        ref="result-heading"
+        tabindex="-1"
+      >
+        {{ held.complete ? 'Import Preview Ready' : 'Import Needs Attention' }}
+      </h3>
+      <p class="import-file-name">
+        From {{ fileName }}
+      </p>
+      <p class="import-unsaved">
+        Nothing has been saved yet.
+        <template v-if="held.complete">
+          Save adds these copies to your collection. Saving the same file again adds its copies again.
+        </template>
+        <template v-else>
+          Fix the file and choose it again.
+        </template>
+        <template v-if="held.complete && held.totals.skippedRows > 0">
+          {{ importSkipNotice(held.totals.skippedRows) }}
+        </template>
       </p>
 
-      <section
-        v-if="refused && current"
-        class="import-result is-refused"
-        aria-labelledby="collection-import-refused-title"
-        data-testid="import-refused"
-      >
-        <h2
-          id="collection-import-refused-title"
-          ref="result-heading"
-          tabindex="-1"
-        >
-          File Not Imported
-        </h2>
-        <p class="import-file-name">
-          From {{ fileName }}
-        </p>
-        <p class="import-unsaved">
-          Nothing has been saved. Resolve what is listed, then choose the file again.
-        </p>
-        <ul
-          class="import-issues"
-          aria-labelledby="collection-import-refused-title"
-        >
-          <li
-            v-for="(issue, index) in fileIssues"
-            :key="`${issue.code}-${index}`"
-            class="import-issue is-error"
-          >
-            <strong>{{ importIssueLabel(issue) }}:</strong> {{ issue.message }}
-            <span
-              v-for="detail in importIssueDetails(issue)"
-              :key="detail"
-              class="import-issue-detail"
-            >{{ detail }}</span>
-          </li>
-        </ul>
-      </section>
+      <dl class="import-totals">
+        <div>
+          <dt>Rows read</dt>
+          <dd>{{ held.totals.rowsRead }}</dd>
+        </div>
+        <div>
+          <dt>Rows to import</dt>
+          <dd>{{ held.totals.importableRows }}</dd>
+        </div>
+        <div>
+          <dt>Rows skipped</dt>
+          <dd>{{ held.totals.skippedRows }}</dd>
+        </div>
+        <div>
+          <dt>Copies to add</dt>
+          <dd>{{ held.totals.copiesToAdd }}</dd>
+        </div>
+        <div>
+          <dt>Groups</dt>
+          <dd>{{ held.totals.importGroups }}</dd>
+        </div>
+      </dl>
 
-      <section
-        v-else-if="held"
-        class="import-result"
-        :class="{ 'is-incomplete': !held.complete }"
-        aria-labelledby="collection-import-preview-title"
-        data-testid="import-preview"
-      >
-        <h2
-          id="collection-import-preview-title"
-          ref="result-heading"
-          tabindex="-1"
-        >
-          {{ held.complete ? 'Import Preview Ready' : 'Import Needs Attention' }}
-        </h2>
-        <p class="import-file-name">
-          From {{ fileName }}
-        </p>
-        <p class="import-unsaved">
-          Nothing has been saved yet.
-          <template v-if="held.complete">
-            Save adds these copies to your collection. Saving the same file again adds its copies again.
-          </template>
-          <template v-else>
-            Fix the file and choose it again.
-          </template>
-          <template v-if="held.complete && held.totals.skippedRows > 0">
-            {{ importSkipNotice(held.totals.skippedRows) }}
-          </template>
-        </p>
-
-        <dl class="import-totals">
-          <div>
-            <dt>Rows read</dt>
-            <dd>{{ held.totals.rowsRead }}</dd>
-          </div>
-          <div>
-            <dt>Rows to import</dt>
-            <dd>{{ held.totals.importableRows }}</dd>
-          </div>
-          <div>
-            <dt>Rows skipped</dt>
-            <dd>{{ held.totals.skippedRows }}</dd>
-          </div>
-          <div>
-            <dt>Copies to add</dt>
-            <dd>{{ held.totals.copiesToAdd }}</dd>
-          </div>
-          <div>
-            <dt>Groups</dt>
-            <dd>{{ held.totals.importGroups }}</dd>
-          </div>
-        </dl>
-
-        <template v-if="held.issues.length > 0">
-          <h3 id="collection-import-issues-title">
-            Issues
-          </h3>
-          <div
-            class="import-issues-scroll"
-            role="region"
-            aria-labelledby="collection-import-issues-title"
-            tabindex="0"
-          >
-            <ul
-              class="import-issues"
-              aria-labelledby="collection-import-issues-title"
-            >
-              <li
-                v-for="(issue, index) in held.issues"
-                :key="`${issue.lineNumber ?? 'file'}-${issue.code}-${index}`"
-                class="import-issue"
-                :class="issue.severity === 'error' ? 'is-error' : 'is-warning'"
-              >
-                <strong>{{ importIssueWhere(issue) }}, {{ importIssueLabel(issue) }}:</strong> {{ issue.message }}
-                <span
-                  v-for="detail in importIssueDetails(issue)"
-                  :key="detail"
-                  class="import-issue-detail"
-                >{{ detail }}</span>
-              </li>
-            </ul>
-          </div>
-        </template>
-
+      <template v-if="held.issues.length > 0">
+        <h4 id="collection-import-issues-title">
+          Issues
+        </h4>
         <div
-          class="import-rows-scroll"
+          class="import-issues-scroll"
           role="region"
-          aria-labelledby="collection-import-rows-caption"
+          aria-labelledby="collection-import-issues-title"
           tabindex="0"
         >
-          <table class="import-rows">
-            <caption id="collection-import-rows-caption">
-              Rows. {{ pageText }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  Line
-                </th>
-                <th scope="col">
-                  Card
-                </th>
-                <th scope="col">
-                  Set
-                </th>
-                <th scope="col">
-                  Number
-                </th>
-                <th scope="col">
-                  Finish
-                </th>
-                <th scope="col">
-                  Condition
-                </th>
-                <th scope="col">
-                  Copies
-                </th>
-                <th scope="col">
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="row in pageRows"
-                :key="row.lineNumber"
-                :class="{ 'is-skipped': row.status === 'skipped' }"
-              >
-                <td>{{ row.lineNumber }}</td>
-                <th scope="row">
-                  {{ row.print?.name ?? row.sourceName }}
-                </th>
-                <td>{{ (row.print?.setCode ?? row.sourceSetCode).toUpperCase() || '—' }}</td>
-                <td>{{ row.print?.collectorNumber ?? (row.sourceCollectorNumber || '—') }}</td>
-                <td>{{ importFinishLabel(row.finish) }}</td>
-                <td>{{ importConditionLabel(row.condition) }}</td>
-                <td>{{ row.copies ?? '—' }}</td>
-                <td>
-                  {{ row.status === 'importable' ? 'Import' : 'Skipped' }}
-                  <ul
-                    v-if="issuesByLine.get(row.lineNumber)"
-                    class="row-issues"
+          <ul
+            class="import-issues"
+            aria-labelledby="collection-import-issues-title"
+          >
+            <li
+              v-for="(issue, index) in held.issues"
+              :key="`${issue.lineNumber ?? 'file'}-${issue.code}-${index}`"
+              class="import-issue"
+              :class="issue.severity === 'error' ? 'is-error' : 'is-warning'"
+            >
+              <strong>{{ importIssueWhere(issue) }}, {{ importIssueLabel(issue) }}:</strong> {{ issue.message }}
+              <span
+                v-for="detail in importIssueDetails(issue)"
+                :key="detail"
+                class="import-issue-detail"
+              >{{ detail }}</span>
+            </li>
+          </ul>
+        </div>
+      </template>
+
+      <div
+        class="import-rows-scroll"
+        role="region"
+        aria-labelledby="collection-import-rows-caption"
+        tabindex="0"
+      >
+        <table class="import-rows">
+          <caption id="collection-import-rows-caption">
+            Rows. {{ pageText }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                Line
+              </th>
+              <th scope="col">
+                Card
+              </th>
+              <th scope="col">
+                Set
+              </th>
+              <th scope="col">
+                Number
+              </th>
+              <th scope="col">
+                Finish
+              </th>
+              <th scope="col">
+                Condition
+              </th>
+              <th scope="col">
+                Copies
+              </th>
+              <th scope="col">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in pageRows"
+              :key="row.lineNumber"
+              :class="{ 'is-skipped': row.status === 'skipped' }"
+            >
+              <td>{{ row.lineNumber }}</td>
+              <th scope="row">
+                {{ row.print?.name ?? row.sourceName }}
+              </th>
+              <td>{{ (row.print?.setCode ?? row.sourceSetCode).toUpperCase() || '—' }}</td>
+              <td>{{ row.print?.collectorNumber ?? (row.sourceCollectorNumber || '—') }}</td>
+              <td>{{ importFinishLabel(row.finish) }}</td>
+              <td>{{ importConditionLabel(row.condition) }}</td>
+              <td>{{ row.copies ?? '—' }}</td>
+              <td>
+                {{ row.status === 'importable' ? 'Import' : 'Skipped' }}
+                <ul
+                  v-if="issuesByLine.get(row.lineNumber)"
+                  class="row-issues"
+                >
+                  <li
+                    v-for="issue in issuesByLine.get(row.lineNumber)"
+                    :key="issue.code"
                   >
-                    <li
-                      v-for="issue in issuesByLine.get(row.lineNumber)"
-                      :key="issue.code"
-                    >
-                      {{ importIssueLabel(issue) }}
-                    </li>
-                  </ul>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                    {{ importIssueLabel(issue) }}
+                  </li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-        <nav
-          v-if="pageCount > 1"
-          class="import-pages"
-          aria-label="Preview pages"
+      <nav
+        v-if="pageCount > 1"
+        class="import-pages"
+        aria-label="Preview pages"
+      >
+        <button
+          type="button"
+          class="button button-secondary"
+          :aria-disabled="page === 0 ? 'true' : undefined"
+          @click="turnPage(-1)"
         >
-          <button
-            type="button"
-            class="button button-secondary"
-            :aria-disabled="page === 0 ? 'true' : undefined"
-            @click="turnPage(-1)"
-          >
-            Previous Rows
-          </button>
-          <button
-            type="button"
-            class="button button-secondary"
-            :aria-disabled="page >= pageCount - 1 ? 'true' : undefined"
-            @click="turnPage(1)"
-          >
-            Next Rows
-          </button>
-        </nav>
-
-        <div class="form-actions">
-          <button
-            v-if="canSave"
-            type="button"
-            class="button"
-            :aria-disabled="saving ? 'true' : undefined"
-            @click="save"
-          >
-            Save
-            <span
-              v-if="saving"
-              class="visually-hidden"
-            >(saving)</span>
-          </button>
-          <button
-            type="button"
-            class="button button-secondary"
-            :aria-disabled="locked ? 'true' : undefined"
-            @click="locked ? undefined : discard()"
-          >
-            Discard Preview
-          </button>
-        </div>
-      </section>
-
-      <p class="import-back">
-        <RouterLink
-          class="text-link"
-          :to="{ name: 'collection' }"
+          Previous Rows
+        </button>
+        <button
+          type="button"
+          class="button button-secondary"
+          :aria-disabled="page >= pageCount - 1 ? 'true' : undefined"
+          @click="turnPage(1)"
         >
-          Back To Collection
-        </RouterLink>
-      </p>
-    </template>
-  </section>
+          Next Rows
+        </button>
+      </nav>
+
+      <div class="form-actions">
+        <button
+          v-if="canSave"
+          type="button"
+          class="button"
+          :aria-disabled="saving ? 'true' : undefined"
+          @click="save"
+        >
+          Save
+          <span
+            v-if="saving"
+            class="visually-hidden"
+          >(saving)</span>
+        </button>
+        <button
+          type="button"
+          class="button button-secondary"
+          :aria-disabled="locked ? 'true' : undefined"
+          @click="locked ? undefined : discard()"
+        >
+          Discard Preview
+        </button>
+      </div>
+    </section>
+  </div>
 </template>
 
 <style scoped>
+
 /* A wide rows table scrolls inside its own region instead of widening the page. */
-.collection-page {
-  width: 100%;
+.manabox-import {
   min-width: 0;
-}
-
-.collection-status {
-  margin: var(--space-lg) 0 0;
-  color: var(--muted);
-}
-
-.collection-status:empty {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 .import-file {
   max-width: var(--width-form);
-  margin-top: var(--space-xxl);
+  margin-top: var(--space-xl);
 }
 
 .import-result {
@@ -620,14 +557,14 @@ function checkAgain(): void {
   border-left-color: var(--danger);
 }
 
-.import-result h2,
-.import-result h3 {
+.import-result h3,
+.import-result h4 {
   margin: 0;
   font-family: inherit;
   font-size: var(--type-md);
 }
 
-.import-result h3 {
+.import-result h4 {
   margin-top: var(--space-lg);
   font-size: var(--type-base);
 }
@@ -656,10 +593,6 @@ function checkAgain(): void {
   margin: var(--space-xxs) 0 0;
   font-size: var(--type-lg);
   font-weight: var(--weight-label);
-}
-
-.collection-header h1 {
-  overflow-wrap: anywhere;
 }
 
 .import-file-name {
@@ -745,7 +678,4 @@ function checkAgain(): void {
   margin-top: var(--space-lg);
 }
 
-.import-back {
-  margin-top: var(--space-xxl);
-}
 </style>

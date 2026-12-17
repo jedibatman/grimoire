@@ -403,13 +403,13 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
         </RouterLink>
         <RouterLink
           class="add-tile"
-          :to="{ name: 'collection-import' }"
+          :to="{ name: 'collection-import-export' }"
         >
-          <span class="add-title">Import</span>
+          <span class="add-title">Import And Export</span>
           {{ ' ' }}
-          <span class="add-lead">Bring in a ManaBox export.</span>
+          <span class="add-lead">Move cards in and out with files.</span>
           {{ ' ' }}
-          <span class="add-body">Preview a ManaBox CSV export, then save its MTG copies in one step.</span>
+          <span class="add-body">Bring in a ManaBox CSV or a Grimoire backup, or download your collection as either.</span>
         </RouterLink>
       </section>
 
@@ -451,7 +451,8 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
           </h2>
           <p>
             Your collection is empty. Use Single-card add or Pack add to find a print in the MTG
-            catalog, Import to bring in a ManaBox export, or Manual add for other games.
+            catalog, Import And Export to bring in a ManaBox export or a Grimoire backup, or Manual
+            add for other games.
           </p>
         </section>
 

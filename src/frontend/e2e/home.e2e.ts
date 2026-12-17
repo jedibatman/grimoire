@@ -50,7 +50,7 @@ test.describe('signed-in home', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
     const collection = page.getByRole('region', { name: 'Collection' })
     await expect(collection.getByRole('heading', { level: 3 })).toHaveText('No Cards Yet')
-    await expect(collection.getByRole('link', { name: 'Import Cards' })).toHaveAttribute('href', '/cards/import')
+    await expect(collection.getByRole('link', { name: 'Import Cards' })).toHaveAttribute('href', '/cards/import-export')
     await expect(collection.locator('dt')).toHaveCount(0)
     const decks = page.getByRole('region', { name: 'Your Decks' })
     await expect(decks.getByRole('heading', { level: 3 })).toHaveText('No Decks Yet')

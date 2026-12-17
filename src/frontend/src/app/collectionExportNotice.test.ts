@@ -12,6 +12,7 @@ import { notices } from '@/shared/notices'
 
 import AppShell from './AppShell.vue'
 import { collectionCard, createResponse, listResponse } from './collectionFixtures'
+import { backupApplied, backupFile, backupPreview } from './collectionImportExportFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews } from './routeViews'
 import { pressSignOut } from './shellTesting'
@@ -55,12 +56,19 @@ const server = setupServer(
     groups = groups.filter((group) => group.id !== params['id'])
     return new HttpResponse(null, { status: 204, headers: changeHeaders })
   }),
+  http.get('/app-api/collection/export/:format/summary', ({ params }) =>
+    HttpResponse.json({ format: params['format'], copies: 1, copiesIncluded: 1, leftOut: [] }),
+  ),
+  http.post('/app-api/collection/import/grimoire-backup/preview', () => HttpResponse.json(backupPreview())),
+  http.post('/app-api/collection/import/grimoire-backup/apply', () =>
+    HttpResponse.json(backupApplied(), { headers: changeHeaders }),
+  ),
   http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
 )
 const histories: RouterHistory[] = []
 
 // Every lazy module these tests render, loaded while Vitest collects this file (see loadRouteViews).
-await loadRouteViews(['collection', 'collection-new', 'log-in'])
+await loadRouteViews(['collection', 'collection-new', 'collection-import-export', 'log-in'])
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
   window.scrollTo = () => {}
@@ -138,6 +146,22 @@ describe('the export-in-progress notice in the shell', () => {
 
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
     await waitFor(() => expect(shownNotices()).toContainEqual(['warning', collectionExportRunningText]))
+  })
+
+  it('shows the saved message and the warning after a Grimoire backup merge whose answer says an export is running', async () => {
+    const router = await renderApp('/cards/import-export')
+    await screen.findByRole('heading', { level: 1, name: 'Import And Export' })
+    await fireEvent.click(within(screen.getByRole('group', { name: 'Import from' })).getByRole('radio', { name: 'Grimoire backup' }))
+    const input = screen.getByLabelText<HTMLInputElement>('Grimoire backup file')
+    Object.defineProperty(input, 'files', { value: [backupFile()], configurable: true })
+    await fireEvent.change(input)
+    await fireEvent.click(await screen.findByRole('button', { name: 'Merge Into Collection' }))
+
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
+    await waitFor(() => {
+      expect(shownNotices()).toContainEqual(['success', 'Backup merged: 1 added, 1 updated.'])
+      expect(shownNotices()).toContainEqual(['warning', collectionExportRunningText])
+    })
   })
 
   it('clears the warning when the user signs out', async () => {
