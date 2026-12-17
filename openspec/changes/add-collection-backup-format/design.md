@@ -1044,6 +1044,8 @@ Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner
 
 **Revision 4 approval (12/17/2026).** The Repository Owner approved Revision 4 on the Revision 4 approval page, answering Open Question 19 (a), database ids with the account marker, and Open Question 20 (a), a backup that names no account counts as the importer's own. With it, in the owner's words: "this isnt the end-state regardless of the decision, so we should just make this an option in the process until this is actually supported later on". Under D-E, and the owner's earlier direction that behavior differences become options in the import, the web import page offers a file that names no account the choice "match copies by ID" (default) or "add every copy as new" (Global Constraints, No-Account Choice; tasks 6R.11, 9.1 to 9.4). Only a `none` file shows it; `same` and `other` files offer nothing.
 
+**Group 6R approval (12/17/2026).** The Repository Owner approved group 6R as built (the account marker, another account's file imported under new ids, a conflicting id's fresh id, and the no-account choice) and declined to decide cross-account behavior up front: "the user should get to pick _IF_ they even get someone else's backup", which they called rare. So the importing owner picks: Save on another account's backup always asks first, in a confirmation dialog, before any of its copies are added (Frontend, the another-account dialog; tasks 9.3, 9.4, and 10.1). Cancel writes nothing. The owner answered "Yes, go ahead" to keeping 6R as built with that confirmation and starting group 7. This also closes the human approval before group 7 (tasks).
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
