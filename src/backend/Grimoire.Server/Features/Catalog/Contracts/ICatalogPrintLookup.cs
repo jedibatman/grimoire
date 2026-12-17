@@ -32,6 +32,12 @@ public sealed record CatalogPrintValuationInputs(
     string SetName);
 
 /// <summary>
+/// The labels a ManaBox CSV export writes for a print: its catalog set name and its rarity
+/// token as stored, null when the print has none.
+/// </summary>
+public sealed record CatalogPrintExportLabels(Guid Id, string SetName, string? Rarity);
+
+/// <summary>
 /// Catalog print reads for features that reference prints. Callers never join catalog
 /// tables themselves.
 /// </summary>
@@ -67,5 +73,16 @@ public interface ICatalogPrintLookup
     /// </summary>
     Task<IReadOnlyDictionary<Guid, CatalogPrintValuationInputs>> GetValuationInputsAsync(
         IReadOnlyCollection<Guid> printIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The export labels of each requested MTG Scryfall print that exists, keyed by print id,
+    /// read on the caller's <paramref name="transaction"/> in one set-based query however many
+    /// identifiers it is given. It takes no locks and has no readiness gate; a print it does not
+    /// find is absent. An empty request answers an empty map without a query.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, CatalogPrintExportLabels>> GetExportLabelsAsync(
+        IReadOnlyCollection<Guid> printIds,
+        DbTransaction transaction,
         CancellationToken cancellationToken);
 }

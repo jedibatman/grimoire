@@ -332,6 +332,12 @@ public sealed class CollectionImportPreviewBuilderTests
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyDictionary<Guid, CatalogPrintExportLabels>> GetExportLabelsAsync(
+            IReadOnlyCollection<Guid> printIds,
+            DbTransaction transaction,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         private IEnumerable<string> Names(CatalogPrintReference print) =>
             new[] { print.Name }.Concat(faceNames.GetValueOrDefault(print.Id) ?? []).Select(Normalize);
 
