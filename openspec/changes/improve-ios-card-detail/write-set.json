@@ -1,0 +1,28 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Grimoire/Components/FlowLayout.swift",
+    "src/ios/Grimoire/Components/Symbols/SymbolText.swift",
+    "src/ios/Grimoire/Components/SurfacePanel.swift",
+    "src/ios/Grimoire/Search/CardDetailModel.swift",
+    "src/ios/Grimoire/Search/CardNameRow.swift",
+    "src/ios/Grimoire/Search/CardTextSection.swift",
+    "src/ios/Grimoire/Search/CardLegalityView.swift",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Legality/**",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Legality/**",
+    "src/ios/GrimoireTests/Components/FlowLayoutTests.swift",
+    "src/ios/GrimoireTests/Components/Symbols/SymbolTextSpacingTests.swift",
+    "src/ios/GrimoireTests/Search/CardTextOverflowTests.swift",
+    "src/ios/GrimoireTests/Search/CardDetailModelTests.swift"
+  ],
+  "shared": [
+    "src/ios/Grimoire/Search/CardDetailView.swift",
+    "src/ios/GrimoireUITests/CardDetailTests.swift",
+    "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
+    "src/ios/GrimoireUITests/SearchTests.swift",
+    "README.md",
+    "docs/architecture.md",
+    "docs/development/ios.md"
+  ],
+  "exclude": []
+}
