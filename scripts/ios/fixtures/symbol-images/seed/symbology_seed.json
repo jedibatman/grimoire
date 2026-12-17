@@ -1,0 +1,20 @@
+[
+  {
+    "object": "card_symbol",
+    "symbol": "{W/U}",
+    "svg_uri": "https://svgs.scryfall.io/card-symbols/WU.svg",
+    "english": "one white or blue mana"
+  },
+  {
+    "object": "card_symbol",
+    "symbol": "{½}",
+    "svg_uri": "https://svgs.scryfall.io/card-symbols/HALF.svg",
+    "english": "one-half generic mana"
+  },
+  {
+    "object": "card_symbol",
+    "symbol": "{1000000}",
+    "svg_uri": "https://svgs.scryfall.io/card-symbols/1000000.svg",
+    "english": "one million generic mana"
+  }
+]

@@ -77,8 +77,8 @@ final class CatalogSearchModel {
     private(set) var rows: [CardRow] = []
     private(set) var hasMore = false
     private(set) var recent: [CardRow] = []
-    /// The catalog's symbol list, for mana costs.
-    private(set) var symbols: [String: String] = [:]
+    /// The catalog's symbols, for mana costs and the colour filters.
+    private(set) var symbolTable: CatalogSymbolTable = .empty
     private(set) var setOptions: [CatalogSet] = []
     private(set) var rarityOptions: [String] = []
     private(set) var typeOptions: [String] = []
@@ -236,12 +236,12 @@ final class CatalogSearchModel {
         await loadOwnedCounts(added.map(\.oracleID))
     }
 
-    /// Loads the recently viewed cards, the symbol list, and the owned counts of every card
+    /// Loads the recently viewed cards, the symbol table, and the owned counts of every card
     /// shown. The view calls it each time the tab's list appears.
     func appear() async {
         guard let catalog = appModel.catalog else { return }
-        if symbols.isEmpty, let catalogSearch = appModel.catalogSearch {
-            symbols = (try? await catalogSearch.symbols()) ?? [:]
+        if symbolTable == .empty, let catalogSearch = appModel.catalogSearch {
+            symbolTable = (try? await catalogSearch.symbolTable()) ?? .empty
         }
         await loadRecent(catalog)
         await loadOwnedCounts(rows.map(\.oracleID) + recent.map(\.oracleID))
