@@ -24,9 +24,10 @@ namespace Grimoire.Server.Tests.Contracts;
 /// The check parses the file as JSON and tolerates host skew: a scalar that both the file
 /// and the host map must have exactly the file's mappings; a scalar only one side maps is
 /// tolerated (and reported) at or above U+0250, and below it only for U+017F's upper case,
-/// which every ICU host maps to <c>S</c>; <see cref="TextCaseMapping"/>'s own overrides
-/// (U+0130's lower case, its SpecialCasing upper-case entries, and U+0131's upper case) must
-/// match exactly.
+/// which every ICU host maps to <c>S</c>, and for U+019B's upper case when only the file maps it,
+/// since Unicode 16 added U+A7DC and an older host ICU lacks it; <see cref="TextCaseMapping"/>'s
+/// own overrides (U+0130's lower case, its SpecialCasing upper-case entries, and U+0131's upper
+/// case) must match exactly.
 /// </para>
 /// </summary>
 public sealed class TextCaseContractTests(ITestOutputHelper output)
@@ -38,6 +39,10 @@ public sealed class TextCaseContractTests(ITestOutputHelper output)
     private const string Source = "TextCaseMapping.Downcase, Rune.ToLowerInvariant, TextCaseMapping.Upcase, Rune.ToUpperInvariant";
     private const int ToleratedFrom = 0x0250;
     private const int LongS = 0x017F;
+
+    // Unicode 16 gave U+019B an upper case, U+A7DC, which the runtime's invariant data (and so the
+    // table) has and an older host ICU, such as CI's Ubuntu, lacks; only that direction is tolerated.
+    private const int LambdaWithStroke = 0x019B;
 
     private static readonly Lazy<CaseTable> HostTable = new(CaseTable.FromHost);
 
@@ -170,6 +175,32 @@ public sealed class TextCaseContractTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ATableOnlyU019BUpperEntryPassesOnAnOlderIcuHost()
+    {
+        // Unicode 16 upper-cases U+019B to U+A7DC; an ICU older than that (CI's Ubuntu) does not.
+        var olderHost = HostTable.Value.Without(upper: LambdaWithStroke);
+        var file = olderHost.With(upper: (LambdaWithStroke, new CaseEntry([0xA7DC], 0xA7DC)));
+
+        var result = Check(file.Serialize(), olderHost);
+
+        Assert.Empty(result.Failures);
+        Assert.Equal(("upper", LambdaWithStroke), Assert.Single(result.Tolerated));
+    }
+
+    [Fact]
+    public void AHostOnlyU019BUpperEntryFails()
+    {
+        // The skew runs one way: a host that upper-cases U+019B when the table does not disagrees
+        // with production's own data.
+        var host = HostTable.Value.With(upper: (LambdaWithStroke, new CaseEntry([0xA7DC], 0xA7DC)));
+        var file = host.Without(upper: LambdaWithStroke);
+
+        var result = Check(file.Serialize(), host);
+
+        Assert.Equal("upper U+019B: only the host maps it", Assert.Single(result.Failures));
+    }
+
+    [Fact]
     public void AnotherOneSidedEntryBelowU0250Fails()
     {
         // U+017F is tolerated only for its upper case; no host lower-cases it.
@@ -183,7 +214,8 @@ public sealed class TextCaseContractTests(ITestOutputHelper output)
     [Fact]
     public void AFileMissingU0A7CBsLowerEntryPasses()
     {
-        // A newer ICU (on the owner's Mac) maps U+A7CB to U+0264; simulate it on any host.
+        // A host's ICU can map a letter above U+0250 that the table does not (a Mac's maps U+A7CE);
+        // simulate that with U+A7CB, which the table maps, removed from the file.
         var newerHost = HostTable.Value.With(lower: (0xA7CB, new CaseEntry([0x0264], 0x0264)));
         var file = newerHost.Without(lower: 0xA7CB);
 
@@ -381,7 +413,9 @@ public sealed class TextCaseContractTests(ITestOutputHelper output)
                         failures.Add($"{name} {Hex(codePoint)}: file {fileEntry}, host {hostEntry}");
                     }
                 }
-                else if (codePoint >= ToleratedFrom || (name == "upper" && codePoint == LongS))
+                else if (codePoint >= ToleratedFrom
+                    || (name == "upper" && codePoint == LongS)
+                    || (name == "upper" && codePoint == LambdaWithStroke && inFile))
                 {
                     tolerated.Add((name, codePoint));
                 }

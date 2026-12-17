@@ -9,13 +9,13 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate fix-text-case-unicode-16-skew --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design (two rounds, closed 12/17/2026)
-- [ ] 1.3 Set `write-set.json` to `building` and claim it on `main` with `pnpm change:claim fix-text-case-unicode-16-skew`
+- [x] 1.3 Set `write-set.json` to `building` and claim it on `main` with `pnpm change:claim fix-text-case-unicode-16-skew`
 
 ## 2. Fix (review tier T1)
 
-- [ ] 2.1 `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs`: a test per design Decision 2; it fails before the fix with `upper U+019B: only the file maps it`
-- [ ] 2.2 Same file: `Check` tolerates U+019B's file-only upper entry per Decision 1, with the reverse test failing as Decision 2 says; the class summary names it, and the U+A7CB case's comment no longer says the table lacks U+A7CB; the class passes
-- [ ] 2.3 `docs/development/ios.md`: the host-skew bullet names U+019B's upper case beside U+017F's
+- [x] 2.1 `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs`: a test per design Decision 2; it fails before the fix with `upper U+019B: only the file maps it`
+- [x] 2.2 Same file: `Check` tolerates U+019B's file-only upper entry per Decision 1, with the reverse test failing as Decision 2 says; the class summary names it, and the U+A7CB case's comment no longer says the table lacks U+A7CB; the class passes
+- [x] 2.3 `docs/development/ios.md`: the host-skew bullet names U+019B's upper case beside U+017F's
 
 ## 3. Evidence And Review
 
