@@ -105,9 +105,7 @@ struct ChoosePrintingSheet: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         return layout {
             PrintThumbnail(print: print, title: CardDetailModel.printTitle(print.base)) {
-                viewedImage = ViewedImage(
-                    url: print.imageURL(.large),
-                    title: "\(cardName), \(CardDetailModel.printTitle(print.base))")
+                viewedImage = .print(print, cardName: cardName)
             }
             .padding(stacked ? .top : .vertical, Spacing.sm)
             Button {

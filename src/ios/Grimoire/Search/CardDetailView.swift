@@ -134,9 +134,7 @@ struct CardDetailView: View {
                     PrintRowView(
                         print: print, model: model,
                         viewImage: {
-                            viewedImage = ViewedImage(
-                                url: print.imageURL(.large),
-                                title: "\(model.card?.name ?? print.base.name), \(CardDetailModel.printTitle(print.base))")
+                            viewedImage = .print(print, cardName: model.card?.name ?? print.base.name)
                         },
                         addOne: model.canAdd ? {
                             Task {

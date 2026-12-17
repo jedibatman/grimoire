@@ -10,6 +10,12 @@ struct ViewedImage: Identifiable {
     let url: URL?
     let title: String
     var id: String { "\(url?.absoluteString ?? "")\n\(title)" }
+
+    /// A print's `large` image, titled `{card name}, {SET} #{number}`: what a print row's
+    /// thumbnail opens on card detail and in Choose Printing.
+    @MainActor static func print(_ print: EffectivePrint, cardName: String) -> ViewedImage {
+        ViewedImage(url: print.imageURL(.large), title: "\(cardName), \(CardDetailModel.printTitle(print.base))")
+    }
 }
 
 struct PrintThumbnail: View {

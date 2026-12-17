@@ -283,6 +283,17 @@ struct CardDetailModelTests {
         #expect(try await Fixture.copies(fixture.user).isEmpty)
     }
 
+    /// Card detail and Choose Printing open a print's enlarged image through one builder: its
+    /// `large` image, titled `{card name}, {SET} #{number}`.
+    @Test func aPrintsEnlargedImageIsItsLargeImageTitledWithTheCardAndPrint() async throws {
+        let model = model(try fixture.appModel())
+        await model.open()
+        let viewed = ViewedImage.print(try print(model, SearchModelFixture.emberNew), cardName: "Ember Spark")
+        let url = try #require(viewed.url)
+        #expect(url.path().contains("/large/"), "\(url)")
+        #expect(viewed.title == "Ember Spark, TSB #7")
+    }
+
     @Test func oracleTextKeepsInteriorBlankLinesAndDropsOuterOnes() {
         #expect(CardDetailModel.trimmedOracleText("\n \nFirst.\n\nSecond.\n\n") == "First.\n\nSecond.")
         #expect(CardDetailModel.trimmedOracleText("\n\n") == nil)

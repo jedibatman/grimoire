@@ -6,6 +6,7 @@
 import Foundation
 import GrimoireData
 import Testing
+import UIKit
 
 @testable import Grimoire
 
@@ -53,5 +54,16 @@ struct CardImageViewTests {
         #expect(CardImageView.placeholderLines(style: .full, offline: false, name: "Lightning Bolt") == ["Lightning Bolt"])
         #expect(CardImageView.placeholderLines(style: .full, offline: true, name: "Lightning Bolt")
             == ["Lightning Bolt", "Image not downloaded."])
+    }
+
+    /// Tests that count image requests empty the shared memory first, so an image an earlier
+    /// test decoded is fetched again.
+    @Test func theDecodedImageMemoryCanBeEmptied() {
+        let memory = DecodedImageMemory()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+        memory.insert(image, for: url)
+        #expect(memory.image(for: url) != nil)
+        memory.removeAll()
+        #expect(memory.image(for: url) == nil)
     }
 }

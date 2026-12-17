@@ -131,6 +131,13 @@ struct SymbolImagesTests {
         }
     }
 
+    /// The mana cost `{2}{R}` and the tap symbol draw their bundled images, not capsules.
+    @Test func aManaCostAndTheTapSymbolDrawImages() async throws {
+        let table = try await CatalogSearch(catalog: try CatalogStore.bundled()).symbolTable()
+        #expect(SymbolText.renderings("{2}{R}", table: table) == [.image("CardSymbols/2"), .image("CardSymbols/R")])
+        #expect(SymbolText.renderings("{T}: This deals 1 damage to any target.", table: table) == [.image("CardSymbols/T")])
+    }
+
     @Test func theContrastCheckFailsForABlackImage() throws {
         let color = try Self.darkBackground()
         let background = Self.luminance(red: color.red, green: color.green, blue: color.blue)

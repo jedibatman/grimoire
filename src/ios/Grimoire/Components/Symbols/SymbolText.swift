@@ -19,6 +19,14 @@ struct SymbolText: View {
         self.textStyle = textStyle
     }
 
+    /// How each symbol of `text` is drawn, in order: what each `SymbolImage` in the text shows.
+    static func renderings(_ text: String, table: CatalogSymbolTable, bundle: Bundle = .main) -> [SymbolRendering] {
+        table.segments(text).compactMap { segment in
+            guard case .symbol(let symbol) = segment else { return nil }
+            return SymbolImage.rendering(symbol, bundle: bundle)
+        }
+    }
+
     var body: some View {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         VStack(alignment: .leading, spacing: Spacing.xxs) {

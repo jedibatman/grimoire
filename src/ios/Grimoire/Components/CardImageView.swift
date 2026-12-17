@@ -137,6 +137,11 @@ final class DecodedImageMemory: @unchecked Sendable {
         cache.setObject(image, forKey: url as NSURL, cost: Self.cost(of: image))
     }
 
+    /// Forgets every image. For tests that count image requests.
+    func removeAll() {
+        cache.removeAllObjects()
+    }
+
     /// The decoded pixels' bytes.
     static func cost(of image: UIImage) -> Int {
         if let cgImage = image.cgImage { return cgImage.bytesPerRow * cgImage.height }
