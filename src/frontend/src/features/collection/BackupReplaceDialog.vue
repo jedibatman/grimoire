@@ -18,14 +18,10 @@ const emit = defineEmits<{ confirm: [] }>()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const heading = useTemplateRef<HTMLElement>('heading')
 let opener: HTMLElement | null = null
+/** Set by `close()`, so the close it causes is not taken for the browser's own. */
+let closingOnPurpose = false
 
-/** Opens modally with focus on the title; Cancel and Escape return focus to `from`. */
-function open(from: HTMLElement | null): void {
-  opener = from
-  const element = dialog.value
-  if (!element || element.open) {
-    return
-  }
+function show(element: HTMLDialogElement): void {
   if (typeof element.showModal === 'function') {
     element.showModal()
   } else {
@@ -34,15 +30,41 @@ function open(from: HTMLElement | null): void {
   heading.value?.focus()
 }
 
+/** Opens modally with focus on the title; Cancel and Escape return focus to `from`. */
+function open(from: HTMLElement | null): void {
+  opener = from
+  closingOnPurpose = false
+  const element = dialog.value
+  if (!element || element.open) {
+    return
+  }
+  show(element)
+}
+
 function close(): void {
   const element = dialog.value
   if (element?.open) {
+    closingOnPurpose = true
     if (typeof element.close === 'function') {
       element.close()
     } else {
       element.removeAttribute('open')
     }
   }
+  restoreFocus()
+}
+
+/**
+ * A close the page did not ask for. Chromium closes a modal dialog on a second Escape without a
+ * cancel event, so while the confirmed save runs the dialog opens again and keeps focus.
+ */
+function onClose(): void {
+  const element = dialog.value
+  if (props.busy && !closingOnPurpose && element && !element.open) {
+    show(element)
+    return
+  }
+  closingOnPurpose = false
   restoreFocus()
 }
 
@@ -77,7 +99,7 @@ defineExpose({ open, close })
     aria-labelledby="backup-dialog-title"
     aria-describedby="backup-dialog-text"
     @cancel.prevent="dismiss"
-    @close="restoreFocus"
+    @close="onClose"
   >
     <h2
       id="backup-dialog-title"

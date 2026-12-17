@@ -434,19 +434,21 @@ describe('the Grimoire backup import', () => {
     await choose(backupFile())
     await waitFor(() => expect(previewed).toHaveLength(1))
     expect((modes() as HTMLFieldSetElement).disabled).toBe(true)
-    // A browser ignores a click inside a disabled fieldset; jsdom does not, so the page must also
-    // answer a mode changed mid-upload with a preview in that mode.
+    // A browser ignores a click inside a disabled fieldset. jsdom does not, so the click changes
+    // the mode mid-upload, and the page must drop the replace answer and preview again as a merge.
     await pickMode('Merge')
-    const chosenMode = (within(modes()).getByRole('radio', { name: 'Merge' }) as HTMLInputElement).checked ? 'merge' : 'replace'
+    expect((within(modes()).getByRole('radio', { name: 'Merge' }) as HTMLInputElement).checked).toBe(true)
 
     release()
-    await screen.findByRole('heading', { level: 3, name: 'Preview' })
+    await waitFor(() => expect(within(result()).getByRole('button', { name: 'Merge Into Collection' })).toBeTruthy())
     await waitFor(() => expect((modes() as HTMLFieldSetElement).disabled).toBe(false))
-    expect(previewed.at(-1)).toEqual({ file: expect.any(String), mode: chosenMode, noAccountIds: 'use' })
-    const saveName = chosenMode === 'merge' ? 'Merge Into Collection' : 'Replace Collection'
-    await fireEvent.click(within(result()).getByRole('button', { name: saveName }))
+    expect(previewed).toEqual([
+      { file: expect.any(String), mode: 'replace', noAccountIds: 'use' },
+      { file: expect.any(String), mode: 'merge', noAccountIds: 'use' },
+    ])
+    await fireEvent.click(within(result()).getByRole('button', { name: 'Merge Into Collection' }))
     await waitFor(() => expect(applied).toHaveLength(1))
-    expect(applied[0]?.['mode']).toBe(chosenMode)
+    expect(applied[0]?.['mode']).toBe('merge')
   })
 
   it('holds both choices while a new choice previews the file again', async () => {
@@ -603,6 +605,15 @@ describe('the replace dialog', () => {
     expect(screen.getByRole('dialog', { name: 'Replace your collection?' })).toBeTruthy()
     await fireEvent.click(cancel)
     expect(screen.getByRole('dialog', { name: 'Replace your collection?' })).toBeTruthy()
+    // Chromium closes a modal dialog on a second Escape without a cancel event; it reopens.
+    if (typeof (dialog as HTMLDialogElement).close === 'function') {
+      ;(dialog as HTMLDialogElement).close()
+    } else {
+      dialog.removeAttribute('open')
+    }
+    await fireEvent(dialog, new Event('close'))
+    expect(screen.getByRole('dialog', { name: 'Replace your collection?' })).toBeTruthy()
+    expect(dialog.contains(document.activeElement)).toBe(true)
 
     release()
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
