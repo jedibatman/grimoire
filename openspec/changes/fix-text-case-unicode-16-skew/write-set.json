@@ -1,0 +1,10 @@
+{
+  "phase": "planned",
+  "owned": [
+    "tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs"
+  ],
+  "shared": [
+    "docs/development/ios.md"
+  ],
+  "exclude": []
+}
