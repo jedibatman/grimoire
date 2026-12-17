@@ -164,7 +164,7 @@ Review tier: T1 (each statement true in the code on the build branch, and the fo
 
 Review tier: T3 for the whole change, with human approval.
 
-- [x] 12.1 Every scenario in this change's delta specs is covered by a passing test; list scenario to test in the design's Evidence. Done 12/17/2026: 194 covered and 1 not applicable (design, Evidence, "Task 12.1: Scenario Coverage")
+- [x] 12.1 Every scenario in this change's delta specs is covered by a passing test; list scenario to test in the design's Evidence. Done 12/17/2026: 196 covered and 1 not applicable (194 before the whole-change review added the two scenarios of the MODIFIED "Owner-Scoped Collection Boundary") (design, Evidence, "Task 12.1: Scenario Coverage")
 - [ ] 12.2 The round trips run in tasks 6.8 (as reworked by 6R.8) and 7.2 pass in CI; list them in the design's Evidence
 - [ ] 12.3 Independent whole-change review (tier T3, the design's Review Focus, with the human approval named at the top of this file) until no material findings remain; record it in the design's Review Record
 - [ ] 12.4 After the merge into `main`, archive with spec sync on `main`, and in the same commit replace the generated placeholder Purpose ("TBD - created by archiving change…") of the new `openspec/specs/collection-portability/spec.md` with a real one-paragraph Purpose
