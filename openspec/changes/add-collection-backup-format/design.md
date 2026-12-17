@@ -455,7 +455,7 @@ The owner's group 5 decision (Owner Approval, item 4): a change made while an ex
 ### Frontend
 
 - **Route:** `/cards/import-export`, name `collection-import-export`, lazy `CollectionImportExportView.vue` in the collection feature, meta `{ title: 'Import And Export', navSection: 'collection', requiresSession: true }`.
-- **Old path:** the collection manifest keeps `{ path: '/cards/import', redirect: { name: 'collection-import-export' } }`, with no name and no meta, so a bookmark or history entry lands on the new page; its query and hash are dropped. `/cards/backup` never shipped and gets no record. The page `CollectionImportView.vue` and the route name `collection-import` are removed.
+- **Old path:** the collection manifest keeps `{ path: '/cards/import', redirect: { name: 'collection-import-export', query: {}, hash: '' } }` (a bare named redirect would carry the old query and hash), with no name and no meta, so a bookmark or history entry lands on the new page; its query and hash are dropped. `/cards/backup` never shipped and gets no record. The page `CollectionImportView.vue` and the route name `collection-import` are removed.
 - **Collection list:** the "Add cards" region's last tile, Import, becomes one Import And Export tile to `/cards/import-export`, with the title, lead, and body Open Question 7 settles (default candidate A). The region's link addresses are, in order: `/catalog/mtg/cards?acquisition_context=single_card`, `/catalog/mtg/cards?acquisition_context=pack`, `/cards/new?game=other&acquisition_context=manual`, `/cards/quick-add`, `/cards/import-export`. The empty-collection text becomes "Your collection is empty. Use Single-card add or Pack add to find a print in the MTG catalog, {tile title} to bring in a ManaBox export or a Grimoire backup, or Manual add for other games."
 - **Home:** the "No Cards Yet" text becomes "Your collection is empty. Add cards from the catalog, or import a ManaBox export or a Grimoire backup.", and its "Import Cards" link goes to `/cards/import-export`. "Signed-In Home" still holds as written (it links to the import page), so it is not modified.
 - **Collection section routes:** the routes whose meta names `navSection: 'collection'` are, sorted: `collection-card`, `collection-edit`, `collection-import-export`, `collection-new`, `collection-quick-add`.
@@ -514,7 +514,9 @@ The owner's group 5 decision (Owner Approval, item 4): a change made while an ex
 | Truncated changes | Showing the first 2,000 changes. |
 | Changes heading | Changes |
 | Changes page | `Showing changes {first} to {last} of {n}.` (`{n}` is the listed groups) |
-| Changes pager | Previous Changes, Next Changes (buttons; shown only when there is more than one page of 100) |
+| Changes pager | Previous Changes, Next Changes (buttons in a group named "Change pages"; shown only when there is more than one page of 100) |
+| Backup status, discard, and failures | the ManaBox page's own sentences, reused: "Reading the file…", "Saving the import…", "Preview discarded. Nothing was saved.", and its read-failure and save-failure messages |
+| Singular forms not listed above | `1 not Magic card`, `1 copy that is not in the backup`, `Delete 1 Copy And Replace` |
 | Issues heading | Issues |
 | Export heading | Export To A File |
 | Export type legend | Export as |
