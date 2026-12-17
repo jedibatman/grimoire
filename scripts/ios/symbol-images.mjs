@@ -644,6 +644,12 @@ export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
     if (contents !== null && readFileSync(file, "utf8") !== contents) problems.push(`${relative} differs from the asset catalog layout.`);
   }
   for (const asset of extraImages) problems.push(`${asset} is in the asset catalog but the seed does not name it.`);
+  // A stray root item that holds no file (an empty folder) is not in the file walk above,
+  // but it still fails a run, so the check reports it too.
+  for (const name of strayRootItems(assetDir)) {
+    const holdsFile = [...onDisk.keys()].some((relative) => relative === name || relative.startsWith(`${name}/`));
+    if (!holdsFile) problems.push(`${name} is a stray item in the asset catalog's root.`);
+  }
   for (const relative of expected.keys()) {
     if (!relative.includes(".imageset/") && !onDisk.has(relative)) problems.push(`${relative} is missing from the asset catalog.`);
   }

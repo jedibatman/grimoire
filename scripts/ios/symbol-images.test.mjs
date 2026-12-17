@@ -489,6 +489,15 @@ describe("writeSymbolImages", () => {
     assert.ok(checkSymbolImages(paths).some((problem) => problem.includes("notes.txt")));
   });
 
+  test("an empty stray folder in the asset catalog's root fails the check as it fails the run", async () => {
+    const paths = await written();
+    mkdirSync(path.join(paths.assetDir, "Other"));
+    assert.deepEqual(
+      checkSymbolImages(paths).filter((problem) => problem.includes("Other")),
+      ["Other is a stray item in the asset catalog's root."],
+    );
+  });
+
   test("Finder's .DS_Store in the asset catalog's root is not a stray item", async () => {
     const paths = await written();
     writeFileSync(path.join(paths.assetDir, ".DS_Store"), "");
