@@ -136,6 +136,15 @@ final class SymbolsAndPrintsTests: XCTestCase {
             String(thumbnails.element(boundBy: $0).label.dropFirst("Image of ".count))
         }
         let title = try XCTUnwrap(titles.first { title in !shown.contains { $0.contains("\(title) · ") } })
+
+        // The row's thumbnail opens the viewer and chooses nothing.
+        app.buttons["Image of \(title)"].tap()
+        let done = app.navigationBars["Lightning Bolt, \(title)"].buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: timeout), "No viewer titled Lightning Bolt, \(title)")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(sheet.exists, "The thumbnail chose the print")
+
         let rowText = element(app.buttons, "label BEGINSWITH %@", "\(title),")
         XCTAssertTrue(rowText.exists, "No row text for \(title)")
         rowText.tap()

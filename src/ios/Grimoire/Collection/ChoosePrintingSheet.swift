@@ -56,8 +56,10 @@ struct ChoosePrintingSheet: View {
                                     row(print)
                                 }
                                 .buttonStyle(.borderless)
-                                .disabled(saving)
                             }
+                            // Both buttons wait out a save, so no viewer opens under the
+                            // sheet's dismissal.
+                            .disabled(saving)
                         }
                     }
                 }

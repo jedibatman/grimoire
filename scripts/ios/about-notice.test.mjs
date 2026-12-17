@@ -1,7 +1,9 @@
 // The iPhone app's About notices match the README (design, Decision 12, and the
 // `ios-application` requirement "Data And Trademark Notices In The App"): the Fan Content
 // Policy notice and the Scryfall non-endorsement sentence in AboutNotice.swift equal the
-// README's "Data And Trademarks" ones, ignoring Markdown link syntax. The edited-copy cases
+// README's "Data And Trademarks" ones, ignoring Markdown link syntax, and the app's Scryfall
+// and Wizards notices name the bundled symbol images and set symbols (change
+// add-ios-symbol-and-print-images, Global Constraints, "App Strings"). The edited-copy cases
 // run the check on a scratch copy of the two files, so no case touches the committed tree.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -137,6 +139,15 @@ describe("about notice", () => {
   test("the notices' other text is not compared", () => {
     const root = editedCopy({ notice: (text) => replaceOnce(text, "Card images load from Scryfall when you view them. ", "") });
     assert.deepEqual(checkAboutNotice(root), []);
+  });
+
+  test("the app's notices name the bundled symbol images and set symbols", () => {
+    const constants = swiftConstants(NOTICE);
+    assert.match(
+      withoutLinks(constants.get("scryfall") ?? ""),
+      /^Card data and prices, and the mana and set symbol images bundled in the app, come from Scryfall\./,
+    );
+    assert.match(constants.get("wizards") ?? "", /\bmana symbols, set symbols, and other game content belong to Wizards of the Coast\./);
   });
 
   test("a missing notice fails and names it", () => {
