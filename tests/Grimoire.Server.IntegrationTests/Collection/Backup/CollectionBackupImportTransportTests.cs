@@ -517,6 +517,54 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
         Assert.Equal(2, await world.CopyCountAsync(world.SessionOwner, Cancellation));
     }
 
+    /// <summary>
+    /// Through the body the route reads itself: a file that names no account, applied with
+    /// <c>noAccountIds</c> <c>use</c>, keeps its ids; applied again with <c>new</c>, every copy is
+    /// written under a fresh id, beside the copies already held under the file's ids.
+    /// </summary>
+    [Fact]
+    public async Task AnApplyWithUseKeepsTheFilesIdsAndOneWithNewWritesFreshIds()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        await using (var catalog = await CatalogImportDatabase.ConnectAsync(fixture, Cancellation))
+        {
+            catalog.WriteSeedBundle(JsonArray(CollectionBackupDatabase.CatalogCards()), CollectionBackupDatabase.CatalogSets());
+            await catalog.SeedAsync(Cancellation);
+        }
+
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var file = File(BoltCopy(1), BoltCopy(2));
+        Guid[] fileIds = [Guid.Parse(Id(1)), Guid.Parse(Id(2))];
+
+        var use = await CompletePreviewAsync(browser, file, "use");
+        using (var applied = await browser.SendAsync(
+            CollectionBackupImportRequests.ApplyRequest(browser, file, use.GetProperty("previewFingerprint").GetString()!, noAccountIds: "use"),
+            Cancellation))
+        {
+            var counts = (await CollectionBackupImportRequests.OkAsync(applied, Cancellation)).GetProperty("grimoireBackup");
+            Assert.Equal(2, counts.GetProperty("copiesCreated").GetInt32());
+        }
+
+        Assert.Equal(fileIds, await CopyIdsAsync(world.SessionOwner));
+
+        var asNew = await CompletePreviewAsync(browser, file, "new");
+        Assert.Equal(2, Section(asNew).GetProperty("totals").GetProperty("copiesToCreate").GetInt32());
+        using (var applied = await browser.SendAsync(
+            CollectionBackupImportRequests.ApplyRequest(browser, file, asNew.GetProperty("previewFingerprint").GetString()!, noAccountIds: "new"),
+            Cancellation))
+        {
+            var counts = (await CollectionBackupImportRequests.OkAsync(applied, Cancellation)).GetProperty("grimoireBackup");
+            Assert.Equal(2, counts.GetProperty("copiesCreated").GetInt32());
+        }
+
+        var after = await CopyIdsAsync(world.SessionOwner);
+        Assert.Equal(4, after.Length);
+        Assert.All(fileIds, id => Assert.Contains(id, after));
+        var fresh = after.Except(fileIds).ToArray();
+        Assert.Equal(2, fresh.Length);
+        Assert.All(fresh, static id => Assert.Equal(4, id.Version));
+    }
+
     /// <summary>Before any catalog import the preview is incomplete (<c>catalog_not_synced</c>), so its apply is too.</summary>
     [Fact]
     public async Task AnIncompleteApplyAnswersItsRebuiltPreviewAndWritesNothing()
@@ -626,6 +674,15 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
 
     private static JsonElement Section(JsonElement preview) => preview.GetProperty("grimoireBackup");
 
+    /// <summary>The ids of <paramref name="owner"/>'s copies, in ascending order.</summary>
+    private async Task<Guid[]> CopyIdsAsync(Guid owner)
+    {
+        var text = await fixture.ScalarAdminAsync<string>(
+            $"SELECT coalesce(string_agg(id::text, ',' ORDER BY id::text), '') FROM public.cards WHERE user_id = '{owner}'",
+            Cancellation);
+        return text.Length == 0 ? [] : [.. text.Split(',').Select(Guid.Parse)];
+    }
+
     private static async Task<JsonElement> PreviewAsync(AccountBrowser browser, HttpRequestMessage request)
     {
         using (request)
@@ -639,12 +696,14 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
         [.. Section(preview).GetProperty("issues").EnumerateArray().Select(static issue => issue.GetProperty("code").GetString()!)];
 
     /// <summary>Previews <paramref name="file"/> until the host has observed the seeded catalog; 30 seconds covers a slow runner.</summary>
-    private static async Task<JsonElement> CompletePreviewAsync(AccountBrowser browser, byte[] file)
+    private static async Task<JsonElement> CompletePreviewAsync(AccountBrowser browser, byte[] file, string? noAccountIds = null)
     {
         JsonElement preview = default;
         for (var attempt = 0; attempt < 300; attempt++)
         {
-            using var response = await browser.SendAsync(CollectionBackupImportRequests.PreviewRequest(browser, file), Cancellation);
+            using var response = await browser.SendAsync(
+                CollectionBackupImportRequests.PreviewRequest(browser, file, noAccountIds: noAccountIds),
+                Cancellation);
             preview = await CollectionBackupImportRequests.OkAsync(response, Cancellation);
             if (!Codes(preview).Contains("catalog_not_synced"))
             {

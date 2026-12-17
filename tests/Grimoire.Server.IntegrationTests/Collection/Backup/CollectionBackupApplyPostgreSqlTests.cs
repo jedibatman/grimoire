@@ -521,6 +521,54 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.All(batches[1], id => Assert.DoesNotContain(id, batches[0]));
     }
 
+    /// <summary>
+    /// The retry bound: when an insert skips a row under its id and under each of its three fresh
+    /// ids, the apply throws and rolls back, writing nothing, not even the file's other row. The
+    /// other owner holds the row's id; a test-only trigger then skips every insert of that row, as
+    /// <c>ON CONFLICT DO NOTHING</c> skips a row whose id another account holds, so the provider's
+    /// own fresh ids meet the same answer without any seam in it.
+    /// </summary>
+    [Fact]
+    public async Task ARowSkippedUnderItsIdAndThreeFreshIdsFailsTheApplyAndWritesNothing()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(CollectionBackupDatabase.OtherOwner, [Stored(1)], Cancellation);
+        var otherBefore = await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation);
+        await database.Fixture.ExecuteMigratorAsync(
+            $"""
+            CREATE FUNCTION public.cards_skip_unplaceable() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.user_id = '{Owner}' AND NEW.notes = 'unplaceable' THEN
+                    RETURN NULL;
+                END IF;
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER cards_skip_unplaceable BEFORE INSERT ON public.cards FOR EACH ROW EXECUTE FUNCTION public.cards_skip_unplaceable();
+            """,
+            Cancellation);
+        var file = File(BoltCopy(1, notes: "\"unplaceable\""), BoltCopy(2));
+        var preview = await PreviewAsync(database, file, MergeMode);
+        Assert.Equal(2, preview.Backup.Totals.CopiesToCreate);
+        database.ClearStatements();
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint));
+
+        Assert.Equal("No id could be found for a restored copy.", failure.Message);
+        Assert.Empty(await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
+        var batches = database.InsertedIdBatches;
+        Assert.Equal(4, batches.Count);
+        Assert.Equal([Guid.Parse(Id(1)), Guid.Parse(Id(2))], batches[0]);
+        var fresh = batches.Skip(1).Select(static batch => Assert.Single(batch)).ToList();
+        Assert.Equal(3, fresh.Distinct().Count());
+        Assert.All(fresh, static id =>
+        {
+            Assert.Equal(4, id.Version);
+            Assert.NotEqual(Guid.Parse(Id(1)), id);
+        });
+        Assert.Equal(0, database.EventCount(1753));
+    }
+
     // Replace and the owner predicate.
 
     [Fact]
