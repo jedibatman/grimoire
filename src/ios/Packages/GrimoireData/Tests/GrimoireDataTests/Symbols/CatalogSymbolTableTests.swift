@@ -73,7 +73,10 @@ struct CatalogSymbolTableTests {
         // U+A7CE: the case table leaves it as is, while Swift's `lowercased()` maps it to U+A7CF,
         // so only a lookup through `TextCase.lower` finds the key the catalog read wrote.
         let pharyngeal = "\u{A7CE}x1"
-        #expect(pharyngeal.lowercased() != TextCase.lower(pharyngeal))
+        #expect(TextCase.lower(pharyngeal) == pharyngeal)
+        #expect(
+            pharyngeal.lowercased() != pharyngeal,
+            "Swift's lowercased() no longer changes U+A7CE, so this case no longer tells TextCase.lower from lowercased(); the case table may have been regenerated, so pick another code point the two disagree on")
         let table = CatalogSymbolTable(symbols: [], setImageNames: [TextCase.lower(pharyngeal): "SetIcons/x1"])
         #expect(table.setImageName(for: pharyngeal) == "SetIcons/x1")
         #expect(table.setImageName(for: "\u{A7CE}X1") == "SetIcons/x1")

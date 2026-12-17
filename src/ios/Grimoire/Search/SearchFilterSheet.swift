@@ -13,15 +13,12 @@ struct SearchFilterSheet: View {
     static let colorNames = ["W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"]
 
     let model: CatalogSearchModel
-    /// The search view's symbol table, for the colour toggles.
-    let symbolTable: CatalogSymbolTable
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: CatalogSearchFilters
 
-    init(model: CatalogSearchModel, symbolTable: CatalogSymbolTable) {
+    init(model: CatalogSearchModel) {
         self.model = model
-        self.symbolTable = symbolTable
         _draft = State(initialValue: model.filters)
     }
 
@@ -45,7 +42,9 @@ struct SearchFilterSheet: View {
                 Section("Colors") {
                     ForEach(Self.colors, id: \.self) { color in
                         Toggle(isOn: member(color, of: \.colors)) {
-                            SymbolImage("{\(color)}", table: symbolTable, textStyle: .body)
+                            // Read from the model, so a sheet opened before the table loads
+                            // draws the symbols once it arrives.
+                            SymbolImage("{\(color)}", table: model.symbolTable, textStyle: .body)
                         }
                         .accessibilityLabel(Self.colorNames[color] ?? color)
                     }

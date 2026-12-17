@@ -55,7 +55,7 @@ struct CatalogSearchView: View {
                     }
                 }
                 .sheet(isPresented: $showingFilters) {
-                    SearchFilterSheet(model: model, symbolTable: model.symbolTable)
+                    SearchFilterSheet(model: model)
                 }
                 .task { await model.appear() }
                 .task {
