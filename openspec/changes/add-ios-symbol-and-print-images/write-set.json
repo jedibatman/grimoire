@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "scripts/ios/symbol-images.mjs",
     "scripts/ios/symbol-images.test.mjs",
