@@ -1,8 +1,10 @@
 // One card symbol (change add-ios-symbol-and-print-images, Decisions 3 and 4): the bundled
 // vector image, as tall as its text style's point size at the reader's text size and as wide as
-// its own proportions make it, in Scryfall's own colours. A listed symbol whose image is not in
-// the bundle shows the capsule with its text that change add-ios-catalog-and-collection drew;
-// text the table does not list stays as written. Nothing is requested over the network.
+// its own proportions make it, in Scryfall's own colours. A symbol drawn only in dark colours is a
+// template image (`pnpm ios:symbols` decides) and takes the strong text colour, so it reads in
+// light and dark mode. A listed symbol whose image is not in the bundle shows the capsule with its
+// text that change add-ios-catalog-and-collection drew; text the table does not list stays as
+// written. Nothing is requested over the network.
 import GrimoireData
 import SwiftUI
 import UIKit
@@ -26,6 +28,10 @@ struct SymbolImage: View {
         self.table = table
         self.textStyle = textStyle
     }
+
+    /// The colour of a template card symbol, one drawn only in dark colours; an image that keeps
+    /// its own colours ignores it.
+    static let templateTint = Color.grimoire.textStrong
 
     /// The text style's point size at `dynamicTypeSize`: the height of a symbol in that text.
     static func height(textStyle: UIFont.TextStyle, dynamicTypeSize: DynamicTypeSize) -> CGFloat {
@@ -53,6 +59,7 @@ struct SymbolImage: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(height: Self.height(textStyle: textStyle, dynamicTypeSize: dynamicTypeSize))
+                    .foregroundStyle(Self.templateTint)
                     .accessibilityLabel(listed.english)
             case .capsule(let text):
                 Text(text)

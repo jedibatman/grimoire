@@ -102,7 +102,7 @@ function planImages(seedDir) {
     if (!asset) {
       problems.push(`The symbol ${key} has an svg_uri that is not https://svgs.scryfall.io/card-symbols/<name>.svg: ${uri}`);
     } else if (!images.has(asset)) {
-      images.set(asset, { asset, source: uri, template: false });
+      images.set(asset, { asset, source: uri, setIcon: false });
     }
   }
 
@@ -114,7 +114,7 @@ function planImages(seedDir) {
     if (!asset) {
       problems.push(`The set ${key} has an icon_svg_uri that is not https://svgs.scryfall.io/sets/<name>.svg: ${uri}`);
     } else if (!images.has(asset)) {
-      images.set(asset, { asset, source: uri, template: true });
+      images.set(asset, { asset, source: uri, setIcon: true });
     }
   }
 
@@ -138,6 +138,9 @@ function imageSetContents(stem, template) {
   });
 }
 
+// Set symbols are always template images; a card symbol is one when it is single dark.
+const isTemplate = (setIcon, sized) => setIcon || isSingleDark(sized);
+
 function splitAsset(asset) {
   const [namespace, stem] = asset.split("/");
   return { namespace, stem };
@@ -148,6 +151,42 @@ const imageSetFolder = (asset) => {
   return `${namespace}/${stem}.imageset`;
 };
 const svgPath = (asset) => `${imageSetFolder(asset)}/${splitAsset(asset).stem}.svg`;
+
+// ── Card symbol colours (design, Global Constraints, "Card Symbol Colours") ─────────
+
+// A fill or stroke attribute's value, or a fill or stroke declaration in a style
+// attribute or a <style> element. `fill-rule` and `fill-opacity` are not colours.
+const PAINT = /\b(?:fill|stroke)(?:[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')|[ \t\r\n]*:([^;"'}<>]*))/gi;
+const HEX_COLOR = /^#(?:([0-9a-f])([0-9a-f])([0-9a-f])|([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2}))$/;
+export const DARK_LUMINANCE = 0.2;
+
+// WCAG's relative luminance of a `#rgb`, `#rrggbb`, or `black` colour; null for any other.
+function relativeLuminance(color) {
+  const match = HEX_COLOR.exec(color === "black" ? "#000" : color);
+  if (!match) return null;
+  const channels = match[1] !== undefined ? match.slice(1, 4).map((digit) => digit + digit) : match.slice(4, 7);
+  const [red, green, blue] = channels.map((hex) => {
+    const value = Number.parseInt(hex, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+// Whether a card symbol is drawn only in dark colours: it names at least one fill or
+// stroke colour other than `none`, and each is one this rule reads with a relative
+// luminance below 0.2. Such a symbol is a template image that the app tints.
+export function isSingleDark(body) {
+  const text = Buffer.isBuffer(body) ? body.toString("utf8") : body;
+  let colors = 0;
+  for (const match of text.matchAll(PAINT)) {
+    const color = (match[1] ?? match[2] ?? match[3]).replace(/!important/i, "").trim().toLowerCase();
+    if (color === "none") continue;
+    const luminance = relativeLuminance(color);
+    if (luminance === null || luminance >= DARK_LUMINANCE) return false;
+    colors += 1;
+  }
+  return colors > 0;
+}
 
 // ── SVG checks and natural size (design, Global Constraints) ───────────────────────
 
@@ -310,7 +349,7 @@ function assetFiles(images) {
   for (const image of images) {
     const { stem } = splitAsset(image.asset);
     files.set(svgPath(image.asset), image.sized);
-    files.set(`${imageSetFolder(image.asset)}/${CONTENTS}`, Buffer.from(imageSetContents(stem, image.template)));
+    files.set(`${imageSetFolder(image.asset)}/${CONTENTS}`, Buffer.from(imageSetContents(stem, isTemplate(image.setIcon, image.sized))));
   }
   return files;
 }
@@ -435,8 +474,8 @@ export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = g
     changed: false,
     downloaded,
     reused,
-    cardSymbols: images.filter((image) => !image.template).length,
-    setIcons: images.filter((image) => image.template).length,
+    cardSymbols: images.filter((image) => !image.setIcon).length,
+    setIcons: images.filter((image) => image.setIcon).length,
     bytes: entries.reduce((total, entry) => total + entry.bytes, 0),
   };
   if (matchesDisk(assetDir, lockPath, files, lock)) return summary;
@@ -498,7 +537,10 @@ export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
   for (const image of plan.images) {
     const entry = locked.get(image.asset);
     const svg = svgPath(image.asset);
-    expected.set(`${imageSetFolder(image.asset)}/${CONTENTS}`, imageSetContents(splitAsset(image.asset).stem, image.template));
+    const contentsPath = `${imageSetFolder(image.asset)}/${CONTENTS}`;
+    // The image set's Contents.json is compared once its SVG is read; without one, only
+    // the missing SVG is reported.
+    expected.set(contentsPath, null);
     expected.set(svg, null);
     if (!entry) {
       problems.push(`${image.asset} is missing from the lock.`);
@@ -514,6 +556,7 @@ export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
       problems.push(`${image.asset} has no ${CONTENTS} in its image set.`);
     }
     const bytes = readFileSync(file);
+    expected.set(contentsPath, imageSetContents(splitAsset(image.asset).stem, isTemplate(image.setIcon, bytes)));
     if (entry && (sha256(bytes) !== entry.sha256 || bytes.length !== entry.bytes)) {
       problems.push(`${image.asset} has bytes that differ from the lock.`);
     }

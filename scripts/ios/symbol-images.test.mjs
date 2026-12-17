@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, describe, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkSymbolImages, RUN_HINT, sizeSvg, writeSymbolImages } from "./symbol-images.mjs";
+import { checkSymbolImages, isSingleDark, RUN_HINT, sizeSvg, writeSymbolImages } from "./symbol-images.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./symbol-images.mjs", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("./fixtures/symbol-images", import.meta.url));
@@ -500,6 +500,15 @@ describe("writeSymbolImages", () => {
     assert.ok(Buffer.isBuffer(sizeSvg(body("url-local.svg"))));
   });
 
+  test("a card symbol drawn only in dark colours is a template image; the others keep their colours", async () => {
+    const paths = await written({ [WU]: body("dark-only.svg"), [HALF]: body("light-fill.svg") });
+    const contents = (stem) => readFileSync(path.join(paths.assetDir, `CardSymbols/${stem}.imageset/Contents.json`), "utf8");
+    assert.equal(contents("WU"), imageSetContents("WU", "template"));
+    assert.equal(contents("HALF"), imageSetContents("HALF", "original"));
+    assert.equal(contents("1000000"), imageSetContents("1000000", "original"));
+    assert.deepEqual(checkSymbolImages(paths), []);
+  });
+
   test("a changed body replaces the committed image and its lock entry", async () => {
     const paths = await written();
     const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
@@ -510,6 +519,36 @@ describe("writeSymbolImages", () => {
     assert.equal(entry.source_sha256, sha256(body("WU-changed.svg")));
     assert.equal(entry.sha256, sha256(Buffer.from(sized)));
     assert.deepEqual(checkSymbolImages(paths), []);
+  });
+});
+
+describe("isSingleDark", () => {
+  const svg = (inner) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${inner}</svg>`);
+
+  test("a body whose every fill and stroke is dark", () => {
+    assert.equal(isSingleDark(body("dark-only.svg")), true);
+    assert.equal(isSingleDark(svg('<path fill="#000"/>')), true);
+    assert.equal(isSingleDark(svg("<style>path { fill: #111212 !important }</style><path/>")), true);
+  });
+
+  test("a body with a light colour", () => {
+    assert.equal(isSingleDark(body("light-fill.svg")), false);
+    assert.equal(isSingleDark(body("WU.svg")), false);
+    assert.equal(isSingleDark(svg('<path fill="#000" stroke="#fff"/>')), false);
+    assert.equal(isSingleDark(svg('<path style="fill:#000;stroke:#CAC5C0"/>')), false);
+  });
+
+  test("a body with no colour, only none, or a colour the rule does not read", () => {
+    assert.equal(isSingleDark(body("HALF.svg")), false);
+    assert.equal(isSingleDark(svg('<path fill="none" stroke="none"/>')), false);
+    assert.equal(isSingleDark(svg('<path fill="#000"/><path fill="url(#g)"/>')), false);
+    assert.equal(isSingleDark(svg('<path fill="#000"/><path fill="currentColor"/>')), false);
+  });
+
+  test("the threshold is a relative luminance of 0.2", () => {
+    // #7c7c7c is 0.2016 and #7b7b7b 0.1981.
+    assert.equal(isSingleDark(svg('<path fill="#7b7b7b"/>')), true);
+    assert.equal(isSingleDark(svg('<path fill="#7c7c7c"/>')), false);
   });
 });
 
@@ -542,6 +581,14 @@ describe("checkSymbolImages", () => {
     const problems = checkSymbolImages(paths);
     assert.equal(problems.length, 1);
     assert.match(problems[0], /CardSymbols\/WU/);
+  });
+
+  test("reports a dark-only card symbol that is not a template image", async () => {
+    const paths = await written({ [WU]: body("dark-only.svg") });
+    writeFileSync(path.join(paths.assetDir, "CardSymbols/WU.imageset/Contents.json"), imageSetContents("WU", "original"));
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /CardSymbols\/WU\.imageset\/Contents\.json/);
   });
 
   test("reports a changed seed hash", async () => {

@@ -40,6 +40,14 @@ struct SymbolViewsTests {
         #expect(SymbolImage.rendering(red) == .image("CardSymbols/R"))
     }
 
+    /// A symbol drawn only in dark colours is a template image tinted with the strong text
+    /// colour; a coloured symbol keeps its own colours.
+    @Test func aDarkOnlySymbolIsTintedWithTheStrongTextColour() throws {
+        #expect(SymbolImage.templateTint == Color.grimoire.textStrong)
+        #expect(try #require(UIImage(named: "CardSymbols/D", in: .main, compatibleWith: nil)).renderingMode == .alwaysTemplate)
+        #expect(try #require(UIImage(named: "CardSymbols/R", in: .main, compatibleWith: nil)).renderingMode == .alwaysOriginal)
+    }
+
     @Test func aSymbolWhoseImageTheBundleLacksIsACapsule() {
         let missing = CardSymbol(symbol: "{R}", english: "one red mana", imageName: "CardSymbols/NotBundled")
         #expect(SymbolImage.rendering(missing) == .capsule("R"))
