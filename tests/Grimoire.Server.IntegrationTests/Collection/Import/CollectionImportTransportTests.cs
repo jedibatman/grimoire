@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Grimoire.Server.Features.Accounts.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Http;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
 
@@ -19,13 +20,27 @@ internal static class CollectionImportRequests
     public const string Preview = "/app-api/collection/import/manabox-csv/preview";
     public const string Apply = "/app-api/collection/import/manabox-csv/apply";
 
-    /// <summary>A preview body: one <c>file</c> part per entry and the mode <c>add</c>.</summary>
-    public static HttpRequestMessage PreviewRequest(AccountBrowser? browser, params byte[][] files) =>
-        Multipart(browser, Preview, files, ("mode", "add"));
+    /// <summary>A preview body: the <c>file</c> part, the mode <c>add</c>, and a <c>noAccountIds</c> part when given.</summary>
+    public static HttpRequestMessage PreviewRequest(AccountBrowser? browser, byte[] file, string? noAccountIds = null) =>
+        Multipart(browser, Preview, [file], [("mode", "add"), .. NoAccountIdsPart(noAccountIds)]);
 
-    /// <summary>An apply body: the file again, the mode <c>add</c>, and the preview's fingerprint.</summary>
-    public static HttpRequestMessage ApplyRequest(AccountBrowser? browser, byte[] file, string previewFingerprint) =>
-        Multipart(browser, Apply, [file], ("mode", "add"), ("previewFingerprint", previewFingerprint));
+    /// <summary>An apply body: the file again, the mode <c>add</c>, the preview's fingerprint, and a <c>noAccountIds</c> part when given.</summary>
+    public static HttpRequestMessage ApplyRequest(AccountBrowser? browser, byte[] file, string previewFingerprint, string? noAccountIds = null) =>
+        Multipart(browser, Apply, [file], [("mode", "add"), ("previewFingerprint", previewFingerprint), .. NoAccountIdsPart(noAccountIds)]);
+
+    /// <summary>The <c>noAccountIds</c> field, or none when <paramref name="value"/> is null.</summary>
+    public static (string Name, string Value)[] NoAccountIdsPart(string? value) => value is null ? [] : [("noAccountIds", value)];
+
+    /// <summary>
+    /// Moves the antiforgery token from the header into the multipart body, as a form field, so
+    /// request protection reads the form before the route does and the route reads that form.
+    /// </summary>
+    public static HttpRequestMessage TokenInForm(HttpRequestMessage request, AccountBrowser browser)
+    {
+        request.Headers.Remove("X-XSRF-TOKEN");
+        ((MultipartFormDataContent)request.Content!).Add(new StringContent(browser.AntiforgeryToken!), AppApiRequestProtection.AntiforgeryFormField);
+        return request;
+    }
 
     /// <summary>A multipart body to <paramref name="route"/>: one <c>file</c> part per file, then the fields in order.</summary>
     public static HttpRequestMessage Multipart(
@@ -333,6 +348,45 @@ public sealed class CollectionImportTransportTests
         Assert.Equal([message], await ErrorsAsync(response, "previewFingerprint"));
     }
 
+    /// <summary>
+    /// <c>noAccountIds</c> is a <c>grimoire-backup</c> part only: any <c>noAccountIds</c> part on
+    /// a ManaBox CSV request answers <c>400</c> keyed by it with "is invalid", whether the route
+    /// reads the body itself or the form request protection already read.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NoAccountIdsCases))]
+    public async Task AnyNoAccountIdsPartIsInvalid(string route, string value, bool tokenInForm)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        var request = route == CollectionImportRequests.Preview
+            ? CollectionImportRequests.PreviewRequest(browser, SmallFile, value)
+            : CollectionImportRequests.ApplyRequest(browser, SmallFile, Fingerprint, value);
+
+        using var response = await browser.SendAsync(tokenInForm ? CollectionImportRequests.TokenInForm(request, browser) : request, Cancellation);
+
+        var body = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
+        Assert.Equal(["noAccountIds"], body.GetProperty("errors").EnumerateObject().Select(static member => member.Name));
+        Assert.Equal(["is invalid"], Errors(body, "noAccountIds"));
+    }
+
+    public static TheoryData<string, string, bool> NoAccountIdsCases()
+    {
+        var cases = new TheoryData<string, string, bool>();
+        foreach (var route in new[] { CollectionImportRequests.Preview, CollectionImportRequests.Apply })
+        {
+            foreach (var tokenInForm in new[] { false, true })
+            {
+                cases.Add(route, "use", tokenInForm);
+                cases.Add(route, "new", tokenInForm);
+                cases.Add(route, "", tokenInForm);
+            }
+        }
+
+        return cases;
+    }
+
     /// <summary>Every member's error is collected together under one title.</summary>
     [Fact]
     public async Task TheMembersErrorsAreCollectedTogether()
@@ -380,11 +434,11 @@ public sealed class CollectionImportTransportTests
             ? CollectionImportRequests.PreviewRequest(browser, SmallFile)
             : CollectionImportRequests.ApplyRequest(browser, SmallFile, Fingerprint);
 
-    private static async Task<string[]> ErrorsAsync(HttpResponseMessage response, string field)
-    {
-        var body = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation");
-        return [.. body.GetProperty("errors").GetProperty(field).EnumerateArray().Select(static message => message.GetString()!)];
-    }
+    private static async Task<string[]> ErrorsAsync(HttpResponseMessage response, string field) =>
+        Errors(await AssertProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation"), field);
+
+    private static string[] Errors(JsonElement body, string field) =>
+        [.. body.GetProperty("errors").GetProperty(field).EnumerateArray().Select(static message => message.GetString()!)];
 
     private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string type)
     {

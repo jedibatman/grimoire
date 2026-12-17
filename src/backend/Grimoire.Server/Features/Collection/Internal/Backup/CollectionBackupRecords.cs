@@ -53,6 +53,17 @@ internal static class CollectionBackupTokens
     public const string None = "none";
     public const string Other = "other";
 
+    /// <summary>The <c>ids</c> tokens of events <c>1752</c> and <c>1753</c>: the file's ids are written, or new ones.</summary>
+    public const string FileIdsWritten = "file";
+    public const string NewIdsWritten = "new";
+
+    public static string NoAccountIds(CollectionBackupNoAccountIds choice) => choice switch
+    {
+        CollectionBackupNoAccountIds.Use => Portability.CollectionImportPlanInput.UseIds,
+        CollectionBackupNoAccountIds.New => Portability.CollectionImportPlanInput.NewIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(choice), choice, null)
+    };
+
     public static string Account(CollectionBackupAccountMatch match) => match switch
     {
         CollectionBackupAccountMatch.Same => Same,
@@ -186,11 +197,13 @@ internal sealed record CollectionBackupChangeGroup(
 /// by severity (<c>error</c> first) then code. <see cref="Changes"/> lists the first 2,000
 /// change groups. <see cref="Deletions"/> are the owner's copies a complete replace deletes,
 /// in id order. <see cref="Account"/> is the file's account match, null when the header was
-/// not read, its <c>version</c> is not 1, or its <c>account</c> is invalid.
+/// not read, its <c>version</c> is not 1, or its <c>account</c> is invalid; the request's
+/// <see cref="NoAccountIds"/> never changes it.
 /// </summary>
 internal sealed record CollectionBackupPlan(
     CollectionBackupMode Mode,
     CollectionBackupAccountMatch? Account,
+    CollectionBackupNoAccountIds NoAccountIds,
     bool Complete,
     CollectionBackupHeader? Header,
     CollectionBackupTotals Totals,
@@ -203,6 +216,17 @@ internal sealed record CollectionBackupPlan(
     bool ChangesTruncated,
     IReadOnlyList<CollectionBackupCopy> Deletions)
 {
+    /// <summary>
+    /// Whether the file's ids are neither looked up nor written: another account's file, or a
+    /// file naming no account imported with <c>noAccountIds</c> <c>new</c>.
+    /// </summary>
+    public bool FreshIds => IdsAreFresh(Account, NoAccountIds);
+
+    /// <summary>Whether a file of <paramref name="account"/>, imported with <paramref name="noAccountIds"/>, is written under fresh ids.</summary>
+    public static bool IdsAreFresh(CollectionBackupAccountMatch? account, CollectionBackupNoAccountIds noAccountIds) =>
+        account == CollectionBackupAccountMatch.Other ||
+        (account == CollectionBackupAccountMatch.None && noAccountIds == CollectionBackupNoAccountIds.New);
+
     /// <summary>The file-level issue, when any.</summary>
     public CollectionBackupIssue? FileIssue => Issues is [{ Index: null } first, ..] ? first : null;
 }

@@ -30,15 +30,30 @@ internal static class CollectionBackupImportRequests
     public const string BackupName = "grimoire-backup-2026-12-01.grimoirebackup";
     public const string BackupMediaType = "application/vnd.grimoire.collection-backup+json";
 
-    public static HttpRequestMessage PreviewRequest(AccountBrowser? browser, byte[] file, string mode = CollectionBackupFormat.MergeMode) =>
-        Multipart(browser, Preview, [(file, BackupName, BackupMediaType)], ("mode", mode));
+    /// <summary>A preview body: the file, the mode, and a <c>noAccountIds</c> part when given.</summary>
+    public static HttpRequestMessage PreviewRequest(
+        AccountBrowser? browser,
+        byte[] file,
+        string mode = CollectionBackupFormat.MergeMode,
+        string? noAccountIds = null) =>
+        Multipart(
+            browser,
+            Preview,
+            [(file, BackupName, BackupMediaType)],
+            [("mode", mode), .. CollectionImportRequests.NoAccountIdsPart(noAccountIds)]);
 
+    /// <summary>An apply body: the file, the mode, the preview's fingerprint, and a <c>noAccountIds</c> part when given.</summary>
     public static HttpRequestMessage ApplyRequest(
         AccountBrowser? browser,
         byte[] file,
         string previewFingerprint,
-        string mode = CollectionBackupFormat.MergeMode) =>
-        Multipart(browser, Apply, [(file, BackupName, BackupMediaType)], ("mode", mode), ("previewFingerprint", previewFingerprint));
+        string mode = CollectionBackupFormat.MergeMode,
+        string? noAccountIds = null) =>
+        Multipart(
+            browser,
+            Apply,
+            [(file, BackupName, BackupMediaType)],
+            [("mode", mode), ("previewFingerprint", previewFingerprint), .. CollectionImportRequests.NoAccountIdsPart(noAccountIds)]);
 
     /// <summary>A multipart body to <paramref name="route"/>: one <c>file</c> part per file, then the fields in order.</summary>
     public static HttpRequestMessage Multipart(
@@ -236,6 +251,50 @@ public sealed class CollectionBackupImportTransportTests
         Assert.Equal(["is invalid"], await ErrorsAsync(response, "previewFingerprint"));
     }
 
+    /// <summary>
+    /// A blank <c>noAccountIds</c>, any value but <c>use</c> or <c>new</c>, or two parts answer
+    /// <c>400</c> keyed by <c>noAccountIds</c> with "is invalid", whether the route reads the body
+    /// itself or the form request protection already read.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(NoAccountIdsCases))]
+    public async Task TheNoAccountIdsPartMustBeOneUseOrNew(string route, string[] values, bool tokenInForm)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        var request = CollectionBackupImportRequests.Multipart(
+            browser,
+            route,
+            [(SmallFile, CollectionBackupImportRequests.BackupName, CollectionBackupImportRequests.BackupMediaType)],
+            [("mode", CollectionBackupFormat.MergeMode), ("previewFingerprint", Fingerprint), .. values.Select(static value => ("noAccountIds", value))]);
+
+        using var response = await browser.SendAsync(tokenInForm ? CollectionImportRequests.TokenInForm(request, browser) : request, Cancellation);
+
+        var body = await CollectionBackupImportRequests.ProblemAsync(response, HttpStatusCode.BadRequest, "urn:grimoire:problem:validation", Cancellation);
+        Assert.Equal(["noAccountIds"], body.GetProperty("errors").EnumerateObject().Select(static member => member.Name));
+        Assert.Equal(["is invalid"], body.GetProperty("errors").GetProperty("noAccountIds").EnumerateArray().Select(static message => message.GetString()));
+    }
+
+    public static TheoryData<string, string[], bool> NoAccountIdsCases()
+    {
+        var cases = new TheoryData<string, string[], bool>();
+        foreach (var route in new[] { CollectionBackupImportRequests.Preview, CollectionBackupImportRequests.Apply })
+        {
+            foreach (var tokenInForm in new[] { false, true })
+            {
+                cases.Add(route, [""], tokenInForm);
+                cases.Add(route, [" "], tokenInForm);
+                cases.Add(route, ["keep"], tokenInForm);
+                cases.Add(route, ["NEW"], tokenInForm);
+                cases.Add(route, ["use", "new"], tokenInForm);
+                cases.Add(route, ["new", "new"], tokenInForm);
+            }
+        }
+
+        return cases;
+    }
+
     private static HttpRequestMessage Request(string route, AccountBrowser? browser) =>
         route == CollectionBackupImportRequests.Preview
             ? CollectionBackupImportRequests.PreviewRequest(browser, SmallFile)
@@ -402,6 +461,62 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
         }
     }
 
+    /// <summary>
+    /// A file that names no account previews and applies with <c>noAccountIds</c> absent the same
+    /// as with <c>use</c>, matching its copy by id; with <c>new</c> the same file is planned as
+    /// another account's, so its copy is created again under a fresh id, while its
+    /// <c>document.account</c> stays <c>none</c>. The part is read the same from a form request
+    /// protection already read.
+    /// </summary>
+    [Fact]
+    public async Task TheNoAccountIdsPartChoosesWhetherAFileWithNoAccountKeepsItsIds()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        await using (var catalog = await CatalogImportDatabase.ConnectAsync(fixture, Cancellation))
+        {
+            catalog.WriteSeedBundle(JsonArray(CollectionBackupDatabase.CatalogCards()), CollectionBackupDatabase.CatalogSets());
+            await catalog.SeedAsync(Cancellation);
+        }
+
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var file = File(BoltCopy(1));
+        var first = await CompletePreviewAsync(browser, file);
+        using (var applied = await browser.SendAsync(
+            CollectionBackupImportRequests.ApplyRequest(browser, file, first.GetProperty("previewFingerprint").GetString()!),
+            Cancellation))
+        {
+            await CollectionBackupImportRequests.OkAsync(applied, Cancellation);
+        }
+
+        var absent = await PreviewAsync(browser, CollectionBackupImportRequests.PreviewRequest(browser, file));
+        var use = await PreviewAsync(browser, CollectionBackupImportRequests.PreviewRequest(browser, file, noAccountIds: "use"));
+        var asNew = await PreviewAsync(browser, CollectionBackupImportRequests.PreviewRequest(browser, file, noAccountIds: "new"));
+        var asNewFromForm = await PreviewAsync(
+            browser,
+            CollectionImportRequests.TokenInForm(CollectionBackupImportRequests.PreviewRequest(browser, file, noAccountIds: "new"), browser));
+        var useFromForm = await PreviewAsync(
+            browser,
+            CollectionImportRequests.TokenInForm(CollectionBackupImportRequests.PreviewRequest(browser, file, noAccountIds: "use"), browser));
+
+        Assert.Equal(absent.GetRawText(), use.GetRawText());
+        Assert.Equal(absent.GetRawText(), useFromForm.GetRawText());
+        Assert.Equal(asNew.GetRawText(), asNewFromForm.GetRawText());
+        Assert.Equal(1, Section(use).GetProperty("totals").GetProperty("copiesUnchanged").GetInt32());
+        Assert.Equal(1, Section(asNew).GetProperty("totals").GetProperty("copiesToCreate").GetInt32());
+        Assert.Equal(0, Section(asNew).GetProperty("totals").GetProperty("copiesUnchanged").GetInt32());
+        Assert.Equal("none", Section(asNew).GetProperty("document").GetProperty("account").GetString());
+        Assert.NotEqual(use.GetProperty("previewFingerprint").GetString(), asNew.GetProperty("previewFingerprint").GetString());
+
+        using var applyNew = await browser.SendAsync(
+            CollectionImportRequests.TokenInForm(
+                CollectionBackupImportRequests.ApplyRequest(browser, file, asNew.GetProperty("previewFingerprint").GetString()!, noAccountIds: "new"),
+                browser),
+            Cancellation);
+
+        Assert.Equal(1, (await CollectionBackupImportRequests.OkAsync(applyNew, Cancellation)).GetProperty("grimoireBackup").GetProperty("copiesCreated").GetInt32());
+        Assert.Equal(2, await world.CopyCountAsync(world.SessionOwner, Cancellation));
+    }
+
     /// <summary>Before any catalog import the preview is incomplete (<c>catalog_not_synced</c>), so its apply is too.</summary>
     [Fact]
     public async Task AnIncompleteApplyAnswersItsRebuiltPreviewAndWritesNothing()
@@ -482,7 +597,7 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
         using (var log = new NpgsqlCommandLog())
         {
             preview = Assert.IsType<GrimoireBackupImportPlan>(
-                await pipeline.PreviewAsync(provider, file, CollectionBackupFormat.MergeMode, CollectionBackupDatabase.Owner, Cancellation));
+                await pipeline.PreviewAsync(provider, file, CollectionBackupFormat.MergeMode, CollectionImportPlanInput.UseIds, CollectionBackupDatabase.Owner, Cancellation));
             Assert.True(log.CatalogCommands.Count <= bound, string.Join("\n", log.CatalogCommands));
             Assert.NotEmpty(log.CatalogCommands);
         }
@@ -495,6 +610,7 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
                 provider,
                 file,
                 CollectionBackupFormat.MergeMode,
+                CollectionImportPlanInput.UseIds,
                 preview.PreviewFingerprint,
                 CollectionBackupDatabase.Owner,
                 DiagnosticEvents.CollectionBrowserTransport,
@@ -509,6 +625,15 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
     }
 
     private static JsonElement Section(JsonElement preview) => preview.GetProperty("grimoireBackup");
+
+    private static async Task<JsonElement> PreviewAsync(AccountBrowser browser, HttpRequestMessage request)
+    {
+        using (request)
+        {
+            using var response = await browser.SendAsync(request, Cancellation);
+            return await CollectionBackupImportRequests.OkAsync(response, Cancellation);
+        }
+    }
 
     private static string[] Codes(JsonElement preview) =>
         [.. Section(preview).GetProperty("issues").EnumerateArray().Select(static issue => issue.GetProperty("code").GetString()!)];

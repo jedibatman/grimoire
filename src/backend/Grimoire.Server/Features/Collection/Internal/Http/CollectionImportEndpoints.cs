@@ -87,6 +87,7 @@ internal static class CollectionImportEndpoints
             provider,
             request.File,
             request.Mode,
+            request.NoAccountIds,
             CollectionEndpoints.OwnerId(context),
             cancellationToken);
         return TypedResults.Ok(CollectionImportPreviewResponse.From(provider.FormatId, request.Mode, plan));
@@ -106,6 +107,7 @@ internal static class CollectionImportEndpoints
             provider,
             request.File,
             request.Mode,
+            request.NoAccountIds,
             request.PreviewFingerprint!,
             CollectionEndpoints.OwnerId(context),
             transport.Token,
@@ -200,8 +202,9 @@ internal static class CollectionImportEndpoints
 
     /// <summary>
     /// Documents the <c>format</c> path parameter as a string enum of the registered import ids,
-    /// and the required multipart body: one <c>file</c> part, one <c>mode</c> field, and on
-    /// apply one <c>previewFingerprint</c> field.
+    /// and the required multipart body: one <c>file</c> part, one <c>mode</c> field, on apply one
+    /// <c>previewFingerprint</c> field, and the optional <c>noAccountIds</c> field of
+    /// <c>grimoire-backup</c> (No-Account Choice).
     /// </summary>
     private static RouteHandlerBuilder DescribesImport(this RouteHandlerBuilder builder, string[] formatIds, string modes, bool apply) =>
         builder.AddOpenApiOperationTransformer((operation, _, _) =>
@@ -230,6 +233,14 @@ internal static class CollectionImportEndpoints
                 {
                     Type = JsonSchemaType.String,
                     Description = $"One of the format's import modes: {modes}."
+                },
+                [CollectionImportBodies.NoAccountIdsField] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    Enum = [(JsonNode)JsonValue.Create(CollectionImportPlanInput.UseIds), (JsonNode)JsonValue.Create(CollectionImportPlanInput.NewIds)],
+                    Description =
+                        "Only for grimoire-backup, at most once: for a backup that names no account, use its copy ids " +
+                        "(use, the default when absent) or add every copy as new (new). Any noAccountIds part on another format is invalid."
                 }
             };
             var required = new HashSet<string>(StringComparer.Ordinal) { CollectionImportBodies.FileField, CollectionImportBodies.ModeField };

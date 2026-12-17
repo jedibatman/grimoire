@@ -62,11 +62,13 @@ internal sealed class CollectionImportPipeline(
         ICollectionImportProvider provider,
         ReadOnlyMemory<byte> file,
         string mode,
+        string noAccountIds,
         Guid ownerId,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(mode);
+        ArgumentNullException.ThrowIfNull(noAccountIds);
 
         var started = time.GetTimestamp();
         CollectionImportPlan plan;
@@ -75,7 +77,7 @@ internal sealed class CollectionImportPipeline(
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
             await context.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
             plan = await provider.PlanAsync(
-                new CollectionImportPlanInput(file, mode, ownerId, _runner.Now()),
+                new CollectionImportPlanInput(file, mode, noAccountIds, ownerId, _runner.Now()),
                 context,
                 transaction.GetDbTransaction(),
                 cancellationToken);
@@ -90,6 +92,7 @@ internal sealed class CollectionImportPipeline(
         ICollectionImportProvider provider,
         ReadOnlyMemory<byte> file,
         string mode,
+        string noAccountIds,
         string previewFingerprint,
         Guid ownerId,
         string transport,
@@ -97,6 +100,7 @@ internal sealed class CollectionImportPipeline(
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(mode);
+        ArgumentNullException.ThrowIfNull(noAccountIds);
         ArgumentNullException.ThrowIfNull(previewFingerprint);
 
         CollectionImportPlan? rebuilt = null;
@@ -109,7 +113,7 @@ internal sealed class CollectionImportPipeline(
 
             // Rebuild the plan (a plan only reads), then hold every planned print before any
             // collection row is touched.
-            var plan = await provider.PlanAsync(new CollectionImportPlanInput(file, mode, ownerId, _runner.Now()), context, transaction, ct);
+            var plan = await provider.PlanAsync(new CollectionImportPlanInput(file, mode, noAccountIds, ownerId, _runner.Now()), context, transaction, ct);
             rebuilt = plan;
             await faults.AtAsync(CollectionFaultPoint.AfterPrintResolved, attempt, ct);
             if (plan.PrintIds.Count > 0)

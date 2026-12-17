@@ -56,6 +56,8 @@ internal sealed class ManaBoxCsvImportProvider(
 
     public string MissingFileMessage => "Choose a ManaBox CSV export file.";
 
+    public bool AcceptsNoAccountIds => false;
+
     public async Task<CollectionImportPlan> PlanAsync(
         CollectionImportPlanInput input,
         CollectionDbContext context,

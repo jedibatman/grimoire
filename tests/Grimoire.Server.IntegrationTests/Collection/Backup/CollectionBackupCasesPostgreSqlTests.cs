@@ -37,9 +37,10 @@ public sealed class CollectionBackupCasesPostgreSqlTests(PostgreSqlFixture fixtu
         await database.InsertAsync(owner, before, Cancellation);
         var (pipeline, provider) = database.Imports();
         var file = item.FileBytes();
+        var noAccountIds = item.NoAccountIds ?? CollectionImportPlanInput.UseIds;
 
         var preview = Assert.IsType<GrimoireBackupImportPlan>(
-            await pipeline.PreviewAsync(provider, file, item.Mode, owner, Cancellation));
+            await pipeline.PreviewAsync(provider, file, item.Mode, noAccountIds, owner, Cancellation));
 
         var plan = preview.Backup;
         Assert.Equal(expect.Complete, preview.Complete);
@@ -72,7 +73,7 @@ public sealed class CollectionBackupCasesPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal(before.OrderBy(static copy => copy.Id, IdOrder), await database.CopiesAsync(owner, Cancellation));
 
         var outcome = await pipeline.ApplyAsync(
-            provider, file, item.Mode, preview.PreviewFingerprint, owner, "app_api", Cancellation);
+            provider, file, item.Mode, noAccountIds, preview.PreviewFingerprint, owner, "app_api", Cancellation);
 
         if (expect.Complete)
         {

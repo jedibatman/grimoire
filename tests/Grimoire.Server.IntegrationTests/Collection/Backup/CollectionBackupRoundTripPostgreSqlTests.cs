@@ -165,7 +165,7 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
     private static async Task<GrimoireBackupImportPlan> PreviewAsync(CollectionBackupDatabase database, byte[] file, string mode, Guid owner)
     {
         var (pipeline, provider) = database.Imports();
-        var plan = Assert.IsType<GrimoireBackupImportPlan>(await pipeline.PreviewAsync(provider, file, mode, owner, Cancellation));
+        var plan = Assert.IsType<GrimoireBackupImportPlan>(await pipeline.PreviewAsync(provider, file, mode, CollectionImportPlanInput.UseIds, owner, Cancellation));
         Assert.True(plan.Complete);
         Assert.Null(plan.Backup.FileIssue);
         return plan;
@@ -174,7 +174,7 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
     private static async Task ApplyAsync(CollectionBackupDatabase database, byte[] file, string mode, Guid owner, string previewFingerprint)
     {
         var (pipeline, provider) = database.Imports();
-        var outcome = await pipeline.ApplyAsync(provider, file, mode, previewFingerprint, owner, DiagnosticEvents.CollectionBrowserTransport, Cancellation);
+        var outcome = await pipeline.ApplyAsync(provider, file, mode, CollectionImportPlanInput.UseIds, previewFingerprint, owner, DiagnosticEvents.CollectionBrowserTransport, Cancellation);
         Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome);
     }
 

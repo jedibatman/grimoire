@@ -286,7 +286,7 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal([(Owner, CollectionMutationKind.Update)], observer.Calls);
         var applied = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1753);
         Assert.Contains(
-            "mode=replace account=none copiesCreated=1 copiesUpdated=1 copiesDeleted=1 copiesUnchanged=0 copiesKeptNewer=0 copiesSkipped=0",
+            "mode=replace account=none ids=file copiesCreated=1 copiesUpdated=1 copiesDeleted=1 copiesUnchanged=0 copiesKeptNewer=0 copiesSkipped=0",
             applied.Message,
             StringComparison.Ordinal);
     }
@@ -416,6 +416,40 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
+    /// A file that names no account, previewed with <c>noAccountIds</c> <c>use</c> and applied
+    /// with <c>new</c> and that preview's fingerprint, is stale and writes nothing; applied with
+    /// <c>new</c> and its own fingerprint, it writes every copy under a fresh id, the owner's
+    /// copies under the same ids included.
+    /// </summary>
+    [Fact]
+    public async Task TheNoAccountIdsChoiceIsPartOfThePreviewAndNewWritesEveryCopyUnderAFreshId()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var held = Enumerable.Range(1, 3).Select(static n => Stored(n)).ToList();
+        await database.InsertAsync(Owner, held, Cancellation);
+        var file = File([.. Enumerable.Range(1, 3).Select(static n => BoltCopy(n))]);
+        var use = await PreviewAsync(database, file, MergeMode, CollectionImportPlanInput.UseIds);
+        Assert.Equal(3, use.Backup.Totals.CopiesUnchanged);
+        database.ClearStatements();
+
+        var stale = await ApplyAsync(database, file, MergeMode, use.PreviewFingerprint, CollectionImportPlanInput.NewIds);
+
+        Assert.IsType<CollectionImportApplyOutcome.Stale>(stale);
+        Assert.Equal(held, await database.CopiesAsync(Owner, Cancellation));
+        Assert.All(database.Statements, static sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
+
+        var asNew = await PreviewAsync(database, file, MergeMode, CollectionImportPlanInput.NewIds);
+        var outcome = await ApplyAsync(database, file, MergeMode, asNew.PreviewFingerprint, CollectionImportPlanInput.NewIds);
+
+        Assert.Equal(CollectionBackupAccountMatch.None, asNew.Backup.Account);
+        Assert.Equal(new GrimoireBackupImportApplied(3, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        var after = await database.CopiesAsync(Owner, Cancellation);
+        Assert.Equal(6, after.Count);
+        Assert.Equal(held, after.Where(copy => held.Any(stored => stored.Id == copy.Id)));
+        AssertFresh(held, [.. after.Where(copy => held.All(stored => stored.Id != copy.Id))]);
+    }
+
+    /// <summary>
     /// Replacing with the other owner's export deletes every copy the owner held, one whose id
     /// equals a row's included, and creates 100 under fresh ids; every statement on
     /// <c>public.cards</c> carries the owner.
@@ -540,10 +574,10 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
             "Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price," +
             "Misprint,Altered,Signed,Condition,Language,Proxy,Purchase price currency,Added\n" +
             $"Lightning Bolt,STA,Mystical Archive,105,normal,rare,2,1,{Bolt},1.00,false,false,false,near_mint,en,false,USD,2026-11-30T18:00:00Z\n");
-        var preview = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, Owner, Cancellation);
+        var preview = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, Owner, Cancellation);
         database.ClearStatements();
 
-        var outcome = await pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, preview.PreviewFingerprint, Owner, Transport, Cancellation);
+        var outcome = await pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, preview.PreviewFingerprint, Owner, Transport, Cancellation);
 
         Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome);
         Assert.Equal(2, (await database.CopiesAsync(Owner, Cancellation)).Count);
@@ -584,16 +618,25 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
     private static IEnumerable<JsonObject> CatalogWithout(Guid print) =>
         CollectionBackupDatabase.CatalogCards().Where(card => card["id"]!.GetValue<string>() != print.ToString());
 
-    private static async Task<GrimoireBackupImportPlan> PreviewAsync(CollectionBackupDatabase database, byte[] file, string mode)
+    private static async Task<GrimoireBackupImportPlan> PreviewAsync(
+        CollectionBackupDatabase database,
+        byte[] file,
+        string mode,
+        string noAccountIds = CollectionImportPlanInput.UseIds)
     {
         var (pipeline, provider) = database.Imports();
-        return Assert.IsType<GrimoireBackupImportPlan>(await pipeline.PreviewAsync(provider, file, mode, Owner, Cancellation));
+        return Assert.IsType<GrimoireBackupImportPlan>(await pipeline.PreviewAsync(provider, file, mode, noAccountIds, Owner, Cancellation));
     }
 
-    private static Task<CollectionImportApplyOutcome> ApplyAsync(CollectionBackupDatabase database, byte[] file, string mode, string previewFingerprint)
+    private static Task<CollectionImportApplyOutcome> ApplyAsync(
+        CollectionBackupDatabase database,
+        byte[] file,
+        string mode,
+        string previewFingerprint,
+        string noAccountIds = CollectionImportPlanInput.UseIds)
     {
         var (pipeline, provider) = database.Imports();
-        return pipeline.ApplyAsync(provider, file, mode, previewFingerprint, Owner, Transport, Cancellation);
+        return pipeline.ApplyAsync(provider, file, mode, noAccountIds, previewFingerprint, Owner, Transport, Cancellation);
     }
 
     private static async Task<CollectionImportApplyOutcome> PreviewAndApplyAsync(CollectionBackupDatabase database, byte[] file, string mode) =>

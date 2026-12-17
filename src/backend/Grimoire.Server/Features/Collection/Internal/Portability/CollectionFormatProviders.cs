@@ -6,8 +6,20 @@ using Grimoire.Server.Features.Collection.Internal.Persistence;
 
 namespace Grimoire.Server.Features.Collection.Internal.Portability;
 
-/// <summary>What the import pipeline gives a provider's plan: the uploaded file's bytes, the requested mode, the owner, and the mutation clock.</summary>
-internal sealed record CollectionImportPlanInput(ReadOnlyMemory<byte> File, string Mode, Guid OwnerId, DateTime Now);
+/// <summary>
+/// What the import pipeline gives a provider's plan: the uploaded file's bytes, the requested
+/// mode, the request's <c>noAccountIds</c> (<see cref="UseIds"/> or <see cref="NewIds"/>; only a
+/// provider that <see cref="ICollectionImportProvider.AcceptsNoAccountIds">accepts it</see> is
+/// ever sent <see cref="NewIds"/>), the owner, and the mutation clock.
+/// </summary>
+internal sealed record CollectionImportPlanInput(ReadOnlyMemory<byte> File, string Mode, string NoAccountIds, Guid OwnerId, DateTime Now)
+{
+    /// <summary>The <c>noAccountIds</c> value that uses a file's ids, and the default when the request has no such part.</summary>
+    public const string UseIds = "use";
+
+    /// <summary>The <c>noAccountIds</c> value that adds every copy of a file naming no account as new.</summary>
+    public const string NewIds = "new";
+}
 
 /// <summary>
 /// A provider's plan of one file (design Decision 14): whether it can be applied, the preview
@@ -61,6 +73,12 @@ internal interface ICollectionImportProvider
 
     /// <summary>The validation message for a request with no file part.</summary>
     string MissingFileMessage { get; }
+
+    /// <summary>
+    /// Whether the routes accept a <c>noAccountIds</c> part for this format (design, No-Account
+    /// Choice); for a format that does not, any such part is invalid.
+    /// </summary>
+    bool AcceptsNoAccountIds { get; }
 
     /// <summary>
     /// Plans <paramref name="input"/> on <paramref name="context"/> and its open

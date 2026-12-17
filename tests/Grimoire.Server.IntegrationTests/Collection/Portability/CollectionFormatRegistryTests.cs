@@ -195,6 +195,8 @@ public sealed class CollectionFormatRegistryTests
 
         public string MissingFileMessage => "Choose a file.";
 
+        public bool AcceptsNoAccountIds => false;
+
         public Task<CollectionImportPlan> PlanAsync(
             CollectionImportPlanInput input,
             CollectionDbContext context,

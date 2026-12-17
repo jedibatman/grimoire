@@ -134,7 +134,7 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
             new CollectionImportPreviewBuilder(new CollectionImportResolver(lookup)),
             NullLogger<ManaBoxCsvImportProvider>.Instance);
         var bytes = await File.ReadAllBytesAsync(PostgreSqlFixture.FixturePath(["collection", "manabox", .. name.Split('/')]), cancellationToken);
-        var plan = await pipeline.PreviewAsync(provider, bytes, ManaBoxCsvImportProvider.AddMode, Guid.Empty, cancellationToken);
+        var plan = await pipeline.PreviewAsync(provider, bytes, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, Guid.Empty, cancellationToken);
         return Assert.IsType<ManaBoxCsvImportPlan>(plan).Preview;
     }
 

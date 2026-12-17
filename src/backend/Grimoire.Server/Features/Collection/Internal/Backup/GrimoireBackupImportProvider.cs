@@ -64,6 +64,8 @@ internal sealed class GrimoireBackupImportProvider(
 
     public string MissingFileMessage => "Choose a Grimoire backup file.";
 
+    public bool AcceptsNoAccountIds => true;
+
     /// <summary>Plans the file. It only reads: the owner's copies through the context, then the catalog on the transaction.</summary>
     public async Task<CollectionImportPlan> PlanAsync(
         CollectionImportPlanInput input,
@@ -81,6 +83,12 @@ internal sealed class GrimoireBackupImportProvider(
             ReplaceMode => CollectionBackupMode.Replace,
             _ => throw new ArgumentException("The routes admit only the backup's modes.", nameof(input))
         };
+        var noAccountIds = input.NoAccountIds switch
+        {
+            CollectionImportPlanInput.UseIds => CollectionBackupNoAccountIds.Use,
+            CollectionImportPlanInput.NewIds => CollectionBackupNoAccountIds.New,
+            _ => throw new ArgumentException("The routes admit only use or new as noAccountIds.", nameof(input))
+        };
 
         var ownerCopies = new List<CollectionBackupCopy>();
         await foreach (var copy in CollectionBackupStore.ReadOwnerCopiesAsync(context, input.OwnerId, cancellationToken))
@@ -96,7 +104,7 @@ internal sealed class GrimoireBackupImportProvider(
             _ => (false, new Dictionary<Guid, CatalogPrintReference>())
         };
 
-        var plan = CollectionBackupPlanner.Plan(document, mode, catalogReady, resolved, ownerCopies, input.OwnerId, input.Now);
+        var plan = CollectionBackupPlanner.Plan(document, mode, noAccountIds, catalogReady, resolved, ownerCopies, input.OwnerId, input.Now);
         var sourceHash = CollectionBackupFingerprint.SourceHash(input.File.Span);
         var fingerprint = CollectionBackupFingerprint.Compute(sourceHash, CollectionBackupFingerprint.CollectionDigest(ownerCopies), plan);
         Guid[] held =
@@ -147,6 +155,7 @@ internal sealed class GrimoireBackupImportProvider(
             logger,
             CollectionBackupTokens.Mode(backup.Mode),
             AccountToken(backup),
+            IdsToken(backup),
             backup.Complete,
             totals.CopiesRead,
             totals.CopiesToCreate,
@@ -168,6 +177,7 @@ internal sealed class GrimoireBackupImportProvider(
             logger,
             CollectionBackupTokens.Mode(Backup(plan).Mode),
             AccountToken(Backup(plan)),
+            IdsToken(Backup(plan)),
             counts.CopiesCreated,
             counts.CopiesUpdated,
             counts.CopiesDeleted,
@@ -234,6 +244,10 @@ internal sealed class GrimoireBackupImportProvider(
     // The account match token the events carry, never the marker; unknown when there is none.
     private static string AccountToken(CollectionBackupPlan plan) =>
         plan.Account is { } account ? CollectionBackupTokens.Account(account) : "unknown";
+
+    // Whose ids the plan writes: the file's, or new ones; unknown when the account match is.
+    private static string IdsToken(CollectionBackupPlan plan) =>
+        plan.Account is null ? "unknown" : plan.FreshIds ? CollectionBackupTokens.NewIdsWritten : CollectionBackupTokens.FileIdsWritten;
 
     private static CollectionBackupPlan Backup(CollectionImportPlan plan) =>
         plan is GrimoireBackupImportPlan backup

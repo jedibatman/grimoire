@@ -5694,6 +5694,11 @@ export interface operations {
                     file: string;
                     /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
                     mode: string;
+                    /**
+                     * @description Only for grimoire-backup, at most once: for a backup that names no account, use its copy ids (use, the default when absent) or add every copy as new (new). Any noAccountIds part on another format is invalid.
+                     * @enum {string}
+                     */
+                    noAccountIds?: "use" | "new";
                     /** @description The preview's fingerprint: 64 lowercase hex characters. */
                     previewFingerprint: string;
                 };
@@ -5786,6 +5791,11 @@ export interface operations {
                     file: string;
                     /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
                     mode: string;
+                    /**
+                     * @description Only for grimoire-backup, at most once: for a backup that names no account, use its copy ids (use, the default when absent) or add every copy as new (new). Any noAccountIds part on another format is invalid.
+                     * @enum {string}
+                     */
+                    noAccountIds?: "use" | "new";
                 };
             };
         };

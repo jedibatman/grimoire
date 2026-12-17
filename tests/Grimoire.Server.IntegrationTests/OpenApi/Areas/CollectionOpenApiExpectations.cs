@@ -101,6 +101,7 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     [
                         .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
                         .. TakesMultipart(path, method, operation, ["file", "mode"]),
+                        .. TakesNoAccountIds(path, method, operation),
                         .. Answers(path, method, operation, "CollectionImportPreviewResponse"),
                         .. BackupSections(path, method)
                     ],
@@ -108,6 +109,7 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     [
                         .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
                         .. TakesMultipart(path, method, operation, ["file", "mode", "previewFingerprint"]),
+                        .. TakesNoAccountIds(path, method, operation),
                         .. Answers(path, method, operation, "CollectionImportApplyResponse"),
                         .. BackupSections(path, method)
                     ],
@@ -262,7 +264,11 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         }
     }
 
-    /// <summary>The required request body is <c>multipart/form-data</c> whose required members are exactly <paramref name="members"/>.</summary>
+    /// <summary>
+    /// The required request body is <c>multipart/form-data</c> whose required members are exactly
+    /// <paramref name="members"/>, and whose properties are those plus the optional
+    /// <c>noAccountIds</c> (No-Account Choice).
+    /// </summary>
     private static IEnumerable<string> TakesMultipart(string path, string method, JsonElement operation, string[] members)
     {
         var body = operation.GetProperty("requestBody");
@@ -274,9 +280,28 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
             !schema.GetProperty("required").EnumerateArray().Select(static member => member.GetString()).Order(StringComparer.Ordinal)
                 .SequenceEqual(members.Order(StringComparer.Ordinal)) ||
             !schema.GetProperty("properties").EnumerateObject().Select(static member => member.Name).Order(StringComparer.Ordinal)
-                .SequenceEqual(members.Order(StringComparer.Ordinal)))
+                .SequenceEqual(members.Append("noAccountIds").Order(StringComparer.Ordinal)))
         {
-            yield return $"{method} {path} does not take a required multipart body of [{string.Join(", ", members)}].";
+            yield return $"{method} {path} does not take a required multipart body of [{string.Join(", ", members)}] and an optional noAccountIds.";
+        }
+    }
+
+    /// <summary>
+    /// The multipart body's optional <c>noAccountIds</c> is a string <c>enum</c> of <c>use</c>
+    /// and <c>new</c>, described as applying only to <c>grimoire-backup</c> (No-Account Choice).
+    /// </summary>
+    private static IEnumerable<string> TakesNoAccountIds(string path, string method, JsonElement operation)
+    {
+        var schema = operation.GetProperty("requestBody").GetProperty("content").GetProperty("multipart/form-data").GetProperty("schema");
+        if (!schema.GetProperty("properties").TryGetProperty("noAccountIds", out var part) ||
+            schema.GetProperty("required").EnumerateArray().Any(static member => member.GetString() == "noAccountIds") ||
+            !part.TryGetProperty("type", out var type) || type.GetString() != "string" ||
+            !part.TryGetProperty("enum", out var values) ||
+            !values.EnumerateArray().Select(static value => value.GetString()).SequenceEqual(["use", "new"]) ||
+            !part.TryGetProperty("description", out var description) ||
+            !description.GetString()!.Contains("grimoire-backup", StringComparison.Ordinal))
+        {
+            yield return $"{method} {path} does not declare an optional noAccountIds part of use or new for grimoire-backup only.";
         }
     }
 

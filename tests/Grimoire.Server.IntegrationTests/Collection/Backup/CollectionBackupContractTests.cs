@@ -31,8 +31,11 @@ public sealed class CollectionBackupContractTests
     private static readonly string[] FreshIdCases =
     [
         "conflicting-id", "conflicting-id-repeat-merge", "same-account-conflicting-id", "account-other-merge",
-        "account-other-replace", "cross-account-round-trip"
+        "account-other-replace", "cross-account-round-trip", "no-account-as-new"
     ];
+
+    // The request's noAccountIds values a case may carry (No-Account Choice).
+    private static readonly string[] NoAccountIdsTokens = ["use", "new"];
 
     // What Revision 4 removed: the derived chain, its cases, and their files.
     private static readonly string[] RemovedNames =
@@ -193,6 +196,33 @@ public sealed class CollectionBackupContractTests
                     $"{item.Name} row {row.Index}: restoredCopyId {row.RestoredCopyId}");
             }
         }
+    }
+
+    /// <summary>
+    /// A case's <c>noAccountIds</c> is absent, <c>"use"</c>, or <c>"new"</c>, and never on a case
+    /// marked <c>ios</c>; <c>no-account-as-new</c> sends <c>"new"</c> for a file with no account,
+    /// writes under fresh ids, and plans its <c>create</c> row with no restored copy id.
+    /// </summary>
+    [Fact]
+    public void NoAccountIdsIsAbsentUseOrNewAndOnlyOnWebCases()
+    {
+        foreach (var item in Cases)
+        {
+            if (RawCase(item.Name).TryGetProperty("noAccountIds", out var value))
+            {
+                Assert.Equal(JsonValueKind.String, value.ValueKind);
+                Assert.Contains(value.GetString(), NoAccountIdsTokens);
+                Assert.DoesNotContain(Ios, item.Platforms);
+            }
+        }
+
+        var asNew = Cases.Single(static item => item.Name == "no-account-as-new");
+        var expect = asNew.ExpectationFor(Web);
+        Assert.Equal("new", asNew.NoAccountIds);
+        Assert.Null(AccountOf(asNew.File.GetString()!));
+        Assert.True(expect.FreshIds);
+        var row = Assert.Single(expect.Rows);
+        Assert.Equal(("create", (string?)null), (row.Action, row.RestoredCopyId));
     }
 
     [Fact]
@@ -748,12 +778,17 @@ public sealed class CollectionBackupContractTests
 
     /// <summary>
     /// Whether <paramref name="platform"/> reads the case's file as another account's: on the
-    /// web, a file naming an account other than the owner's; on the phone, a file naming an
-    /// account other than the one <c>iosBoundBefore</c> binds it to (an unbound phone reads any
-    /// marked file as its own).
+    /// web, a file naming an account other than the owner's, or a case sent with
+    /// <c>noAccountIds</c> <c>"new"</c>; on the phone, a file naming an account other than the one
+    /// <c>iosBoundBefore</c> binds it to (an unbound phone reads any marked file as its own).
     /// </summary>
     private static bool ReadsAsAnotherAccount(CollectionBackupCase item, string platform)
     {
+        if (platform == Web && item.NoAccountIds == "new")
+        {
+            return true;
+        }
+
         if (item.File.ValueKind != JsonValueKind.String || AccountOf(item.File.GetString()!) is not { } account)
         {
             return false;

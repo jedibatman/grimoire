@@ -7,19 +7,23 @@ using Microsoft.Net.Http.Headers;
 namespace Grimoire.Server.Features.Collection.Internal.Http;
 
 /// <summary>
-/// The parts of an import request body: every <c>file</c> part's bytes, and every <c>mode</c>
-/// and <c>previewFingerprint</c> field, each in body order.
+/// The parts of an import request body: every <c>file</c> part's bytes, and every <c>mode</c>,
+/// <c>previewFingerprint</c>, and <c>noAccountIds</c> field, each in body order.
 /// </summary>
 internal sealed record CollectionImportUpload(
     IReadOnlyList<byte[]> Files,
     IReadOnlyList<string> Modes,
-    IReadOnlyList<string> PreviewFingerprints)
+    IReadOnlyList<string> PreviewFingerprints,
+    IReadOnlyList<string> NoAccountIds)
 {
-    public static CollectionImportUpload Empty { get; } = new([], [], []);
+    public static CollectionImportUpload Empty { get; } = new([], [], [], []);
 }
 
-/// <summary>A valid import request: the one file, the format's mode, and on apply the preview fingerprint.</summary>
-internal sealed record CollectionImportRequest(ReadOnlyMemory<byte> File, string Mode, string? PreviewFingerprint);
+/// <summary>
+/// A valid import request: the one file, the format's mode, on apply the preview fingerprint,
+/// and the <c>noAccountIds</c> value (<c>use</c> when the request has no such part).
+/// </summary>
+internal sealed record CollectionImportRequest(ReadOnlyMemory<byte> File, string Mode, string? PreviewFingerprint, string NoAccountIds);
 
 /// <summary>
 /// Reads the request bodies of the import routes and the undo route by hand, so the transport
@@ -31,6 +35,7 @@ internal static class CollectionImportBodies
     public const string FileField = "file";
     public const string ModeField = "mode";
     public const string PreviewFingerprintField = "previewFingerprint";
+    public const string NoAccountIdsField = "noAccountIds";
 
     private const string MultipartFormData = "multipart/form-data";
     private const string FormDataDisposition = "form-data";
@@ -81,8 +86,8 @@ internal static class CollectionImportBodies
     }
 
     /// <summary>
-    /// The <c>file</c> parts and the <c>mode</c> and <c>previewFingerprint</c> fields of a
-    /// <c>multipart/form-data</c> body. A file part is one whose disposition names a file name;
+    /// The <c>file</c> parts and the <c>mode</c>, <c>previewFingerprint</c>, and
+    /// <c>noAccountIds</c> fields of a <c>multipart/form-data</c> body. A file part is one whose disposition names a file name;
     /// a part with an empty file name, as a browser sends for no chosen file, is a field and is
     /// not counted. Part names and the <c>form-data</c> disposition match ordinally. Any other
     /// media type, a boundary longer than RFC 2046 allows, or a body that is not well-formed
@@ -113,6 +118,7 @@ internal static class CollectionImportBodies
         var files = new List<byte[]>();
         var modes = new List<string>();
         var fingerprints = new List<string>();
+        var noAccountIds = new List<string>();
         try
         {
             using var stream = new MemoryStream(body.ToArray(), writable: false);
@@ -143,6 +149,10 @@ internal static class CollectionImportBodies
                 {
                     fingerprints.Add(Encoding.UTF8.GetString(content.ToArray()));
                 }
+                else if (string.Equals(name, NoAccountIdsField, StringComparison.Ordinal))
+                {
+                    noAccountIds.Add(Encoding.UTF8.GetString(content.ToArray()));
+                }
             }
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException)
@@ -150,13 +160,15 @@ internal static class CollectionImportBodies
             return CollectionImportUpload.Empty;
         }
 
-        return new CollectionImportUpload(files, modes, fingerprints);
+        return new CollectionImportUpload(files, modes, fingerprints, noAccountIds);
     }
 
     /// <summary>
     /// Checks an upload's members for <paramref name="provider"/>'s format, collecting every
     /// member's error keyed by camelCase name: exactly one file, exactly one of the format's
-    /// modes, and on apply one preview fingerprint of 64 lowercase hex characters.
+    /// modes, on apply one preview fingerprint of 64 lowercase hex characters, and at most one
+    /// <c>noAccountIds</c> of <c>use</c> or <c>new</c>, only for a format that accepts it (absent
+    /// means <c>use</c>).
     /// </summary>
     public static (CollectionImportRequest? Request, Dictionary<string, IReadOnlyList<string>> Errors) Validate(
         CollectionImportUpload upload,
@@ -174,9 +186,35 @@ internal static class CollectionImportBodies
 
         var mode = Single(upload.Modes, value => provider.Modes.Contains(value, StringComparer.Ordinal), ModeField, errors);
         var fingerprint = apply ? Single(upload.PreviewFingerprints, IsFingerprint, PreviewFingerprintField, errors) : null;
-        return errors.Count > 0 || mode is null
+        var noAccountIds = NoAccountIds(upload.NoAccountIds, provider, errors);
+        return errors.Count > 0 || mode is null || noAccountIds is null
             ? (null, errors)
-            : (new CollectionImportRequest(upload.Files[0], mode, fingerprint), errors);
+            : (new CollectionImportRequest(upload.Files[0], mode, fingerprint, noAccountIds), errors);
+    }
+
+    /// <summary>
+    /// The request's <c>noAccountIds</c>: <c>use</c> when absent; one <c>use</c> or <c>new</c>
+    /// for a format that accepts it. Two or more parts, a blank or other value, or any part on a
+    /// format that does not accept it, is invalid.
+    /// </summary>
+    private static string? NoAccountIds(
+        IReadOnlyList<string> values,
+        ICollectionImportProvider provider,
+        Dictionary<string, IReadOnlyList<string>> errors)
+    {
+        if (values.Count == 0)
+        {
+            return CollectionImportPlanInput.UseIds;
+        }
+
+        if (provider.AcceptsNoAccountIds &&
+            values is [CollectionImportPlanInput.UseIds or CollectionImportPlanInput.NewIds])
+        {
+            return values[0];
+        }
+
+        errors[NoAccountIdsField] = [CollectionFailureText.InvalidMember];
+        return null;
     }
 
     /// <summary>The one valid value of a field: none or a blank one is blank; two, or one <paramref name="isValid"/> refuses, is invalid.</summary>
@@ -223,7 +261,11 @@ internal static class CollectionImportBodies
             files.Add(content.ToArray());
         }
 
-        return new CollectionImportUpload(files, Field(form, ModeField), Field(form, PreviewFingerprintField));
+        return new CollectionImportUpload(
+            files,
+            Field(form, ModeField),
+            Field(form, PreviewFingerprintField),
+            Field(form, NoAccountIdsField));
     }
 
     private static string[] Field(IFormCollection form, string name) =>

@@ -18,6 +18,19 @@ internal enum CollectionBackupAccountMatch
 }
 
 /// <summary>
+/// The request's <c>noAccountIds</c> (design, No-Account Choice): whether a file that names no
+/// account uses its ids, or has every copy added as new, as another account's file would.
+/// </summary>
+internal enum CollectionBackupNoAccountIds
+{
+    /// <summary>The file's ids are used (the default).</summary>
+    Use,
+
+    /// <summary>A <c>none</c> file is planned and written as an <c>other</c> file.</summary>
+    New
+}
+
+/// <summary>
 /// The account marker (design, Account Marker): the RFC 9562 UUID version 5 in the design's
 /// namespace named by the UTF-8 lowercase hyphenated text of the account's <c>users.id</c>, and
 /// the account match of a read header against the importing owner.

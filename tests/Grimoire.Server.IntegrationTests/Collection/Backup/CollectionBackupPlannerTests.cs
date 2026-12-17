@@ -1,5 +1,6 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Backup;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Features.Collection.Internal.Rules;
 using static Grimoire.Server.Features.Collection.Internal.Backup.CollectionBackupFormat;
 using static Grimoire.Server.IntegrationTests.Collection.Backup.CollectionBackupTestFiles;
@@ -43,6 +44,7 @@ public sealed class CollectionBackupPlannerTests
         var plan = CollectionBackupPlanner.Plan(
             CollectionBackupReader.Read(item.FileBytes()),
             item.Mode == MergeMode ? CollectionBackupMode.Merge : CollectionBackupMode.Replace,
+            item.NoAccountIds == CollectionImportPlanInput.NewIds ? CollectionBackupNoAccountIds.New : CollectionBackupNoAccountIds.Use,
             catalogReady,
             catalogReady ? CollectionBackupStates.Prints() : new Dictionary<Guid, CatalogPrintReference>(),
             before,
@@ -220,7 +222,7 @@ public sealed class CollectionBackupPlannerTests
     [Fact]
     public void ALocalClockIsRefused() =>
         Assert.Throws<ArgumentException>(() => CollectionBackupPlanner.Plan(
-            CollectionBackupReader.Read(File(Copy())), CollectionBackupMode.Merge, true, CollectionBackupStates.Prints(), [], Owner,
+            CollectionBackupReader.Read(File(Copy())), CollectionBackupMode.Merge, CollectionBackupNoAccountIds.Use, true, CollectionBackupStates.Prints(), [], Owner,
             DateTime.SpecifyKind(Now, DateTimeKind.Local)));
 
     // The account match
@@ -321,6 +323,50 @@ public sealed class CollectionBackupPlannerTests
 
         Assert.Null(plan.FileIssue);
         Assert.Equal([CollectionBackupTokens.Create, CollectionBackupTokens.Create], plan.Rows.Select(static row => row.Action));
+    }
+
+    // The no-account choice
+
+    /// <summary>
+    /// With <c>new</c>, a <c>none</c> file plans exactly as an <c>other</c> file: every valid row
+    /// <c>create</c> with no restored copy id, and replace deletes every copy of the owner; its
+    /// account match stays <c>none</c>. A <c>same</c> and an <c>other</c> file plan the same with
+    /// <c>use</c> and <c>new</c>.
+    /// </summary>
+    [Fact]
+    public void NewIdsPlanAFileWithNoAccountAsAnotherAccountsAndChangeNothingElse()
+    {
+        var newer = Quoted(Stamp(Time.AddHours(1)));
+        string[] copies = [Copy(("id", Quoted(Id(1))), ("updated_at", newer)), Copy(("id", Quoted(Id(2)))), Copy(("id", Quoted(Id(5))))];
+        CollectionBackupCopy[] stored = [Stored(1), Stored(2), Stored(3)];
+
+        foreach (var mode in new[] { CollectionBackupMode.Merge, CollectionBackupMode.Replace })
+        {
+            var noneNew = Plan(File(copies), mode, stored, noAccountIds: CollectionBackupNoAccountIds.New);
+            var otherUse = Plan(FileWithAccount(Quoted(OtherMarker), "1", copies), mode, stored);
+            var otherNew = Plan(FileWithAccount(Quoted(OtherMarker), "1", copies), mode, stored, noAccountIds: CollectionBackupNoAccountIds.New);
+            var sameUse = Plan(FileWithAccount(Quoted(OwnerMarker), "1", copies), mode, stored);
+            var sameNew = Plan(FileWithAccount(Quoted(OwnerMarker), "1", copies), mode, stored, noAccountIds: CollectionBackupNoAccountIds.New);
+
+            Assert.Equal(CollectionBackupAccountMatch.None, noneNew.Account);
+            Assert.Equal(
+                [CollectionBackupTokens.Create, CollectionBackupTokens.Create, CollectionBackupTokens.Create],
+                noneNew.Rows.Select(static row => row.Action));
+            Assert.All(noneNew.Rows, static row => Assert.Null(row.RestoredCopyId));
+            Assert.True(noneNew.Complete);
+            Assert.Equal(otherUse.Rows, noneNew.Rows);
+            Assert.Equal(otherUse.Totals, noneNew.Totals);
+            Assert.Equal(otherUse.Deletions, noneNew.Deletions);
+            Assert.Equal(
+                mode == CollectionBackupMode.Replace ? [Guid.Parse(Id(1)), Guid.Parse(Id(2)), Guid.Parse(Id(3))] : [],
+                noneNew.Deletions.Select(static copy => copy.Id));
+            Assert.Equal(otherUse.Rows, otherNew.Rows);
+            Assert.Equal(otherUse.Deletions, otherNew.Deletions);
+            Assert.Equal(sameUse.Rows, sameNew.Rows);
+            Assert.Equal(sameUse.Deletions, sameNew.Deletions);
+            Assert.Equal(CollectionBackupNoAccountIds.New, noneNew.NoAccountIds);
+            Assert.Equal(CollectionBackupNoAccountIds.Use, otherUse.NoAccountIds);
+        }
     }
 
     [Fact]
@@ -552,8 +598,13 @@ public sealed class CollectionBackupPlannerTests
         return [.. after.Values];
     }
 
-    private static CollectionBackupPlan Plan(byte[] file, CollectionBackupMode mode, IReadOnlyList<CollectionBackupCopy> stored, bool catalogReady = true) =>
-        CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), mode, catalogReady, CollectionBackupStates.Prints(), stored, Owner, Now);
+    private static CollectionBackupPlan Plan(
+        byte[] file,
+        CollectionBackupMode mode,
+        IReadOnlyList<CollectionBackupCopy> stored,
+        bool catalogReady = true,
+        CollectionBackupNoAccountIds noAccountIds = CollectionBackupNoAccountIds.Use) =>
+        CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), mode, noAccountIds, catalogReady, CollectionBackupStates.Prints(), stored, Owner, Now);
 
     private static CollectionBackupCopy Stored(int number) => Stored(Guid.Parse(Id(number)));
 

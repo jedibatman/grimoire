@@ -2033,6 +2033,44 @@
       }
     },
     {
+      "name": "no-account-as-new",
+      "description": "Merge a backup that names no account with every copy added as new: the copy the owner already holds is created again under a fresh id.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "merge",
+      "before": "states/minimal.grimoirebackup",
+      "otherOwnerBefore": null,
+      "noAccountIds": "new",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal-added-as-new.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true
+      }
+    },
+    {
       "name": "catalog-not-synced",
       "description": "No catalog import has completed: no row is evaluated.",
       "platforms": [

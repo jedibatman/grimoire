@@ -295,11 +295,11 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
 
         var importer = Guid.NewGuid();
         var now = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
-        var merge = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Merge, true, new Dictionary<Guid, CatalogPrintReference>(), [], importer, now);
+        var merge = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Merge, CollectionBackupNoAccountIds.Use, true, new Dictionary<Guid, CatalogPrintReference>(), [], importer, now);
         Assert.Equal(
             [CollectionBackupTokens.Skipped, CollectionBackupTokens.Skipped, CollectionBackupTokens.Create],
             merge.Rows.Select(static row => row.Action));
-        var replace = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Replace, true, new Dictionary<Guid, CatalogPrintReference>(), [], importer, now);
+        var replace = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Replace, CollectionBackupNoAccountIds.Use, true, new Dictionary<Guid, CatalogPrintReference>(), [], importer, now);
         Assert.False(replace.Complete);
         Assert.Equal(Codes.RowErrorsBlockReplace, replace.FileIssue?.Code);
     }

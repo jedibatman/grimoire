@@ -9,8 +9,9 @@ namespace Grimoire.Server.Features.Collection.Internal.Backup;
 /// match, file-level checks 10 to 12, then each row's action, restored copy id, written values,
 /// and warnings; the totals; every issue with the first 1,000 listed and every one counted; the
 /// change groups, the first 2,000 listed; and a complete replace's deletions. A row of a file
-/// naming another account is never matched to a stored copy: it is created, with no restored
-/// copy id, so the apply writes it under a fresh id.
+/// naming another account, or naming none when imported with <c>noAccountIds</c> <c>new</c>, is
+/// never matched to a stored copy: it is created, with no restored copy id, so the apply writes
+/// it under a fresh id.
 /// Pure: the caller supplies the catalog's readiness and resolved prints, the owner's copies,
 /// and the clock.
 /// </summary>
@@ -21,6 +22,7 @@ internal static class CollectionBackupPlanner
     public static CollectionBackupPlan Plan(
         CollectionBackupDocument document,
         CollectionBackupMode mode,
+        CollectionBackupNoAccountIds noAccountIds,
         bool catalogReady,
         IReadOnlyDictionary<Guid, CatalogPrintReference> prints,
         IReadOnlyList<CollectionBackupCopy> ownerCopies,
@@ -38,23 +40,25 @@ internal static class CollectionBackupPlanner
         var account = CollectionBackupAccount.Match(document.Header, ownerId);
         if (document.FileIssue is { } readIssue)
         {
-            return Stopped(document, mode, account, readIssue);
+            return Stopped(document, mode, account, noAccountIds, readIssue);
         }
 
         if (!catalogReady)
         {
-            return Stopped(document, mode, account, CollectionBackupIssue.FileError(Codes.CatalogNotSynced));
+            return Stopped(document, mode, account, noAccountIds, CollectionBackupIssue.FileError(Codes.CatalogNotSynced));
         }
 
-        // Another account's ids are neither looked up nor written.
-        var stored = account == CollectionBackupAccountMatch.Other
+        // Another account's ids, and those of a file naming none imported as new, are neither
+        // looked up nor written.
+        var freshIds = CollectionBackupPlan.IdsAreFresh(account, noAccountIds);
+        var stored = freshIds
             ? []
             : ownerCopies.ToDictionary(static copy => copy.Id);
         var rows = new List<CollectionBackupPlannedRow>(document.Rows.Count);
         var rowIssues = new List<CollectionBackupIssue>();
         foreach (var row in document.Rows)
         {
-            rows.Add(PlanRow(row, mode, prints, stored, account == CollectionBackupAccountMatch.Other, now, rowIssues));
+            rows.Add(PlanRow(row, mode, prints, stored, freshIds, now, rowIssues));
         }
 
         var skipped = rows.Count(static row => row.Action == CollectionBackupTokens.Skipped);
@@ -83,7 +87,7 @@ internal static class CollectionBackupPlanner
             deletions.Count);
         IReadOnlyList<CollectionBackupIssue> issues = fileIssue is null ? rowIssues : [fileIssue, .. rowIssues];
         var changes = ChangeGroups(rows, deletions);
-        return Assemble(mode, account, fileIssue is null, document.Header, totals, rows, issues, changes, deletions);
+        return Assemble(mode, account, noAccountIds, fileIssue is null, document.Header, totals, rows, issues, changes, deletions);
     }
 
     private static CollectionBackupPlannedRow PlanRow(
@@ -256,12 +260,14 @@ internal static class CollectionBackupPlanner
         CollectionBackupDocument document,
         CollectionBackupMode mode,
         CollectionBackupAccountMatch? account,
+        CollectionBackupNoAccountIds noAccountIds,
         CollectionBackupIssue issue) =>
-        Assemble(mode, account, false, document.Header, new CollectionBackupTotals(document.CopiesRead, 0, 0, 0, 0, 0, 0), [], [issue], [], []);
+        Assemble(mode, account, noAccountIds, false, document.Header, new CollectionBackupTotals(document.CopiesRead, 0, 0, 0, 0, 0, 0), [], [issue], [], []);
 
     private static CollectionBackupPlan Assemble(
         CollectionBackupMode mode,
         CollectionBackupAccountMatch? account,
+        CollectionBackupNoAccountIds noAccountIds,
         bool complete,
         CollectionBackupHeader? header,
         CollectionBackupTotals totals,
@@ -281,6 +287,7 @@ internal static class CollectionBackupPlanner
         return new CollectionBackupPlan(
             mode,
             account,
+            noAccountIds,
             complete,
             header,
             totals,

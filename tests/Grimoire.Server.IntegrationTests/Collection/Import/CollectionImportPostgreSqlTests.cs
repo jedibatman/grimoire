@@ -330,7 +330,7 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     private static async Task<CollectionImportPreview> PreviewAsync(CollectionTestDatabase database, Guid owner, byte[] file)
     {
         var (pipeline, provider) = Imports(database);
-        var plan = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, owner, Cancellation);
+        var plan = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, owner, Cancellation);
         return Assert.IsType<ManaBoxCsvImportPlan>(plan).Preview;
     }
 
@@ -338,7 +338,7 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     private static Task<CollectionImportApplyOutcome> ApplyAsync(CollectionTestDatabase database, Guid owner, byte[] file, string previewFingerprint)
     {
         var (pipeline, provider) = Imports(database);
-        return pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, previewFingerprint, owner, Transport, Cancellation);
+        return pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, previewFingerprint, owner, Transport, Cancellation);
     }
 
     /// <summary>Previews <paramref name="file"/>, then applies it with its own fingerprint.</summary>

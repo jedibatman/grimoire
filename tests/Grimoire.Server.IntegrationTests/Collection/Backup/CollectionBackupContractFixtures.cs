@@ -48,7 +48,8 @@ internal sealed record CollectionBackupExpectation(
 /// One case of <c>cases.json</c>. <see cref="File"/> is a fixture path or a
 /// <c>{"generate": rule}</c> object; <see cref="Expect"/> is the raw <c>expect</c> member,
 /// <c>ios</c> included. <see cref="IosBoundBefore"/> is the phone's account binding before the
-/// case (phone only; absent means <c>owner</c>).
+/// case (phone only; absent means <c>owner</c>). <see cref="NoAccountIds"/> is the request's
+/// <c>noAccountIds</c>, <c>use</c> or <c>new</c> (web only; absent means <c>use</c>).
 /// </summary>
 internal sealed record CollectionBackupCase(
     string Name,
@@ -60,7 +61,8 @@ internal sealed record CollectionBackupCase(
     string Before,
     string? OtherOwnerBefore,
     JsonElement Expect,
-    string? IosBoundBefore = null)
+    string? IosBoundBefore = null,
+    string? NoAccountIds = null)
 {
     /// <summary>The outcome on <paramref name="platform"/>: <c>expect</c>, with <c>expect.ios</c>'s members over it on the phone.</summary>
     public CollectionBackupExpectation ExpectationFor(string platform)

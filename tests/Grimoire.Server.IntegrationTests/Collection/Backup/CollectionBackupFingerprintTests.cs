@@ -97,7 +97,7 @@ public sealed class CollectionBackupFingerprintTests
     {
         var plan = Plan(File(Copy(("id", Quoted(Id(2))), ("game", "\"chess\"")), Copy(("id", Quoted(Id(1))), ("name", "\" Bolt é \"")), "42"), CollectionBackupMode.Merge);
         var text =
-            """["grimoire-collection-backup-preview-v1","merge","none","s","d",true,[""" +
+            """["grimoire-collection-backup-preview-v1","merge","none","use","s","d",true,[""" +
             """[0,"0c0c0001-0000-4000-8000-000000000002","skipped",null,null,null,null,null,null,null],""" +
             """[1,"0c0c0001-0000-4000-8000-000000000001","create","0c0c0001-0000-4000-8000-000000000001",null,"Bolt é",null,null,"nonfoil","near_mint"],""" +
             """[2,null,"skipped",null,null,null,null,null,null,null]""" +
@@ -112,7 +112,7 @@ public sealed class CollectionBackupFingerprintTests
         var plan = Plan(File(Copy(("game", "\"mtg\""), ("name", "\"Lightning Bolt\""), ("set_code", "\"STA\""), ("collector_number", "\"105\""),
             ("catalog_print_id", "\"b14fae63-2e82-49c1-8e62-d84a65f27479\""), ("finish", "\"foil\"")), Copy(("id", Quoted(Id(2))), ("finish", "\"shiny\""))), CollectionBackupMode.Replace);
         var text =
-            """["grimoire-collection-backup-preview-v1","replace","none","s","d",false,[""" +
+            """["grimoire-collection-backup-preview-v1","replace","none","use","s","d",false,[""" +
             """[0,"0c0c0001-0000-4000-8000-000000000001","create","0c0c0001-0000-4000-8000-000000000001","b14fae63-2e82-49c1-8e62-d84a65f27479","Lightning Bolt","STA","105","foil","near_mint"],""" +
             """[1,"0c0c0001-0000-4000-8000-000000000002","skipped",null,null,null,null,null,null,null]""" +
             """],[["error","row_errors_block_replace",null],["error","invalid_finish",1]]]""";
@@ -122,7 +122,7 @@ public sealed class CollectionBackupFingerprintTests
 
     public static TheoryData<string> FingerprintInputs =>
     [
-        "mode", "account", "sourceHash", "collectionDigest", "complete",
+        "mode", "account", "noAccountIds", "sourceHash", "collectionDigest", "complete",
         "row.index", "row.copyId", "row.action", "row.restoredCopyId", "row.restoredCopyIdNull", "row.printId", "row.name", "row.setCode",
         "row.collectorNumber", "row.finish", "row.condition", "row.removed",
         "issue.severity", "issue.code", "issue.index", "issue.added", "issue.removed"
@@ -142,6 +142,7 @@ public sealed class CollectionBackupFingerprintTests
         {
             case "mode": plan = plan with { Mode = CollectionBackupMode.Replace }; break;
             case "account": plan = plan with { Account = CollectionBackupAccountMatch.Other }; break;
+            case "noAccountIds": plan = plan with { NoAccountIds = CollectionBackupNoAccountIds.New }; break;
             case "sourceHash": sourceHash = "t"; break;
             case "collectionDigest": digest = "e"; break;
             case "complete": plan = plan with { Complete = false }; break;
@@ -184,12 +185,39 @@ public sealed class CollectionBackupFingerprintTests
         Assert.NotEqual(CollectionBackupFingerprint.Compute("s", "d", same), CollectionBackupFingerprint.Compute("s", "d", another));
     }
 
+    /// <summary>
+    /// A <c>same</c> file plans the same rows with either <c>noAccountIds</c>, yet the
+    /// fingerprint differs, so changing the choice between preview and apply answers stale.
+    /// </summary>
+    [Fact]
+    public void TheFingerprintChangesWhenOnlyTheNoAccountIdsChoiceChanges()
+    {
+        var file = FileWithAccount(Quoted(CollectionBackupContractFixtures.AccountMarkers.Owner), "1", Copy());
+        var use = Plan(file, CollectionBackupMode.Merge);
+        var asNew = Plan(file, CollectionBackupMode.Merge, CollectionBackupNoAccountIds.New);
+
+        Assert.Equal(use.Rows, asNew.Rows);
+        Assert.Equal(use.Issues, asNew.Issues);
+        Assert.Equal(use.Account, asNew.Account);
+        Assert.NotEqual(CollectionBackupFingerprint.Compute("s", "d", use), CollectionBackupFingerprint.Compute("s", "d", asNew));
+    }
+
+    [Fact]
+    public void ANewChoiceIsWrittenAfterTheAccountMatch()
+    {
+        var plan = Plan(FileWithAccount("1"), CollectionBackupMode.Merge, CollectionBackupNoAccountIds.New);
+        var text =
+            """["grimoire-collection-backup-preview-v1","merge",null,"new","s","d",false,[],[["error","invalid_document",null]]]""";
+
+        Assert.Equal(Sha256(text), CollectionBackupFingerprint.Compute("s", "d", plan));
+    }
+
     [Fact]
     public void AnUnknownAccountMatchIsWrittenAsNull()
     {
         var plan = Plan(FileWithAccount("1"), CollectionBackupMode.Merge);
         var text =
-            """["grimoire-collection-backup-preview-v1","merge",null,"s","d",false,[],[["error","invalid_document",null]]]""";
+            """["grimoire-collection-backup-preview-v1","merge",null,"use","s","d",false,[],[["error","invalid_document",null]]]""";
 
         Assert.Null(plan.Account);
         Assert.Equal(Sha256(text), CollectionBackupFingerprint.Compute("s", "d", plan));
@@ -226,7 +254,7 @@ public sealed class CollectionBackupFingerprintTests
 
     private static string Fingerprint(byte[] file, IReadOnlyList<CollectionBackupCopy> stored)
     {
-        var plan = CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), CollectionBackupMode.Replace, true,
+        var plan = CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), CollectionBackupMode.Replace, CollectionBackupNoAccountIds.Use, true,
             CollectionBackupStates.Prints(), stored, Owner, Time);
         return CollectionBackupFingerprint.Compute(
             CollectionBackupFingerprint.SourceHash(file), CollectionBackupFingerprint.CollectionDigest(stored), plan);
@@ -241,8 +269,11 @@ public sealed class CollectionBackupFingerprintTests
     private static CollectionBackupPlan WithIssue(CollectionBackupPlan plan, CollectionBackupIssue issue) =>
         plan with { Issues = [issue, .. plan.Issues.Skip(1)] };
 
-    private static CollectionBackupPlan Plan(byte[] file, CollectionBackupMode mode) =>
-        CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), mode, true, CollectionBackupStates.Prints(), [], Owner, Time);
+    private static CollectionBackupPlan Plan(
+        byte[] file,
+        CollectionBackupMode mode,
+        CollectionBackupNoAccountIds noAccountIds = CollectionBackupNoAccountIds.Use) =>
+        CollectionBackupPlanner.Plan(CollectionBackupReader.Read(file), mode, noAccountIds, true, CollectionBackupStates.Prints(), [], Owner, Time);
 
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }
