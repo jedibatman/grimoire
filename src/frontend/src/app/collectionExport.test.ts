@@ -142,5 +142,14 @@ describe('the export section', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Export To A File' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Import From A File' })).toBeNull()
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The collection cannot be used right now.')
+  })
+
+  it('shows the collection-unavailable state again when Check Again remounts the section over the cached answer', async () => {
+    summaryAnswer = () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
+    await renderExport()
+    await fireEvent.click(await screen.findByRole('button', { name: 'Check Again' }))
+    expect(await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Export To A File' })).toBeNull()
   })
 })

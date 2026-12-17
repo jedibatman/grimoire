@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Import.Csv;
 using Grimoire.Server.Features.Collection.Internal.Import.ManaBox;
 using Grimoire.Server.Features.Collection.Internal.Portability.ManaBoxCsv;
@@ -9,7 +10,7 @@ namespace Grimoire.Server.IntegrationTests.Collection.Portability;
 /// <summary>
 /// The ManaBox CSV export's bytes (design, ManaBox CSV Export): the header, each column's
 /// value, the inverted condition mapping, the quoting, and the encoding, each read back through
-/// the ManaBox CSV import's own reader and field mapping.
+/// the ManaBox CSV import's own parser and field mapping.
 /// </summary>
 public sealed class ManaBoxCsvWriterTests
 {
@@ -125,20 +126,21 @@ public sealed class ManaBoxCsvWriterTests
 
     /// <summary>
     /// A field holding a comma, a quote, or a line break is quoted with the quote doubled, and
-    /// the import reads the same name back.
+    /// the import reads the name back: the same name, except that a carriage return reads back
+    /// as a line feed, because the import turns every line break into a line feed.
     /// </summary>
     [Theory]
-    [InlineData("Borrowing 100,000 Arrows", "\"Borrowing 100,000 Arrows\"")]
-    [InlineData("\"Ach! Hans, Run!\"", "\"\"\"Ach! Hans, Run!\"\"\"")]
-    [InlineData("Line\nFeed", "\"Line\nFeed\"")]
-    [InlineData("Carriage\rReturn", "\"Carriage\rReturn\"")]
-    public void AFieldThatNeedsQuotingIsQuotedAndReadsBack(string name, string written)
+    [InlineData("Borrowing 100,000 Arrows", "\"Borrowing 100,000 Arrows\"", "Borrowing 100,000 Arrows")]
+    [InlineData("\"Ach! Hans, Run!\"", "\"\"\"Ach! Hans, Run!\"\"\"", "\"Ach! Hans, Run!\"")]
+    [InlineData("Line\nFeed", "\"Line\nFeed\"", "Line\nFeed")]
+    [InlineData("Carriage\rReturn", "\"Carriage\rReturn\"", "Carriage\nReturn")]
+    public void AFieldThatNeedsQuotingIsQuotedAndReadsBack(string name, string written, string readBack)
     {
         var text = Text(ManaBoxCsvWriter.Write([Row(name: name)]));
         var (_, mapped) = ReadBack(Row(name: name));
 
         Assert.StartsWith(Header + "\n" + written + ",STA,", text, StringComparison.Ordinal);
-        Assert.Equal(name, mapped.Name);
+        Assert.Equal(readBack, mapped.Name);
     }
 
     [Theory]
@@ -183,16 +185,22 @@ public sealed class ManaBoxCsvWriterTests
 
     private static string Text(byte[] bytes) => new UTF8Encoding(false, true).GetString(bytes);
 
-    /// <summary>Writes one row and reads it back through the import's CSV reader, header recognition, and field mapping.</summary>
+    /// <summary>
+    /// Writes one row and reads it back as the import does: the parser's newline normalization,
+    /// CSV reader, header recognition, and field mapping. The fields are the record the parser
+    /// read, from its normalized source text.
+    /// </summary>
     private static (IReadOnlyList<string> Fields, ManaBoxMappedRow Mapped) ReadBack(ManaBoxCsvRow row)
     {
-        var reader = new CollectionCsvReader(Text(ManaBoxCsvWriter.Write([row])));
+        var parse = CollectionImportParser.Parse(ManaBoxCsvWriter.Write([row]));
+        Assert.Null(parse.FileProblem);
+        var mapped = Assert.Single(parse.Rows);
+        var reader = new CollectionCsvReader(parse.SourceText!);
         Assert.True(reader.TryRead(out var headerRecord));
-        var header = Assert.IsType<ManaBoxHeaderRecognition.Supported>(ManaBoxHeader.Recognize(headerRecord.Fields)).Header;
+        Assert.IsType<ManaBoxHeaderRecognition.Supported>(ManaBoxHeader.Recognize(headerRecord.Fields));
         Assert.True(reader.TryRead(out var record));
         Assert.False(reader.TryRead(out _));
-        Assert.Null(reader.UnterminatedQuoteLine);
         Assert.Equal(18, record.Fields.Count);
-        return (record.Fields, ManaBoxFieldMapping.Map(header, record));
+        return (record.Fields, mapped);
     }
 }

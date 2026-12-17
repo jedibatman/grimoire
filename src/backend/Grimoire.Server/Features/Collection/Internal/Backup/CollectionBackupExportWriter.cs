@@ -9,8 +9,9 @@ namespace Grimoire.Server.Features.Collection.Internal.Backup;
 /// line, ending <c>"copies":[</c> and a line feed; each Copy compact on its own line, its
 /// members in the format's order with nulls written, lines joined by <c>,</c> and a line feed;
 /// then a line feed (when there are copies), <c>]}</c>, and a line feed. Strings use the relaxed
-/// encoder, so only quotes, backslashes, and control characters are escaped. Values are
-/// written exactly as given: the export never applies a backup rule.
+/// encoder, so only quotes, backslashes, control characters, U+007F, U+2028, U+2029, and
+/// characters outside the Basic Multilingual Plane (as a surrogate-pair escape) are escaped.
+/// Values are written exactly as given: the export never applies a backup rule.
 /// </summary>
 internal sealed class CollectionBackupExportWriter
 {

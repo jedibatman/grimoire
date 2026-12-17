@@ -613,9 +613,10 @@ function turnPage(step: -1 | 1): void {
         <p class="import-page-text">
           {{ pageText }}
         </p>
-        <nav
+        <div
           v-if="pageCount > 1"
           class="import-pages"
+          role="group"
           aria-label="Change pages"
         >
           <button
@@ -634,7 +635,7 @@ function turnPage(step: -1 | 1): void {
           >
             Next Changes
           </button>
-        </nav>
+        </div>
       </template>
 
       <div class="form-actions">

@@ -253,7 +253,7 @@ describe('the Grimoire backup import', () => {
       ['Add', 'Lightning Bolt', 'STA', '105', 'Foil', 'Near Mint', '1'],
       ['Update', 'Counterspell', '', '', 'Foil', 'Near Mint', '1'],
     ])
-    expect(within(result()).queryByRole('navigation', { name: 'Change pages' })).toBeNull()
+    expect(within(result()).queryByRole('group', { name: 'Change pages' })).toBeNull()
     expect(within(result()).getByRole('button', { name: 'Merge Into Collection' })).toBeTruthy()
     expect(within(result()).getByRole('button', { name: 'Discard Preview' })).toBeTruthy()
   })
@@ -333,7 +333,7 @@ describe('the Grimoire backup import', () => {
 
     const table = within(result()).getByRole('table', { name: 'Changes' })
     expect(within(table).getAllByRole('row')).toHaveLength(101)
-    const pages = within(result()).getByRole('navigation', { name: 'Change pages' })
+    const pages = within(result()).getByRole('group', { name: 'Change pages' })
     expect(within(result()).getByText('Showing changes 1 to 100 of 250.')).toBeTruthy()
     const previous = within(pages).getByRole('button', { name: 'Previous Changes' })
     const next = within(pages).getByRole('button', { name: 'Next Changes' })
@@ -353,7 +353,7 @@ describe('the Grimoire backup import', () => {
     await renderBackup()
     await choosePreviewed()
     expect(within(result()).getByText('Showing changes 1 to 100 of 100.')).toBeTruthy()
-    expect(within(result()).queryByRole('navigation', { name: 'Change pages' })).toBeNull()
+    expect(within(result()).queryByRole('group', { name: 'Change pages' })).toBeNull()
     expect(within(result()).queryByRole('button', { name: 'Next Changes' })).toBeNull()
   })
 
@@ -515,7 +515,7 @@ describe('the Grimoire backup import', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Import And Export' })),
     )
-    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The import cannot be used right now.')
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The collection cannot be used right now.')
     await fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
     expect(screen.getByLabelText('Grimoire backup file')).toBeTruthy()
   })

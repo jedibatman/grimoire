@@ -51,6 +51,7 @@ internal static class CollectionImportEndpoints
             .WithBodyLimit(bodyLimit)
             .DescribesImport(formatIds, modes, apply: false)
             .Produces<CollectionImportPreviewResponse>(StatusCodes.Status200OK)
+            .ProducesBrowserNotFound()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
             .WithProblemTypes(StatusCodes.Status409Conflict, ProblemTypes.PrincipalChanged);
@@ -63,6 +64,7 @@ internal static class CollectionImportEndpoints
             .DescribesImport(formatIds, modes, apply: true)
             .Produces<CollectionImportApplyResponse>(StatusCodes.Status200OK)
             .DeclaresExportRunningHeader(StatusCodes.Status200OK)
+            .ProducesBrowserNotFound()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
             .WithProblemTypes(

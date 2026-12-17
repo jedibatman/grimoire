@@ -48,7 +48,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ASeededCollectionExportsTheGoldenFile()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         var other = await database.AddOwnerAsync(Cancellation);
         await InsertAsync(database, owner, Golden);
@@ -93,7 +93,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task LeftOutCopiesCountOnceUnderTheFirstReasonAndTheSummaryListsOnlyNonzeroReasons()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         var empty = await database.AddOwnerAsync(Cancellation);
         await InsertAsync(
@@ -134,7 +134,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task CopiesGroupBySixFieldsAndNotesNeverSplitAGroup()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         await InsertAsync(
             database,
@@ -171,7 +171,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task TwelveThousandAndOneIdenticalCopiesSplitIntoRowsOfFiveThousand()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         await database.Catalog.ExecuteAsync(
             $"""
@@ -198,7 +198,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task RowsFollowTheDesignsOrder()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         CopySeed[] ordered =
         [
@@ -229,7 +229,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task ADatabaseFaultAfterTheFirstFlushAbortsWithTheFlushedCopies()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         await database.Catalog.ExecuteAsync(
             $"""
@@ -264,7 +264,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task AFinishThePrintNoLongerAdvertisesIsWrittenAndTheImportSkipsIt()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         var importer = await database.AddOwnerAsync(Cancellation);
         await InsertAsync(database, owner, [Seed("Lightning Bolt", "LDG", "161", P1, "etched"), Seed("Lightning Bolt", "LDG", "161", P1, "foil")]);
@@ -286,7 +286,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
     [Fact]
     public async Task TheExportReadsBackThroughTheManaBoxImport()
     {
-        await using var database = await CreateWithLabelledCatalogAsync();
+        await using var database = await CreateWithLabeledCatalogAsync();
         var owner = await database.AddOwnerAsync(Cancellation);
         var importer = await database.AddOwnerAsync(Cancellation);
         await InsertAsync(database, owner, Golden);
@@ -363,16 +363,16 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
         new(game, name, setCode, collectorNumber, printId, finish, condition, notes, insertedAt ?? At(1));
 
     /// <summary>The seeded catalog again with rarities: Lightning Bolt 161 rare (nonfoil and foil), 162 none (nonfoil), Counterspell 55 uncommon (nonfoil).</summary>
-    private async Task<CollectionTestDatabase> CreateWithLabelledCatalogAsync()
+    private async Task<CollectionTestDatabase> CreateWithLabeledCatalogAsync()
     {
         var database = await CreateAsync(fixture, Cancellation);
         try
         {
             var import = await database.ReplaceCatalogAsync(
                 Cancellation,
-                Card(P1.ToString(), OracleA.ToString(), "Lightning Bolt", "ldg", "161", Labelled(["nonfoil", "foil"], "rare")),
-                Card(P2.ToString(), OracleA.ToString(), "Lightning Bolt", "ldg", "162", Labelled(["nonfoil"], null)),
-                Card(P3.ToString(), OracleB.ToString(), "Counterspell", "ldg", "55", Labelled(["nonfoil"], "uncommon")));
+                Card(P1.ToString(), OracleA.ToString(), "Lightning Bolt", "ldg", "161", Labeled(["nonfoil", "foil"], "rare")),
+                Card(P2.ToString(), OracleA.ToString(), "Lightning Bolt", "ldg", "162", Labeled(["nonfoil"], null)),
+                Card(P3.ToString(), OracleB.ToString(), "Counterspell", "ldg", "55", Labeled(["nonfoil"], "uncommon")));
             Assert.Equal(CatalogImportOutcome.Completed, import.Outcome);
             return database;
         }
@@ -383,7 +383,7 @@ public sealed class ManaBoxCsvExportPostgreSqlTests(PostgreSqlFixture fixture)
         }
     }
 
-    private static Dictionary<string, JsonNode?> Labelled(string[] finishes, string? rarity) => new()
+    private static Dictionary<string, JsonNode?> Labeled(string[] finishes, string? rarity) => new()
     {
         ["finishes"] = new JsonArray([.. finishes.Select(static finish => (JsonNode)JsonValue.Create(finish))]),
         ["rarity"] = rarity,

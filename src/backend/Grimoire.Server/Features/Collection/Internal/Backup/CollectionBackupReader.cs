@@ -7,9 +7,8 @@ namespace Grimoire.Server.Features.Collection.Internal.Backup;
 
 /// <summary>
 /// Reads a backup file's bytes into a document (design, Format Version 1): file-level checks
-/// 1 to 9 in order (of check 9, only ids equal ignoring case; the planner checks the derived
-/// chains, which need the owner), then each row's first error or its normalized copy. Pure:
-/// no clock, owner, catalog, or database.
+/// 1 to 9 in order (check 9 is ids equal ignoring case), then each row's first error or its
+/// normalized copy. Pure: no clock, owner, catalog, or database.
 /// </summary>
 internal static class CollectionBackupReader
 {

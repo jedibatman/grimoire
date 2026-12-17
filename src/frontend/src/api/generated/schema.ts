@@ -5735,6 +5735,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Conflict. Problem types: urn:grimoire:problem:collection-import-stale, urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed. */
             409: {
                 headers: {
@@ -5821,6 +5830,15 @@ export interface operations {
             };
             /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

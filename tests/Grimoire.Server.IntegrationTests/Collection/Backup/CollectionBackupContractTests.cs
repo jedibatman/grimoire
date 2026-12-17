@@ -255,6 +255,29 @@ public sealed class CollectionBackupContractTests
         Assert.DoesNotContain(CasesFor(Web), item => phoneOnly.Contains(item.Name));
     }
 
+    /// <summary>
+    /// Each phone case's <c>expect.ios.boundAfter</c> (absent means unchanged) is the binding the
+    /// design's Account Marker Contract derives: a committed merge of a marked file into an
+    /// unbound phone binds it to that marker; a committed replace sets the binding to the file's
+    /// marker, or unbinds the phone when the file has none, even when no copy changed; nothing
+    /// else changes it. A merge that would add or update nothing is never applied.
+    /// </summary>
+    [Fact]
+    public void EveryPhoneCasesBindingAfterTheApplyFollowsTheAccountMarkerContract()
+    {
+        foreach (var item in CasesFor(Ios))
+        {
+            var expected = item.ExpectationFor(Ios);
+            var before = item.IosBoundBefore ?? "owner";
+            var commits = expected.Complete && (item.Mode == CollectionBackupFormat.ReplaceMode ||
+                                                expected.Totals.CopiesToCreate + expected.Totals.CopiesToUpdate > 0);
+            var rebinds = commits && (item.Mode == CollectionBackupFormat.ReplaceMode || before == "unbound");
+            var derived = rebinds ? FileMarkerToken(item) : before;
+
+            Assert.True(derived == (expected.BoundAfter ?? before), $"{item.Name}: boundAfter {expected.BoundAfter ?? "absent"}, the contract gives {derived}");
+        }
+    }
+
     [Fact]
     public void EveryFileTheCasesNameExists()
     {
@@ -807,6 +830,20 @@ public sealed class CollectionBackupContractTests
             "otherOwner" => account != otherOwner,
             var token => throw new InvalidOperationException($"{item.Name}: iosBoundBefore {token}")
         };
+    }
+
+    // The binding token of the case's file marker: "unbound" for none, else the owner it names.
+    private static string FileMarkerToken(CollectionBackupCase item)
+    {
+        if (item.File.ValueKind != JsonValueKind.String || AccountOf(item.File.GetString()!) is not { } account)
+        {
+            return "unbound";
+        }
+
+        var (owner, otherOwner) = AccountMarkers;
+        return account == owner ? "owner"
+            : account == otherOwner ? "otherOwner"
+            : throw new InvalidOperationException($"{item.Name}: account {account} is neither owner's marker");
     }
 
     private static JsonElement RawCase(string name) =>

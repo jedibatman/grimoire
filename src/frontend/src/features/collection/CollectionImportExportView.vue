@@ -22,7 +22,7 @@ const importLocked = ref(false)
 /** A problem that replaces the page, such as an unavailable collection. */
 const pageProblem = shallowRef<ApiProblem | null>(null)
 
-const statusText = computed(() => (pageProblem.value ? 'The import cannot be used right now.' : importStatus.value))
+const statusText = computed(() => (pageProblem.value ? 'The collection cannot be used right now.' : importStatus.value))
 
 const pageRoot = useTemplateRef<HTMLElement>('page-root')
 const pageHeading = useTemplateRef<HTMLElement>('page-heading')

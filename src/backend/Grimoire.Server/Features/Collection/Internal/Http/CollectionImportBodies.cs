@@ -92,7 +92,9 @@ internal static class CollectionImportBodies
     /// not counted. Part names and the <c>form-data</c> disposition match ordinally. Any other
     /// media type, a boundary longer than RFC 2046 allows, or a body that is not well-formed
     /// multipart, has no parts. When request protection has already read the form, that form is
-    /// used, and null answers a declared or file length over <paramref name="limit"/>.
+    /// used, and null answers a declared length, or a form whose files and fields together
+    /// (names and values in UTF-8), over <paramref name="limit"/>, so a chunked body that
+    /// declares no length is held to the limit too.
     /// </summary>
     public static async Task<CollectionImportUpload?> ReadUploadAsync(
         HttpRequest request,
@@ -103,7 +105,7 @@ internal static class CollectionImportBodies
         ArgumentNullException.ThrowIfNull(request);
         if (request.HttpContext.Features.Get<IFormFeature>()?.Form is { } form)
         {
-            return request.ContentLength > limit || form.Files.Sum(static file => file.Length) > limit
+            return request.ContentLength > limit || FormLength(form) > limit
                 ? null
                 : await FromFormAsync(form, cancellationToken);
         }
@@ -241,6 +243,12 @@ internal static class CollectionImportBodies
 
     private static bool IsFingerprint(string value) =>
         value.Length == FingerprintLength && value.All(static character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
+
+    /// <summary>The bytes a read form holds: every file's length and every field's name and values in UTF-8.</summary>
+    private static long FormLength(IFormCollection form) =>
+        form.Files.Sum(static file => file.Length + Encoding.UTF8.GetByteCount(file.Name) + Encoding.UTF8.GetByteCount(file.FileName)) +
+        form.Sum(static field => Encoding.UTF8.GetByteCount(field.Key) +
+                                 field.Value.Sum(static value => (long)Encoding.UTF8.GetByteCount(value ?? string.Empty)));
 
     /// <summary>
     /// The upload from a form the framework already read. File part names match ordinally, as

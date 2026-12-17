@@ -3733,6 +3733,19 @@
               "urn:grimoire:problem:unauthenticated"
             ]
           },
+          "404": {
+            "description": "Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"
+            ]
+          },
           "409": {
             "description": "Conflict. Problem types: urn:grimoire:problem:collection-import-stale, urn:grimoire:problem:collection-conflict, urn:grimoire:problem:principal-changed.",
             "content": {
@@ -3881,6 +3894,19 @@
             },
             "x-grimoire-problem-types": [
               "urn:grimoire:problem:unauthenticated"
+            ]
+          },
+          "404": {
+            "description": "Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-grimoire-problem-types": [
+              "https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5"
             ]
           },
           "409": {

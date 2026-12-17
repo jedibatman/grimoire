@@ -342,7 +342,10 @@
           "copiesToDelete": 5
         },
         "after": "states/empty.grimoirebackup",
-        "otherOwnerAfter": null
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "unbound"
+        }
       }
     },
     {

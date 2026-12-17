@@ -554,6 +554,28 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
     }
 
     /// <summary>
+    /// The insert batches together go in id order: a file whose rows run from the highest id to
+    /// the lowest fills its first batch of 1,000 with the lowest ids, so the lock order holds
+    /// across batches as well as within each.
+    /// </summary>
+    [Fact]
+    public async Task TheInsertBatchesTogetherGoInIdOrder()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var numbers = Enumerable.Range(1, 1_500).Reverse().ToList();
+        var file = File([.. numbers.Select(static n => BoltCopy(n))]);
+        var preview = await PreviewAsync(database, file, MergeMode);
+        database.ClearStatements();
+
+        var outcome = await ApplyAsync(database, file, MergeMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new GrimoireBackupImportApplied(1_500, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        var batches = database.InsertedIdBatches;
+        Assert.Equal([1_000, 500], batches.Select(static batch => batch.Length));
+        Assert.Equal(numbers.Select(static n => Guid.Parse(Id(n))).Order(IdOrder), batches.SelectMany(static batch => batch));
+    }
+
+    /// <summary>
     /// The retry bound: when an insert skips a row under its id and under each of its three fresh
     /// ids, the apply throws and rolls back, writing nothing, not even the file's other row. The
     /// other owner holds the row's id; a test-only trigger then skips every insert of that row, as

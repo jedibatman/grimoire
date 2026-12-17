@@ -416,7 +416,7 @@ describe('the ManaBox CSV import', () => {
     await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })
     const heading = screen.getByRole('heading', { level: 1, name: 'Import And Export' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
-    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The import cannot be used right now.')
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The collection cannot be used right now.')
     expect(screen.queryByRole('region', { name: 'Export To A File' })).toBeNull()
     await fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
     expect(screen.getByLabelText('ManaBox CSV export')).toBeTruthy()

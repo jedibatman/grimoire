@@ -7,6 +7,7 @@ using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Http;
 using Grimoire.Server.IntegrationTests.Accounts;
 using Grimoire.Server.IntegrationTests.Catalog;
+using Grimoire.Server.IntegrationTests.Decks.Http;
 
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
@@ -266,6 +267,36 @@ public sealed class CollectionImportTransportTests
         using var response = await browser.SendAsync(
             CollectionImportRequests.Multipart(browser, route, [new byte[2_162_688]], ("mode", "add"), ("previewFingerprint", Fingerprint)),
             Cancellation);
+
+        await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, "urn:grimoire:problem:payload-too-large");
+    }
+
+    /// <summary>
+    /// When request protection has already read the form (the token sent as a form field) from a
+    /// chunked body that declares no length, the whole form, every field as well as the file, is
+    /// still held to the format's limit: a file within it plus a field that takes the form over
+    /// it answers <c>413</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task AChunkedFormReadFirstIsHeldToTheFormatsLimit(string route)
+    {
+        using var host = CollectionTransportTestHost.Create();
+        using var client = host.CreateClient();
+        var browser = await host.CreateBrowserAsync(client, Cancellation);
+        using var request = CollectionImportRequests.TokenInForm(
+            CollectionImportRequests.Multipart(
+                browser,
+                route,
+                [new byte[2_000_000]],
+                ("mode", "add"),
+                ("previewFingerprint", Fingerprint),
+                ("padding", new string('x', 200_000))),
+            browser);
+        var bytes = await request.Content!.ReadAsByteArrayAsync(Cancellation);
+        request.Content = new DeckRequests.ChunkedContent(bytes, request.Content.Headers.ContentType!.ToString());
+
+        using var response = await browser.SendAsync(request, Cancellation);
 
         await AssertProblemAsync(response, HttpStatusCode.RequestEntityTooLarge, "urn:grimoire:problem:payload-too-large");
     }

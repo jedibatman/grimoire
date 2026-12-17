@@ -40,11 +40,16 @@ const summaryText = computed(() => {
 })
 const leftOutText = computed(() => (counted.value ? exportLeftOutText(counted.value) : null))
 
-watch(outcome, (answer) => {
-  if (answer && !answer.ok && answer.problem.kind === 'collection-unavailable') {
-    emit('unavailable', answer.problem)
-  }
-})
+// Immediate, so a remount over a cached unavailable answer escalates too.
+watch(
+  outcome,
+  (answer) => {
+    if (answer && !answer.ok && answer.problem.kind === 'collection-unavailable') {
+      emit('unavailable', answer.problem)
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

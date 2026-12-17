@@ -240,7 +240,7 @@ test.describe('import and export, seeded fixture owner (read only)', () => {
 })
 
 test.describe('import and export, fresh user', () => {
-  test("merge another account's backup: the totals, the another-account dialog cancelled, then confirmed", async ({ page, context }) => {
+  test("merge another account's backup: the totals, the another-account dialog canceled, then confirmed", async ({ page, context }) => {
     await signIn(page, server('accounts'), { email: uniqueEmail('backup-merge') })
     await createManualCard(page, server('accounts'), 'Merge Keep')
     await dismissNotices(page)
@@ -280,7 +280,7 @@ test.describe('import and export, fresh user', () => {
     await expectCollection(page, ['Account Card A', 'Account Card B', 'Merge Keep'])
   })
 
-  test('replace with a file that deletes copies: the dialog cancelled, then confirmed', async ({ page, context }) => {
+  test('replace with a file that deletes copies: the dialog canceled, then confirmed', async ({ page, context }) => {
     await signIn(page, server('accounts'), { email: uniqueEmail('backup-replace') })
     await createManualCard(page, server('accounts'), 'Replace Keep')
     await createManualCard(page, server('accounts'), 'Replace Drop')

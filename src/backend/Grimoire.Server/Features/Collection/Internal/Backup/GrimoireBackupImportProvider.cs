@@ -136,8 +136,17 @@ internal sealed class GrimoireBackupImportProvider(
             context, ownerId, [.. Written(backup, CollectionBackupTokens.Update)], cancellationToken);
         Expect(totals.CopiesToUpdate, updated, "updated");
 
+        // Every created copy takes its id (its restored copy id, or a fresh id when it has none)
+        // before the batches are cut, so the batches together go in id order.
+        var creates = backup.Rows
+            .Where(static row => row.Action == CollectionBackupTokens.Create)
+            .Select(static row => (row.Written ?? throw new InvalidOperationException("A created row carries its written copy.")) with
+            {
+                Id = row.RestoredCopyId ?? Guid.NewGuid()
+            })
+            .OrderBy(static copy => copy.Id, IdOrder);
         var created = 0;
-        foreach (var batch in backup.Rows.Where(static row => row.Action == CollectionBackupTokens.Create).Chunk(CollectionBackupStore.BatchSize))
+        foreach (var batch in creates.Chunk(CollectionBackupStore.BatchSize))
         {
             created += await InsertAsync(context, ownerId, batch, cancellationToken);
         }
@@ -195,26 +204,19 @@ internal sealed class GrimoireBackupImportProvider(
             reason);
 
     /// <summary>
-    /// Inserts one batch of created rows: each under its restored copy id, or a fresh id when it
-    /// has none, and each one the statement skipped (another account holds the id) under a fresh
-    /// id, at most <see cref="RandomIdAttempts"/> times, until every row is in. Each batch goes in
-    /// id order, so two applies inserting the same ids at once take their row locks in one order
-    /// instead of deadlocking. Answers how many it inserted.
+    /// Inserts one batch of created copies, each under the id it carries, and each one the
+    /// statement skipped (another account holds the id) under a fresh id, at most
+    /// <see cref="RandomIdAttempts"/> times, until every copy is in. The batches come in id order
+    /// and each statement goes in id order, so two applies inserting the same ids at once take
+    /// their row locks in one order instead of deadlocking. Answers how many it inserted.
     /// </summary>
     private static async Task<int> InsertAsync(
         CollectionDbContext context,
         Guid ownerId,
-        IReadOnlyList<CollectionBackupPlannedRow> rows,
+        IReadOnlyList<CollectionBackupCopy> copies,
         CancellationToken cancellationToken)
     {
-        var pending = rows
-            .Select(static row => new PendingCopy(
-                (row.Written ?? throw new InvalidOperationException("A created row carries its written copy.")) with
-                {
-                    Id = row.RestoredCopyId ?? Guid.NewGuid()
-                },
-                Retries: 0))
-            .ToList();
+        var pending = copies.Select(static copy => new PendingCopy(copy, Retries: 0)).ToList();
         var inserted = 0;
         while (pending.Count > 0)
         {

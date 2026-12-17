@@ -173,7 +173,7 @@ internal static class CollectionExportEndpoints
     /// <summary>
     /// The <c>/app-api/{**path}</c> fallback's <c>404</c>, which answers an unregistered format.
     /// </summary>
-    private static RouteHandlerBuilder ProducesBrowserNotFound(this RouteHandlerBuilder builder) =>
+    internal static RouteHandlerBuilder ProducesBrowserNotFound(this RouteHandlerBuilder builder) =>
         builder
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
             .WithProblemTypes(StatusCodes.Status404NotFound, CollectionProblemTypes.FallbackNotFound);
