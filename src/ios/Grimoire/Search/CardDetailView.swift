@@ -3,6 +3,10 @@
 // Collection for the representative print; and every print with its prices, the owner's copies,
 // Add One, and a context menu that opens Add To Collection for that print. Under the prints,
 // one price date and, past 7 days, a warning. Leaving the screen dismisses its Add One toast.
+// Each print row starts with the print's thumbnail and its set symbol (change
+// add-ios-symbol-and-print-images, Decision 5); the rows sit in a lazy stack, so a thumbnail
+// loads only when its row is built near the screen. The top image and each thumbnail open the
+// one enlarged viewer.
 import GrimoireData
 import SwiftUI
 
@@ -14,7 +18,7 @@ struct CardDetailView: View {
     @State private var model: CardDetailModel
     @State private var addOne: AddOneModel
     @State private var addingPrint: EffectivePrint?
-    @State private var viewingImage = false
+    @State private var viewedImage: ViewedImage?
 
     init(appModel: AppModel, route: CardRoute) {
         self.appModel = appModel
@@ -61,14 +65,14 @@ struct CardDetailView: View {
         .sheet(item: $addingPrint) { print in
             AddToCollectionSheet(model: model, print: print, toasts: appModel.toasts)
         }
-        .fullScreenCover(isPresented: $viewingImage) {
-            ImageViewer(url: model.representativePrint?.imageURL(.large), name: model.card?.name ?? "")
+        .fullScreenCover(item: $viewedImage) { viewed in
+            ImageViewer(url: viewed.url, name: viewed.title)
         }
     }
 
     private func image(_ card: CatalogCard) -> some View {
         Button {
-            viewingImage = true
+            viewedImage = ViewedImage(url: model.representativePrint?.imageURL(.large), title: card.name)
         } label: {
             CardImageView(url: model.representativePrint?.imageURL(.normal), placeholderName: card.name)
                 .frame(maxWidth: 360)
@@ -96,7 +100,7 @@ struct CardDetailView: View {
                             .foregroundStyle(Color.grimoire.textStrong)
                     }
                     if let manaCost = face.manaCost, !manaCost.trimmingCharacters(in: .whitespaces).isEmpty {
-                        ManaSymbolsText(manaCost, symbols: model.symbols)
+                        SymbolText(manaCost, table: model.symbolTable, textStyle: .body)
                             .font(.typeBody)
                     }
                     if let typeLine = face.typeLine, !typeLine.isEmpty {
@@ -105,7 +109,7 @@ struct CardDetailView: View {
                             .foregroundStyle(Color.grimoire.muted)
                     }
                     if let oracleText = face.oracleText {
-                        ManaSymbolsText(oracleText, symbols: model.symbols)
+                        SymbolText(oracleText, table: model.symbolTable, textStyle: .body)
                             .font(.typeBody)
                             .foregroundStyle(Color.grimoire.text)
                     }
@@ -125,17 +129,22 @@ struct CardDetailView: View {
                 .font(.typeHeading)
                 .foregroundStyle(Color.grimoire.textStrong)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(model.prints) { print in
-                PrintRowView(
-                    print: print, model: model,
-                    addOne: model.canAdd ? {
-                        Task {
-                            await addOne.addOne(print)
-                            await model.collectionChanged()
-                        }
-                    } : nil,
-                    addToCollection: model.canAdd ? { addingPrint = print } : nil)
-                Divider()
+            LazyVStack(alignment: .leading, spacing: Spacing.md) {
+                ForEach(model.prints) { print in
+                    PrintRowView(
+                        print: print, model: model,
+                        viewImage: {
+                            viewedImage = .print(print, cardName: model.card?.name ?? print.base.name)
+                        },
+                        addOne: model.canAdd ? {
+                            Task {
+                                await addOne.addOne(print)
+                                await model.collectionChanged()
+                            }
+                        } : nil,
+                        addToCollection: model.canAdd ? { addingPrint = print } : nil)
+                    Divider()
+                }
             }
             if let date = model.priceDateText {
                 Text(date)
@@ -151,11 +160,14 @@ struct CardDetailView: View {
     }
 }
 
-/// One print: `{SET} #{number}`, its set name, release date, prices, the Scryfall note, the
-/// owner's copies, and Add One. At accessibility sizes the copies and Add One stack below.
+/// One print: its thumbnail, then its set symbol and `{SET} #{number}`, its set name, release
+/// date, prices, the Scryfall note, the owner's copies, and Add One. At accessibility sizes the
+/// thumbnail sits above the text, and the copies and Add One stack below it.
 struct PrintRowView: View {
     let print: EffectivePrint
     let model: CardDetailModel
+    /// Opens the enlarged viewer on this print's `large` image.
+    let viewImage: () -> Void
     let addOne: (() -> Void)?
     let addToCollection: (() -> Void)?
 
@@ -168,10 +180,14 @@ struct PrintRowView: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.md))
         let title = CardDetailModel.printTitle(print.base)
         layout {
+            PrintThumbnail(print: print, title: title, onTap: viewImage)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(title)
-                    .font(.typeHeadline)
-                    .foregroundStyle(Color.grimoire.textStrong)
+                HStack(spacing: Spacing.xs) {
+                    SetSymbol(setCode: print.base.setCode, table: model.symbolTable)
+                    Text(title)
+                        .font(.typeHeadline)
+                        .foregroundStyle(Color.grimoire.textStrong)
+                }
                 Text(print.base.setName)
                     .font(.typeSmall)
                     .foregroundStyle(Color.grimoire.text)

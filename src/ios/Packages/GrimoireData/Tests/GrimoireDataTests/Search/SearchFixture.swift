@@ -1,7 +1,7 @@
 // A small catalog for catalog search, written with CatalogStore.schemaSQL() and a matching
 // manifest in a temporary folder. Every name, set, text, and symbol description is invented;
-// none of it is Scryfall's. Oracle keys follow the schema's rule: 1..n in (name, id)
-// code-point order.
+// none of it is Scryfall's. The symbol and icon links only name bundled images; nothing fetches
+// them. Oracle keys follow the schema's rule: 1..n in (name, id) code-point order.
 import Foundation
 import GRDB
 @testable import GrimoireData
@@ -63,22 +63,23 @@ struct SearchFixture {
     /// Sixty cards named `Pebble 01` to `Pebble 60`, for paging.
     static let pebbles: [UUID] = (1...60).map { UUID(uuidString: String(format: "0c000000-0000-4000-8000-%012ld", 1_000 + $0))! }
 
-    static let sets: [(code: String, name: String, setType: String, releasedAt: String?)] = [
-        ("m10", "Invented Core", "core", "2009-07-17"),
-        ("qxa", "Invented Quarry", "expansion", "2010-02-05"),
-        ("aqx", "Invented Gallery", "art_series", "2012-03-01"),
-        ("pgx", "Invented Gallery ART Series Extras", "promo", "2012-03-01"),
-        ("qxb", "Invented Quarry Two", "expansion", "2015-06-12"),
-        ("tkx", "Invented Tokens", "token", "2016-01-15"),
-        ("mmx", "Invented Keepsakes", "memorabilia", nil),
-        ("emx", "Invented Empty Set", "expansion", "2020-05-01"),
+    /// m10 and qxa have icon links that name a bundled image; tkx's is `http`, so it names none.
+    static let sets: [(code: String, name: String, setType: String, releasedAt: String?, iconSVGURI: String?)] = [
+        ("m10", "Invented Core", "core", "2009-07-17", "https://svgs.scryfall.io/sets/m10.svg?1796014800"),
+        ("qxa", "Invented Quarry", "expansion", "2010-02-05", "https://svgs.scryfall.io/sets/qxa.svg?1796014800"),
+        ("aqx", "Invented Gallery", "art_series", "2012-03-01", nil),
+        ("pgx", "Invented Gallery ART Series Extras", "promo", "2012-03-01", nil),
+        ("qxb", "Invented Quarry Two", "expansion", "2015-06-12", nil),
+        ("tkx", "Invented Tokens", "token", "2016-01-15", "http://svgs.scryfall.io/sets/tkx.svg?1796014800"),
+        ("mmx", "Invented Keepsakes", "memorabilia", nil, nil),
+        ("emx", "Invented Empty Set", "expansion", "2020-05-01", nil),
         // No print. U+A7CE: the system's case data lower-cases it to U+A7CF, the web's table leaves it.
-        ("qx\u{A7CE}", "Invented Case Set", "expansion", "2021-01-01"),
+        ("qx\u{A7CE}", "Invented Case Set", "expansion", "2021-01-01", nil),
     ]
 
-    static let symbols: [(symbol: String, english: String)] = [
-        ("{R}", "an invented red symbol"),
-        ("{G}", "an invented green symbol"),
+    static let symbols: [(symbol: String, english: String, svgURI: String)] = [
+        ("{R}", "an invented red symbol", "https://svgs.scryfall.io/card-symbols/R.svg"),
+        ("{G}", "an invented green symbol", "https://svgs.scryfall.io/card-symbols/G.svg"),
     ]
 
     private static func printRow(_ n: Int, _ set: String, _ number: String, _ released: String?, _ rarity: String = "common",
@@ -206,9 +207,9 @@ struct SearchFixture {
             try db.execute(
                 sql: """
                     INSERT INTO sets (code, name, set_type, released_at, parent_set_code, card_count, digital, icon_svg_uri)
-                    VALUES (?, ?, ?, ?, NULL, 100, 0, NULL)
+                    VALUES (?, ?, ?, ?, NULL, 100, 0, ?)
                     """,
-                arguments: [set.code, set.name, set.setType, set.releasedAt])
+                arguments: [set.code, set.name, set.setType, set.releasedAt, set.iconSVGURI])
         }
         for (index, card) in cardsByKey.enumerated() {
             let key = index + 1
@@ -239,8 +240,8 @@ struct SearchFixture {
         }
         for symbol in symbols {
             try db.execute(
-                sql: "INSERT INTO symbols (symbol, english, svg_uri, represents_mana, mana_value) VALUES (?, ?, NULL, 1, 1.0)",
-                arguments: [symbol.symbol, symbol.english])
+                sql: "INSERT INTO symbols (symbol, english, svg_uri, represents_mana, mana_value) VALUES (?, ?, ?, 1, 1.0)",
+                arguments: [symbol.symbol, symbol.english, symbol.svgURI])
         }
         let info: [(String, String)] = [
             ("builder_version", "1"),

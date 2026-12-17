@@ -32,6 +32,7 @@
     "ios:catalog": "node scripts/ios/build-catalog.mjs",
     "ios:test": "node scripts/ios/ios-test.mjs",
     "ios:events-report": "node scripts/ios/events-report.mjs",
+    "ios:symbols": "node scripts/ios/symbol-images.mjs",
     "test:docs": "node --test scripts/check_docs.test.mjs",
     "test:openspec-governance": "node --test scripts/check_openspec_governance.test.mjs scripts/openspec_write_sets.test.mjs",
     "test:naming": "node --test scripts/check_naming.test.mjs",

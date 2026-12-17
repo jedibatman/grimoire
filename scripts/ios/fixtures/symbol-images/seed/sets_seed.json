@@ -1,0 +1,20 @@
+[
+  {
+    "object": "set",
+    "code": "xyz",
+    "name": "Fixture Expansion",
+    "icon_svg_uri": "https://svgs.scryfall.io/sets/xyz.svg?200"
+  },
+  {
+    "object": "set",
+    "code": "m10",
+    "name": "Magic 2010",
+    "icon_svg_uri": "https://svgs.scryfall.io/sets/m10.svg?1796014800"
+  },
+  {
+    "object": "set",
+    "code": "pxyz",
+    "name": "Fixture Expansion Promos",
+    "icon_svg_uri": "https://svgs.scryfall.io/sets/xyz.svg?100"
+  }
+]

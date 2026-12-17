@@ -71,7 +71,8 @@ struct CardDetailModelTests {
         // With no representative given, the search's: the newest released print that is not special.
         #expect(model.representativePrint?.id == SearchModelFixture.emberNew)
         #expect(model.card?.name == "Ember Spark")
-        #expect(model.symbols["{R}"] == "one red mana")
+        #expect(model.symbolTable.symbol("{R}")?.english == "one red mana")
+        #expect(model.symbolTable.symbol("{U}")?.english == "one blue mana")
     }
 
     @Test func theRepresentativeIsTheOneGivenWhenItIsAPrintOfTheCard() async throws {
@@ -280,6 +281,17 @@ struct CardDetailModelTests {
         #expect(toast.action == nil)
         #expect(try await fixture.events(named: "copy_added").isEmpty)
         #expect(try await Fixture.copies(fixture.user).isEmpty)
+    }
+
+    /// Card detail and Choose Printing open a print's enlarged image through one builder: its
+    /// `large` image, titled `{card name}, {SET} #{number}`.
+    @Test func aPrintsEnlargedImageIsItsLargeImageTitledWithTheCardAndPrint() async throws {
+        let model = model(try fixture.appModel())
+        await model.open()
+        let viewed = ViewedImage.print(try print(model, SearchModelFixture.emberNew), cardName: "Ember Spark")
+        let url = try #require(viewed.url)
+        #expect(url.path().contains("/large/"), "\(url)")
+        #expect(viewed.title == "Ember Spark, TSB #7")
     }
 
     @Test func oracleTextKeepsInteriorBlankLinesAndDropsOuterOnes() {

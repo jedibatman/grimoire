@@ -37,7 +37,7 @@ final class CardDetailModel {
 
     private(set) var card: CatalogCard?
     private(set) var prints: [EffectivePrint] = []
-    private(set) var symbols: [String: String] = [:]
+    private(set) var symbolTable: CatalogSymbolTable = .empty
     /// The owner's copies of each print, once the owned count index has answered; nil until
     /// then, and always without a collection.
     private(set) var ownedByPrint: [UUID: Int]?
@@ -119,7 +119,7 @@ final class CardDetailModel {
             failed = true
         }
         if let catalogSearch = appModel.catalogSearch {
-            symbols = (try? await catalogSearch.symbols()) ?? [:]
+            symbolTable = (try? await catalogSearch.symbolTable()) ?? .empty
             if representativePrintID == nil, let card {
                 searchRepresentativeID = await Self.searchRepresentative(of: card, in: catalogSearch)
             }
