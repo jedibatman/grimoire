@@ -474,3 +474,14 @@ describe("command line", () => {
     assert.equal(result.status, 2);
   });
 });
+
+describe("the repository", () => {
+  test("the committed symbol images and lock match the seed bundle", () => {
+    const problems = checkSymbolImages({
+      seedDir: path.join(REPOSITORY_ROOT, "src/catalog-seed/mtg"),
+      assetDir: path.join(REPOSITORY_ROOT, "src/ios/Grimoire/Resources/Symbols.xcassets"),
+      lockPath: path.join(REPOSITORY_ROOT, "src/ios/Config/symbol-images.lock.json"),
+    });
+    assert.deepEqual(problems, [], `${problems.join("\n")}\n${RUN_HINT}`);
+  });
+});

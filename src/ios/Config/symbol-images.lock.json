@@ -1,0 +1,3180 @@
+{
+  "version": 1,
+  "seed": {
+    "symbology_seed.json": "e975b17501b00ac134a9de8560170e7a71da50588230bfdc2a12824d9b59d9f6",
+    "sets_seed.json": "34248df85881adf84bbc8848bd757e0e0a4c8daf16bb6ea2ea58c09db4eb9863"
+  },
+  "images": [
+    {
+      "asset": "CardSymbols/0",
+      "source": "https://svgs.scryfall.io/card-symbols/0.svg",
+      "source_sha256": "85ed1523e51d0925381d10f69385a0acbe394a38be8c5a69a0fdf824294de125",
+      "sha256": "7f4f7533fa46c5e03ce00d6c6d61a8820a9e08dd4cd0bf081cc519424724c1d6",
+      "bytes": 725
+    },
+    {
+      "asset": "CardSymbols/1",
+      "source": "https://svgs.scryfall.io/card-symbols/1.svg",
+      "source_sha256": "ad98e50c7c304d20c198a226a107e3b4121c36cd023c16b4791774e8564a8ad9",
+      "sha256": "4469dde5fe8c8593cf0eb3a3a9064179ca4e96a891f8909984359784edeec30e",
+      "bytes": 443
+    },
+    {
+      "asset": "CardSymbols/10",
+      "source": "https://svgs.scryfall.io/card-symbols/10.svg",
+      "source_sha256": "28244054fffe876ffb429e26e762426d9a22493b4cf8cd3995f4732deb58b5a9",
+      "sha256": "c80c565ba305e74364b95ce5240399ea43335e9a0706bd7d574eef394e4bedfc",
+      "bytes": 930
+    },
+    {
+      "asset": "CardSymbols/100",
+      "source": "https://svgs.scryfall.io/card-symbols/100.svg",
+      "source_sha256": "1669dae37d8bdc82edfccffe78f799bbc5437d8cf4fa8ad8ceb6256cb4c5f317",
+      "sha256": "6de7807c470fa3b0a9079c136daea3e0915784c6fb557fa159abd1f5271bd422",
+      "bytes": 1396
+    },
+    {
+      "asset": "CardSymbols/1000000",
+      "source": "https://svgs.scryfall.io/card-symbols/1000000.svg",
+      "source_sha256": "a2c6aa5713c3e35440a12c8e38ba5833e618994d98c1225549cb32bee006a84f",
+      "sha256": "1eb9304e7081de5beb57141b6940b43856986d1c2cb56bae3f37e548a3840152",
+      "bytes": 3706
+    },
+    {
+      "asset": "CardSymbols/11",
+      "source": "https://svgs.scryfall.io/card-symbols/11.svg",
+      "source_sha256": "a79d2a4301547368cf530b2ec9f5da5d4e0ea8976a4f3a775a867f17e6237488",
+      "sha256": "2f6a2580568d2bc7027c07e9d344ddd46b02766e25214b3733cedb60ce3546ee",
+      "bytes": 646
+    },
+    {
+      "asset": "CardSymbols/12",
+      "source": "https://svgs.scryfall.io/card-symbols/12.svg",
+      "source_sha256": "e22339f51cce43494aefa30e5f47c59e5f58b86db025983892351e9c6ba44cd4",
+      "sha256": "269c4cddc012e10df4b38feb1503ca93ca9bc2560529a4cc58f98f8bd036552e",
+      "bytes": 1048
+    },
+    {
+      "asset": "CardSymbols/13",
+      "source": "https://svgs.scryfall.io/card-symbols/13.svg",
+      "source_sha256": "10e1df87210aac17955ca52e18fd4387e913b1ce9d748e81b107b5a95ce05a9b",
+      "sha256": "a9b1d79edb27cebdefbcb1b3883b0ecaff5444bd60289e71b399a036a981974a",
+      "bytes": 1260
+    },
+    {
+      "asset": "CardSymbols/14",
+      "source": "https://svgs.scryfall.io/card-symbols/14.svg",
+      "source_sha256": "7dde30cdbfe093c80cec257747d3abceeac1eb73d29216619b47071dc8f8a76e",
+      "sha256": "05d2216d10011de41287fd38e9f267f78762fc85f907b10708e1ee80fabb7c20",
+      "bytes": 713
+    },
+    {
+      "asset": "CardSymbols/15",
+      "source": "https://svgs.scryfall.io/card-symbols/15.svg",
+      "source_sha256": "98f8dad5cffc56c8ca70f7e1fa04637b3273a58f3c88a0e75bd65c4cf5e528c9",
+      "sha256": "a48e7a668a14be4a1ea084322dfe73643651277a349b8dab13b5a5cd7bff3045",
+      "bytes": 1086
+    },
+    {
+      "asset": "CardSymbols/16",
+      "source": "https://svgs.scryfall.io/card-symbols/16.svg",
+      "source_sha256": "1856cb20708e8523d14860a4bf09c082faaf7ef83123cf6c84076800e1f3071a",
+      "sha256": "ff1ec743431170d93e7392ec88ab257dbca11df01e970c73b47631c4204d0c21",
+      "bytes": 1156
+    },
+    {
+      "asset": "CardSymbols/17",
+      "source": "https://svgs.scryfall.io/card-symbols/17.svg",
+      "source_sha256": "1f52eb5126469319237a8f3554064a42b2ed933c79fde0c5b5d4db30a6356ea3",
+      "sha256": "a19997d94349a05d6a4f1272fd46e71db0d0d10852600ef84725638660d45fe3",
+      "bytes": 803
+    },
+    {
+      "asset": "CardSymbols/18",
+      "source": "https://svgs.scryfall.io/card-symbols/18.svg",
+      "source_sha256": "290c6c2fdaf1786add8cca4461c08aef800ffaf492aeb8e7178bf3a57b4bba89",
+      "sha256": "835465160196e5a927e2df056279ad6ed0f62ab502832fdfb19546495baadd04",
+      "bytes": 1430
+    },
+    {
+      "asset": "CardSymbols/19",
+      "source": "https://svgs.scryfall.io/card-symbols/19.svg",
+      "source_sha256": "a577e9bdb738a396f5bc306151b37613af7dcc218360b84f23e7c931bc7a22cf",
+      "sha256": "0dc8acfa9855e0f645b4149d197833cab34cd41ad6011b4cad8a10408e12da81",
+      "bytes": 1123
+    },
+    {
+      "asset": "CardSymbols/2",
+      "source": "https://svgs.scryfall.io/card-symbols/2.svg",
+      "source_sha256": "5f14c1b2a9e892968d3c3af9d7c674ff9b84b6734478450de590d253b43b59ff",
+      "sha256": "a09d55b8ca78b2dbd4b3952945eb687dbbb09d85ca6c3c13f751d99e7a1550e8",
+      "bytes": 807
+    },
+    {
+      "asset": "CardSymbols/20",
+      "source": "https://svgs.scryfall.io/card-symbols/20.svg",
+      "source_sha256": "96c0001ced2061a1dce9976033becc450b174cfeb9351447cf26a8715f6a07ea",
+      "sha256": "74fe7546d60f19e712d390a408f11e52365cbb431d60b4298f399065f956356f",
+      "bytes": 1325
+    },
+    {
+      "asset": "CardSymbols/2B",
+      "source": "https://svgs.scryfall.io/card-symbols/2B.svg",
+      "source_sha256": "e5ec7a31316911425d139b6ba634bf6c7c541cd74314b496a471dd1a269094f9",
+      "sha256": "87bf81b12a0483fb868f54e0ae02e48cc9638d1915934059efffd8c419378ce3",
+      "bytes": 3246
+    },
+    {
+      "asset": "CardSymbols/2G",
+      "source": "https://svgs.scryfall.io/card-symbols/2G.svg",
+      "source_sha256": "0caa066b893c128db959d997d66156ba12ce9616999382bbe8e96d0eab3de7df",
+      "sha256": "710e8fe97e250cf08144d2bd0509f0fd6791f84fcf3b0cc03be460996b00eb9f",
+      "bytes": 3392
+    },
+    {
+      "asset": "CardSymbols/2R",
+      "source": "https://svgs.scryfall.io/card-symbols/2R.svg",
+      "source_sha256": "96948de07e08ca8b2cdba0cff87c76a6e353f861f549cf395981debd34cf3136",
+      "sha256": "2a0c79861f762b5dc296489ff7da6025f4f45481aa2c604155989f803505ae5d",
+      "bytes": 3265
+    },
+    {
+      "asset": "CardSymbols/2U",
+      "source": "https://svgs.scryfall.io/card-symbols/2U.svg",
+      "source_sha256": "fea6707c66625b340c25c61cce6bc62f580a9633eb077d6c614f3048d133f175",
+      "sha256": "5d4a73342ff804a3943e57ce8750c9205d0afaf685b51b7915ee5ee3f79d3c09",
+      "bytes": 1495
+    },
+    {
+      "asset": "CardSymbols/2W",
+      "source": "https://svgs.scryfall.io/card-symbols/2W.svg",
+      "source_sha256": "ba8832e4bd4f3938b92e178f5e886a4769d75ca1675152d7f756b84a215a9bb3",
+      "sha256": "74bc2cf1971795ebe29e318d81b52ae6a6fc05e6dd3e4e1989f59e753220de04",
+      "bytes": 3983
+    },
+    {
+      "asset": "CardSymbols/3",
+      "source": "https://svgs.scryfall.io/card-symbols/3.svg",
+      "source_sha256": "cc90e556b8f7315269cbf9dfdf4d5e9d37bdf37514a7327ed019d200452f9d00",
+      "sha256": "9862f606e6a2cd823c2b730057c4a14b28be8e20d7cec3d1e848440504cac446",
+      "bytes": 1066
+    },
+    {
+      "asset": "CardSymbols/4",
+      "source": "https://svgs.scryfall.io/card-symbols/4.svg",
+      "source_sha256": "692e53350fd0bbd384e4f75fa3f6a187e5aa4726917456e6c75e268caec215c8",
+      "sha256": "4fa1ff6f810d4ef16bcf935b7a5a0c86fed26fa9b32a5d8090dd42e710b5cd78",
+      "bytes": 497
+    },
+    {
+      "asset": "CardSymbols/5",
+      "source": "https://svgs.scryfall.io/card-symbols/5.svg",
+      "source_sha256": "75c110d85b13b9e0dd2cf725095a94f37700af2ead9221d66f37c14da96d3b36",
+      "sha256": "90e13ad3af02b6064720596b978e0bf5d19046a700e2271570a34690648d0796",
+      "bytes": 766
+    },
+    {
+      "asset": "CardSymbols/6",
+      "source": "https://svgs.scryfall.io/card-symbols/6.svg",
+      "source_sha256": "ac719978f0c5b839bad30669d04a37aaa5a9293a59f97b1ab273cc23e34591b8",
+      "sha256": "65c647afa61af853996e7df251e835dc3fc397a362226060d6d7b18396b65b11",
+      "bytes": 967
+    },
+    {
+      "asset": "CardSymbols/7",
+      "source": "https://svgs.scryfall.io/card-symbols/7.svg",
+      "source_sha256": "1cd751f5bd96c0c3c6a246c287e240274cf701ca817ae50363a08ec11525ef3e",
+      "sha256": "19aea3719e082a4940e1e305b45d1ccf144859f6eed10ac4a626c50ea001b5e0",
+      "bytes": 586
+    },
+    {
+      "asset": "CardSymbols/8",
+      "source": "https://svgs.scryfall.io/card-symbols/8.svg",
+      "source_sha256": "830191e12a58d12fe4d4dedd6eb6435c00689200046b020e2c14e63123655f16",
+      "sha256": "82e303b333576ccdfbcbf2c1889efccec22fa8ce82878d9de2e01dcfc7ae3c11",
+      "bytes": 1241
+    },
+    {
+      "asset": "CardSymbols/9",
+      "source": "https://svgs.scryfall.io/card-symbols/9.svg",
+      "source_sha256": "51ac044b731412f533320906f0074403182fb124abf893d1fb0aecfd482db9af",
+      "sha256": "ea8d49efb4439d36bf037ed27a3f7e61a629776a4aa20d7b5c42dc825731612e",
+      "bytes": 927
+    },
+    {
+      "asset": "CardSymbols/A",
+      "source": "https://svgs.scryfall.io/card-symbols/A.svg",
+      "source_sha256": "a32c2087d36e2db23044313f535e25ba95a6b13d5643ce261120cae2b184bb38",
+      "sha256": "6ffb12b247382ed61cffb7147c48d87cdf07275f15846cfc4ef307b72cf54b74",
+      "bytes": 1407
+    },
+    {
+      "asset": "CardSymbols/B",
+      "source": "https://svgs.scryfall.io/card-symbols/B.svg",
+      "source_sha256": "5dcca7a7b7ed92cec0f322f3d6329dc077084c9f7509a7b4b69de3702f81d13f",
+      "sha256": "2059e243f4343cbffa00fad3d90bf0b906393df147797aaed4932c2619e60563",
+      "bytes": 2656
+    },
+    {
+      "asset": "CardSymbols/BG",
+      "source": "https://svgs.scryfall.io/card-symbols/BG.svg",
+      "source_sha256": "8b5a08a0847128f23a9d38f18a67387b090502ead800fb596778c88874200e40",
+      "sha256": "1b50171e7995e1304d7030246df7c0d3273fd879b8ccb7e08f737a07e4eb5e90",
+      "bytes": 5135
+    },
+    {
+      "asset": "CardSymbols/BGP",
+      "source": "https://svgs.scryfall.io/card-symbols/BGP.svg",
+      "source_sha256": "df6b972ee2259f8f95a7d1f3011b05b30976a4ec6e41cbae64eb9a249502d89f",
+      "sha256": "0bec6a0a0d32fe41ee3ae021d0ffe6de88176d3e98bb7b045ed31ff1c0a809bb",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/BP",
+      "source": "https://svgs.scryfall.io/card-symbols/BP.svg",
+      "source_sha256": "74e90006e560ff1342ee7f9de6a61de36a9ce5d300128b6edd43e38550c96eb5",
+      "sha256": "d2257a32afaf85a4293b2dc49de2da88c6c852f4507fbe87a3fc7be25a5cdded",
+      "bytes": 1860
+    },
+    {
+      "asset": "CardSymbols/BR",
+      "source": "https://svgs.scryfall.io/card-symbols/BR.svg",
+      "source_sha256": "641c5e9e3add0c0eca6a69015a8ebbe3ad3e38d80dcfc4d2a87979889136f659",
+      "sha256": "0342ddded7776e129b4f29f85126ae2e9a99f7a48b1d8b58ad378da99e180fe1",
+      "bytes": 5003
+    },
+    {
+      "asset": "CardSymbols/BRP",
+      "source": "https://svgs.scryfall.io/card-symbols/BRP.svg",
+      "source_sha256": "fcba00061ee8d89ccb8201e6fc7bab929fbe727e5eeb0b70f0c69b71c25d2299",
+      "sha256": "604f5560def960608e33b966f3661a0a6ec49db761841554e384d8f903cba6e9",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/C",
+      "source": "https://svgs.scryfall.io/card-symbols/C.svg",
+      "source_sha256": "4f7c0344ee491357a61d1aeb24abf5ab5120f81d3cccf9b54077a67491434209",
+      "sha256": "30618d1fbf40998502aacbb659a52ce0c334058d6f63aeab42a83e47abfa0bee",
+      "bytes": 1291
+    },
+    {
+      "asset": "CardSymbols/CB",
+      "source": "https://svgs.scryfall.io/card-symbols/CB.svg",
+      "source_sha256": "e9e9205e3778d6e3f0c667bdb028e8a762e7714329731101f2bf21d7e0516dd3",
+      "sha256": "78ed809f2829b626dc8be04b9ff97b5cad5b5f7305cfa01223c1a14f52f5b136",
+      "bytes": 3634
+    },
+    {
+      "asset": "CardSymbols/CG",
+      "source": "https://svgs.scryfall.io/card-symbols/CG.svg",
+      "source_sha256": "d15977191a803127cdae46867d20b64e48a4cc27458b128d2cbf88726a38766a",
+      "sha256": "8c106a5db7fd66ab2bee8b7d2bb554afbd8e96c495dc33b960574ce9d5035f17",
+      "bytes": 3780
+    },
+    {
+      "asset": "CardSymbols/CHAOS",
+      "source": "https://svgs.scryfall.io/card-symbols/CHAOS.svg",
+      "source_sha256": "da7c1a6a87d2e48e9c7564107a6d996d0dc5349ed46a14d913007f9802c3a5e5",
+      "sha256": "42d15c63ae276b6abe7f4b0a03699ddd9b0b7374f9613c43138d6977d99c4f1c",
+      "bytes": 805
+    },
+    {
+      "asset": "CardSymbols/CP",
+      "source": "https://svgs.scryfall.io/card-symbols/CP.svg",
+      "source_sha256": "dbb3379322af23e52a2488c83112f8e95bb5c144c113a70f6e48128aa633d2ec",
+      "sha256": "77f52ff04a343b3aac6c07a694b9a009f8770ea159b229e105d78a74dbb4f563",
+      "bytes": 1805
+    },
+    {
+      "asset": "CardSymbols/CR",
+      "source": "https://svgs.scryfall.io/card-symbols/CR.svg",
+      "source_sha256": "5163339a31e3b00ad5a58d41b16897ed83593ce51cf118b5fa3e2f293e9ee2e2",
+      "sha256": "c1f91cad3eb5b9e6b75e847956a65a347ce7689ca19e7edb870a1e376a0b07d9",
+      "bytes": 3652
+    },
+    {
+      "asset": "CardSymbols/CU",
+      "source": "https://svgs.scryfall.io/card-symbols/CU.svg",
+      "source_sha256": "e672f499ea99f3ed51e15443b63f5f54658221c1bb55905e79046b26cd8aef85",
+      "sha256": "3208d6cea9d9260130247ee296c92698db7fd1d04305089a082a3a98e52a1bf3",
+      "bytes": 1882
+    },
+    {
+      "asset": "CardSymbols/CW",
+      "source": "https://svgs.scryfall.io/card-symbols/CW.svg",
+      "source_sha256": "04920be1e544c81554bac962d6ff7c4d88f64a07613bf1bf5528c1cf784adce8",
+      "sha256": "72c616a64c70a086c7f5684db0e584fcf69669b303911270a4feaaf6c3673f1f",
+      "bytes": 4385
+    },
+    {
+      "asset": "CardSymbols/D",
+      "source": "https://svgs.scryfall.io/card-symbols/D.svg",
+      "source_sha256": "ab55fe9f071a0b72572f5c4be987c8bd2ce682816e03bedca95404b95b6524be",
+      "sha256": "e2b735dff762dceb53bcbe653463b2ee001ae3fe0809202951e2bcb1dad76c08",
+      "bytes": 524
+    },
+    {
+      "asset": "CardSymbols/E",
+      "source": "https://svgs.scryfall.io/card-symbols/E.svg",
+      "source_sha256": "5cb25fa7f2f9dc69cbbc5f4fd577cf6fac4fb0bb8525e3f7e12c26ee479e0dd0",
+      "sha256": "801be5e62c8041a28c57cde13be25b025438875f33f2101759ca78032f3c1577",
+      "bytes": 587
+    },
+    {
+      "asset": "CardSymbols/G",
+      "source": "https://svgs.scryfall.io/card-symbols/G.svg",
+      "source_sha256": "5a741e9f498fd99ba57cc408887024c7cb3ad2de021e74dd97bce5b8732af936",
+      "sha256": "9fcf1975a8db591a577edd8ed28befbf26d06a49aa94f9e97d48fe5febbed0ac",
+      "bytes": 2938
+    },
+    {
+      "asset": "CardSymbols/GP",
+      "source": "https://svgs.scryfall.io/card-symbols/GP.svg",
+      "source_sha256": "95a796bdec0680c964d9a6d0e02ec10bfbeae3db1a9e1e7e5d7894238cbd36ab",
+      "sha256": "bc28d3bb8789cb9e5e5e3c2547a1659493aef181914967b50d73818856161219",
+      "bytes": 1979
+    },
+    {
+      "asset": "CardSymbols/GU",
+      "source": "https://svgs.scryfall.io/card-symbols/GU.svg",
+      "source_sha256": "d0b7e4722f8c951c95dd730286cce20eb6d0f38635e12e40eb442889eb3f27fe",
+      "sha256": "2284f6a4dada08e3cc22b022f32c65dce7084bb28f2a77c5aa0085b0368ef701",
+      "bytes": 3486
+    },
+    {
+      "asset": "CardSymbols/GUP",
+      "source": "https://svgs.scryfall.io/card-symbols/GUP.svg",
+      "source_sha256": "caf7905c3173f8a0b3bdb468dff2f2a8bd68d7a526b5d71c69c77fd6a0360366",
+      "sha256": "59b768099b93fcae6656b68433f34ea9d68c9b42440d68fa51f0c48510246a0c",
+      "bytes": 3510
+    },
+    {
+      "asset": "CardSymbols/GW",
+      "source": "https://svgs.scryfall.io/card-symbols/GW.svg",
+      "source_sha256": "42042e68fdd2b436a20b32b2e3baede44e3ff9047ad7f0c0bf3773672c795f9e",
+      "sha256": "cc3da004e6e2ee335bfa761c150fe1567b4d9043a327eafb31d265a6ba81e1f8",
+      "bytes": 5993
+    },
+    {
+      "asset": "CardSymbols/GWP",
+      "source": "https://svgs.scryfall.io/card-symbols/GWP.svg",
+      "source_sha256": "1fed1285e625b0a69f57a9f0e3606bb748a32b7dd4b1dcbaeea7d180f408d906",
+      "sha256": "9bf18f8136a3e30e86ea04585fdf1fbe4f69b94006f283834c818bff312f7638",
+      "bytes": 3512
+    },
+    {
+      "asset": "CardSymbols/H",
+      "source": "https://svgs.scryfall.io/card-symbols/H.svg",
+      "source_sha256": "e05e9821d62cca9730ab71cdf1854d8600802ed3ca019c1d066052c274545005",
+      "sha256": "3c8f3dd854593166f1832a7d06d3b2b369c43ac14e306fb3ce9fcf345471c562",
+      "bytes": 1772
+    },
+    {
+      "asset": "CardSymbols/HALF",
+      "source": "https://svgs.scryfall.io/card-symbols/HALF.svg",
+      "source_sha256": "e46095bf87bf96a8ec534ee64872eb502b75c21adb8350a259758377889661e1",
+      "sha256": "39643c48738a013d0514b70c3b8645dbc544be3fb116fdfb7507149c59763e87",
+      "bytes": 1053
+    },
+    {
+      "asset": "CardSymbols/HR",
+      "source": "https://svgs.scryfall.io/card-symbols/HR.svg",
+      "source_sha256": "b05c05b1f1ccb6ed2800ede739961f7100c33828065faa38cc97ed7d36a37480",
+      "sha256": "1f9ab9042d7a7302299a5c83341737615ea74e6eec6d53a5a28c868f073d778e",
+      "bytes": 2051
+    },
+    {
+      "asset": "CardSymbols/HW",
+      "source": "https://svgs.scryfall.io/card-symbols/HW.svg",
+      "source_sha256": "baef7474498593f1b6554a5c63fbe0a21d61e723864cb4ba75a5e794e5d92362",
+      "sha256": "934cb25bf2698d2da39dd9e8f6531f6f64ee2917618028f110f9c51986572f62",
+      "bytes": 1910
+    },
+    {
+      "asset": "CardSymbols/INFINITY",
+      "source": "https://svgs.scryfall.io/card-symbols/INFINITY.svg",
+      "source_sha256": "663623bb4af483363ff5d68f5ad8178c751a37fdc85faec60caeda8f8b9fee88",
+      "sha256": "ac0b88a0a7e388d290d77f19faaec69742a4c67f3861cd49a18fc38f8e425fc4",
+      "bytes": 1141
+    },
+    {
+      "asset": "CardSymbols/L",
+      "source": "https://svgs.scryfall.io/card-symbols/L.svg",
+      "source_sha256": "59341e3313112989e9b5b355aa12301374e9a079f510b37bac29b793adc1522c",
+      "sha256": "4723be7ddb08f38c697cab2e511794fc1c84a5e780955dfa879d1db14660fa53",
+      "bytes": 168
+    },
+    {
+      "asset": "CardSymbols/P",
+      "source": "https://svgs.scryfall.io/card-symbols/P.svg",
+      "source_sha256": "664e443cd1130e7af71a8cbf08dd16d9b5219ba5298cca1215d873952bb46b4f",
+      "sha256": "6d653a5d996500f8fb961183db5f2b233af68a383cc9c5395019365fcf7607d5",
+      "bytes": 2947
+    },
+    {
+      "asset": "CardSymbols/PW",
+      "source": "https://svgs.scryfall.io/card-symbols/PW.svg",
+      "source_sha256": "d3bdb1426dfbf882da645cea4c55241aa6087d10f5b55c5196fcbf0359f55c0e",
+      "sha256": "d36124d2761eeba7c0df03d524edc233861a335f4cb439590e4e3992ec6a39c6",
+      "bytes": 650
+    },
+    {
+      "asset": "CardSymbols/Q",
+      "source": "https://svgs.scryfall.io/card-symbols/Q.svg",
+      "source_sha256": "7e9bb61b2563067b86daa2dd326244d6e410668dff9848521602d7a4b760f6ce",
+      "sha256": "8baed4fb338f2995bc9961d02dd74a7b79c2d46faa09b49039794ae32037b628",
+      "bytes": 553
+    },
+    {
+      "asset": "CardSymbols/R",
+      "source": "https://svgs.scryfall.io/card-symbols/R.svg",
+      "source_sha256": "c3c60f00e8f402d2047a9de1c8d0de9d86e544829e7ee9a95777ad3afad3026d",
+      "sha256": "5cb26d9af73f4e400dfff592c0cf51a39d313c9d71a933ceeb3d287212341585",
+      "bytes": 2674
+    },
+    {
+      "asset": "CardSymbols/RG",
+      "source": "https://svgs.scryfall.io/card-symbols/RG.svg",
+      "source_sha256": "54ad220fc8c5742ea631b974d8cc0b7e11dc20f61c247599155636f280c44502",
+      "sha256": "5dc18fa3516f0fb45763cbc2965af3341e1485fc6b22b514b2d0278acfa329e7",
+      "bytes": 5274
+    },
+    {
+      "asset": "CardSymbols/RGP",
+      "source": "https://svgs.scryfall.io/card-symbols/RGP.svg",
+      "source_sha256": "77a39d4eb129af261041d5fe2a16b8e95c4577a06c0b59638304704e1ed72518",
+      "sha256": "e99eadf98807738041dde7c031667d1273ed61781541d19be50b366c8a60bfaa",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/RP",
+      "source": "https://svgs.scryfall.io/card-symbols/RP.svg",
+      "source_sha256": "ef3accc5adfba5ba5437ae61bc0e5a3bbd1e2eaf973897a2bc95e09721a580ab",
+      "sha256": "4f99122cc3691cf551f5ea91f7eb9443e4ee4ef8b50094eb27e10a7e89757453",
+      "bytes": 1828
+    },
+    {
+      "asset": "CardSymbols/RW",
+      "source": "https://svgs.scryfall.io/card-symbols/RW.svg",
+      "source_sha256": "524003dee0132d8cc4c3bea21c8494920eb929a76ffc5426fa705efaec888585",
+      "sha256": "4fc6119e25fc7509a82449d37af435531864e6d770c52e2474cfd9c67a4cd5c9",
+      "bytes": 5865
+    },
+    {
+      "asset": "CardSymbols/RWP",
+      "source": "https://svgs.scryfall.io/card-symbols/RWP.svg",
+      "source_sha256": "ef1f6c80144faa84b828503df47ef50efef5feaecfc2399fe6d49012f3b62df4",
+      "sha256": "2071d057c23d6529d87297400e4c5e7dacc2dd8d2e5150d52f5e3eb8638c2498",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/S",
+      "source": "https://svgs.scryfall.io/card-symbols/S.svg",
+      "source_sha256": "ecb60034f26bee94b1b7d81d608c57dd279d8dc42f818fbd7735665f6e75480b",
+      "sha256": "d8741a8a6920cb6513ff3cf1ca6a20660f870554fbb6f56777ecac48d9b0e15d",
+      "bytes": 1650
+    },
+    {
+      "asset": "CardSymbols/T",
+      "source": "https://svgs.scryfall.io/card-symbols/T.svg",
+      "source_sha256": "baccef5358852e7b47ffed1d5fd6e56f1e46ecf11fb2c6df8274076b1c21028c",
+      "sha256": "92783ae2453f0508ad04b009ba6bd05b36c4dc26888c2939dcc6dd465f40f535",
+      "bytes": 577
+    },
+    {
+      "asset": "CardSymbols/TK",
+      "source": "https://svgs.scryfall.io/card-symbols/TK.svg",
+      "source_sha256": "216f38601acfbc411fd679975fccf9366378420730f69730e6a44189213aa805",
+      "sha256": "c915762b95c99a6175cbabf180928392562bb52753a2fc4bd1f5e649d9f94f38",
+      "bytes": 1049
+    },
+    {
+      "asset": "CardSymbols/U",
+      "source": "https://svgs.scryfall.io/card-symbols/U.svg",
+      "source_sha256": "ed6ec190796f9dba26149e690d9761d84dcf672e557a07f460557e65f072a552",
+      "sha256": "3e14bbb999d3ca28f3c35645b13fb735b9c8fbd293c8ad95f49aa474353a94ee",
+      "bytes": 776
+    },
+    {
+      "asset": "CardSymbols/UB",
+      "source": "https://svgs.scryfall.io/card-symbols/UB.svg",
+      "source_sha256": "9c89d4e54aeb12cf9537f519f652f4dfd0f044d4c967b14cd72dd1f2a2e6c6e6",
+      "sha256": "5be84345cbf6ac3191a36a06402ce898e97a250baec857df7e276ce2b06c51ac",
+      "bytes": 3239
+    },
+    {
+      "asset": "CardSymbols/UBP",
+      "source": "https://svgs.scryfall.io/card-symbols/UBP.svg",
+      "source_sha256": "ca8b5536caf480e19e2351cb19cd6c50b9a9157a8d19aad8474d3cd168e59e0b",
+      "sha256": "7021862b0c399c19758b41b548c37658536629bad0a04352c95848808ac883fa",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/UP",
+      "source": "https://svgs.scryfall.io/card-symbols/UP.svg",
+      "source_sha256": "873b2b873bed36eca2ef861bd4dbeff85ad49b820ab7517e159f01248b4afc36",
+      "sha256": "e640daf4a5e2f66a33a9e2c9902855ed714341d8de71d101cfc0c98a656fcade",
+      "bytes": 1828
+    },
+    {
+      "asset": "CardSymbols/UR",
+      "source": "https://svgs.scryfall.io/card-symbols/UR.svg",
+      "source_sha256": "a9b8fb5c9c0315fe21e7e8fa19a7b347b86c820021b2521f37fc981e0441b31f",
+      "sha256": "806c1cbd66f95cec610519863be323c72b11ffcf390b93aaa2bdf76df19bdc99",
+      "bytes": 3366
+    },
+    {
+      "asset": "CardSymbols/URP",
+      "source": "https://svgs.scryfall.io/card-symbols/URP.svg",
+      "source_sha256": "ee1254774318d92b77c13282a5e2cebb6097621505915c633ada72bea7456f6c",
+      "sha256": "58c01e623af4ca7812c3227501bb14222734712f3b1c525b7783c404e32cc63a",
+      "bytes": 3515
+    },
+    {
+      "asset": "CardSymbols/W",
+      "source": "https://svgs.scryfall.io/card-symbols/W.svg",
+      "source_sha256": "b4cc36093b2df3e8a10379bbc47c43283ea7ba62b568bafef026e2e426b1f933",
+      "sha256": "5f5b71dc10aeb472f375ed3db8b6f8ad8eee463f0819affaf1323f54dd732b1b",
+      "bytes": 3424
+    },
+    {
+      "asset": "CardSymbols/WB",
+      "source": "https://svgs.scryfall.io/card-symbols/WB.svg",
+      "source_sha256": "14231f0b8f697b709862bf892418ac2dce6bc54976d09028564520203bca2eb1",
+      "sha256": "283765208ebb5df009ccc5f997f0bfa987985b1a7735729db6e579c409eecc50",
+      "bytes": 5742
+    },
+    {
+      "asset": "CardSymbols/WBP",
+      "source": "https://svgs.scryfall.io/card-symbols/WBP.svg",
+      "source_sha256": "1bab00ff3b15f9d1c387b5781c424eeb4c758802743b867f0781df7ded37132d",
+      "sha256": "213cf640c82fe0bee03729092c25f7db3305766306ccfdfc7afce3ae7b085d0c",
+      "bytes": 3522
+    },
+    {
+      "asset": "CardSymbols/WP",
+      "source": "https://svgs.scryfall.io/card-symbols/WP.svg",
+      "source_sha256": "c3146530bc6bdaca250cbe81f4d8031c27f97b5406345df8d1ebb2e020eaf3b4",
+      "sha256": "404b4f0648f77348349794f2e7eec6c25145d9070bf34dd158932334c8e4c90e",
+      "bytes": 1828
+    },
+    {
+      "asset": "CardSymbols/WU",
+      "source": "https://svgs.scryfall.io/card-symbols/WU.svg",
+      "source_sha256": "34ad9acf9f943379579decbc9ca9432dd3e5523f487b73b198c4ba1262adc678",
+      "sha256": "5c8b6112da006b6a123206c196e956625763a112e258190446b6cc5de068fff8",
+      "bytes": 4105
+    },
+    {
+      "asset": "CardSymbols/WUP",
+      "source": "https://svgs.scryfall.io/card-symbols/WUP.svg",
+      "source_sha256": "6209c0f774f75c4c458d0d912280d6208ad88329270823f39070c40fb3c16e16",
+      "sha256": "1b8b5b10421652c721fd36d093684a7f9f465a1c875abc8e6b07ec1697b08dc9",
+      "bytes": 3522
+    },
+    {
+      "asset": "CardSymbols/X",
+      "source": "https://svgs.scryfall.io/card-symbols/X.svg",
+      "source_sha256": "ec865fdbea2f97cc962a5e98403945d95e5e1bcb1a9311807267bf8f5a489046",
+      "sha256": "31ed90efe07fa7aa3fec357b76dad66361dccbb4cdbe71020163a4895d5c91ba",
+      "bytes": 1045
+    },
+    {
+      "asset": "CardSymbols/Y",
+      "source": "https://svgs.scryfall.io/card-symbols/Y.svg",
+      "source_sha256": "8d052f857903763933ea6f4873a8a949529158bea4059a32f49ef0d1d628276e",
+      "sha256": "771e2f424eadace613d788793adf1ec817984eca93a74769514dc69cd30850d6",
+      "bytes": 1108
+    },
+    {
+      "asset": "CardSymbols/Z",
+      "source": "https://svgs.scryfall.io/card-symbols/Z.svg",
+      "source_sha256": "5fd26fd24469d1cac5e672b9bf128e945b6c2070cdb72f00cfa394f8dba10a1f",
+      "sha256": "a5fbf6ed73f84e316fdc9e8abfd656cf02f00539294fd2e846788e2e1137c8c7",
+      "bytes": 919
+    },
+    {
+      "asset": "SetIcons/10e",
+      "source": "https://svgs.scryfall.io/sets/10e.svg?1796014800",
+      "source_sha256": "9e80263e969b06ef74cb7b33ca272e2911bcb24ce2137d0a439417730b028e0e",
+      "sha256": "5c3e0a17a85c16e95278a3d162cda1b0cedbd530ea1b71e63ee361c47b365b64",
+      "bytes": 800
+    },
+    {
+      "asset": "SetIcons/2ed",
+      "source": "https://svgs.scryfall.io/sets/2ed.svg?1796014800",
+      "source_sha256": "326828969a9882b20126899d54d729c987a812e8fccca9f7fea083fdb489c45d",
+      "sha256": "480cfbd222db3aa72f1b31f72a0ff0369062286ab98ad6289d0a45c91ab5d825",
+      "bytes": 3144
+    },
+    {
+      "asset": "SetIcons/2x2",
+      "source": "https://svgs.scryfall.io/sets/2x2.svg?1796014800",
+      "source_sha256": "2f8594e44a23845e63fd2bf07f2cc16615a0819c302239fbcb4363f190fc17b3",
+      "sha256": "41a4696ad7d5344d088c74d7de3f219a07b4c22ebcd1087aefab0697fde3f19f",
+      "bytes": 1058
+    },
+    {
+      "asset": "SetIcons/2xm",
+      "source": "https://svgs.scryfall.io/sets/2xm.svg?1796014800",
+      "source_sha256": "47bd420471cceebebbb99a3374981a065bb2034ad3d2b5cc6ffb3ddc3578b223",
+      "sha256": "3500d08cd9e16f8bc06ce307ec8311d3657fe2291391bead8482ca3bdb189026",
+      "bytes": 1119
+    },
+    {
+      "asset": "SetIcons/30a",
+      "source": "https://svgs.scryfall.io/sets/30a.svg?1796014800",
+      "source_sha256": "54e280cf420939c3268c04e1ed9681865d482042353acc10d677871a897d7439",
+      "sha256": "d9693748c33527df5d6f2da3532f53704bfcfb4cdb3c73276240c5add5449471",
+      "bytes": 951
+    },
+    {
+      "asset": "SetIcons/3ed",
+      "source": "https://svgs.scryfall.io/sets/3ed.svg?1796014800",
+      "source_sha256": "9347d1f7dc57926f140d37f6cd98110bc96dbf4966ee9245fd31772ebd67b667",
+      "sha256": "9ddeee18a7d2466c394cf47bb182e91e02220f53453f099c01aca6c1af82b819",
+      "bytes": 3109
+    },
+    {
+      "asset": "SetIcons/40k",
+      "source": "https://svgs.scryfall.io/sets/40k.svg?1796014800",
+      "source_sha256": "40a48add22a04a7941f30ed3f0b064a2c3711e82ff70ed317b6c65b6899dac59",
+      "sha256": "5e3f0b4eb16307c5a9efcf27bd062c533593fd1d24e78fda034bbe61114a9369",
+      "bytes": 3385
+    },
+    {
+      "asset": "SetIcons/4ed",
+      "source": "https://svgs.scryfall.io/sets/4ed.svg?1796014800",
+      "source_sha256": "972ccaaa648e48e9c3ae409f5c620d6867e1b3a9331b1afcd7f724c7b9c7e75b",
+      "sha256": "117c24250e2cc72212885830e3ce635c3d80a9f4aefb9be2914381e965fee8a5",
+      "bytes": 295
+    },
+    {
+      "asset": "SetIcons/5dn",
+      "source": "https://svgs.scryfall.io/sets/5dn.svg?1796014800",
+      "source_sha256": "6bad0416943ceac758dcf972cc676a7062ff3e33345c6000f7e19b5215d06d20",
+      "sha256": "9e18f8aef96b6d7545bdfa2004e3b83fb6aac54b06a4e29494572f567bede416",
+      "bytes": 1395
+    },
+    {
+      "asset": "SetIcons/5ed",
+      "source": "https://svgs.scryfall.io/sets/5ed.svg?1796014800",
+      "source_sha256": "7056586356dd0a3a3339095165ee6e3a630f5ce8a0039f25a1207178fb728f84",
+      "sha256": "3f1fbdfdf135afec7ac896d9828e830a85ea45d20831f64607a9e6badb136860",
+      "bytes": 262
+    },
+    {
+      "asset": "SetIcons/6ed",
+      "source": "https://svgs.scryfall.io/sets/6ed.svg?1796014800",
+      "source_sha256": "1ca400cf0c4dc805b2ab217067a91c4850e4000255ad814694e13648c4f895bd",
+      "sha256": "1f5b742dd9e55103391a376e0ca7f788283b3a22239648f157875f8b88bed8d2",
+      "bytes": 300
+    },
+    {
+      "asset": "SetIcons/7ed",
+      "source": "https://svgs.scryfall.io/sets/7ed.svg?1796014800",
+      "source_sha256": "7f229758f1daafba950876ddd7991aff3bf076c5b43963a930fc5c8242f1cbc8",
+      "sha256": "1e53ecaa189a96e2f9d1d43f8495e1b4aac21d345cf77a4b49979ae419cd1c4a",
+      "bytes": 1612
+    },
+    {
+      "asset": "SetIcons/8ed",
+      "source": "https://svgs.scryfall.io/sets/8ed.svg?1796014800",
+      "source_sha256": "e984942e741a3db288121e4ec2d666e3d26dd53f9b8ad35a1ae6f2d343870eaf",
+      "sha256": "c121e8aaa3d2d5f47fdacb8b30183ff8cbf54237cc1306fb68268c5a2aee4dc5",
+      "bytes": 2371
+    },
+    {
+      "asset": "SetIcons/9ed",
+      "source": "https://svgs.scryfall.io/sets/9ed.svg?1796014800",
+      "source_sha256": "72c957cf53baf51069847003001054b995bbba595e1fc649a68d5abf62feb5e8",
+      "sha256": "77b5c3151db191fd114b6cb9e37a5a0e9cbbb2e221c6cfd256d79b73376c76e0",
+      "bytes": 2421
+    },
+    {
+      "asset": "SetIcons/a25",
+      "source": "https://svgs.scryfall.io/sets/a25.svg?1796014800",
+      "source_sha256": "19659999dd6f1431047087214e9a101be9059eef158fe7bcefefb2f7ea68c50c",
+      "sha256": "f256e48cfa37445a15453a83affe972434e2e440d0048c8629b877ca7e99d629",
+      "bytes": 3222
+    },
+    {
+      "asset": "SetIcons/acr",
+      "source": "https://svgs.scryfall.io/sets/acr.svg?1796014800",
+      "source_sha256": "e704afd8c0803fe9cc6cf30d9998098dbbc57407afd5f6c6f5346ca53e51936f",
+      "sha256": "63198f868ad5a8ba4f0d7cd84d36141317d88f5d8ac19ed80312ddef18129877",
+      "bytes": 1675
+    },
+    {
+      "asset": "SetIcons/aer",
+      "source": "https://svgs.scryfall.io/sets/aer.svg?1796014800",
+      "source_sha256": "d3ce52f34e170b90fb8369cb262fb66ed5f94e8592760e6ff8761574ab442ba8",
+      "sha256": "1e308c2620450dd2abfc3d686e43a497e32de515c72d8a996fe4599eacdde59f",
+      "bytes": 4971
+    },
+    {
+      "asset": "SetIcons/afc",
+      "source": "https://svgs.scryfall.io/sets/afc.svg?1796014800",
+      "source_sha256": "48dc777ec9ba26de2e9c1fded4886c0a7e502c8bab25d136c0401cc3872bce23",
+      "sha256": "6c3e36c50ab5d1d77eeb05aa08c6eb92d8780a9bd24f64e6da8b86159155c67e",
+      "bytes": 1879
+    },
+    {
+      "asset": "SetIcons/afr",
+      "source": "https://svgs.scryfall.io/sets/afr.svg?1796014800",
+      "source_sha256": "597e2b5ccdbdf6078d5bdb862362132d97f0aff98f0dafca3b45af65c34cd385",
+      "sha256": "a75fcb8d2cf075617e227243b1b23d9ce3ebaa47fbae77f3da68987c84c29492",
+      "bytes": 1552
+    },
+    {
+      "asset": "SetIcons/akh",
+      "source": "https://svgs.scryfall.io/sets/akh.svg?1796014800",
+      "source_sha256": "df2853dfe3722b6becd9b3d297d62c6c606e29857cbd052254c92d41dc75ac92",
+      "sha256": "2bd2da88f06c44240a3d12014521ed639955f3afa48bf346dd8c8dd2910e7888",
+      "bytes": 848
+    },
+    {
+      "asset": "SetIcons/akr",
+      "source": "https://svgs.scryfall.io/sets/akr.svg?1796014800",
+      "source_sha256": "78488368f0aa1eae67230fee7e35a4e6b2f6e79ba521cf20d721e0a454ebfb4b",
+      "sha256": "3c070eda0ed72dfd3e4c16898210ed9b6edf51fce0a8379265764b374a6310d7",
+      "bytes": 875
+    },
+    {
+      "asset": "SetIcons/ala",
+      "source": "https://svgs.scryfall.io/sets/ala.svg?1796014800",
+      "source_sha256": "9f4fb82e178941c1fd885e62c8ac558fed4b071f75eb73d6312eef9807468b9c",
+      "sha256": "09c2fcbc62f0dc03be6cbf3870c3cf95e4e51b23fcb06bd9756efc45cdea4ced",
+      "bytes": 541
+    },
+    {
+      "asset": "SetIcons/all",
+      "source": "https://svgs.scryfall.io/sets/all.svg?1796014800",
+      "source_sha256": "4149b8cc1e83a6ffbe2e74de4bcff244669212685c435358d71b5b2f61cb0cac",
+      "sha256": "84939343b9abb2784672b1c940fa82b456fe4cdc0e8c771a1742f48122df0ccc",
+      "bytes": 1589
+    },
+    {
+      "asset": "SetIcons/apc",
+      "source": "https://svgs.scryfall.io/sets/apc.svg?1796014800",
+      "source_sha256": "8a6d7e7c57cba9326af30a584365334ea3e308f5aaa94803e5e5e984b6268142",
+      "sha256": "1891f7dff74ca46ddbce5446fff5498accdd12d59b93ac0132f4856d86857def",
+      "bytes": 912
+    },
+    {
+      "asset": "SetIcons/arb",
+      "source": "https://svgs.scryfall.io/sets/arb.svg?1796014800",
+      "source_sha256": "36cb8d96fd0d39da63ea9070e243bc3807184fa3aa37a77a8b11b14e234193f2",
+      "sha256": "c32d01f5e17f4ed4de45b82cac0a783d2a1937d3a857c6bb93904577667c2a21",
+      "bytes": 611
+    },
+    {
+      "asset": "SetIcons/arc",
+      "source": "https://svgs.scryfall.io/sets/arc.svg?1796014800",
+      "source_sha256": "e77bf2f8c3904a2558b40dbc94c4696c2137524ba476542d7ff490f2d0fae920",
+      "sha256": "54b8e4e03e191fdd25f0186d01d26a23dad7ce747c08b8382e222848e1f92915",
+      "bytes": 604
+    },
+    {
+      "asset": "SetIcons/archie",
+      "source": "https://svgs.scryfall.io/sets/archie.svg?1796014800",
+      "source_sha256": "7e96a5f2a68a8c4df4ee555887c28b9e4ed59d4d96966635bb842b0cc59cda44",
+      "sha256": "4eb0e1a5f8010553638d8f4a447d63557c26da01fce5cdacf260331935b8a86c",
+      "bytes": 2759
+    },
+    {
+      "asset": "SetIcons/arn",
+      "source": "https://svgs.scryfall.io/sets/arn.svg?1796014800",
+      "source_sha256": "1ef241eb5a32999c8955c3e8e872ff4a7fc6a70007f7a326ac635cd367d29abe",
+      "sha256": "1e92f594b653e0a547090a70c360fcce889c38a73517cbdad30901aa0970b8b3",
+      "bytes": 3340
+    },
+    {
+      "asset": "SetIcons/ath",
+      "source": "https://svgs.scryfall.io/sets/ath.svg?1796014800",
+      "source_sha256": "4d8e6e9906e84609fc4d929d81e7999d4ae3efc94efdf459254b96225e48f1d7",
+      "sha256": "36cabc5c74f25f3a758ad1ed8945854ebe192035f954b10c05c639124321b693",
+      "bytes": 651
+    },
+    {
+      "asset": "SetIcons/atq",
+      "source": "https://svgs.scryfall.io/sets/atq.svg?1796014800",
+      "source_sha256": "cbe198ef111929fb626a3d005547319017c2e34e66e93e4128fd4c294e587c80",
+      "sha256": "b2aefdbc008738e1a8d6f670ff99b45197285eb028b405b7d2a4d2dc00ca1e76",
+      "bytes": 840
+    },
+    {
+      "asset": "SetIcons/avr",
+      "source": "https://svgs.scryfall.io/sets/avr.svg?1796014800",
+      "source_sha256": "1cab3008563cc27ee2f44925492c88ac3fd0abcc0896c1896abc4e4b8b524b07",
+      "sha256": "13046136a02836e90b0a063f543534b6b40b647dbf72c76e02cdba489b9ac123",
+      "bytes": 669
+    },
+    {
+      "asset": "SetIcons/bbd",
+      "source": "https://svgs.scryfall.io/sets/bbd.svg?1796014800",
+      "source_sha256": "dd52e7c810f89cbc5d1a2dadf9d8cca37cf61edb89aacf70160e290ad088f3aa",
+      "sha256": "5c26dafc5a9e7c8b1e6c50878acf20f7e41c77a14581a1cbd09da46e887a828f",
+      "bytes": 810
+    },
+    {
+      "asset": "SetIcons/bfz",
+      "source": "https://svgs.scryfall.io/sets/bfz.svg?1796014800",
+      "source_sha256": "7f0286725638b058ff6f2acd11f006009657e9f49a5f73a623811be2762507ee",
+      "sha256": "c7e778a82b3ef5234263227acf8ddae026d9934b15576a7413d0e6fe50efab41",
+      "bytes": 818
+    },
+    {
+      "asset": "SetIcons/big",
+      "source": "https://svgs.scryfall.io/sets/big.svg?1796014800",
+      "source_sha256": "b769c278082a061316d42a1281c1d6553beaa128c319aa2ffa1347714d931e59",
+      "sha256": "5297e1d67d0241a4d87e99508fd925b24642999c24d492ff95cb9cf10439478c",
+      "bytes": 3220
+    },
+    {
+      "asset": "SetIcons/blb",
+      "source": "https://svgs.scryfall.io/sets/blb.svg?1796014800",
+      "source_sha256": "14ed5a6f3d7ad421a4eee0b3d929c27df6da1c4647162b96856c42a0512de0de",
+      "sha256": "2d66d697c8345d7acc5addf8069ec9c5166e56c35aa3bdfaa87aeb5bae6f180e",
+      "bytes": 4339
+    },
+    {
+      "asset": "SetIcons/blc",
+      "source": "https://svgs.scryfall.io/sets/blc.svg?1796014800",
+      "source_sha256": "8997cc5c4622d47c14d24498f439aaea729eabbb41f13f9b7f446b1fbd242f78",
+      "sha256": "b3404e6a3067b5ac6a89dfb002b02ad7b8358dc577c594b6a4d95615b60bbe7c",
+      "bytes": 15297
+    },
+    {
+      "asset": "SetIcons/bng",
+      "source": "https://svgs.scryfall.io/sets/bng.svg?1796014800",
+      "source_sha256": "4f880b28a738c857d18426eaafb1afd556ff19be2a45df8ffc5bfbb76f9dcb05",
+      "sha256": "95a948ca572878c0b2dc6ac420cba15041a3e1d06793e8b930645fb753a1737d",
+      "bytes": 759
+    },
+    {
+      "asset": "SetIcons/bok",
+      "source": "https://svgs.scryfall.io/sets/bok.svg?1796014800",
+      "source_sha256": "c063792c9a5f65f6a982f746e145710e1ed9537db256802e8f757d6e3c4864e0",
+      "sha256": "2f09537e913da56ce92a048f3560c8e216c12ed897885d9ee8738773c2185e99",
+      "bytes": 844
+    },
+    {
+      "asset": "SetIcons/bot",
+      "source": "https://svgs.scryfall.io/sets/bot.svg?1796014800",
+      "source_sha256": "872142942516984e89f72fc4faebf2ca7e0838808b8e55ac1ea66bfa65762c68",
+      "sha256": "269a8ace00a327036e41de9f38becd694100b956f795a608ee09036ceefa9935",
+      "bytes": 2635
+    },
+    {
+      "asset": "SetIcons/brb",
+      "source": "https://svgs.scryfall.io/sets/brb.svg?1796014800",
+      "source_sha256": "912b13fb955d4aa991b04f6c366e0cc48520cff8d7da46da6dd7b996d7f03d3e",
+      "sha256": "636b1215af3b4eb561f0cc075ebd270579575dd71bf8dea7ec3f39caf1001018",
+      "bytes": 971
+    },
+    {
+      "asset": "SetIcons/brc",
+      "source": "https://svgs.scryfall.io/sets/brc.svg?1796014800",
+      "source_sha256": "88427340e9c297bb73fa35c946b1f612664fb9a10145cd4a850f23fce853b7a9",
+      "sha256": "4f1d3f64025f09a842e77c7d3c5cb99bc712d1d61394dce7cc32e3bca4fbdfd3",
+      "bytes": 1407
+    },
+    {
+      "asset": "SetIcons/bro",
+      "source": "https://svgs.scryfall.io/sets/bro.svg?1796014800",
+      "source_sha256": "5b831b0a951f8643b314232d720cb7b4c46cb8b3dca65f9562f3cde69da69e33",
+      "sha256": "5f7b7ed718c6b78e630cf156bbdf4245de2fd81052ce0ed45d698fcb660aa6fb",
+      "bytes": 1790
+    },
+    {
+      "asset": "SetIcons/brr",
+      "source": "https://svgs.scryfall.io/sets/brr.svg?1796014800",
+      "source_sha256": "9bdfe51ab61ace89cf425d04f70fb66bf50a2f880acdcea6ee3e8b6de257cdb8",
+      "sha256": "181b3fb37b7698f34af94243239747fcaa2b34ac84369e7bca8fa092d36e1f7d",
+      "bytes": 1546
+    },
+    {
+      "asset": "SetIcons/btd",
+      "source": "https://svgs.scryfall.io/sets/btd.svg?1796014800",
+      "source_sha256": "ddaa6bbb6ac095a431a9d4f00deb148ff2d271161da3c6f413738be11589ee1d",
+      "sha256": "b0b3299ca3bd4a7cdb6c2553c0b460c5a9e933d3ccd03ac484b133293b3d5b3d",
+      "bytes": 565
+    },
+    {
+      "asset": "SetIcons/c13",
+      "source": "https://svgs.scryfall.io/sets/c13.svg?1796014800",
+      "source_sha256": "399afb353c9842dbea392cde0ff4051c9d2158d09328c126d23435e7bd37e723",
+      "sha256": "d586b4e78d3b19f295cb765a4b5cde9352be158c0489aead47ee582e6cdff160",
+      "bytes": 742
+    },
+    {
+      "asset": "SetIcons/c14",
+      "source": "https://svgs.scryfall.io/sets/c14.svg?1796014800",
+      "source_sha256": "bb83f705f8373eedc77a81186f293a862ea7702d40ee920ee2cac9e69fed053f",
+      "sha256": "24ac1c1145d5de48e38b2aa09c6316f703b270845663a1203f634fd761e4d977",
+      "bytes": 485
+    },
+    {
+      "asset": "SetIcons/c15",
+      "source": "https://svgs.scryfall.io/sets/c15.svg?1796014800",
+      "source_sha256": "5f12b6f79259bd2b683ff65fbac2b22e6323302fddff55d9adfdf99dfa18a3b3",
+      "sha256": "efcc1a433b636085b8b7c5258588483ae09e64bd6d45da24dfa7713eda6af2fb",
+      "bytes": 1011
+    },
+    {
+      "asset": "SetIcons/c16",
+      "source": "https://svgs.scryfall.io/sets/c16.svg?1796014800",
+      "source_sha256": "9212375e634c3e3a113a63be9d09d0dbf6e2e6519479040e0cf6606f1a4bdf07",
+      "sha256": "cab5479092307db489d0d224684796ac295f9c386f3df7ce75aee971c3d2bc21",
+      "bytes": 1348
+    },
+    {
+      "asset": "SetIcons/c17",
+      "source": "https://svgs.scryfall.io/sets/c17.svg?1796014800",
+      "source_sha256": "2f038d407c27ef0937bca6a5ae85b0d127189bdc7eb33cf579d6896f34d269b1",
+      "sha256": "69ca2b3d012b05937b07feda79fa3caae8c657b7650498e5c542b2260e0bdca2",
+      "bytes": 1100
+    },
+    {
+      "asset": "SetIcons/c18",
+      "source": "https://svgs.scryfall.io/sets/c18.svg?1796014800",
+      "source_sha256": "567fc427fb9e4838e96647162e1d3712526493dbad0aad730272e106d408ba30",
+      "sha256": "831cf920a8876c1b8e611672d628e91142c29d01758d60f14035fa44584cb5e0",
+      "bytes": 419
+    },
+    {
+      "asset": "SetIcons/c19",
+      "source": "https://svgs.scryfall.io/sets/c19.svg?1796014800",
+      "source_sha256": "97fabb48e143fb975220273704eb9226e378c016f86e06f884a74492d4496f0a",
+      "sha256": "585857ad171c271d9dda31e91d88b4015ade24e07e3591e63217b4eba95744ac",
+      "bytes": 567
+    },
+    {
+      "asset": "SetIcons/c20",
+      "source": "https://svgs.scryfall.io/sets/c20.svg?1796014800",
+      "source_sha256": "fa70b48945d4de856adbefa775b029f7ce670047a362273d66f2429dee109122",
+      "sha256": "b9121d0b9da54524feac4488d0231ba5a5895cfcd1daaa3d81c6660ef666c1ef",
+      "bytes": 2519
+    },
+    {
+      "asset": "SetIcons/c21",
+      "source": "https://svgs.scryfall.io/sets/c21.svg?1796014800",
+      "source_sha256": "4c611576a99191b13d9567c3e11ddb12898d9aa197b829ffa7c2f108063044f1",
+      "sha256": "c1d92ca27991b519592ec8a265a112f65efa2eea8053e27e04ce248ba0ddef20",
+      "bytes": 1551
+    },
+    {
+      "asset": "SetIcons/cc1",
+      "source": "https://svgs.scryfall.io/sets/cc1.svg?1796014800",
+      "source_sha256": "0f8172941a317d2d44128ab19f82d4b54d81387a0996646d545048c7fdb92f33",
+      "sha256": "d2c44d959f2db51b6b50dc2afadfa0c0e05d3fa0bbdf5dafa1e74fbf04ac02aa",
+      "bytes": 2921
+    },
+    {
+      "asset": "SetIcons/cc2",
+      "source": "https://svgs.scryfall.io/sets/cc2.svg?1796014800",
+      "source_sha256": "7707f566e7fc1295971b40079e01546b81af69eadc12531dae0b96df9221156d",
+      "sha256": "c619bc81380b9116c55bdc3c952c0d06fb798f300c2c647dc9ffeb4c41469532",
+      "bytes": 2396
+    },
+    {
+      "asset": "SetIcons/ced",
+      "source": "https://svgs.scryfall.io/sets/ced.svg?1796014800",
+      "source_sha256": "58cd5166eaa48cd202299b7e0467a366fde73f0f6f50194953ccdc8c8f6c1899",
+      "sha256": "b417e616425ef8896ad2e5e6e72d1d2c491ce7569eb39e6e153bd17e2f2b44b0",
+      "bytes": 4306
+    },
+    {
+      "asset": "SetIcons/cei",
+      "source": "https://svgs.scryfall.io/sets/cei.svg?1796014800",
+      "source_sha256": "0bea0ee2bbf469aff5731b05d0f31d6159dd8852126a47328092466003b5049b",
+      "sha256": "37616314636c958d48f0363ac316432d14af640fff443ddf0decf0242489f7ee",
+      "bytes": 4524
+    },
+    {
+      "asset": "SetIcons/chk",
+      "source": "https://svgs.scryfall.io/sets/chk.svg?1796014800",
+      "source_sha256": "2ad889b10028e98ec842fadb421434d1f73c28f86fc6be89876816803eb70223",
+      "sha256": "349c1bb0ca3f3bb7098b2fd4779fb535933f7e5b06337d7f35237ed812a8b6fc",
+      "bytes": 821
+    },
+    {
+      "asset": "SetIcons/chr",
+      "source": "https://svgs.scryfall.io/sets/chr.svg?1796014800",
+      "source_sha256": "32331093df85ffd0031b4eac7eac2c6310254f089d82d1076e04c328720842cf",
+      "sha256": "825e90441d08cbbb564b232a2e14a0d915dbbfb4481c8940f834cdd0b354d0b1",
+      "bytes": 1264
+    },
+    {
+      "asset": "SetIcons/clb",
+      "source": "https://svgs.scryfall.io/sets/clb.svg?1796014800",
+      "source_sha256": "c78c368241f646658e315f87c1d04ca1e216c95cc16c15f9382b53260e621744",
+      "sha256": "9edecd5ad040a311ce0f2c6ec5b468ee20627e2eebfe91b190e4f1eb5834d6be",
+      "bytes": 1399
+    },
+    {
+      "asset": "SetIcons/clu",
+      "source": "https://svgs.scryfall.io/sets/clu.svg?1796014800",
+      "source_sha256": "184c4c7f537cbd1122cca0fb916378d7920fb5441dc98469e83d6e6c6e4b43ff",
+      "sha256": "aa5c5adb858de7299d9251d30758bcf2cbe438a152126e60c946670dd27405e0",
+      "bytes": 716
+    },
+    {
+      "asset": "SetIcons/cm1",
+      "source": "https://svgs.scryfall.io/sets/cm1.svg?1796014800",
+      "source_sha256": "e54dd62720e5a3f50f5946e4bc2921d2b9a26996c5a9e8f66c75e7a6e789cb77",
+      "sha256": "e987746925fa9721132c2ac6e60f27d4db95e4a98f4e59ce0635d6a8e7058792",
+      "bytes": 348
+    },
+    {
+      "asset": "SetIcons/cm2",
+      "source": "https://svgs.scryfall.io/sets/cm2.svg?1796014800",
+      "source_sha256": "8b113810b9635ff5673b85b6950e0c90ac0c9ce8e2147d22fc86ee8b5cd3666b",
+      "sha256": "4d30e07a2cd87b824b41a4f3d1b04b8396658b1c790cf1980014d9cbb4b75134",
+      "bytes": 1478
+    },
+    {
+      "asset": "SetIcons/cma",
+      "source": "https://svgs.scryfall.io/sets/cma.svg?1796014800",
+      "source_sha256": "e22e0d16294eb029b0eb86bd5efbd51220491e70dfe2f47050abf99db21279d1",
+      "sha256": "15eab328d44965dc87700712ff60dec12c908dd42e566921def8d424e4e1ecd9",
+      "bytes": 2397
+    },
+    {
+      "asset": "SetIcons/cmd",
+      "source": "https://svgs.scryfall.io/sets/cmd.svg?1796014800",
+      "source_sha256": "b40d6a1c7c7682974fd98ce624f4e542f821a1bf6ae3011478fc6c5d3519dafc",
+      "sha256": "c090e011b1e95dc67f4b60c5e38952aa89bfd6deb2281fa7ecef27ded8f9b70a",
+      "bytes": 389
+    },
+    {
+      "asset": "SetIcons/cmm",
+      "source": "https://svgs.scryfall.io/sets/cmm.svg?1796014800",
+      "source_sha256": "8ea13784536242bdf397da950db17f8db8eb45e355b168d148b759f4c53adb5d",
+      "sha256": "5da9caaa8b4f5402a0d5813972bf69e0d5e990496a47bcf90afe3a635e70fdd8",
+      "bytes": 588
+    },
+    {
+      "asset": "SetIcons/cmr",
+      "source": "https://svgs.scryfall.io/sets/cmr.svg?1796014800",
+      "source_sha256": "41208c732eb3c6dfb211664775d1ea0064709e3d207aab53bf7302c874efea17",
+      "sha256": "3effb13eba310c389cd646b4ba8678892d40bdd3112135cd63cbe6b263914430",
+      "bytes": 1833
+    },
+    {
+      "asset": "SetIcons/cn2",
+      "source": "https://svgs.scryfall.io/sets/cn2.svg?1796014800",
+      "source_sha256": "9b3ce082dfe198dbdcebe905a539e0793e99c97c05b521fc333dbfb7fa1157f7",
+      "sha256": "6da1f0a8566b1ca48b2ed973190a55dcfc0b87f07dbf2ca84cd5a646b06cc085",
+      "bytes": 2367
+    },
+    {
+      "asset": "SetIcons/cns",
+      "source": "https://svgs.scryfall.io/sets/cns.svg?1796014800",
+      "source_sha256": "0cf9387ae5c6fa3e0ddad27cb99cc2659bfc016cea276f30d7e90484423a9169",
+      "sha256": "175bfdb28104692b04395af15cfd05e9f4cb8425931350faf8c4e1ec168ba8a1",
+      "bytes": 922
+    },
+    {
+      "asset": "SetIcons/con",
+      "source": "https://svgs.scryfall.io/sets/con.svg?1796014800",
+      "source_sha256": "0f2619f54b6765b3b351382c015bb013f11863d3d63c9ecd558c6e502eb0415d",
+      "sha256": "cc16439ee89dd1ea3d104015b1c8ec4d3cc0257c288f813b9b7cdbcd113da6df",
+      "bytes": 1316
+    },
+    {
+      "asset": "SetIcons/csp",
+      "source": "https://svgs.scryfall.io/sets/csp.svg?1796014800",
+      "source_sha256": "73467ecf5f1fe85b669c28e6e37483fb16e0d998f3068d935011d55cb4788f64",
+      "sha256": "61dbb84b5601c31facb6dbe4135e9a38ebee79409c281643007b8acdc304a2d1",
+      "bytes": 456
+    },
+    {
+      "asset": "SetIcons/dci",
+      "source": "https://svgs.scryfall.io/sets/dci.svg?1796014800",
+      "source_sha256": "8e4f346abc4d3fe07234879ef9bf148eebb88dccaca80285c98bc5a55e4795b0",
+      "sha256": "4b4e8bea69fd25cf3e35660ce05b05ddd480ca391be11bbd06d137e8c378c4c5",
+      "bytes": 3497
+    },
+    {
+      "asset": "SetIcons/dd1",
+      "source": "https://svgs.scryfall.io/sets/dd1.svg?1796014800",
+      "source_sha256": "e2bfe04ea9525fcd615ca88fba3ffbaa00388c66ac743eb8a4ed316f0d48e1ff",
+      "sha256": "f2782fb29723ef77c850af885c8df5cc46b7681ca104cae8074d203c96f00b74",
+      "bytes": 1541
+    },
+    {
+      "asset": "SetIcons/dd2",
+      "source": "https://svgs.scryfall.io/sets/dd2.svg?1796014800",
+      "source_sha256": "95258f365b52b11aca7890f375fba5b968611fad5261cf3ddecd78743c5d14a4",
+      "sha256": "6f3178f3762fde0b69efdea53cdf19d369948b0242e785f4f47379f4fbf6d2d0",
+      "bytes": 554
+    },
+    {
+      "asset": "SetIcons/ddc",
+      "source": "https://svgs.scryfall.io/sets/ddc.svg?1796014800",
+      "source_sha256": "aa3c6dcd44278f4db8762d8464632ebab71d6211675e2b65dd5d6a6c7410af80",
+      "sha256": "b3d8787b5b51582e6205ce252ad0fd8ee4c46aa2537552360e550c101f9063f6",
+      "bytes": 946
+    },
+    {
+      "asset": "SetIcons/ddd",
+      "source": "https://svgs.scryfall.io/sets/ddd.svg?1796014800",
+      "source_sha256": "1deacc097436a3e9df17e518d9480f26b751595d600349357c0800f48975e7a1",
+      "sha256": "dd758c3289b6ad0be680370af43837dd48f19c20c910e1b55b5aed3869b9dfba",
+      "bytes": 1366
+    },
+    {
+      "asset": "SetIcons/dde",
+      "source": "https://svgs.scryfall.io/sets/dde.svg?1796014800",
+      "source_sha256": "9ef62407ee9c18e7a497e9e3375bd38684cc2bf194a74548f5688ed9837a4e90",
+      "sha256": "0b5066ccb0af9f206b1dc0edf12980d23441874314507d59a6ef5261e37bad8e",
+      "bytes": 2699
+    },
+    {
+      "asset": "SetIcons/ddf",
+      "source": "https://svgs.scryfall.io/sets/ddf.svg?1796014800",
+      "source_sha256": "e426edf2bfefc29b30ccea531ad988ee960a06add0cdf8f4a7b0cb2ddb00eca5",
+      "sha256": "8e58144293b5adda8c862ba470bcc7d46b82528990d8122e97100cde2132ca00",
+      "bytes": 375
+    },
+    {
+      "asset": "SetIcons/ddg",
+      "source": "https://svgs.scryfall.io/sets/ddg.svg?1796014800",
+      "source_sha256": "5a5cba6157a215db1f033696f98223fe5caade2cd2a40aad5504cab84126a289",
+      "sha256": "b887d8b0826ff5e055e689dc27cd2ec65f2844dd43c1c5b6ee16e071fdeb4844",
+      "bytes": 884
+    },
+    {
+      "asset": "SetIcons/ddh",
+      "source": "https://svgs.scryfall.io/sets/ddh.svg?1796014800",
+      "source_sha256": "0da820e296915a7247dacc6dcde07186089d46b0ad347878bff64b9c473386e1",
+      "sha256": "c36cbaa9bf3d564f1b8449ea7a36a280b55b4a2f93960853b9c463ff4d6c9bef",
+      "bytes": 2387
+    },
+    {
+      "asset": "SetIcons/ddi",
+      "source": "https://svgs.scryfall.io/sets/ddi.svg?1796014800",
+      "source_sha256": "499db1ea87a6b904ed78cfca622df84d8e2638b3848a4df69c3d5f193c7e6d51",
+      "sha256": "1c540ca6992c7a0eb3b411c25280db3d2d5b47415d10d32396cc58ff66351861",
+      "bytes": 453
+    },
+    {
+      "asset": "SetIcons/ddj",
+      "source": "https://svgs.scryfall.io/sets/ddj.svg?1796014800",
+      "source_sha256": "5f75184627560bcd099854ae13adb87583585a75e6328d0a60d581e137cc8627",
+      "sha256": "bf936af619088a194ade542708f2acac5a24fa26f30fe933bd3bfe34c2d47f12",
+      "bytes": 1866
+    },
+    {
+      "asset": "SetIcons/ddk",
+      "source": "https://svgs.scryfall.io/sets/ddk.svg?1796014800",
+      "source_sha256": "c7a3b991a2da8f79ad741248ea1a990856027a3283e0ea13274e952a54517d0b",
+      "sha256": "25a89fc6531df0a07b67a11044b01d058bbb4073851716dd0d4cf036e9792d98",
+      "bytes": 3374
+    },
+    {
+      "asset": "SetIcons/ddl",
+      "source": "https://svgs.scryfall.io/sets/ddl.svg?1796014800",
+      "source_sha256": "b0f886d44849a84411f093a47dc62a1e6a7642b77ebbbac5d6c17313279bc1a0",
+      "sha256": "580d9380fe91c615060b8d10d4f910fb420f49b224236161712dffc54d97b3c2",
+      "bytes": 841
+    },
+    {
+      "asset": "SetIcons/ddm",
+      "source": "https://svgs.scryfall.io/sets/ddm.svg?1796014800",
+      "source_sha256": "80955d8136b78618aa4c6c0bd85125a12598609e3e9412c94cc60a5b16c45c9c",
+      "sha256": "ffc3402be3d85ee204877edaf5197c2aa81fcdccac1bada0b2cd628d7b601d51",
+      "bytes": 1046
+    },
+    {
+      "asset": "SetIcons/ddn",
+      "source": "https://svgs.scryfall.io/sets/ddn.svg?1796014800",
+      "source_sha256": "9f76662bcf135ba383140272cb4e82e88d1c0e9665099358d7deb2d1fc67f0ea",
+      "sha256": "61a2e182403f0dd25e05c740f325206d436493116bb0edeabda13ae5cd7cdb38",
+      "bytes": 1596
+    },
+    {
+      "asset": "SetIcons/ddo",
+      "source": "https://svgs.scryfall.io/sets/ddo.svg?1796014800",
+      "source_sha256": "56199ee85dd0872cd594a673f18dcf0efefee7d41ca12d8d26facdaf08d3f2a0",
+      "sha256": "59c732687c16c5f5b8b7a21af58acac3e5d7a85658f68891eb85d169c5deadc1",
+      "bytes": 2381
+    },
+    {
+      "asset": "SetIcons/ddp",
+      "source": "https://svgs.scryfall.io/sets/ddp.svg?1796014800",
+      "source_sha256": "0063ef66cabcdeb902904032f0f3122b52e40fe9f7680a5034c6371cabc37373",
+      "sha256": "0f4de9e9f51f3a2570727e3ab6174c25c898280e10823a75b403c4a2037b536c",
+      "bytes": 1407
+    },
+    {
+      "asset": "SetIcons/ddq",
+      "source": "https://svgs.scryfall.io/sets/ddq.svg?1796014800",
+      "source_sha256": "f27dc51b1b91375d8e37907dddfa0f73cbd24987a9dc1898977d95010bd1ef3c",
+      "sha256": "a36b5b0fb4aafd65fbdc9362172b7c0418e0afc07ad875243ae5dd5033192c78",
+      "bytes": 1617
+    },
+    {
+      "asset": "SetIcons/ddr",
+      "source": "https://svgs.scryfall.io/sets/ddr.svg?1796014800",
+      "source_sha256": "d38ab44f05ec08794935ffbc6abc69e23c9fc03755c81d0e53cdbe0fdadcc86b",
+      "sha256": "85c6a7d7163cf844bd41ff0fdefd8b82b45b92e6a44cbf63b4a2caff7e2f498d",
+      "bytes": 2894
+    },
+    {
+      "asset": "SetIcons/dds",
+      "source": "https://svgs.scryfall.io/sets/dds.svg?1796014800",
+      "source_sha256": "a799d6a34795d3e11f00fffa83157b9c89770c78c7b6cab25e1f341b3294c224",
+      "sha256": "de7b806129a300992c8cf8099f284df731ce17242637e554cfd710a3a6d723a4",
+      "bytes": 1573
+    },
+    {
+      "asset": "SetIcons/ddt",
+      "source": "https://svgs.scryfall.io/sets/ddt.svg?1796014800",
+      "source_sha256": "147b91f3fea0aefe0632dd7199d911f09ed12a199917ceaf6cb771bce91c863b",
+      "sha256": "d53052979fc4c49bd83518c87059d667bc8148a8379735ce66f62ce08d7d8a5a",
+      "bytes": 1425
+    },
+    {
+      "asset": "SetIcons/ddu",
+      "source": "https://svgs.scryfall.io/sets/ddu.svg?1796014800",
+      "source_sha256": "9759b1b979958ed3fa069a1cfa485396656720b0398f9703c15c3800644dc637",
+      "sha256": "e1f7ac7d7a31621927e49ff3f3faca718c3dcb9f365d150ae58efb25ab5b391f",
+      "bytes": 4354
+    },
+    {
+      "asset": "SetIcons/default",
+      "source": "https://svgs.scryfall.io/sets/default.svg?1796014800",
+      "source_sha256": "24920861cdb1de620e7f0c0f32da2040e27a02c2b676440cbad8c3c26262da4d",
+      "sha256": "67c53bc2103fea29a564fba7ae488d3d600582985d1f9c6532715521ee411efd",
+      "bytes": 5209
+    },
+    {
+      "asset": "SetIcons/dft",
+      "source": "https://svgs.scryfall.io/sets/dft.svg?1796014800",
+      "source_sha256": "4f53433e0cd63bbb5df713dd5314d0fff0c6737c21807a006aad001d7cff8e9d",
+      "sha256": "43501b374c7a3a200627483cde778cab98ea7f3755213dbffc0cefdf78cdb7bd",
+      "bytes": 1365
+    },
+    {
+      "asset": "SetIcons/dgm",
+      "source": "https://svgs.scryfall.io/sets/dgm.svg?1796014800",
+      "source_sha256": "995e5aa2ccf993cc037b64ca06426a46734325b990a35d38b67818cedaa9dab9",
+      "sha256": "b0a7d77bf83a91a5960ee603f86621145f5d1cc0747b5828fa3633aed91a8af1",
+      "bytes": 743
+    },
+    {
+      "asset": "SetIcons/dis",
+      "source": "https://svgs.scryfall.io/sets/dis.svg?1796014800",
+      "source_sha256": "35597171d1073e04668e91b06d18d5e64c420ee7b07680aab5252548d08c50ab",
+      "sha256": "db97f6181c678f765a60979f7e14a8af945586a90becfb28a1bcf6c1bae7103e",
+      "bytes": 1273
+    },
+    {
+      "asset": "SetIcons/dka",
+      "source": "https://svgs.scryfall.io/sets/dka.svg?1796014800",
+      "source_sha256": "71c50a8de0beb11730225528f7456516184345916d1b253cc03105bbb43fb9e7",
+      "sha256": "bb5e8bf13f1ae04990fb4f1e8ff2983db7bf7e867165189f776a221d35da7948",
+      "bytes": 625
+    },
+    {
+      "asset": "SetIcons/dkm",
+      "source": "https://svgs.scryfall.io/sets/dkm.svg?1796014800",
+      "source_sha256": "665bb9e043d465b43a4a96480e7aab77578bf81e82e0973a5beb38c2f2a051a4",
+      "sha256": "b1fe2ace41cc76e63bc47b64472bc01c1d96f4d801563cbf9ab5c3e1b0a5ed43",
+      "bytes": 1115
+    },
+    {
+      "asset": "SetIcons/dmc",
+      "source": "https://svgs.scryfall.io/sets/dmc.svg?1796014800",
+      "source_sha256": "ffafe43be47ab358d3fbf45ad197c7602081d1817ac2fb81f04f421914a3e31a",
+      "sha256": "455dc6472cae603f56dd9e55bf27dfeec47b41509a0ab895e1b46c678c4d355d",
+      "bytes": 1932
+    },
+    {
+      "asset": "SetIcons/dmr",
+      "source": "https://svgs.scryfall.io/sets/dmr.svg?1796014800",
+      "source_sha256": "cd8b3596440c469b32025be35c5624f9ffa085bbe5f4efd14d6cd1c59747ba3a",
+      "sha256": "8e8e2f86eda864932aed89f3b717d308f6a71472b05bdfa42d28b3d982fe8a5d",
+      "bytes": 1132
+    },
+    {
+      "asset": "SetIcons/dmu",
+      "source": "https://svgs.scryfall.io/sets/dmu.svg?1796014800",
+      "source_sha256": "c4504b46af30fa388208ba2a6bb5045f79b2d9516746259aea6b0d3444ae8bba",
+      "sha256": "f8799e80067bd8b9aa9f6aa0f0c20b83284e948fdb782c9c404703ea95a8dd59",
+      "bytes": 1783
+    },
+    {
+      "asset": "SetIcons/dom",
+      "source": "https://svgs.scryfall.io/sets/dom.svg?1796014800",
+      "source_sha256": "56aaeb2e40fbe8f55d546fd474151559b4ac0e7efbe0e6a9cb5c5ca79397d119",
+      "sha256": "1e4624b1de6d8d2e917d17ccd3c43ac29511b2eec1f5eed79067a1f2e6660ab6",
+      "bytes": 2464
+    },
+    {
+      "asset": "SetIcons/dpa",
+      "source": "https://svgs.scryfall.io/sets/dpa.svg?1796014800",
+      "source_sha256": "bf529fd79764b0312ce66a24c58d41f62c2606a67b4b883ab2502deeaf72dff0",
+      "sha256": "87c50a5231ccdbc7c5bd1cf693f89b83cc45d23c86ed7b2801749296df0f8fc7",
+      "bytes": 4226
+    },
+    {
+      "asset": "SetIcons/drb",
+      "source": "https://svgs.scryfall.io/sets/drb.svg?1796014800",
+      "source_sha256": "faa192e654a5b9f4726f766edfb492599895b1749ae8c4c626282fe8cd78a2d8",
+      "sha256": "71997cf88bce07a09c23d38a71b5caa2f854d6b74b066d957c995d8d13f7519b",
+      "bytes": 1042
+    },
+    {
+      "asset": "SetIcons/drc",
+      "source": "https://svgs.scryfall.io/sets/drc.svg?1796014800",
+      "source_sha256": "00f337d5f09521592bab142e82df04ee2324185c1164f3f5b3a7345e684eaf9b",
+      "sha256": "358f6e96fa946b56c29739a43ac815e2305ca714569a1a459d9ea7efd566b858",
+      "bytes": 3477
+    },
+    {
+      "asset": "SetIcons/drk",
+      "source": "https://svgs.scryfall.io/sets/drk.svg?1796014800",
+      "source_sha256": "2a47079fd64ff68d362444e28e0addb686001f87897e2a341ead48df735305a0",
+      "sha256": "0d0042733e7c83b77319ae131964ae0ff4c582b2b7d102a5bdd213ca15adbc2d",
+      "bytes": 426
+    },
+    {
+      "asset": "SetIcons/dsc",
+      "source": "https://svgs.scryfall.io/sets/dsc.svg?1796014800",
+      "source_sha256": "9ee264c4e09e036bbd0f919fdd7987f2914abd26ef4f6a48927d87eabc7ac537",
+      "sha256": "c79a76ad7cc581cd1b52f5e3da4c11f7790285ac73fb7429e6f07742554cd7c5",
+      "bytes": 5906
+    },
+    {
+      "asset": "SetIcons/dsk",
+      "source": "https://svgs.scryfall.io/sets/dsk.svg?1796014800",
+      "source_sha256": "50a579efb10c675d4ed22c7801c8ed4cbf45ecb8091400cbedcbc70ac6492a2e",
+      "sha256": "05784323ce7c2afe9a961b56e6224f5044ce66c759261a6e2ed1acfcc55ffd86",
+      "bytes": 3407
+    },
+    {
+      "asset": "SetIcons/dst",
+      "source": "https://svgs.scryfall.io/sets/dst.svg?1796014800",
+      "source_sha256": "a8f7dc65201e2b203c2c8382f5c8e2ae7b03c877cd9d377565c17daf6b7f768a",
+      "sha256": "bed28c1045a3d124639d255e693a2bb3d77ddd988d63e193dbb4e7d4fbda955c",
+      "bytes": 1210
+    },
+    {
+      "asset": "SetIcons/dtk",
+      "source": "https://svgs.scryfall.io/sets/dtk.svg?1796014800",
+      "source_sha256": "4725af3186011033780804d720f4d73bd8d4c50f6a2ef2edb554f6c01cfb32cb",
+      "sha256": "beaf1eb6b6d2daab2a661cc54a2fdd14bb08de5754555c547cae2a6f19e50628",
+      "bytes": 2266
+    },
+    {
+      "asset": "SetIcons/e01",
+      "source": "https://svgs.scryfall.io/sets/e01.svg?1796014800",
+      "source_sha256": "151163dcaf0ddbc29a7e490ae734f99bd6fd7d2456dfc0cc46c260ea7a513a86",
+      "sha256": "5a6833cdd6f13bf3a7df5cca57af04021302e882d9f453ee2e9e36f60f6f50de",
+      "bytes": 1414
+    },
+    {
+      "asset": "SetIcons/e02",
+      "source": "https://svgs.scryfall.io/sets/e02.svg?1796014800",
+      "source_sha256": "2902a9dc23496c8f502881411d3863483b54051dc6f17b0efb748febe6becf4e",
+      "sha256": "aa44147fb619e780f58afb7a7ef545c06280bfddd6888b7b2b04b10b3e8da71b",
+      "bytes": 4255
+    },
+    {
+      "asset": "SetIcons/ecc",
+      "source": "https://svgs.scryfall.io/sets/ecc.svg?1796014800",
+      "source_sha256": "8ec80537308ab53d610cc775dae9b291d0092a250daadb32929d5903097127f1",
+      "sha256": "b07d66749ce55e80abbf07182e067793796ce33be369894b37417fa42c17dd70",
+      "bytes": 3437
+    },
+    {
+      "asset": "SetIcons/ecl",
+      "source": "https://svgs.scryfall.io/sets/ecl.svg?1796014800",
+      "source_sha256": "994fad5147a49f89518a85c20aa94f7ff94be445e9ad8151111dffc9ab8a4ba3",
+      "sha256": "d74ad7e40a10af3c5a048eb906f489670b8515767d0dd3e2d272c190a82da1e9",
+      "bytes": 2063
+    },
+    {
+      "asset": "SetIcons/eld",
+      "source": "https://svgs.scryfall.io/sets/eld.svg?1796014800",
+      "source_sha256": "a0e0143ac72700b76d558e11909d178133bb1c7812e80d03c78b179ef25d1a29",
+      "sha256": "7d4311e82d9d509a998defe5ea73c2f2a31150500bbbb56f5fc1318a0e7b85f1",
+      "bytes": 1266
+    },
+    {
+      "asset": "SetIcons/ema",
+      "source": "https://svgs.scryfall.io/sets/ema.svg?1796014800",
+      "source_sha256": "e1c25e177dcd29c656535530ece6caee37b7d763831994047898b84d1b7dc427",
+      "sha256": "43a25d2e754226869ab70b33b7e8321972bfeb28a78f71e5318ed9816eb3675f",
+      "bytes": 1351
+    },
+    {
+      "asset": "SetIcons/emn",
+      "source": "https://svgs.scryfall.io/sets/emn.svg?1796014800",
+      "source_sha256": "667b398bd9e3f6e2336a25df70d5f341bee4bcdb75b1009bbcafe1ec19d04e5b",
+      "sha256": "09456c539ac7c315693af7c46c209204033f43e0759f814a569f3f4f2cfdf9fb",
+      "bytes": 3177
+    },
+    {
+      "asset": "SetIcons/eoc",
+      "source": "https://svgs.scryfall.io/sets/eoc.svg?1796014800",
+      "source_sha256": "ff88f1944ba58aee76e53fd14d65af53677fc734faf70a11dccd6c9e45ffbfc1",
+      "sha256": "ad7e28208c3961ef5ba52d8c22cfe44eec1adfcafe5a3c7686e8f85a6e4eb0f9",
+      "bytes": 1787
+    },
+    {
+      "asset": "SetIcons/eoe",
+      "source": "https://svgs.scryfall.io/sets/eoe.svg?1796014800",
+      "source_sha256": "e620349a82e86cb531aaa1e1dc7ed5147ff53bf4a8bf49e2f0bc09b1f81a44cc",
+      "sha256": "ed4e4c47aa53ff059a79910563aa0a972a65e6db46eea7bcade81257df06c34f",
+      "bytes": 1418
+    },
+    {
+      "asset": "SetIcons/eos",
+      "source": "https://svgs.scryfall.io/sets/eos.svg?1796014800",
+      "source_sha256": "086548e5708ea455532062d6c75022b561bafd868728bdfc84309ddd570a3e4a",
+      "sha256": "5ee83e23a5fdbf759870012bfb79a6f7cfe77be59f109de93b3fc76226e889d5",
+      "bytes": 1761
+    },
+    {
+      "asset": "SetIcons/eve",
+      "source": "https://svgs.scryfall.io/sets/eve.svg?1796014800",
+      "source_sha256": "97167c252901e92478d609a6c2dac0691dcdcb6d7f89380ebbca9344efb61d49",
+      "sha256": "603077c342532cd77651e571fb17932c257e6568c10048d1e2001f96ce73cb3e",
+      "bytes": 1844
+    },
+    {
+      "asset": "SetIcons/exo",
+      "source": "https://svgs.scryfall.io/sets/exo.svg?1796014800",
+      "source_sha256": "7d79e853e5a066397137056ca6e529ab159f761f2467a242f0d446364c2ebc98",
+      "sha256": "d62c16f5c8568231eebdab8433eacf75d7aae8b6e35afc9b67f59357fd3f2800",
+      "bytes": 1292
+    },
+    {
+      "asset": "SetIcons/exp",
+      "source": "https://svgs.scryfall.io/sets/exp.svg?1796014800",
+      "source_sha256": "9be403c12d241c5f6d2df7dc276d3fe431963a5f80649ea4f0f0edaceca9967a",
+      "sha256": "93f18e27e85bb327be5b024f4b0e2e4ecc3325fece7408b7164f37044d500609",
+      "bytes": 261
+    },
+    {
+      "asset": "SetIcons/fca",
+      "source": "https://svgs.scryfall.io/sets/fca.svg?1796014800",
+      "source_sha256": "58d23aad4b0dafe874e79f701e6f300d1bcb7c85908d88f667934f087bed761d",
+      "sha256": "66b40ec6a3579e23799d3c59cb829a57e3e2fb549bc4c474b8921722005fbc94",
+      "bytes": 2355
+    },
+    {
+      "asset": "SetIcons/fdc",
+      "source": "https://svgs.scryfall.io/sets/fdc.svg?1796014800",
+      "source_sha256": "72ab4e0a605e61a6455bd5b0345b8fc6f09db6a639ba2501b577d42e6d968dad",
+      "sha256": "65a1ed79eb36816c7aaa05a6cfcd6b4f259e9c51398190e64da13bc92e431f7c",
+      "bytes": 1396
+    },
+    {
+      "asset": "SetIcons/fdn",
+      "source": "https://svgs.scryfall.io/sets/fdn.svg?1796014800",
+      "source_sha256": "84a583f107d1b9580100858a1872654a7f530eee931c0392096a4f7ca62956f5",
+      "sha256": "1442ddb32856bc4425f184ea9e69eb4d4ebdee3d99c8cb4ea5b1778391e57cbf",
+      "bytes": 1706
+    },
+    {
+      "asset": "SetIcons/fem",
+      "source": "https://svgs.scryfall.io/sets/fem.svg?1796014800",
+      "source_sha256": "e4b8144bd80eb5b6104e0af967399da89a4955c726689b1ad78999c61284c1e0",
+      "sha256": "52f6a3b977146bed7e0f762c3e27a11f936676d4455b5a420e1bf2125f030573",
+      "bytes": 437
+    },
+    {
+      "asset": "SetIcons/fic",
+      "source": "https://svgs.scryfall.io/sets/fic.svg?1796014800",
+      "source_sha256": "394c36d8098cd3b61327f4dd07f3d1d65a72deef8ee1212ec6ba6387ecffbc55",
+      "sha256": "f76ca01d67dbcacb9b504e028ddb431376c60ee37d5693c12d919b2b9d143304",
+      "bytes": 2517
+    },
+    {
+      "asset": "SetIcons/fin",
+      "source": "https://svgs.scryfall.io/sets/fin.svg?1796014800",
+      "source_sha256": "b584d1b69c74cb14dfaea7356671fe138d369c5d56ea1b7c07dacfa2ede9a09a",
+      "sha256": "11318852dac4bda6141e092929982c77ff4f8400e4efc3a68a2b96aaff9701cb",
+      "bytes": 2555
+    },
+    {
+      "asset": "SetIcons/fra",
+      "source": "https://svgs.scryfall.io/sets/fra.svg?1796014800",
+      "source_sha256": "937ee47c0d36e7e3550a3608f33d2bbb52885c4d6915e535b321bf0a640689c6",
+      "sha256": "98d2296e5b40b8c0ae27252749628c8a9ab764b16741c0b7b242746c3ebc31b0",
+      "bytes": 3304
+    },
+    {
+      "asset": "SetIcons/frc",
+      "source": "https://svgs.scryfall.io/sets/frc.svg?1796014800",
+      "source_sha256": "184238370df227a601eb1916743ccad8d2042ed44b2429e33abfc21f83afacb5",
+      "sha256": "7faeb6cf821a1b0195c1030b00e134630cced1fd624de05f3bdbdfe266a5534b",
+      "bytes": 1622
+    },
+    {
+      "asset": "SetIcons/frf",
+      "source": "https://svgs.scryfall.io/sets/frf.svg?1796014800",
+      "source_sha256": "ee5de3e4d8bc4fd3f8c780b18709c337373d792261aa673dad59dd721caff8f1",
+      "sha256": "41219910921464efe32a7ae9f7557849dec6e669e4a7e3bf13ced4f2f0fe1907",
+      "bytes": 844
+    },
+    {
+      "asset": "SetIcons/fut",
+      "source": "https://svgs.scryfall.io/sets/fut.svg?1796014800",
+      "source_sha256": "d360129e1ae5e7fbcaeca4a69a90149033ba8350d8da8c71121a10c5035f17bc",
+      "sha256": "2a9c74124903c0b3afc4c9fce94d2c99fb5961dbdd70739b45f6775803999bf4",
+      "bytes": 1206
+    },
+    {
+      "asset": "SetIcons/gn2",
+      "source": "https://svgs.scryfall.io/sets/gn2.svg?1796014800",
+      "source_sha256": "108d893fbac09d83da125f5a25a8615ab8e677d23777050b11515669702b1fe1",
+      "sha256": "9de085944d121c477b7d96f3467cd1f3d1433c61e7603d307f8af832a4e2597f",
+      "bytes": 314
+    },
+    {
+      "asset": "SetIcons/gn3",
+      "source": "https://svgs.scryfall.io/sets/gn3.svg?1796014800",
+      "source_sha256": "cf18b7fc795f3eab6f4dcfc67153d8bfc4bc7982d91980bb3f95c3af679e2cad",
+      "sha256": "72272a4efb5b6b168ac247fd9ada84cf8831007cc2d0e82b17db767ad9b7de99",
+      "bytes": 1145
+    },
+    {
+      "asset": "SetIcons/gnt",
+      "source": "https://svgs.scryfall.io/sets/gnt.svg?1796014800",
+      "source_sha256": "c4989ed1ef3c42def7d09374f21aa3a6eeded67eae4532ff9fc82530469633ab",
+      "sha256": "dd94326519dc47b8eae7c10ba34bff7bee6460912d0f284a9baeb7047ee6eff7",
+      "bytes": 1873
+    },
+    {
+      "asset": "SetIcons/gpt",
+      "source": "https://svgs.scryfall.io/sets/gpt.svg?1796014800",
+      "source_sha256": "7bdfd4dca4661aedd92ae1a662ceb747b8683e326ceff80c78f1fdfbbb1f5a93",
+      "sha256": "2e2179cc4d5294bf85923647700a7935bbfcdc998cfc51d651ed9018f0781fe5",
+      "bytes": 3229
+    },
+    {
+      "asset": "SetIcons/grn",
+      "source": "https://svgs.scryfall.io/sets/grn.svg?1796014800",
+      "source_sha256": "a0a94aa00d16f4bc61ad311aec56a17eaefb7587a0ff0a084645e05ef254d175",
+      "sha256": "1d27aecef9006e93f85a5570dc2ddee0068c1486117dbd7bbfe50ea75706d430",
+      "bytes": 1054
+    },
+    {
+      "asset": "SetIcons/gs1",
+      "source": "https://svgs.scryfall.io/sets/gs1.svg?1796014800",
+      "source_sha256": "21507093f89cfc21c95b3badbd652ff42d7445e3479fd298b393f38f68b056a7",
+      "sha256": "7fa53f968ba9eb5450a694a2cde77369dcacca13a3249ccd6007a184ed364a8c",
+      "bytes": 1047
+    },
+    {
+      "asset": "SetIcons/gtc",
+      "source": "https://svgs.scryfall.io/sets/gtc.svg?1796014800",
+      "source_sha256": "a6c6255b6bff68bc300c502b9d37a35b019fc430ff0c777962c4716335590323",
+      "sha256": "39c275a9deab8ada2efef6f7b386f582683fd850aaaea2b794b23e6cabcb2471",
+      "bytes": 649
+    },
+    {
+      "asset": "SetIcons/h09",
+      "source": "https://svgs.scryfall.io/sets/h09.svg?1796014800",
+      "source_sha256": "bd91d063079c379839d4a588bdd4771ddccc38336e59eff9c5610a0103cc84f9",
+      "sha256": "e18c5cc6b6f355a6ca3fd86000674f6987df2a852b5086e88672b563df7b6d33",
+      "bytes": 539
+    },
+    {
+      "asset": "SetIcons/h17",
+      "source": "https://svgs.scryfall.io/sets/h17.svg?1796014800",
+      "source_sha256": "bbda4c615b3936b0f11d0ffdce5d440b7a8a6d81930e0a44f88b7f90b052a3d1",
+      "sha256": "a21f0550c33d1df28a64469a5d260955789727560fb5b073494b28fcdc7db666",
+      "bytes": 810
+    },
+    {
+      "asset": "SetIcons/ha1",
+      "source": "https://svgs.scryfall.io/sets/ha1.svg?1796014800",
+      "source_sha256": "db26e6b83f6542e22fbbcfd924ec4d6906cc617d8dcab736443724d39a820fa9",
+      "sha256": "b691f7b143b01d4a40e439beaee7bb289cc15b1d97a95c773512b4ecc1051835",
+      "bytes": 552
+    },
+    {
+      "asset": "SetIcons/hbg",
+      "source": "https://svgs.scryfall.io/sets/hbg.svg?1796014800",
+      "source_sha256": "040b592eaa925ee0cfbc8372716521af5d324bd612ea97a471e4f3113cbdd373",
+      "sha256": "55bde39a9cfcbc1af4eecd8e0e493f21c23f700329c6c774a809fde3f45f1d5e",
+      "bytes": 674
+    },
+    {
+      "asset": "SetIcons/hml",
+      "source": "https://svgs.scryfall.io/sets/hml.svg?1796014800",
+      "source_sha256": "95592b9a653203bb70601f3008513f3551a318f2b83a7047652615ee6f375b6b",
+      "sha256": "298d48c76f6440ea0592cf577345fc0a319d75844aa3957600edbeb852fba4e1",
+      "bytes": 2651
+    },
+    {
+      "asset": "SetIcons/hob",
+      "source": "https://svgs.scryfall.io/sets/hob.svg?1796014800",
+      "source_sha256": "2e8ac72e21b08dcf2a1723bb980d0f02257ac2c2cdf21f6ed8de3aacffad488d",
+      "sha256": "e034ac2207cebf340bb03273763c68d114753aa30393fb4e1b0d6c5dcb0d5b15",
+      "bytes": 3955
+    },
+    {
+      "asset": "SetIcons/hoc",
+      "source": "https://svgs.scryfall.io/sets/hoc.svg?1796014800",
+      "source_sha256": "62e1463d5cdd4063bb75a61bdf1a41012fd3977c365eb3cb0fa10c71bed45d0a",
+      "sha256": "2294c66a2c29dd218cd0bdc6734f838443228d1915f65dfe299af2c163bf0276",
+      "bytes": 5147
+    },
+    {
+      "asset": "SetIcons/hop",
+      "source": "https://svgs.scryfall.io/sets/hop.svg?1796014800",
+      "source_sha256": "bcfce562dc4abce4461ef7e6db1e38a1bf68271d92dc058b988dcc957c8419bf",
+      "sha256": "cba2c00d9b2d0a96f137a15a3910b7df1a3d755ed5086ff204d8777121f26225",
+      "bytes": 838
+    },
+    {
+      "asset": "SetIcons/hou",
+      "source": "https://svgs.scryfall.io/sets/hou.svg?1796014800",
+      "source_sha256": "8805bccfa75cfd2b7002f4a52a765e36660b5c97aac73915041dec62caa83fc7",
+      "sha256": "866d8fb2ba3a6e4dd2fc089531d41cb720d1e5f87480a6964d0be0f3d8ee9188",
+      "bytes": 1394
+    },
+    {
+      "asset": "SetIcons/ice",
+      "source": "https://svgs.scryfall.io/sets/ice.svg?1796014800",
+      "source_sha256": "47109259d25e01fc3c2579af9b5dcb8335fd8e7c9714d0127ca42cda3aa5fbdb",
+      "sha256": "9d17ceb93d659615ca36009edb5790b7cf06d8c6aae517b55c4b1468f07da644",
+      "bytes": 2650
+    },
+    {
+      "asset": "SetIcons/iko",
+      "source": "https://svgs.scryfall.io/sets/iko.svg?1796014800",
+      "source_sha256": "c6ff504a4d9c88e0bfea7d48a0f1b7ee2883475aa33a16f4c07fb83d9d8a09e3",
+      "sha256": "83bc86605be4c7edee762100c6a83137de1ac219c9084e0f07feb0c7a469db16",
+      "bytes": 1451
+    },
+    {
+      "asset": "SetIcons/ima",
+      "source": "https://svgs.scryfall.io/sets/ima.svg?1796014800",
+      "source_sha256": "ac54401369f737d504557e4258b6654e2ccaabb2d956dcfafa9562e9871661ff",
+      "sha256": "5c479a529c4352f1cbd807afe1c4ee601ed3aadb4d670d0bf6e0e0b21b607433",
+      "bytes": 1036
+    },
+    {
+      "asset": "SetIcons/inr",
+      "source": "https://svgs.scryfall.io/sets/inr.svg?1796014800",
+      "source_sha256": "f464c47a346357d698fd969b47a8548a853a103551395aac0ed727107df2ec71",
+      "sha256": "b7e378604f9f2d26163c5b38d2b385f40128a7d544082da4015c4be964fa877b",
+      "bytes": 1788
+    },
+    {
+      "asset": "SetIcons/inv",
+      "source": "https://svgs.scryfall.io/sets/inv.svg?1796014800",
+      "source_sha256": "c9e64be32a4eb4e16076602d3007af592b81047ca8b9eaab54ef2403d5d15890",
+      "sha256": "303180d20e11291c02e69d747d55ebc722419a48ae92dbeab098fcfad04615b5",
+      "bytes": 1291
+    },
+    {
+      "asset": "SetIcons/isd",
+      "source": "https://svgs.scryfall.io/sets/isd.svg?1796014800",
+      "source_sha256": "0f00ec6f7454cef6bcbc23bfeb7f043f296d3ab223c5c9ffe395b3c90fa291da",
+      "sha256": "dd9207562b01aa330a14e4cdd088fbca6e5580b49a76e63f4fc53e64c4560337",
+      "bytes": 496
+    },
+    {
+      "asset": "SetIcons/j21",
+      "source": "https://svgs.scryfall.io/sets/j21.svg?1796014800",
+      "source_sha256": "70f5850447f54b1ba200b053d5da9fbec0e1fb17b61601a4e76155a9998548fa",
+      "sha256": "ca172be6b6753915ba841745917ececa8a01bcb747ce8588d6c0088d1aeb7074",
+      "bytes": 1720
+    },
+    {
+      "asset": "SetIcons/j22",
+      "source": "https://svgs.scryfall.io/sets/j22.svg?1796014800",
+      "source_sha256": "fcd2004d5fd0146d1faf82143a204cd9fae54fe47b520b2304c581b21adae44c",
+      "sha256": "7756cef69b6c509d7e6e43b38126aa21ada1b6c46e9a45a0c08c45a3a1bf1453",
+      "bytes": 1168
+    },
+    {
+      "asset": "SetIcons/j25",
+      "source": "https://svgs.scryfall.io/sets/j25.svg?1796014800",
+      "source_sha256": "b9c31bd27a00a7778e497d2ce7b11942858e275467c3c0681578130b586fb570",
+      "sha256": "05e11bf8d55cdee299d60a7408ed58fb5670a9d2b10cebb486714832858204c0",
+      "bytes": 1449
+    },
+    {
+      "asset": "SetIcons/jmp",
+      "source": "https://svgs.scryfall.io/sets/jmp.svg?1796014800",
+      "source_sha256": "c902177ab1c43a647ff5e9683a72d66fc8ac8cb63196a1035b8edc6d2ae08c43",
+      "sha256": "f4075fe2b26b82a9acf86f25fecd22c753cde7e351d008ac542e3a5ea44ee28e",
+      "bytes": 1811
+    },
+    {
+      "asset": "SetIcons/jou",
+      "source": "https://svgs.scryfall.io/sets/jou.svg?1796014800",
+      "source_sha256": "73ccf77e1e1b9b6cca6fad91086de3aa0b63930d5dc2a216417a698066ee9f84",
+      "sha256": "690e3a733522a0150dcd778f1718ed9703267129bd0bee0c909e077db7b5721d",
+      "bytes": 876
+    },
+    {
+      "asset": "SetIcons/jud",
+      "source": "https://svgs.scryfall.io/sets/jud.svg?1796014800",
+      "source_sha256": "4e93599af25dea3c931b15d6ff28f6650134c10bf947c3557ac1b81f46f6cd3d",
+      "sha256": "09d97a5032ba2d66bc9c9e318fa5069974147bfb6cee7c48da004e26a687aa76",
+      "bytes": 1244
+    },
+    {
+      "asset": "SetIcons/khc",
+      "source": "https://svgs.scryfall.io/sets/khc.svg?1796014800",
+      "source_sha256": "0bf948d8619d60816bb973a29d0bfedcf8bb98ba3ff3b39fbaed636a8f62b098",
+      "sha256": "649a99d128a483d08f0a7aa75d4f69b8273c0195b91ab37cbd05fb943e6c70d4",
+      "bytes": 3390
+    },
+    {
+      "asset": "SetIcons/khm",
+      "source": "https://svgs.scryfall.io/sets/khm.svg?1796014800",
+      "source_sha256": "eaf43df0a29053c41cef4deb394f4e06bb3b2581b5b0d18e5210f3668dc04937",
+      "sha256": "f819577231e6a31e406e7f9e051a53c0ef778f269adefa8c602bb2570cac69cc",
+      "bytes": 969
+    },
+    {
+      "asset": "SetIcons/kld",
+      "source": "https://svgs.scryfall.io/sets/kld.svg?1796014800",
+      "source_sha256": "2ee187e944685ebea98fc9de71736a19fb1974641629a4fb2677e3fc35c0af69",
+      "sha256": "fe81dc22a70117072f68cf3fcf62b119b0516203fd9208caa02f4ea6a26d524a",
+      "bytes": 5338
+    },
+    {
+      "asset": "SetIcons/klr",
+      "source": "https://svgs.scryfall.io/sets/klr.svg?1796014800",
+      "source_sha256": "fa90319fb474f886da2b19de166bb0594297573c70e6afdb6eb93b08dc619ae5",
+      "sha256": "82866091f09122599e7415f21b9b102dd0a3a9176569340173727337824d95c0",
+      "bytes": 2289
+    },
+    {
+      "asset": "SetIcons/ktk",
+      "source": "https://svgs.scryfall.io/sets/ktk.svg?1796014800",
+      "source_sha256": "93b15b5ad3292cc72cb1cf440cc9817f69717b9e13880eafe767b062f5faed30",
+      "sha256": "95e56815a49aa34387a2c56ca9bdcea49a1a19369306e74d029dd2135041b478",
+      "bytes": 2324
+    },
+    {
+      "asset": "SetIcons/lcc",
+      "source": "https://svgs.scryfall.io/sets/lcc.svg?1796014800",
+      "source_sha256": "911a97233030ef4884d39fe880feaa027d27d17f2966db726c527bb99af9be7d",
+      "sha256": "ae21078a0112d78b7f3564516287e99e369821cb887a502a08974402055f3ef0",
+      "bytes": 2238
+    },
+    {
+      "asset": "SetIcons/lci",
+      "source": "https://svgs.scryfall.io/sets/lci.svg?1796014800",
+      "source_sha256": "ef481c318a7e5ba297f116f729cd345d256794c80b02d24d269993a49606fc60",
+      "sha256": "169e1a6a393e8d29c0ac2eb76edb1b94c43d9c937ae05da789745dfd3a6371f5",
+      "bytes": 3907
+    },
+    {
+      "asset": "SetIcons/lea",
+      "source": "https://svgs.scryfall.io/sets/lea.svg?1796014800",
+      "source_sha256": "68c22927fe1b6ec7de966e6fe7cd36a2f8428f638d35366af24894fa8508b53d",
+      "sha256": "113825e1323a5e40d6bbd94c7398f289fe7e84e77d5a43bd786c1a7874faeb34",
+      "bytes": 3447
+    },
+    {
+      "asset": "SetIcons/leb",
+      "source": "https://svgs.scryfall.io/sets/leb.svg?1796014800",
+      "source_sha256": "795e7701b4e7d374f908b41f49fa7f19c92d11ef4902d1150380923a66dc9520",
+      "sha256": "21cf3f600682f65a62676b0315f619727377e78b36e5bfdad927541e2b086d53",
+      "bytes": 3384
+    },
+    {
+      "asset": "SetIcons/leg",
+      "source": "https://svgs.scryfall.io/sets/leg.svg?1796014800",
+      "source_sha256": "4ea651fa84f818214d2659651b2433b62703a309e4461ae83891fb0c3c34b87e",
+      "sha256": "095d1d0b3991adb1479ef35adad4da0ac7c5d771792b5e07ab3d7104b403a8ac",
+      "bytes": 923
+    },
+    {
+      "asset": "SetIcons/lgn",
+      "source": "https://svgs.scryfall.io/sets/lgn.svg?1796014800",
+      "source_sha256": "f041f7ee6d74315527a53f3506d847621a7466caec869360bd2fa98e5734e747",
+      "sha256": "651c68454b7a9dec1b0a1b36a0f1a641638ec3ab758751c5b7752b626b2ec673",
+      "bytes": 787
+    },
+    {
+      "asset": "SetIcons/lrw",
+      "source": "https://svgs.scryfall.io/sets/lrw.svg?1796014800",
+      "source_sha256": "8a310234e69a8b972622bed1e02d9fa51b59b107baf6ccb72a8add2d027ae5e6",
+      "sha256": "b64108a2b72d8b6bc83cd4398423b1e2b4da95f7f87d9a9e293682fb2f29bd36",
+      "bytes": 1290
+    },
+    {
+      "asset": "SetIcons/ltc",
+      "source": "https://svgs.scryfall.io/sets/ltc.svg?1796014800",
+      "source_sha256": "55d9e46a6eb2d3002819e507b01f892fe5db41868c52d52bd2081edddaf30280",
+      "sha256": "9e7a0edd51f7b2a52d9f18adf6638a92cab49a4819810374843d4087f12c7592",
+      "bytes": 2595
+    },
+    {
+      "asset": "SetIcons/ltr",
+      "source": "https://svgs.scryfall.io/sets/ltr.svg?1796014800",
+      "source_sha256": "3f15f689046647751287a6f70a13e0a161785e27b7086f2e45053be11f359d1b",
+      "sha256": "e0547fdb30ca391c310445c66c43fd86b79426f43f34ade4ea8f527b341ee80a",
+      "bytes": 13292
+    },
+    {
+      "asset": "SetIcons/m10",
+      "source": "https://svgs.scryfall.io/sets/m10.svg?1796014800",
+      "source_sha256": "d472855905e0b2d9271cc68033b17115260c18e6d10c75715125dd87b97063a7",
+      "sha256": "f880b326ed5200b5d59acc093f770797add67204df7211623e60e971323820d2",
+      "bytes": 6038
+    },
+    {
+      "asset": "SetIcons/m11",
+      "source": "https://svgs.scryfall.io/sets/m11.svg?1796014800",
+      "source_sha256": "d7150ac92b366cc834c476b25a671bd2b292824ed91eec68a3dd9f78b8be1788",
+      "sha256": "c38bbef4cf06fd7b9d638976352590cf52a364ffdb0308431eda493b5384422f",
+      "bytes": 5481
+    },
+    {
+      "asset": "SetIcons/m12",
+      "source": "https://svgs.scryfall.io/sets/m12.svg?1796014800",
+      "source_sha256": "8f26f9f08b6740af5e7959f1414d81d47c0f19ac1071dd351486b9c1d3920cba",
+      "sha256": "a1dc29b9b7fa6a96cebcc7a182400ad64eaf0684a5b3d02d3ee27b0f20b1fb82",
+      "bytes": 6141
+    },
+    {
+      "asset": "SetIcons/m13",
+      "source": "https://svgs.scryfall.io/sets/m13.svg?1796014800",
+      "source_sha256": "624b9deb7fd9741fe27a450dae14410fa3017ad36539fa335a47229c131f4a70",
+      "sha256": "abd2adfcf4a54dba2ce576e31e5a62c36474a0a3582798b0841920d8ae91cfea",
+      "bytes": 3221
+    },
+    {
+      "asset": "SetIcons/m14",
+      "source": "https://svgs.scryfall.io/sets/m14.svg?1796014800",
+      "source_sha256": "dd068f31a69ce7c85e3c0008f1905fc26666876d941ad83426b5a18cc57f5b94",
+      "sha256": "d0ed6b71201f8e916bb641c69a923cc3900da0ce6b9e4449613ad58489e53cb3",
+      "bytes": 3271
+    },
+    {
+      "asset": "SetIcons/m15",
+      "source": "https://svgs.scryfall.io/sets/m15.svg?1796014800",
+      "source_sha256": "487eb568ba77d8f7b4d4bcc9fa007dacf72683ba2e860e124f8e0c9377815651",
+      "sha256": "73de151e94a6d818286fa81fb4fef8e9e0aecc9667488b67bd1fb07d5240c44c",
+      "bytes": 3321
+    },
+    {
+      "asset": "SetIcons/m19",
+      "source": "https://svgs.scryfall.io/sets/m19.svg?1796014800",
+      "source_sha256": "10ab3d090952ba82daa413d1875038e08364e39352428d49261d0045c06a040c",
+      "sha256": "a4c14e870f7b5c3c52de3f5ffaec27c7300e402022e987fe0f12155f20c5d5e1",
+      "bytes": 2962
+    },
+    {
+      "asset": "SetIcons/m20",
+      "source": "https://svgs.scryfall.io/sets/m20.svg?1796014800",
+      "source_sha256": "e6ab02ab3a96ab64acb96751f9e720d6e1f39d2983561af7d4d11c11bd522d7e",
+      "sha256": "055ed5c28a0b49d8ae2ca93affcbc950fd0fd80d1fb477abc3cce9639a2b7447",
+      "bytes": 3549
+    },
+    {
+      "asset": "SetIcons/m21",
+      "source": "https://svgs.scryfall.io/sets/m21.svg?1796014800",
+      "source_sha256": "1c55e93848cdfcc9c2d067b005b44f8aca866852831ffd3fe8e2fc5519be70c9",
+      "sha256": "c096fca150d3bd550d4cd05b1eaf2a4334857ec18a6c3f50ca97432c447c3f38",
+      "bytes": 2686
+    },
+    {
+      "asset": "SetIcons/m3c",
+      "source": "https://svgs.scryfall.io/sets/m3c.svg?1796014800",
+      "source_sha256": "47a70843923e663351dc10e8a5872b17100b6ea13689c3879c4a31e5ed7999e4",
+      "sha256": "29b48f29238b2c0ad7f706b8a18530c011cd87a6e3e8adeba33afcce69a4e131",
+      "bytes": 4338
+    },
+    {
+      "asset": "SetIcons/mar",
+      "source": "https://svgs.scryfall.io/sets/mar.svg?1796014800",
+      "source_sha256": "ade21fd6c4301a4f57d960569830b767ad6c98f179e720175846151a7cb6c444",
+      "sha256": "fe96a8a2d72cc88a8cf4caed3bbe5d437fa1c4915c9c36346f6330f63027a19b",
+      "bytes": 1292
+    },
+    {
+      "asset": "SetIcons/mat",
+      "source": "https://svgs.scryfall.io/sets/mat.svg?1796014800",
+      "source_sha256": "86e673a215124d792da891b09d2e7aaea958a89efb3485f816f000c30a091809",
+      "sha256": "fe9fc36091af50f722079fd4d3ecea0d62f2223396846a7ef99ba57ceda25660",
+      "bytes": 783
+    },
+    {
+      "asset": "SetIcons/mb2",
+      "source": "https://svgs.scryfall.io/sets/mb2.svg?1796014800",
+      "source_sha256": "b84377658a94b0fe5303a51136531c2f190e7d2f65351597f5c8e62e8ff572b3",
+      "sha256": "db23ed6a6aad5a0ac3b588f4518705031e319a85b93a605e75be71d4767bb546",
+      "bytes": 1284
+    },
+    {
+      "asset": "SetIcons/mbc",
+      "source": "https://svgs.scryfall.io/sets/mbc.svg?1796014800",
+      "source_sha256": "1ae609d3df8ea0ca45a6ff9e28c44e866d23ce5e03cab15ba4451a26e719ce42",
+      "sha256": "2c0f83d3870c1956db610e79f01ed81370d6a5d43df39e88a5a923e0f7ff4e2b",
+      "bytes": 1270
+    },
+    {
+      "asset": "SetIcons/mbs",
+      "source": "https://svgs.scryfall.io/sets/mbs.svg?1796014800",
+      "source_sha256": "f88ac52b69530305f79963be8db4932c8d7c62c57bccb220c7cd7360185b915b",
+      "sha256": "94ee60ab56d96881cbd6e61adbd3ace108ecad213cfdf60cf5ca6df9ad7b7bc0",
+      "bytes": 1709
+    },
+    {
+      "asset": "SetIcons/md1",
+      "source": "https://svgs.scryfall.io/sets/md1.svg?1796014800",
+      "source_sha256": "0a09e61acff673149248dbbf13157af6866b3465b8671bd3c0ebbb7b44aad1f2",
+      "sha256": "1b2ec7ff58049d5b84bbe250c504ec3151b00a23772fb35637fb79c9f934b74d",
+      "bytes": 727
+    },
+    {
+      "asset": "SetIcons/mdc",
+      "source": "https://svgs.scryfall.io/sets/mdc.svg?1796014800",
+      "source_sha256": "2ac3ccaf9148b5c72d3180b636803f8164ec6774e7dc494a6988d79a436ad27f",
+      "sha256": "10e29277246d468bd02e71774b8d2bb0116c6cb34ccf5bf1a4c265b8745d0297",
+      "bytes": 3511
+    },
+    {
+      "asset": "SetIcons/mdd",
+      "source": "https://svgs.scryfall.io/sets/mdd.svg?1796014800",
+      "source_sha256": "a10adfec4fd05959fed564c719e0d8dffc7bc964e57207b606639bc6edb325dd",
+      "sha256": "f535f74ef6f578ab5876e39f46ccab285b83c7e8bcba850782c58a2dc98d991d",
+      "bytes": 2487
+    },
+    {
+      "asset": "SetIcons/me1",
+      "source": "https://svgs.scryfall.io/sets/me1.svg?1796014800",
+      "source_sha256": "a98c1998fb6b7e3ed53df76bf2b77700d40cb30fb93e2375371e1ef536a2da50",
+      "sha256": "7d1e1387b58ed4423764fce14d1ddd66f35592988641bb973f6f5910f35880f3",
+      "bytes": 440
+    },
+    {
+      "asset": "SetIcons/me2",
+      "source": "https://svgs.scryfall.io/sets/me2.svg?1796014800",
+      "source_sha256": "dfcf4524d08f19d40267fe82e7f4bebdee950c36e529f60dba44d80eaeb8722e",
+      "sha256": "76d6f727a8acfba746201a1dd1f5a15ca2a124104a1b132412e1c4ac8dc21c5d",
+      "bytes": 656
+    },
+    {
+      "asset": "SetIcons/me3",
+      "source": "https://svgs.scryfall.io/sets/me3.svg?1796014800",
+      "source_sha256": "97ca80600a2dc203e2314a83ce877c11106c12c2acf81ddaa8ea9624af29aaf7",
+      "sha256": "7751637997f8d453e5850b67db3cfd10d9d2cab4fc2ba858df10afc39cc3d09a",
+      "bytes": 543
+    },
+    {
+      "asset": "SetIcons/me4",
+      "source": "https://svgs.scryfall.io/sets/me4.svg?1796014800",
+      "source_sha256": "d20a62c1096433d6aefb19ba13d1909fda2078f3c1072d4c2d7c332ca560dca6",
+      "sha256": "c3e4c92f481a85267e37ab9efb03421cd14dc62c91f036367063b610b7ce8bc2",
+      "bytes": 389
+    },
+    {
+      "asset": "SetIcons/med",
+      "source": "https://svgs.scryfall.io/sets/med.svg?1796014800",
+      "source_sha256": "7b35e095dffb7defbebba6a081a6ccf165d28c061fb4f9f6817c8006fb769d51",
+      "sha256": "7a8bf9bdcc9cab3de40d76219cb0c7141fc3b2671c3283610c6ae36154acfd29",
+      "bytes": 585
+    },
+    {
+      "asset": "SetIcons/mh1",
+      "source": "https://svgs.scryfall.io/sets/mh1.svg?1796014800",
+      "source_sha256": "e2f164d640a794384fb85be890f63f46f1d2d928ca78395eba2e677fd8a604bb",
+      "sha256": "bda09337ebc6c9bd1436bb717b8240b765d63afbc64c6671a4dd7ff99130470c",
+      "bytes": 448
+    },
+    {
+      "asset": "SetIcons/mh2",
+      "source": "https://svgs.scryfall.io/sets/mh2.svg?1796014800",
+      "source_sha256": "03cb582add28d0c13bda65f1ec8de33fa35b3e077dff78d7eac4155062f1e34e",
+      "sha256": "4d28e21257740972340b0ea977dba69481510c6a0c7ad33fc1b7020ab42ca81b",
+      "bytes": 895
+    },
+    {
+      "asset": "SetIcons/mh3",
+      "source": "https://svgs.scryfall.io/sets/mh3.svg?1796014800",
+      "source_sha256": "88b1938bd52c7a0337d0415ea57657e1cb5cd58c552166cbbb440be3e5f5c30d",
+      "sha256": "21479525404797d0f5cc426ab9156ba405799369b2f2828fdf2a0d565b66b973",
+      "bytes": 1743
+    },
+    {
+      "asset": "SetIcons/mic",
+      "source": "https://svgs.scryfall.io/sets/mic.svg?1796014800",
+      "source_sha256": "0914bae2a8337b7c6bd5168463e2f490f5aef0bf3893b5208c44d9e62c081da0",
+      "sha256": "dec4301882391c37eceafbb45c775489e6189884e2c4094d5d7b046d5ff00161",
+      "bytes": 824
+    },
+    {
+      "asset": "SetIcons/mid",
+      "source": "https://svgs.scryfall.io/sets/mid.svg?1796014800",
+      "source_sha256": "c7518bf7bedff6008fbf334a67101a65038a342c90d2ae855b25d161fb9bd988",
+      "sha256": "1b37b4581412966be1cb27236bb6a1b7e4e7db140f576bedb6e089025b745b3c",
+      "bytes": 2656
+    },
+    {
+      "asset": "SetIcons/mir",
+      "source": "https://svgs.scryfall.io/sets/mir.svg?1796014800",
+      "source_sha256": "987f6fe4dd661cf9d9ab19bb4cdd4908ebf06618334fb03b26b6ddd0a9a2555b",
+      "sha256": "25ef4468fbb5c94a6f6137a0d1e5e5ae4cd8c88125525f2830e38e674a792850",
+      "bytes": 5651
+    },
+    {
+      "asset": "SetIcons/mkc",
+      "source": "https://svgs.scryfall.io/sets/mkc.svg?1796014800",
+      "source_sha256": "712084d16d0b8cb5429dbeefe744ee1d90415026a0c9474da46794811ce573e0",
+      "sha256": "98f65a2e11afa14a291158ba58b6f19677781b90cbf137e994a36dc8c69447a1",
+      "bytes": 4379
+    },
+    {
+      "asset": "SetIcons/mkm",
+      "source": "https://svgs.scryfall.io/sets/mkm.svg?1796014800",
+      "source_sha256": "3b064b406dfbaf3d92b06ca7e8a8eeef70d9ff639aa3ffab8a5c15531a269aa7",
+      "sha256": "bfb6c4e5c29257019f903502648c036f7a76d5cb2287138bcd96d20bc15ecdd3",
+      "bytes": 2218
+    },
+    {
+      "asset": "SetIcons/mm2",
+      "source": "https://svgs.scryfall.io/sets/mm2.svg?1796014800",
+      "source_sha256": "e4290ae5c30b081e13fa6e88baf926b88ee16f0958b865e07d59d32174879c31",
+      "sha256": "8629cdd8098a53f60b8d76bece0994b57191194768cf007f9ad90929fbca976c",
+      "bytes": 1167
+    },
+    {
+      "asset": "SetIcons/mm3",
+      "source": "https://svgs.scryfall.io/sets/mm3.svg?1796014800",
+      "source_sha256": "7e89cd89b88b20d6cd478c3a1c1cfa4ce3ce116a0c42d0becd2fe1d1c8f7ce25",
+      "sha256": "2322f44b9e85d1825c6967ad676710fc065365fdca986e0d38e2d07ffd4de9c1",
+      "bytes": 817
+    },
+    {
+      "asset": "SetIcons/mma",
+      "source": "https://svgs.scryfall.io/sets/mma.svg?1796014800",
+      "source_sha256": "adfabdbae4ddb02b79ffb06cf05f92ed41a33aba3daa96f3ee8486eebf93c059",
+      "sha256": "7bd80ebcecd557acf59e9ee571dbf8fd263a603c4323ebc17741ba7a91ff7851",
+      "bytes": 776
+    },
+    {
+      "asset": "SetIcons/mmq",
+      "source": "https://svgs.scryfall.io/sets/mmq.svg?1796014800",
+      "source_sha256": "e688ab6da607207bfce0a3e480a42c6cc8a1c7041e25f5d90ec4afeef905079a",
+      "sha256": "67bfff563b1c7a3bdee344071e84673c53ead7bb91db6dcdccc5a141b9884beb",
+      "bytes": 1041
+    },
+    {
+      "asset": "SetIcons/moc",
+      "source": "https://svgs.scryfall.io/sets/moc.svg?1796014800",
+      "source_sha256": "5ea45ef45aa9abe06ed5f23740ead7b0a0e12c2ac7622cdaf9a49cb171df7dc9",
+      "sha256": "19674e1f79eda16391caa773d05545005dfadd74c00f7148a9f39ddbabd2b1c4",
+      "bytes": 1504
+    },
+    {
+      "asset": "SetIcons/mom",
+      "source": "https://svgs.scryfall.io/sets/mom.svg?1796014800",
+      "source_sha256": "e27032e31e1ae2d3286e8bcd2dc43d4147734cdf9c2dc5d6ac18b09a7b288138",
+      "sha256": "07b95eac637c554ba248c6a81c6c62174d91f14d5228052b9e9056757f8ce12e",
+      "bytes": 2168
+    },
+    {
+      "asset": "SetIcons/mor",
+      "source": "https://svgs.scryfall.io/sets/mor.svg?1796014800",
+      "source_sha256": "43c2286ab9bf4c784e9c30950811748653b962465272fe724f9d499ede8dd95d",
+      "sha256": "42895973d525b20687b45274fa73aef434f44c5f281901166a7a4bf9f8b40038",
+      "bytes": 2415
+    },
+    {
+      "asset": "SetIcons/mp2",
+      "source": "https://svgs.scryfall.io/sets/mp2.svg?1796014800",
+      "source_sha256": "57264b52ca2be383c813f153a9bc702e916988fbaa9096274012dc4116bf6d64",
+      "sha256": "bdd3a2c75acc967641a51bc317a7b7257ea27bf5447f38f4286a129e579f8a4b",
+      "bytes": 1104
+    },
+    {
+      "asset": "SetIcons/mps",
+      "source": "https://svgs.scryfall.io/sets/mps.svg?1796014800",
+      "source_sha256": "fb592786004d48b12f61a918bb53546c12de75224c89eee3030729722d8da537",
+      "sha256": "0e057f1f88cc92755f95c3bcfac496d8d01ebc3249da9736375cb10dc96c6ebe",
+      "bytes": 3565
+    },
+    {
+      "asset": "SetIcons/mrd",
+      "source": "https://svgs.scryfall.io/sets/mrd.svg?1796014800",
+      "source_sha256": "096880a6e6dcff2949c5e609ad0c6e7dcecd68b1518adc41c7b8226a345ee9d5",
+      "sha256": "125638151bf2130ea1118d84fbf8943cea9f7a25dde8daf8d822f319182cb290",
+      "bytes": 885
+    },
+    {
+      "asset": "SetIcons/msc",
+      "source": "https://svgs.scryfall.io/sets/msc.svg?1796014800",
+      "source_sha256": "4f1a3ba9860791b96c7de682fac4f9fb57ce0baa3d977573bb5a3c5341f5786c",
+      "sha256": "3708440f654f99a2649f297b98559fa980d6b3324f9f565ee912af9b3d1f503d",
+      "bytes": 852
+    },
+    {
+      "asset": "SetIcons/msh",
+      "source": "https://svgs.scryfall.io/sets/msh.svg?1796014800",
+      "source_sha256": "fefc72564affd8228a149cd9119f135d20e600e15d0a86c58b768b8985c2b250",
+      "sha256": "b1b68dd717148a736727ef7cf22fc08265732c8677b400c8bd4363f2b2a4edee",
+      "bytes": 1337
+    },
+    {
+      "asset": "SetIcons/mtga",
+      "source": "https://svgs.scryfall.io/sets/mtga.svg?1796014800",
+      "source_sha256": "2cf65232be68c16b37196dd442675affc915ed50cba7d11d1a933940831778ec",
+      "sha256": "c4094121811ca58f23a706e605275164d6056bb8554439d3064acc01c1732199",
+      "bytes": 1623
+    },
+    {
+      "asset": "SetIcons/mtgo",
+      "source": "https://svgs.scryfall.io/sets/mtgo.svg?1796014800",
+      "source_sha256": "b61bf999fea4f1b5bf7614272b53adfbdc957d815d22593f401d6d2819f2be9c",
+      "sha256": "4b3fb2b843a88c884b2921734191e86d339a27e2b286b7e1d27b7349e7d90b79",
+      "bytes": 1842
+    },
+    {
+      "asset": "SetIcons/mul",
+      "source": "https://svgs.scryfall.io/sets/mul.svg?1796014800",
+      "source_sha256": "dcf975dda529aec5324e15c70cfc4efaa4d30bab6c4a08a4392d8101ff7ed4c8",
+      "sha256": "8e657cd551f244cf3379d0fda196f604609e8edad24c47eab7d3bcba54d0a7bf",
+      "bytes": 912
+    },
+    {
+      "asset": "SetIcons/nac",
+      "source": "https://svgs.scryfall.io/sets/nac.svg?1796014800",
+      "source_sha256": "b42b319e8f96c0add86d574c31d27bafd9d40ab47757ab031e2d9e2527df700b",
+      "sha256": "8478a0b38d887a251260a764f253dddb7fa64f676b73b29eeb29ba75edb70ec0",
+      "bytes": 1697
+    },
+    {
+      "asset": "SetIcons/nau",
+      "source": "https://svgs.scryfall.io/sets/nau.svg?1796014800",
+      "source_sha256": "3dea5c0af08735ead9227a239ab63321d8e0fc438f2e1f6e88ed33d811e285e1",
+      "sha256": "ef72dd130df4ea0f1c10c273a43554c2496eccd90807d82fa8c4462a66fbf45b",
+      "bytes": 2561
+    },
+    {
+      "asset": "SetIcons/ncc",
+      "source": "https://svgs.scryfall.io/sets/ncc.svg?1796014800",
+      "source_sha256": "10252a67a143a053e2ca760908f031591f3e6ad2c2567373920e94c240cf8726",
+      "sha256": "0a3150cac19824354fc433bd08dc8de0d856d1149dc35311d2062a73dec82343",
+      "bytes": 3326
+    },
+    {
+      "asset": "SetIcons/nec",
+      "source": "https://svgs.scryfall.io/sets/nec.svg?1796014800",
+      "source_sha256": "fc74304cab7c10adf473b4de0488d3c4f1198088ab74360ea40762a87e2ef59b",
+      "sha256": "22945da1488c713f9d5332832ff0cc7a97b46ecbb61b926b97891ff10230033f",
+      "bytes": 721
+    },
+    {
+      "asset": "SetIcons/nem",
+      "source": "https://svgs.scryfall.io/sets/nem.svg?1796014800",
+      "source_sha256": "b53729be37ccfa228339b4707ad2eb97ca0cee3f4f1a724d3993540153c1ea37",
+      "sha256": "778f22eab72486b842d9fd1ec37cb301e9425f594037d855a11f898c5c2e56a2",
+      "bytes": 1166
+    },
+    {
+      "asset": "SetIcons/neo",
+      "source": "https://svgs.scryfall.io/sets/neo.svg?1796014800",
+      "source_sha256": "d3dcf9c6e9639c5f737068229509580803cd23432c328b759978c15a9636fd1d",
+      "sha256": "28a03eda1c0964e4cc135ac63fdfeb7c89d859591a0bbcf58cb8cc0844f9616d",
+      "bytes": 710
+    },
+    {
+      "asset": "SetIcons/nph",
+      "source": "https://svgs.scryfall.io/sets/nph.svg?1796014800",
+      "source_sha256": "e0b438336aee4af7dd132b5b747253f2d5d2f7aacb8eb37d654746b79a100465",
+      "sha256": "943757c8a7f8ae9429d6cbe25fd57f9ac1fbc805408a3df8d140438f781bd1c5",
+      "bytes": 563
+    },
+    {
+      "asset": "SetIcons/ody",
+      "source": "https://svgs.scryfall.io/sets/ody.svg?1796014800",
+      "source_sha256": "98282fac291db80b1132e72e47f97a6fa9bb4e03d02761069e0ed6279061aa23",
+      "sha256": "4b55c393deca32ce9203437d2aa653cd8b66214392b0c991bc0ba3e6b4f65eae",
+      "bytes": 2280
+    },
+    {
+      "asset": "SetIcons/ogw",
+      "source": "https://svgs.scryfall.io/sets/ogw.svg?1796014800",
+      "source_sha256": "3cdda61d3c698496d3743df925783bf827f7f3a5044204a459c1704a277f6a92",
+      "sha256": "e84fad66fbe4277203b42e25aaa7a7cec41d6237d2fb52234134d3bc355c4310",
+      "bytes": 1027
+    },
+    {
+      "asset": "SetIcons/om1",
+      "source": "https://svgs.scryfall.io/sets/om1.svg?1796014800",
+      "source_sha256": "cc87f332c41993eabd8425b1fc44e2a32f6b4b3a20e2aec312fc45e8628a07ff",
+      "sha256": "e19e88ab45417d1c34994b1db62decd5c4fb17fd72134362e9b748cd1b7a4f62",
+      "bytes": 1879
+    },
+    {
+      "asset": "SetIcons/omb",
+      "source": "https://svgs.scryfall.io/sets/omb.svg?1796014800",
+      "source_sha256": "c029978a9388f39e211468c90f6add04459b663bebce5098158a87616d21bdbc",
+      "sha256": "973aab442de98dcf9fb998b37af590e8aed4fe52983393eca96c45e4c8d4096e",
+      "bytes": 1899
+    },
+    {
+      "asset": "SetIcons/onc",
+      "source": "https://svgs.scryfall.io/sets/onc.svg?1796014800",
+      "source_sha256": "60d96ba5b4821a7862fc9a86c781220e7b74dfc5c1d32a68cd76ed301e801b1c",
+      "sha256": "61e579236260312b89f4974f4fa5d04b9744f0046c40714fbaa5d758c462e69e",
+      "bytes": 1389
+    },
+    {
+      "asset": "SetIcons/one",
+      "source": "https://svgs.scryfall.io/sets/one.svg?1796014800",
+      "source_sha256": "167271733664071c56b9df420c422bd3aee5c80b1094ee9896154c8f0293588a",
+      "sha256": "a19fd9c88d38c149c996e9fbdb4a9298bf6c8f13927cf851dd044c8b453491f5",
+      "bytes": 722
+    },
+    {
+      "asset": "SetIcons/ons",
+      "source": "https://svgs.scryfall.io/sets/ons.svg?1796014800",
+      "source_sha256": "68edc16cac909f1c9a5e677976f564781775d2acf5a2d60fe1a2b2a4f01983c9",
+      "sha256": "a4057d99961b6f170921985e74ccb249c8f615d30ad3609bdd2234c2cc365190",
+      "bytes": 530
+    },
+    {
+      "asset": "SetIcons/ori",
+      "source": "https://svgs.scryfall.io/sets/ori.svg?1796014800",
+      "source_sha256": "0dad4b67a5e6e90e30e8458d5935bc43952fba0f91fbebd76f1c0daf94b1ea34",
+      "sha256": "a3a341048d8c8917b9f880c2b318eebca2612e5188fcbc72005df3d3f4061da8",
+      "bytes": 1138
+    },
+    {
+      "asset": "SetIcons/otc",
+      "source": "https://svgs.scryfall.io/sets/otc.svg?1796014800",
+      "source_sha256": "37e68bfacdf09ba25d866ea608c4349e97435b0753eb76d50983ade3d8315585",
+      "sha256": "3c0c862547b8c841b15df7bd78472320d4daf5c8461bc708bf5b754c54da8642",
+      "bytes": 5310
+    },
+    {
+      "asset": "SetIcons/otj",
+      "source": "https://svgs.scryfall.io/sets/otj.svg?1796014800",
+      "source_sha256": "048ff68cc0bed4292896b87a2ebf254e537dc46944faa2f3b1a1fc9f1101859b",
+      "sha256": "efeeef51ba194cdb18435e084b3dcd348e58dd9adf7639ed9ffb59441da82cbe",
+      "bytes": 2084
+    },
+    {
+      "asset": "SetIcons/otp",
+      "source": "https://svgs.scryfall.io/sets/otp.svg?1796014800",
+      "source_sha256": "4f8da4ca7d883d0e2c813b5873b2da658e8b10197211ef2044088feef9f0057a",
+      "sha256": "e08a05620000fad036210563b7ee26569edec5a1e8c7c547ebb950b94ef70ca7",
+      "bytes": 816
+    },
+    {
+      "asset": "SetIcons/p02",
+      "source": "https://svgs.scryfall.io/sets/p02.svg?1796014800",
+      "source_sha256": "c4106e6326e1d98176552a3b72468b72eebf5a5708cd5b10f3867385f594189a",
+      "sha256": "c3c075494b17a19f86c29a34d45f66dd12b002f17b10ccd708d2e76eb18127ad",
+      "bytes": 3084
+    },
+    {
+      "asset": "SetIcons/papac",
+      "source": "https://svgs.scryfall.io/sets/papac.svg?1796014800",
+      "source_sha256": "6aa4c146e3bf6937e913c85f4b529ab36c754359b2a478d33d323fa1d8ba0e8e",
+      "sha256": "05fc894950c06e3a16222b2de259b943b7b2b8ca636b5238a76bc299ae1e6050",
+      "bytes": 2239
+    },
+    {
+      "asset": "SetIcons/parl",
+      "source": "https://svgs.scryfall.io/sets/parl.svg?1796014800",
+      "source_sha256": "8e4f346abc4d3fe07234879ef9bf148eebb88dccaca80285c98bc5a55e4795b0",
+      "sha256": "4b4e8bea69fd25cf3e35660ce05b05ddd480ca391be11bbd06d137e8c378c4c5",
+      "bytes": 3497
+    },
+    {
+      "asset": "SetIcons/parl2",
+      "source": "https://svgs.scryfall.io/sets/parl2.svg?1796014800",
+      "source_sha256": "0b7e471d43ced159322c1960e8bfe4d00803de2040a196a678084ae97df45680",
+      "sha256": "b005af2e3b65c71a8697896c1fb3a969760491ae708405e369e6af2a05b8538a",
+      "bytes": 2707
+    },
+    {
+      "asset": "SetIcons/past",
+      "source": "https://svgs.scryfall.io/sets/past.svg?1796014800",
+      "source_sha256": "44987fb5bbbc2f11748e977e3cc2b255169e57c19661df7ff64334605f6b50a1",
+      "sha256": "c11c4b05e1ae68b689c5aefe356393c6ebbf89d489e8aec0fbed714ee1a35631",
+      "bytes": 1045
+    },
+    {
+      "asset": "SetIcons/pbook",
+      "source": "https://svgs.scryfall.io/sets/pbook.svg?1796014800",
+      "source_sha256": "0bda7148d76716b7d4068bc2b87cc6fd2a44b5ace71f9d438e1f8af4318f605e",
+      "sha256": "b269f5406cbcc4d51180b752490dfb6b5674dc71bce8607eecfbaa1ffedc2676",
+      "bytes": 619
+    },
+    {
+      "asset": "SetIcons/pc2",
+      "source": "https://svgs.scryfall.io/sets/pc2.svg?1796014800",
+      "source_sha256": "c1bffaa9a0f2f14b006c35bc7461efb977035fab70f14adc8f425a94649852fe",
+      "sha256": "6ccf04d3d4d57b11469fe17c2550a67f2ed09f54ef731e1ba26760044f1a7b29",
+      "bytes": 787
+    },
+    {
+      "asset": "SetIcons/pca",
+      "source": "https://svgs.scryfall.io/sets/pca.svg?1796014800",
+      "source_sha256": "203506dc76f2fca62eb055c846fb8b0b3b48d2b2d51af24bd2179d4e5257cfa5",
+      "sha256": "b09af76ac2af11e8333d6545fe9dab4326ac2626e0ee5eb5fcd73c1cbd5594bf",
+      "bytes": 1399
+    },
+    {
+      "asset": "SetIcons/pcy",
+      "source": "https://svgs.scryfall.io/sets/pcy.svg?1796014800",
+      "source_sha256": "f4d484b4698a34818700c81dad948a096b1334835e141026b1a2aa3a5e2fdbb4",
+      "sha256": "19fb33bcd654db4aadf56a268af9197a9858c6d141ba75f501048a980ddc3729",
+      "bytes": 848
+    },
+    {
+      "asset": "SetIcons/pd2",
+      "source": "https://svgs.scryfall.io/sets/pd2.svg?1796014800",
+      "source_sha256": "a14be25fffc7df4317997a58a92ab47fb9b8a190c3004ea7032f9ff60b8341a2",
+      "sha256": "117c97e5626a008d2c8238ae908309e677566b726a7c9940ca55e336b80f00e5",
+      "bytes": 931
+    },
+    {
+      "asset": "SetIcons/pd3",
+      "source": "https://svgs.scryfall.io/sets/pd3.svg?1796014800",
+      "source_sha256": "7e5e62fd91b4b8ad67b91cc27544680b0bf1cb9d4c95af17dc096c41601bda08",
+      "sha256": "6c0b5750ed485ccde89a3b5f04caa36787042d06622cd6a721ae04eaf76ef080",
+      "bytes": 2099
+    },
+    {
+      "asset": "SetIcons/pdrc",
+      "source": "https://svgs.scryfall.io/sets/pdrc.svg?1796014800",
+      "source_sha256": "797110083c7425a1b97f3b1bff01b3d476b11a4c8b0fca67889440f4f0722c34",
+      "sha256": "180c7698c86c0056bd568ccd8e73c1e200a92528b4617dbd720ef7c2cb642e1b",
+      "bytes": 4900
+    },
+    {
+      "asset": "SetIcons/peuro",
+      "source": "https://svgs.scryfall.io/sets/peuro.svg?1796014800",
+      "source_sha256": "8e45c1e6b5bf2974e7bf20b4569fd6a2f23522022cd0297b8a40b85f91c08cf8",
+      "sha256": "5387761aba2d2a7d2e3b6e0d36bf3a3b52e0c53d9e670e3d488527bebe540e31",
+      "bytes": 2938
+    },
+    {
+      "asset": "SetIcons/pgru",
+      "source": "https://svgs.scryfall.io/sets/pgru.svg?1796014800",
+      "source_sha256": "bdb14642b99672aca03da43d4805f26c5700008f897601685f2ef028784886cb",
+      "sha256": "3413bbece5cf147974452d6934cacf1e8766c227841334ffa059e2c8c1ddea7b",
+      "bytes": 450
+    },
+    {
+      "asset": "SetIcons/phuk",
+      "source": "https://svgs.scryfall.io/sets/phuk.svg?1796014800",
+      "source_sha256": "df62d93515bdcfba6a539140972d39a3205ec97721dbf1a69b9c1d57c4b6ff3d",
+      "sha256": "a45bec3445f425698f405604b3a8666bc25d7fb7647165eea6861cc0e984d14d",
+      "bytes": 1381
+    },
+    {
+      "asset": "SetIcons/pidw",
+      "source": "https://svgs.scryfall.io/sets/pidw.svg?1796014800",
+      "source_sha256": "ad1a42f113ab2facbed06b69484a1cf5cfd275f2c29312b7e41a839a83a03283",
+      "sha256": "1a23c4a4d2f99721eba9f4fb040d7fb4f984e1dbe1c376d29e4a6b4d8e2da3b5",
+      "bytes": 1635
+    },
+    {
+      "asset": "SetIcons/pio",
+      "source": "https://svgs.scryfall.io/sets/pio.svg?1796014800",
+      "source_sha256": "31b2513f5231819cabed817c6928a194a3dfd392c20818a55a9de5ca9530dead",
+      "sha256": "3833ca4c3f4b64d3328c4fe78e6daff613204c132cd08cc442a9ce0575351895",
+      "bytes": 1783
+    },
+    {
+      "asset": "SetIcons/pip",
+      "source": "https://svgs.scryfall.io/sets/pip.svg?1796014800",
+      "source_sha256": "391834c1146370018b0fc30ec9b26d765e03fae27c2af7376680abfc242cf6ad",
+      "sha256": "c545ef3cedda612a0edd0da30056d529cb279dc94f1f04fdca821d6d13fad41d",
+      "bytes": 7548
+    },
+    {
+      "asset": "SetIcons/planeswalker",
+      "source": "https://svgs.scryfall.io/sets/planeswalker.svg?1796014800",
+      "source_sha256": "f98dd49b96e74e70d0137f5c33b6e4c64e82d39f0442139149b3f2c0662ca04f",
+      "sha256": "e44b42c9c424a61a134e19606901131b29dfe53cf42b1ce292157ab7843d28ab",
+      "bytes": 620
+    },
+    {
+      "asset": "SetIcons/plc",
+      "source": "https://svgs.scryfall.io/sets/plc.svg?1796014800",
+      "source_sha256": "c7e43b5a90ee5990f7e9fb8fb394a925cc09fba9c0050bb93e4bd5a1899b7081",
+      "sha256": "ee93323650a09f69610704cbdbb576b6bcb580ed1a466482dfe33bc7978e2187",
+      "bytes": 1843
+    },
+    {
+      "asset": "SetIcons/pls",
+      "source": "https://svgs.scryfall.io/sets/pls.svg?1796014800",
+      "source_sha256": "1973c121b7226d75d113f8a03464297a748893ba56d273eca73b3727d7cc0cde",
+      "sha256": "30bb8f3fbe6c687cf54b58095ac9859e6fa63719ca17f11ff88a9f58fd4ce7f7",
+      "bytes": 935
+    },
+    {
+      "asset": "SetIcons/pmei",
+      "source": "https://svgs.scryfall.io/sets/pmei.svg?1796014800",
+      "source_sha256": "e9815bfde806f8cabd0049fda96e357b6f79050c2375f4cd4f311f04db75c1d5",
+      "sha256": "cd5d0e576fe3c82a0c6469aea9b86a62083bbf1d8293a1cd34c4341789c0ff8b",
+      "bytes": 501
+    },
+    {
+      "asset": "SetIcons/pmps",
+      "source": "https://svgs.scryfall.io/sets/pmps.svg?1796014800",
+      "source_sha256": "f6b587777bef93fbf8834bff48e3844dbed65562be8a32377934d65de8f8728a",
+      "sha256": "5c16e0360de8e1d0c0e2b30ad4acb7f825117b49aa70f62cd413dd3407f3b3df",
+      "bytes": 2388
+    },
+    {
+      "asset": "SetIcons/pmtg2",
+      "source": "https://svgs.scryfall.io/sets/pmtg2.svg?1796014800",
+      "source_sha256": "24920861cdb1de620e7f0c0f32da2040e27a02c2b676440cbad8c3c26262da4d",
+      "sha256": "67c53bc2103fea29a564fba7ae488d3d600582985d1f9c6532715521ee411efd",
+      "bytes": 5209
+    },
+    {
+      "asset": "SetIcons/por",
+      "source": "https://svgs.scryfall.io/sets/por.svg?1796014800",
+      "source_sha256": "494d298bc78d77425ff3f06288953c2918c98124771c7445d66b5430d0206b3b",
+      "sha256": "1c78d3beeeb13ac3768de8cfa5268257bcd3de35c27c7d60564915e7fcda02b2",
+      "bytes": 3604
+    },
+    {
+      "asset": "SetIcons/psal",
+      "source": "https://svgs.scryfall.io/sets/psal.svg?1796014800",
+      "source_sha256": "27449df0b7dba391417a31c893b0338a48a8f42ac8e9fe6276f956f5ae4ef742",
+      "sha256": "dcfde9c6c861f3481c5d7e68c24a6fb61735d551773de531b482c51250d2e060",
+      "bytes": 1814
+    },
+    {
+      "asset": "SetIcons/psdg",
+      "source": "https://svgs.scryfall.io/sets/psdg.svg?1796014800",
+      "source_sha256": "bd5dc0242ac6bf0300ea5306fa6d61ea59102f4d9f7648e3c1e1e39d9c64e440",
+      "sha256": "585f5b68b6cda392c4f8fe75fa5eab55bb292b91b49286f3c6451ec53adb8556",
+      "bytes": 771
+    },
+    {
+      "asset": "SetIcons/psum",
+      "source": "https://svgs.scryfall.io/sets/psum.svg?1796014800",
+      "source_sha256": "2bcf5d6b0de6f0d038ef4197926a1c2f63fa44bb6164c6fb274a601256973d14",
+      "sha256": "8ec2c43bb20582cd2dc224d628116c2065765a577b7bc3bce1df17c00b9c13dc",
+      "bytes": 3204
+    },
+    {
+      "asset": "SetIcons/ptg",
+      "source": "https://svgs.scryfall.io/sets/ptg.svg?1796014800",
+      "source_sha256": "e941e446e80ae9a0d70426cb567c607f2aaa10639435b17ccf1ec3f4e9fae366",
+      "sha256": "95e1bd0d544b4bcd30936e51b88064bc5232b38c17d35c99b90dcabf71810148",
+      "bytes": 525
+    },
+    {
+      "asset": "SetIcons/ptk",
+      "source": "https://svgs.scryfall.io/sets/ptk.svg?1796014800",
+      "source_sha256": "5fc24365566b7cf777c006dc5caa67929e399f4869a8ae37b0501d770db97330",
+      "sha256": "e5b0e46ded1516693acc5364704f7f55511ca6b503937cb34635a17a44cac741",
+      "bytes": 1639
+    },
+    {
+      "asset": "SetIcons/pxbox",
+      "source": "https://svgs.scryfall.io/sets/pxbox.svg?1796014800",
+      "source_sha256": "f47a8a45cbea313deec666c9b0d6ba3d16e6f1622d2de8ca3a011960ed90aab2",
+      "sha256": "5b9ea960a2902b953ccd21c35cf64d2e673d19e33bb1f27b1e5bd75118569d71",
+      "bytes": 4252
+    },
+    {
+      "asset": "SetIcons/pz1",
+      "source": "https://svgs.scryfall.io/sets/pz1.svg?1796014800",
+      "source_sha256": "b6d1d90d9e784eba5bf051c82483d6bae576efe512d724cae8f57df242fee761",
+      "sha256": "1aba7455f7e02c2151786bb31fba60938c3212cf09fb6c5a03307e5e6bb833da",
+      "bytes": 848
+    },
+    {
+      "asset": "SetIcons/pz2",
+      "source": "https://svgs.scryfall.io/sets/pz2.svg?1796014800",
+      "source_sha256": "543140fe06eefc7a88d6b735992dd08e1e61602780a0e3339704d531a7cf966c",
+      "sha256": "b570a54f12c91742841f27366f8267f73fefd3b22e2fccbdd389794796d42b39",
+      "bytes": 1445
+    },
+    {
+      "asset": "SetIcons/pza",
+      "source": "https://svgs.scryfall.io/sets/pza.svg?1796014800",
+      "source_sha256": "8ba20ea45ee3de4288f5228d8e79b743a3af59d0253e0100a3526f8a03850ef6",
+      "sha256": "381e0be4fdc72efa64f3d4fa6d64c835e8e80c6f92ea39d09c4dc66b4b6edd37",
+      "bytes": 2392
+    },
+    {
+      "asset": "SetIcons/rav",
+      "source": "https://svgs.scryfall.io/sets/rav.svg?1796014800",
+      "source_sha256": "dba91c882f052d726b6abb41249b685a60b77c849b22ac236d18413da5a8021e",
+      "sha256": "71ce565cb6297d57f25fe2c962d8a94b54dadb5fa52e9753c1ba45b0281c5a8f",
+      "bytes": 412
+    },
+    {
+      "asset": "SetIcons/ren",
+      "source": "https://svgs.scryfall.io/sets/ren.svg?1796014800",
+      "source_sha256": "090622c33c279061f1948794d7d419fa35c3cf6bb6651c91c703acf302e00a13",
+      "sha256": "e54674272e683925fff955715bf82996705a180bb5b2b2ff86cd48d209eaaaba",
+      "bytes": 2412
+    },
+    {
+      "asset": "SetIcons/rex",
+      "source": "https://svgs.scryfall.io/sets/rex.svg?1796014800",
+      "source_sha256": "f7187485e22a06c5cb7c37e5b0a5bafd61fe0db2958de4aeb4238a052e4cb25c",
+      "sha256": "d16bd23ef5b3dcb9513e878f7eebad527aa78a31f2a504beffc93fc2ad182e14",
+      "bytes": 20350
+    },
+    {
+      "asset": "SetIcons/rin",
+      "source": "https://svgs.scryfall.io/sets/rin.svg?1796014800",
+      "source_sha256": "8e0dcb081738d793acfc50d2632e137cfb0511e69645bca45eeb43e8521ba858",
+      "sha256": "69b78c424f244b4fbd7d10aeb68849debc49251c634e60be7da68c1dda18e19a",
+      "bytes": 2957
+    },
+    {
+      "asset": "SetIcons/rix",
+      "source": "https://svgs.scryfall.io/sets/rix.svg?1796014800",
+      "source_sha256": "b51343919e50031eb61b994c70f8ca939c5f72770d1ce52ab8a094b2040296fb",
+      "sha256": "a886298aa4de4c496801537015385fe20ce205c3aa00a1c0cd8b73a136529f40",
+      "bytes": 1499
+    },
+    {
+      "asset": "SetIcons/rna",
+      "source": "https://svgs.scryfall.io/sets/rna.svg?1796014800",
+      "source_sha256": "2dbe80970bed37b063b60c65bd297fde16d613f6c117fc417f94f9a841ba3d81",
+      "sha256": "2c20198699e1a9eaaa5bc53fb70307e544ad25600ac198e4067cc7e9b666286c",
+      "bytes": 1198
+    },
+    {
+      "asset": "SetIcons/roe",
+      "source": "https://svgs.scryfall.io/sets/roe.svg?1796014800",
+      "source_sha256": "e2514fb242e8dedd7cc744600f0f82f95466d6720626ae6e02001d6da3b9e1ff",
+      "sha256": "861aad27dc15e7683331056a2bba0442a5d081e91ae0a1a01dcdf4610f784787",
+      "bytes": 502
+    },
+    {
+      "asset": "SetIcons/rtr",
+      "source": "https://svgs.scryfall.io/sets/rtr.svg?1796014800",
+      "source_sha256": "21f11872d7869e4fe743037a35d71badc607bd1049184bb3f492ba25bc2a35de",
+      "sha256": "8af08a47e9c26dc2e5d85627c9fa8536bfd8912e97835b5805c6f1cad6d19be0",
+      "bytes": 579
+    },
+    {
+      "asset": "SetIcons/rvr",
+      "source": "https://svgs.scryfall.io/sets/rvr.svg?1796014800",
+      "source_sha256": "16a8b26b8bf813f1c3a83071825ba7230dda49c6db7faa6c58a7cfcd30b6d193",
+      "sha256": "b9b77cdbdba84d60fed4263b10a3b812ddfed49205c4a016d086cbd2811ab976",
+      "bytes": 1052
+    },
+    {
+      "asset": "SetIcons/s00",
+      "source": "https://svgs.scryfall.io/sets/s00.svg?1796014800",
+      "source_sha256": "35b687e17bb5e011874d4a5d4648d40c1f7198f85caaa72f10b387e3c86c70fa",
+      "sha256": "7645c6e133a40cc7c7ed207b8dd71f1cd0d9f7762ae914aa5ddcc121ae8112bb",
+      "bytes": 1622
+    },
+    {
+      "asset": "SetIcons/s99",
+      "source": "https://svgs.scryfall.io/sets/s99.svg?1796014800",
+      "source_sha256": "a9a00a53684314445bd24baa00e1f47a99fe083c5be7ae712ca1a12e7219d257",
+      "sha256": "7786963c4ba909fd79cb7addad71c65be7561d4a3b7e72965796151b34e8a251",
+      "bytes": 270
+    },
+    {
+      "asset": "SetIcons/scd",
+      "source": "https://svgs.scryfall.io/sets/scd.svg?1796014800",
+      "source_sha256": "27677dfef5cdb8421e4546143ad0c7ae928625fb98f9a627f65034f2f26c392a",
+      "sha256": "14ccbc7caac8f207e772f29ab85e6bb0a4bc291b1ffa4157e16fbc527bc26486",
+      "bytes": 1434
+    },
+    {
+      "asset": "SetIcons/scg",
+      "source": "https://svgs.scryfall.io/sets/scg.svg?1796014800",
+      "source_sha256": "8f91a900bff7aaf657b5b468dac166a9e069121ac5545de39e36bec530edb45e",
+      "sha256": "bf1bc7a848a202a2a01e9c67afd9b9206384cb4daef9139ecf5cca2919ba31cc",
+      "bytes": 863
+    },
+    {
+      "asset": "SetIcons/sds",
+      "source": "https://svgs.scryfall.io/sets/sds.svg?1796014800",
+      "source_sha256": "baa25150fe6dd4026f9b1c182cf2c2ac0d5dc3fb3d74b8d6d97d78d63e25aab2",
+      "sha256": "1c57a4007267b21df8c1190a94d81da758d325ee16dcbf76311545cc01a75886",
+      "bytes": 3021
+    },
+    {
+      "asset": "SetIcons/shm",
+      "source": "https://svgs.scryfall.io/sets/shm.svg?1796014800",
+      "source_sha256": "eb48378492066d9b7687ed3ff947d17ef1bb990817b421fb1f59bd19673914dd",
+      "sha256": "b69749452e8a0b715dce878b3b34638008937e55e525de93375aa4fa9baa6d1f",
+      "bytes": 1482
+    },
+    {
+      "asset": "SetIcons/sir",
+      "source": "https://svgs.scryfall.io/sets/sir.svg?1796014800",
+      "source_sha256": "55578768d4eef9c68d06a78fcd11cf79297480e6d4d9b811338a378d0f1e9d88",
+      "sha256": "b65c789b95888058a5f4d9dffec22ef2f5fb36bbe70d3c4fe4937e8018b253ac",
+      "bytes": 957
+    },
+    {
+      "asset": "SetIcons/sis",
+      "source": "https://svgs.scryfall.io/sets/sis.svg?1796014800",
+      "source_sha256": "3951a699095ce875dfc70dcb5160d52bf0b01cac3bf7dcaf99e1aa7a21d7a983",
+      "sha256": "95cb0e2abcc327b6254521defcddd0845140859418dfa27e6e69f9025f6b4f74",
+      "bytes": 1841
+    },
+    {
+      "asset": "SetIcons/slz",
+      "source": "https://svgs.scryfall.io/sets/slz.svg?1796014800",
+      "source_sha256": "784d4130345523d4c8fbf552599d0bc6cd45e9e3d7e7ae6478e7ef99f158251c",
+      "sha256": "d42310ace389fcc5b9bfd06aa4c024ea84c891f3f078c36093c851d03122ce2f",
+      "bytes": 493
+    },
+    {
+      "asset": "SetIcons/snc",
+      "source": "https://svgs.scryfall.io/sets/snc.svg?1796014800",
+      "source_sha256": "e6d72cf61e91a252e4c325f054af5ceab202123d9efec204fb564ea87f4dbf35",
+      "sha256": "baced99c9366d592639d9084f42d650f41ccfd45c2703d3e831d8fae6b133492",
+      "bytes": 3209
+    },
+    {
+      "asset": "SetIcons/soa",
+      "source": "https://svgs.scryfall.io/sets/soa.svg?1796014800",
+      "source_sha256": "59565df9b98bab127b743d80aed191a14b9d99df5929471bf8a462a16fd52f7c",
+      "sha256": "93fe1364907113ff6ff5fc297873c3f3be5546c74d1c1ae565c0b610d5d698a6",
+      "bytes": 3603
+    },
+    {
+      "asset": "SetIcons/soc",
+      "source": "https://svgs.scryfall.io/sets/soc.svg?1796014800",
+      "source_sha256": "50fb8fad51442d77b86eb6ee0793daf317b49d654a60f68560e5590fc11247b0",
+      "sha256": "6ee0212f5eb8127d29c5174db1d36f75a38fb0fefc124296a170c98a647c09a3",
+      "bytes": 2473
+    },
+    {
+      "asset": "SetIcons/soi",
+      "source": "https://svgs.scryfall.io/sets/soi.svg?1796014800",
+      "source_sha256": "99555a272aa8f8c4b8392ca8ee32beeae62c6427403632e85ca093cfc1e2ca19",
+      "sha256": "9d08d50bf54b44754051d81e3ca1773fe17b8eaf2c23cfd05d3c2669371dbdfe",
+      "bytes": 1295
+    },
+    {
+      "asset": "SetIcons/sok",
+      "source": "https://svgs.scryfall.io/sets/sok.svg?1796014800",
+      "source_sha256": "1fa24b3d123c5dd18be5bbabda2156d7030b428efe50bcd4debe13ba4bbba764",
+      "sha256": "219305e645aa8fa11640095a18b852118247bfe543782c1db7dfa57bfb9abdb8",
+      "bytes": 938
+    },
+    {
+      "asset": "SetIcons/som",
+      "source": "https://svgs.scryfall.io/sets/som.svg?1796014800",
+      "source_sha256": "406bdf1c50984b500e157706907f33e1065404767f89596fc6410e55b23cc023",
+      "sha256": "4f3cf8af97138aff267f26bdb2dbca33cf861444f7729760671ee8a31efefc7d",
+      "bytes": 614
+    },
+    {
+      "asset": "SetIcons/sos",
+      "source": "https://svgs.scryfall.io/sets/sos.svg?1796014800",
+      "source_sha256": "5cdc3dfd0a1a4a575309112a2986ffb0a4ad89b3c6d9e1d3b59e4a7d4a374e51",
+      "sha256": "860bf15b3cd58ce01a80ae27285d949a5ba075de68ccc1ec5b8a6bef031046aa",
+      "bytes": 3445
+    },
+    {
+      "asset": "SetIcons/spe",
+      "source": "https://svgs.scryfall.io/sets/spe.svg?1796014800",
+      "source_sha256": "c99ee7c7b1e76b55765e6436cacbc6f6a07794d4917565613126770ac30f6aba",
+      "sha256": "3531f768847ccffb44b8f2ea2166bbe91f6dd123a28521bef148006dd99358d5",
+      "bytes": 2292
+    },
+    {
+      "asset": "SetIcons/spg",
+      "source": "https://svgs.scryfall.io/sets/spg.svg?1796014800",
+      "source_sha256": "98bb5c75ce253aa59d6fdfdb590d59246fe396d29bd620a600027b639aadcc6b",
+      "sha256": "be41fba0d0e9cb270c16c8176d28b0e2d1600de7c2d63415f744bc823eb4e8a8",
+      "bytes": 434
+    },
+    {
+      "asset": "SetIcons/spm",
+      "source": "https://svgs.scryfall.io/sets/spm.svg?1796014800",
+      "source_sha256": "924030dfb25297d706fdd369c4011d496fc25ba190b6e746ad334eca063a0d42",
+      "sha256": "37e9bf284f12c306ab35901dbb4c23873522a8de13c2bf7211fbb8b78ad029b0",
+      "bytes": 6408
+    },
+    {
+      "asset": "SetIcons/ss1",
+      "source": "https://svgs.scryfall.io/sets/ss1.svg?1796014800",
+      "source_sha256": "de14a91db0bee052281e1e09a3e81cd6ed21784bf845c9e5a24f803519160f05",
+      "sha256": "2c975c793d07a03c4f6964a95fcec64706193999f4684416713ed5b33c8c7dfd",
+      "bytes": 1941
+    },
+    {
+      "asset": "SetIcons/ss2",
+      "source": "https://svgs.scryfall.io/sets/ss2.svg?1796014800",
+      "source_sha256": "bc980ad0c486ca07e8a69d69cf37469ced1337c57c5a1d694d0a136ceca3bf62",
+      "sha256": "b3b31a237e6333f7232f329ddfee73b858241dc28ed28f29e2b8a3859e94c668",
+      "bytes": 8248
+    },
+    {
+      "asset": "SetIcons/ss3",
+      "source": "https://svgs.scryfall.io/sets/ss3.svg?1796014800",
+      "source_sha256": "abe329cb4bd528457ea432bebac5ac7f822ba30ceb92e731a8a41814f218aace",
+      "sha256": "510f211ff9eb398d7bdb4f1de51f60b84b1b837d3f4ecb76c461ad9e2c973030",
+      "bytes": 1960
+    },
+    {
+      "asset": "SetIcons/sta",
+      "source": "https://svgs.scryfall.io/sets/sta.svg?1796014800",
+      "source_sha256": "9c2db7a93cae447e3a2293b5a20b263aae5b72d7b2d93e3d4751da12464909a7",
+      "sha256": "aef2cbfe25b696cd78145c8623bf102e45a2d9a769dbec840b29ad86ac61bfd2",
+      "bytes": 1412
+    },
+    {
+      "asset": "SetIcons/star",
+      "source": "https://svgs.scryfall.io/sets/star.svg?1796014800",
+      "source_sha256": "e9815bfde806f8cabd0049fda96e357b6f79050c2375f4cd4f311f04db75c1d5",
+      "sha256": "cd5d0e576fe3c82a0c6469aea9b86a62083bbf1d8293a1cd34c4341789c0ff8b",
+      "bytes": 501
+    },
+    {
+      "asset": "SetIcons/sth",
+      "source": "https://svgs.scryfall.io/sets/sth.svg?1796014800",
+      "source_sha256": "7eae8a170b80134c4aa682b59242ffcd0b4fa4d19b4be90585f60c063390a6cb",
+      "sha256": "021333300a7d2bcc05c8e1e84509b133969310b46495931d36b828a7a5ed8e7c",
+      "bytes": 866
+    },
+    {
+      "asset": "SetIcons/stx",
+      "source": "https://svgs.scryfall.io/sets/stx.svg?1796014800",
+      "source_sha256": "d3136f2fdd29733505b056c1c4c73c3d08dc2411f79b70c218d55d1e69411cd0",
+      "sha256": "96086e22559c3ddc42e9581b38c84b45847ac44f1742f67312630ead4f475781",
+      "bytes": 2464
+    },
+    {
+      "asset": "SetIcons/td0",
+      "source": "https://svgs.scryfall.io/sets/td0.svg?1796014800",
+      "source_sha256": "c469bcfccd316e6f949633d3da5d9d5834cc5bacfa1e80e30982ad6e14e5d916",
+      "sha256": "d324334287fc198d2401b083c6c0459f4c4dae3f3b50bbffb77080b00dfa236d",
+      "bytes": 617
+    },
+    {
+      "asset": "SetIcons/td2",
+      "source": "https://svgs.scryfall.io/sets/td2.svg?1796014800",
+      "source_sha256": "74a2e2c0aa4e4b9a7c18fdb9da53418150091834153ac3c1a6725fbc789ac653",
+      "sha256": "36d3b6efb7cd90b546fe2b7d25b80aa56596e44efd3c46d7864e54530acdc809",
+      "bytes": 1030
+    },
+    {
+      "asset": "SetIcons/tdc",
+      "source": "https://svgs.scryfall.io/sets/tdc.svg?1796014800",
+      "source_sha256": "159b87c2943e18d575943b3b8777c07b453041c617437a6b73a9754742654e05",
+      "sha256": "b4f5fe6fdf3507fe0a02af950da33b1bdcf0f2eeeb06d6ded89a514cd8b1b584",
+      "bytes": 2276
+    },
+    {
+      "asset": "SetIcons/tdm",
+      "source": "https://svgs.scryfall.io/sets/tdm.svg?1796014800",
+      "source_sha256": "c0504769557e4bdf6e390d28275f6decdc749b4ea0fe31aa80dde79fb5a7333b",
+      "sha256": "e194eee34777fe79d364592edb92d3cb0f817a6ad8c6bdd906538e69353cf815",
+      "bytes": 3567
+    },
+    {
+      "asset": "SetIcons/thb",
+      "source": "https://svgs.scryfall.io/sets/thb.svg?1796014800",
+      "source_sha256": "016520446c7a917d46f33e0ecdc1d63b5eade337bc89788a92c370063ad27d1b",
+      "sha256": "303d1a6fa13206dbce4a87581d4fe3d783fc20c78e706b85377275a6de09f67c",
+      "bytes": 2249
+    },
+    {
+      "asset": "SetIcons/ths",
+      "source": "https://svgs.scryfall.io/sets/ths.svg?1796014800",
+      "source_sha256": "4d1efe52e460de948be81c0fa23cb4878fc486b0bf4c1faa770c906bd2f43f0a",
+      "sha256": "e8f4d0316cde105dd180c251447fce2aebf88fbbd00b279bcd7ee04e7126c36a",
+      "bytes": 461
+    },
+    {
+      "asset": "SetIcons/tla",
+      "source": "https://svgs.scryfall.io/sets/tla.svg?1796014800",
+      "source_sha256": "1d035424004ed84b2247d3ee4dfd3863cee7738eee5199107bde2ad47a611cea",
+      "sha256": "9181a40964a5252c1c881723513d0baafbd1e98ec4321d19ad5a9f2de9f6067c",
+      "bytes": 1323
+    },
+    {
+      "asset": "SetIcons/tle",
+      "source": "https://svgs.scryfall.io/sets/tle.svg?1796014800",
+      "source_sha256": "37320d94f6aaf65ea86767881af5b4167dd5e6351db1a6d6f6a9512efbc9f33c",
+      "sha256": "51bab8f567bfc79f44f6eaa0aff76e3645e94d47e3c908f7509030565806e93a",
+      "bytes": 4155
+    },
+    {
+      "asset": "SetIcons/tmc",
+      "source": "https://svgs.scryfall.io/sets/tmc.svg?1796014800",
+      "source_sha256": "44462b36c87c8a001c648a65a95c78587097a3315f1cddfac39d15d57e09047f",
+      "sha256": "189e10cd6b7e97fc199c32eea29591efe0495446dfb06370875ca1856cc3954d",
+      "bytes": 2637
+    },
+    {
+      "asset": "SetIcons/tmp",
+      "source": "https://svgs.scryfall.io/sets/tmp.svg?1796014800",
+      "source_sha256": "08da6421e9ffba922db7a136e81e4e93a033b2f3f710b3be4be2c6477ead1c06",
+      "sha256": "d5f1e2e6fe59d7fd74e48556f8639f4d777161c95b6349012e203b449c3bd965",
+      "bytes": 738
+    },
+    {
+      "asset": "SetIcons/tmt",
+      "source": "https://svgs.scryfall.io/sets/tmt.svg?1796014800",
+      "source_sha256": "afaedf2b2586bf616e5b274083be7bb74b7c6a2f3c51a61b2062ce2c285b2507",
+      "sha256": "dee9f5639b3f7c721b33a4d182b57bca73da35189d890aaca59c82d617d13606",
+      "bytes": 1360
+    },
+    {
+      "asset": "SetIcons/tor",
+      "source": "https://svgs.scryfall.io/sets/tor.svg?1796014800",
+      "source_sha256": "d15b868e9b654c4505d0bf8247df2f06a5d190cc5d3e56267b728e84418b7975",
+      "sha256": "4a78361c20cbb6748c284a65a5880a5502f58d380a2f3ec4a9b3d657ce2b16d2",
+      "bytes": 3007
+    },
+    {
+      "asset": "SetIcons/tpr",
+      "source": "https://svgs.scryfall.io/sets/tpr.svg?1796014800",
+      "source_sha256": "7841347fc42f7e4955b8d67294204bf52bd9aaba6f2ed1127b1e5943368052f3",
+      "sha256": "de4b8afeef411073ee38573679bb59ec398f42a64f35b7fdde6f9e2cd77317a1",
+      "bytes": 1088
+    },
+    {
+      "asset": "SetIcons/trc",
+      "source": "https://svgs.scryfall.io/sets/trc.svg?1796014800",
+      "source_sha256": "0e337e15e4d03ad6163d95537150dc65552e0a2144eff6efdcd58017f5ec8e16",
+      "sha256": "d4b715f8186d6aaabad62db3dcf8d8c1c94815bb8bcd5bc9a0eabc911bfff38c",
+      "bytes": 1399
+    },
+    {
+      "asset": "SetIcons/trk",
+      "source": "https://svgs.scryfall.io/sets/trk.svg?1796014800",
+      "source_sha256": "ccff8fa267cde77d171b24c1f341dd8178e2a48c15967070563543ee8b98d1c7",
+      "sha256": "8d5c889dc3cef47013dc826edcee80aa36571b4d417792752008c3f7f822e515",
+      "bytes": 871
+    },
+    {
+      "asset": "SetIcons/tsp",
+      "source": "https://svgs.scryfall.io/sets/tsp.svg?1796014800",
+      "source_sha256": "f9b8e16764cebcd8a4fb407eff83351cf92ea6daced418267c07c63187fc49b6",
+      "sha256": "2a3e37ce6bc57fba410f15ddbf9455a8a41afb24fba642784471d69b272d37d1",
+      "bytes": 1427
+    },
+    {
+      "asset": "SetIcons/tsr",
+      "source": "https://svgs.scryfall.io/sets/tsr.svg?1796014800",
+      "source_sha256": "f8f3d66cf49c7d6384f4fa4ad861b42166a47eba78741ab9dc855bacd8519e86",
+      "sha256": "912c288d24f1b674bfdb3dfa007af043f88bbcf4d692739f16e5123577d2e04f",
+      "bytes": 1317
+    },
+    {
+      "asset": "SetIcons/uds",
+      "source": "https://svgs.scryfall.io/sets/uds.svg?1796014800",
+      "source_sha256": "37b2c3027cdb2b09c11f8501d75846e42bed09e37d73dc866ede8e27f3151d70",
+      "sha256": "f033bed8ed8725308dc7528853c0e9e2eb3d6be586c027ca280faf942d8db393",
+      "bytes": 478
+    },
+    {
+      "asset": "SetIcons/ugl",
+      "source": "https://svgs.scryfall.io/sets/ugl.svg?1796014800",
+      "source_sha256": "d7ef50a61ff5eb0506bb6035cb6dadbaaa2eeaae76a9dbef1c740076d0321dce",
+      "sha256": "f3e6633a5baa716be7cec9c21115d0375e69d73c6a8ae1b1fd92fcbb8966cb8f",
+      "bytes": 514
+    },
+    {
+      "asset": "SetIcons/ulg",
+      "source": "https://svgs.scryfall.io/sets/ulg.svg?1796014800",
+      "source_sha256": "c3d80d280be13175b559b5de14541e98d0a866a7dd167cf5be2e6f3fd4249d75",
+      "sha256": "a0b67a396eead5a4684c1144d03d6e0a620d3a2ec752be629f252f4dabf7182c",
+      "bytes": 494
+    },
+    {
+      "asset": "SetIcons/uma",
+      "source": "https://svgs.scryfall.io/sets/uma.svg?1796014800",
+      "source_sha256": "3c54b7f08d8155d43f91b4208a7a2f4470a81df52bd714c78ac87f3d1184c115",
+      "sha256": "710f2050efcc7f4eed9d2a237b1f45cabb962fba1ed193a697c3cb43047e6e95",
+      "bytes": 2834
+    },
+    {
+      "asset": "SetIcons/und",
+      "source": "https://svgs.scryfall.io/sets/und.svg?1796014800",
+      "source_sha256": "f4ceca4d3aa21f3641db406ae8b1961d4e3191bac173de10a9f57396e5996702",
+      "sha256": "49cde1aaba4fa67363daf8e11e816b475d094c0304a4a8a995124f72010c66a4",
+      "bytes": 4124
+    },
+    {
+      "asset": "SetIcons/unf",
+      "source": "https://svgs.scryfall.io/sets/unf.svg?1796014800",
+      "source_sha256": "a87fc34855d92302f6e17bd33b5497821df988059680255bd69cce209ea8554d",
+      "sha256": "800fa8548a6fe2b26393188bee6dd186fcf50b0b0b7cfd79aa12f62441d24ff7",
+      "bytes": 2919
+    },
+    {
+      "asset": "SetIcons/unh",
+      "source": "https://svgs.scryfall.io/sets/unh.svg?1796014800",
+      "source_sha256": "913b7c41a663688e75434561e4f9396df1b0c09829ab4cfbd15dd05e15a28bf3",
+      "sha256": "49dd21bcb569d9fc9f410d48c0bfa821dde63049df3180510ab75dbfe813cf08",
+      "bytes": 5835
+    },
+    {
+      "asset": "SetIcons/usg",
+      "source": "https://svgs.scryfall.io/sets/usg.svg?1796014800",
+      "source_sha256": "18b3bf48b7103e20d80840e7bd3d56cc619946aa7bdaeef2285ce2691c6c5400",
+      "sha256": "7f5aa60800340f19989c135fccce4c24efc76034ec1518bc9fffc193018161c3",
+      "bytes": 2422
+    },
+    {
+      "asset": "SetIcons/ust",
+      "source": "https://svgs.scryfall.io/sets/ust.svg?1796014800",
+      "source_sha256": "01d63106756e3b1ab93cfad2bc32e5e8852da0afbd53d7fc643fa49736673bb6",
+      "sha256": "df86ebe501e581cea2c34105e6a94f629567de95a40f976c910ec28cae124b85",
+      "bytes": 1502
+    },
+    {
+      "asset": "SetIcons/v09",
+      "source": "https://svgs.scryfall.io/sets/v09.svg?1796014800",
+      "source_sha256": "cbad4ed355317b56d99578cd241ad06a39c9604a2ce518e8fbdf32cdf811840e",
+      "sha256": "d80cdfe9cbf0d8d884a6b43840f18e259b31d8361a8075791ff7b9f083c16bba",
+      "bytes": 793
+    },
+    {
+      "asset": "SetIcons/v10",
+      "source": "https://svgs.scryfall.io/sets/v10.svg?1796014800",
+      "source_sha256": "d2cdec8a551d3f399cf0be6c5509c247e41f544296a738b9e2d061917af349d1",
+      "sha256": "232a14aae978f2922a0493609d33bc8bceb28ec6fd760d72b221d8d4e811bdde",
+      "bytes": 835
+    },
+    {
+      "asset": "SetIcons/v11",
+      "source": "https://svgs.scryfall.io/sets/v11.svg?1796014800",
+      "source_sha256": "c3ea1488e98c05484a41e7036bd1ec87e179d7be4984de3d80110eae605843da",
+      "sha256": "8f0d86f5e4b23db321e5fa1de061e4eb36ff99c7828bd5e08a669cee4da6f671",
+      "bytes": 1728
+    },
+    {
+      "asset": "SetIcons/v12",
+      "source": "https://svgs.scryfall.io/sets/v12.svg?1796014800",
+      "source_sha256": "90e58ac469cbe883e11e4046594cd5d78884a2ef7730a03219cceb9c88878cbb",
+      "sha256": "309c971b6a1e014c41bea54f5fc684489528e7a45d54466e6e5a0137f73f418f",
+      "bytes": 872
+    },
+    {
+      "asset": "SetIcons/v13",
+      "source": "https://svgs.scryfall.io/sets/v13.svg?1796014800",
+      "source_sha256": "3078c486d33ae48741afc408c30db287630306bcfe58f305bcee43833b0aa623",
+      "sha256": "f295bc277bf0a736057ccb977d10dbe47156651d52fc7429f6cae63b71968b2d",
+      "bytes": 1113
+    },
+    {
+      "asset": "SetIcons/v14",
+      "source": "https://svgs.scryfall.io/sets/v14.svg?1796014800",
+      "source_sha256": "1225795d602b3d085ca3d3414e6d78b395412227026cb89d2cbf2eec6828fef6",
+      "sha256": "2b52145aff6a2b2f7cc01b12bd6bac8a49428506f2d5dacaf5a0141f57291453",
+      "bytes": 1244
+    },
+    {
+      "asset": "SetIcons/v15",
+      "source": "https://svgs.scryfall.io/sets/v15.svg?1796014800",
+      "source_sha256": "bebf776fa08f74ec93d3100a47bf936a26acf936df77cb3dcb9324be34534e11",
+      "sha256": "14e7820bc19e2479a9bf4a6d886f2197cf6e5f1826f7d46234a6c91c4f7d0e3a",
+      "bytes": 1222
+    },
+    {
+      "asset": "SetIcons/v16",
+      "source": "https://svgs.scryfall.io/sets/v16.svg?1796014800",
+      "source_sha256": "fd541742f870d2d3486287ec81a32e81f1edcd8ceffb802cf6c1145795197aca",
+      "sha256": "a8f714c74b3056bbe14478a0de04d116c624ec41f06a362a0c17bba0f7cd3c6c",
+      "bytes": 2248
+    },
+    {
+      "asset": "SetIcons/v17",
+      "source": "https://svgs.scryfall.io/sets/v17.svg?1796014800",
+      "source_sha256": "69c81000119b29acd67233014e4553cdafd44b889554cdfd6d3e48b73ac057ef",
+      "sha256": "89d43e2ef25e07f4199df120fdd1f8fd404a9d45841724c4cfbddc67a08acd14",
+      "bytes": 571
+    },
+    {
+      "asset": "SetIcons/van",
+      "source": "https://svgs.scryfall.io/sets/van.svg?1796014800",
+      "source_sha256": "e2b376decf1ccf9490b2b7a52983c91cf8b62af16c87e26e21960dfa213b7831",
+      "sha256": "b476623dce2b02bce8ac876252cafaa0f792c72e2d059e0aa8c4c09f92d11415",
+      "bytes": 862
+    },
+    {
+      "asset": "SetIcons/vis",
+      "source": "https://svgs.scryfall.io/sets/vis.svg?1796014800",
+      "source_sha256": "70b8bc43055bad547d8a30d14e61518ddcc67c22e374b8907a354ad5e2c26504",
+      "sha256": "170d69225f47b513edb552f701826f81ed98ccab98c21101d845e61c67ef6995",
+      "bytes": 595
+    },
+    {
+      "asset": "SetIcons/vma",
+      "source": "https://svgs.scryfall.io/sets/vma.svg?1796014800",
+      "source_sha256": "5fd1eceff79268ad2768fd69d9400f6875c133c5a98bb68ce03d9474ab82377a",
+      "sha256": "fc725c83d43689a316127e666133b6fb609768f3a44c295f774d3fda2cfab1fa",
+      "bytes": 576
+    },
+    {
+      "asset": "SetIcons/voc",
+      "source": "https://svgs.scryfall.io/sets/voc.svg?1796014800",
+      "source_sha256": "a013668dc793a8f4e1632b40bcf736a3c215cca56129e34f6c48912cc29d677d",
+      "sha256": "f536ab51411017e6b82ad840927dd6c38d42444f16d02f197f2479605079fc8b",
+      "bytes": 1877
+    },
+    {
+      "asset": "SetIcons/vow",
+      "source": "https://svgs.scryfall.io/sets/vow.svg?1796014800",
+      "source_sha256": "934319c518b33fc769bbb8a2263bd2ad49b4a27382a4ed533171135781384575",
+      "sha256": "56bd1b709ea2773bcbb94b2d3fe0a8908852fa0288d6d9ec29cc3cc9336f307a",
+      "bytes": 1774
+    },
+    {
+      "asset": "SetIcons/w16",
+      "source": "https://svgs.scryfall.io/sets/w16.svg?1796014800",
+      "source_sha256": "8be4feae3c1d497fb55f7e941ec4b667f67f10b477bfb94966022d991d1f342e",
+      "sha256": "44047efe389a8f149929c49899205ac6f2c57f2e69c2880733022471716ab20b",
+      "bytes": 2468
+    },
+    {
+      "asset": "SetIcons/w17",
+      "source": "https://svgs.scryfall.io/sets/w17.svg?1796014800",
+      "source_sha256": "2c6a221e55c348972465178158a09da8ae64f2c46a9ce68b77edd7216bc2e017",
+      "sha256": "5de5539ce0d435701cd560818c54757fe74a5883e85d6ca751b5cce9ea7274f8",
+      "bytes": 2225
+    },
+    {
+      "asset": "SetIcons/war",
+      "source": "https://svgs.scryfall.io/sets/war.svg?1796014800",
+      "source_sha256": "6edbd242c235313f08ff1c2105466e3a328997ab9d92ccf5afb093256be1b3a6",
+      "sha256": "5cb1a7a06b5ee745aae1f130aa9dcc0c484e689ecc5e92f4a89578511745eea3",
+      "bytes": 1180
+    },
+    {
+      "asset": "SetIcons/who",
+      "source": "https://svgs.scryfall.io/sets/who.svg?1796014800",
+      "source_sha256": "04de19a0b5fc9c9fe1d7fb48d44d22ed5de1113c2fedb06cede102bddfdb4a99",
+      "sha256": "51e8be11e7cd89592040c4c9fc040c5a93e0c516adb19e9aade44c28cd10fba1",
+      "bytes": 805
+    },
+    {
+      "asset": "SetIcons/woc",
+      "source": "https://svgs.scryfall.io/sets/woc.svg?1796014800",
+      "source_sha256": "33f9308d74e9ec05ed2c676f8e5a651b6f83796d09050a77e8588d60c323ce47",
+      "sha256": "776d0459d99f37809c8420838d4a7eaf0a1bb53170627598e2b97248688209ca",
+      "bytes": 1365
+    },
+    {
+      "asset": "SetIcons/woe",
+      "source": "https://svgs.scryfall.io/sets/woe.svg?1796014800",
+      "source_sha256": "f0cfdc9bfdc4a82d97fe9abb390de4527b1ba20a92e9bbfed21429b71f0a88ab",
+      "sha256": "6c35308f02989f96ac83e9b42ea81ae4cf4f12e3f748a565034eea662f5778c8",
+      "bytes": 977
+    },
+    {
+      "asset": "SetIcons/wot",
+      "source": "https://svgs.scryfall.io/sets/wot.svg?1796014800",
+      "source_sha256": "996fce36bae0ef8a7a5583667b41409347febf9e768139f59127ac180be9a8d7",
+      "sha256": "51cef4cbbf0cdd5a794d99fdb262088d74aef13c56b9f1f6b7a466619fc065c3",
+      "bytes": 809
+    },
+    {
+      "asset": "SetIcons/wth",
+      "source": "https://svgs.scryfall.io/sets/wth.svg?1796014800",
+      "source_sha256": "4f9f160673819b986de1beb9cef4d05ffdf286d611f32bb8af39e19dc08f09af",
+      "sha256": "46d17924069a593e988294cb559cec329aa314af71c465dab2da20ce41a8916f",
+      "bytes": 2267
+    },
+    {
+      "asset": "SetIcons/wwk",
+      "source": "https://svgs.scryfall.io/sets/wwk.svg?1796014800",
+      "source_sha256": "f7f6dc9737a3cc7733d063b0d0f24d85c997de2b04935f76f6a38c9fcb96e7a3",
+      "sha256": "452653af876aff8b277e10f155c8d4426e3296c2eac3e00cbd447d92ad8a0163",
+      "bytes": 316
+    },
+    {
+      "asset": "SetIcons/x2ps",
+      "source": "https://svgs.scryfall.io/sets/x2ps.svg?1796014800",
+      "source_sha256": "fd6fdf4c13cc60fc2d1fb09107d8b9b9db3166c6bc111f1d80aaa952f2547c42",
+      "sha256": "63313ffb6255969aa9aee6a1c6ce7164646fd8ecf181293a837930dbc84b9638",
+      "bytes": 2216
+    },
+    {
+      "asset": "SetIcons/xln",
+      "source": "https://svgs.scryfall.io/sets/xln.svg?1796014800",
+      "source_sha256": "950e37cd55f3e9f9acac69a5d975a95f440ad8c0a24584d4596d91b36ffef78a",
+      "sha256": "d877b01da0e7aaf670b7135c318e6e8380e382901a1248a4da12bbe46dddd2ca",
+      "bytes": 3626
+    },
+    {
+      "asset": "SetIcons/y22",
+      "source": "https://svgs.scryfall.io/sets/y22.svg?1796014800",
+      "source_sha256": "78c48c299223c35db0af8c3c4447b1485d07de208c067cd5a50c69be68efcd36",
+      "sha256": "c94b38660b2ad3ebe56c4e4a77445ad5d0dbb4875ce3aeb3eb873be2df7e01f7",
+      "bytes": 1448
+    },
+    {
+      "asset": "SetIcons/y23",
+      "source": "https://svgs.scryfall.io/sets/y23.svg?1796014800",
+      "source_sha256": "eda270d171a0e694ef9e65ad5f72b4f22dee2e1c9bb9c73b6f604ec7e1729038",
+      "sha256": "2009ce7c9dd1d29a219d578ee2516bb3a00036c6475a86045abdfc635023218b",
+      "bytes": 1368
+    },
+    {
+      "asset": "SetIcons/y24",
+      "source": "https://svgs.scryfall.io/sets/y24.svg?1796014800",
+      "source_sha256": "01764eb9effa7299e866775537aeea8ad3f46df55149a3e563be224dbe24d89d",
+      "sha256": "7e900eda03cfbf2906d28361201b3c43c21e7e583fab11d11370ab1b6c5b23d2",
+      "bytes": 1677
+    },
+    {
+      "asset": "SetIcons/y25",
+      "source": "https://svgs.scryfall.io/sets/y25.svg?1796014800",
+      "source_sha256": "f7aec692bb6dda1e3c07b6f3108ba68d6beaa37eff56e9fd729a4010b05081ec",
+      "sha256": "f235206b7114965ffa7061440558dc1a740b0fb71cf5a7690dac94a62bea0113",
+      "bytes": 1957
+    },
+    {
+      "asset": "SetIcons/y26",
+      "source": "https://svgs.scryfall.io/sets/y26.svg?1796014800",
+      "source_sha256": "29155424d27427af57b2e5ff1e90521bec82d3318aa57baaf00c8fa752d72901",
+      "sha256": "019cfaf8b4f986268837607c683836f1b853e0be4963a83395b6f841a3ebc2dd",
+      "bytes": 2731
+    },
+    {
+      "asset": "SetIcons/zen",
+      "source": "https://svgs.scryfall.io/sets/zen.svg?1796014800",
+      "source_sha256": "c38a503e126fe0387f3bff9ecda5c182053593dea3e5da18c1769f4c515f103b",
+      "sha256": "e0f2521a01ca0f891b9fb49423fabad675ebbd1df049bb3e70745b5aff793a02",
+      "bytes": 253
+    },
+    {
+      "asset": "SetIcons/znc",
+      "source": "https://svgs.scryfall.io/sets/znc.svg?1796014800",
+      "source_sha256": "e649f1194a9cf19ea3220a6ffb05f1b5708972bf7414091216eeaca5c0241f04",
+      "sha256": "25c0829d3180e4c0170ff4c1bb834fcc12dab9723653d7c53e6e19d7512bc1b1",
+      "bytes": 2548
+    },
+    {
+      "asset": "SetIcons/zne",
+      "source": "https://svgs.scryfall.io/sets/zne.svg?1796014800",
+      "source_sha256": "8f4c7d4c24ccc60ef9c1898c1f929f9e1c419856400b5e769b445360155c204d",
+      "sha256": "75f274cd20c9d3667047aff06e0a51020e9d73ac7212c4c60690b48b9a6f1978",
+      "bytes": 459
+    },
+    {
+      "asset": "SetIcons/znr",
+      "source": "https://svgs.scryfall.io/sets/znr.svg?1796014800",
+      "source_sha256": "8292f9b776dcab42664ef033b74762e0d2444511b90e0ac089c80dddca232c1e",
+      "sha256": "ff2e30dee66570ba8f3f4771cab73693734b01d14f024c226f86c2a1e25ec20e",
+      "bytes": 504
+    }
+  ]
+}
