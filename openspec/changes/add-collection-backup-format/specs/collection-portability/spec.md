@@ -2,7 +2,7 @@
 
 ### Requirement: Grimoire Collection Backup Format Version 1
 
-A Grimoire collection backup SHALL be one UTF-8 JSON text whose top-level value is an object with `format` (the string `grimoire-collection-backup`), `version` (the integer `1`), `exported_at` (a Timestamp), `source` (1 to 32 characters of `a`–`z`, `0`–`9`, and `-`; Grimoire's writers write `web` or `ios`), and `copies` (an array of 0 to 100,000 Copy objects). A leading byte-order mark SHALL be stripped after the UTF-8 validity check and otherwise ignored. Each Copy SHALL hold one physical copy and SHALL have:
+A Grimoire collection backup SHALL be one UTF-8 JSON text whose top-level value is an object with `format` (the string `grimoire-collection-backup`), `version` (the integer `1`), `exported_at` (a Timestamp), `source` (1 to 32 characters of `a`–`z`, `0`–`9`, and `-`; Grimoire's writers write `web` or `ios`), `account` (the account marker, "Backup Account Marker And Copy Ids": a hyphenated UUID in either letter case, read as lowercase, not trimmed, not the nil UUID; or null; absent reads as null), and `copies` (an array of 0 to 100,000 Copy objects). A leading byte-order mark SHALL be stripped after the UTF-8 validity check and otherwise ignored. Each Copy SHALL hold one physical copy and SHALL have:
 
 - `id`: a hyphenated UUID in either letter case, read as lowercase, not the nil UUID, unique in the file ignoring case;
 - `game`: `mtg`, `pokemon`, `lorcana`, `yugioh`, or `other`;
@@ -14,7 +14,7 @@ A Grimoire collection backup SHALL be one UTF-8 JSON text whose top-level value 
 - `notes`: a string, or null, read trimmed with blank read as null, and at most 255 code points after that;
 - `inserted_at` and `updated_at`: Timestamps, `updated_at` not earlier than `inserted_at`.
 
-A Timestamp SHALL be exactly `YYYY-MM-DDTHH:MM:SSZ` in ASCII digits, with year `0001` to `9999`, a month and day that exist in the proleptic Gregorian calendar, hour `00` to `23`, and minute and second `00` to `59`. The `version` member SHALL be an integer only when its JSON number token matches `-?[0-9]+` exactly, compared as text, never through a floating-point value. To trim SHALL remove leading and trailing code points in exactly this set: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. To upper-case SHALL apply the full Unicode 17.0 uppercase mapping with the unconditional multi-character mappings of SpecialCasing and no language-specific or context-dependent mapping. Lengths SHALL count Unicode code points after trimming and upper-casing; `id` is not trimmed. A text member value holding U+0000 or an unpaired surrogate SHALL be invalid, and an unpaired surrogate escape in any member name, unknown members included, SHALL make the file `malformed_json`. A Copy member that may be null MAY be absent and SHALL then read as null. A Copy has no quantity member. Duplicate member names in any object, compared after unescaping, SHALL make the file malformed, and so SHALL more than 64 nested arrays and objects counting the top-level object as depth 1. The `format`, `game`, `finish`, and `condition` tokens SHALL be compared exactly, case-sensitive and untrimmed. Ordering by `id` SHALL mean ordinal order of the lowercase hyphenated text. Grimoire's writers SHALL write every member of every Copy with nulls explicit, members in the order listed here after the top-level members in the order listed here, and `copies` sorted by `id` in ascending lowercase text order; readers SHALL accept any valid JSON whitespace and member order.
+A Timestamp SHALL be exactly `YYYY-MM-DDTHH:MM:SSZ` in ASCII digits, with year `0001` to `9999`, a month and day that exist in the proleptic Gregorian calendar, hour `00` to `23`, and minute and second `00` to `59`. The `version` member SHALL be an integer only when its JSON number token matches `-?[0-9]+` exactly, compared as text, never through a floating-point value. To trim SHALL remove leading and trailing code points in exactly this set: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. To upper-case SHALL apply the full Unicode 17.0 uppercase mapping with the unconditional multi-character mappings of SpecialCasing and no language-specific or context-dependent mapping. Lengths SHALL count Unicode code points after trimming and upper-casing; `id` is not trimmed. A text member value holding U+0000 or an unpaired surrogate SHALL be invalid, and an unpaired surrogate escape in any member name, unknown members included, SHALL make the file `malformed_json`. A Copy member that may be null MAY be absent and SHALL then read as null. A Copy has no quantity member. Duplicate member names in any object, compared after unescaping, SHALL make the file malformed, and so SHALL more than 64 nested arrays and objects counting the top-level object as depth 1. The `format`, `game`, `finish`, and `condition` tokens SHALL be compared exactly, case-sensitive and untrimmed. Ordering by `id` SHALL mean ordinal order of the lowercase hyphenated text. Grimoire's writers SHALL write every top-level member, `account` included, and every member of every Copy, with nulls explicit, members in the order listed here after the top-level members in the order listed here, and `copies` sorted by `id` in ascending lowercase text order; readers SHALL accept any valid JSON whitespace and member order.
 
 #### Scenario: Read a minimal backup
 
@@ -66,9 +66,24 @@ A Timestamp SHALL be exactly `YYYY-MM-DDTHH:MM:SSZ` in ASCII digits, with year `
 - **WHEN** a Copy object holds the member `name` twice
 - **THEN** the whole file is malformed and nothing is read
 
+#### Scenario: Read an account marker in upper case
+
+- **WHEN** a file's `account` is `34C20E5A-40F3-57E0-A0E4-35661196B308`
+- **THEN** the reader reads the marker `34c20e5a-40f3-57e0-a0e4-35661196b308`
+
+#### Scenario: Read a file with no account
+
+- **WHEN** a file has no `account` member, or `account` is null
+- **THEN** the reader reads the file as naming no account, and the file is valid
+
+#### Scenario: Refuse an invalid account marker
+
+- **WHEN** a file's `account` is `"34c20e5a"`, the nil UUID, or the number `1`
+- **THEN** the reader refuses the file with `invalid_document` and reads no copy
+
 ### Requirement: Backup Format Versioning And Forward Compatibility
 
-The `version` member SHALL name the whole backup contract. A reader built for version N SHALL refuse a file whose `version` is an integer above N as a newer version, and any other value other than a version it supports (a string, a number token that is not an integer such as `2.0` or `1e1`, zero, or a negative) as an unsupported version. A reader SHALL ignore members it does not know, at the top level and in every Copy. Within version 1, a writer MAY add a member only when a version 1 reader that ignores it restores the same copies; a new member that restore depends on, a new `game`, `finish`, or `condition` token, or a changed meaning MUST use a new version. A version 1 reader SHALL therefore treat an unknown token as the member's row error, never ignore it.
+The `version` member SHALL name the whole backup contract. A reader built for version N SHALL refuse a file whose `version` is an integer above N as a newer version, and any other value other than a version it supports (a string, a number token that is not an integer such as `2.0` or `1e1`, zero, or a negative) as an unsupported version. A reader SHALL ignore members it does not know, at the top level and in every Copy. Within version 1, a writer MAY add a member only when a version 1 reader that ignores it restores the same copies; a new member that restore depends on, a new `game`, `finish`, or `condition` token, or a changed meaning MUST use a new version. The `account` member is part of version 1, and a version 1 reader SHALL read it. A version 1 reader SHALL therefore treat an unknown token as the member's row error, never ignore it.
 
 #### Scenario: Refuse a newer version
 
@@ -125,7 +140,7 @@ A backup import SHALL refuse a file larger than 67,108,864 bytes with `file_too_
 
 ### Requirement: Shared Backup Contract Fixtures
 
-The repository SHALL keep the backup format's fixtures in `src/contracts/collection-backup/v1/`, outside every platform's test tree, so that every Grimoire platform's tests read the same files. The folder SHALL hold `schema.json` (an informative JSON Schema of version 1), `catalog.json` (the print facts every case assumes: id, Oracle card id, name, set code, collector number, and advertised finishes), `cases.json` (every case and its expected outcome), and backup files under `valid/`, `invalid/`, and `states/`. Each case SHALL name its file (or a generation rule for a file too large to commit), mode, platforms, catalog, the owner's collection before, and another owner's collection before when it needs one, and SHALL state the expected completeness, file-level issue and its details (for `duplicate_copy_id`, the `copyId` detail as "Backup Import Validation And Issue Codes" defines it: the first row in file order whose id is shared, ignoring case or through another row's derived chain), each row's action, restored copy id, issue codes, and the details of each issue that has them, the totals, and the owner's and other owner's collections after apply. Expected outcomes SHALL live only in `cases.json`, never only in test code. A case MAY carry `expect.ios`, whose members replace the same-named members of the expected outcome on the iPhone app, for a rule the phone applies differently; a case whose print the catalog lacks SHALL carry it, naming a phone state that keeps the print id as written. The .NET tests SHALL run every case marked for the web against `expect` alone, SHALL check that every file an `expect.ios` names exists, and SHALL fail when `schema.json`'s members, enumerations, or limits differ from the server's format constants.
+The repository SHALL keep the backup format's fixtures in `src/contracts/collection-backup/v1/`, outside every platform's test tree, so that every Grimoire platform's tests read the same files. The folder SHALL hold `schema.json` (an informative JSON Schema of version 1), `catalog.json` (the print facts every case assumes: id, Oracle card id, name, set code, collector number, and advertised finishes), `cases.json` (every case and its expected outcome), and backup files under `valid/`, `invalid/`, and `states/`. Each case SHALL name its file (or a generation rule for a file too large to commit), mode, platforms, catalog, the owner's collection before, and another owner's collection before when it needs one, and SHALL state the expected completeness, file-level issue and its details (for `duplicate_copy_id`, the `copyId` detail as "Backup Import Validation And Issue Codes" defines it: the id of the first row in file order whose id another row shares ignoring case), each row's action, restored copy id, issue codes, and the details of each issue that has them, the totals, and the owner's and other owner's collections after apply, marking a case whose apply writes copies under fresh ids so that those copies are compared without their ids. `cases.json` SHALL also state the account markers of the cases' owner and other owner. Expected outcomes SHALL live only in `cases.json`, never only in test code. A case MAY carry `expect.ios`, whose members replace the same-named members of the expected outcome on the iPhone app, for a rule the phone applies differently; a case whose print the catalog lacks SHALL carry it, naming a phone state that keeps the print id as written. The .NET tests SHALL run every case marked for the web against `expect` alone, SHALL check that every file an `expect.ios` names exists, and SHALL fail when `schema.json`'s members, enumerations, or limits differ from the server's format constants.
 
 #### Scenario: Run the shared cases on the web
 
@@ -139,7 +154,7 @@ The repository SHALL keep the backup format's fixtures in `src/contracts/collect
 
 ### Requirement: Collection Backup Export
 
-The web SHALL export the `grimoire-backup` format, through the export pipeline, as an owner's whole collection in one version 1 backup with `source` `web`, every game included, and no copy of another owner. Each `public.cards` row SHALL become one Copy: `id` and `catalog_print_id` lowercase hyphenated, `game`, `name`, `set_code`, `collector_number`, `finish`, `condition`, and `notes` as stored, and `inserted_at` and `updated_at` as stored in UTC whole seconds; `user_id` and `quantity` SHALL NOT be written. `exported_at` SHALL be the export's read instant in whole seconds. The export SHALL read in one read-only `REPEATABLE READ` transaction ordered by `id` and stream the document, flushing at least every 1,000 copies, so it never holds the whole file in memory. The web writer SHALL write exactly: the top-level members as compact JSON on the first line, ending in `"copies":[`; each Copy as compact JSON with no spaces on its own line, lines separated by `,` and a line feed; then a line holding `]}` and a final line feed. Strings SHALL be escaped exactly as `Utf8JsonWriter` escapes them with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`. Every authorization and availability check SHALL finish before the first byte is sent; a failure after that SHALL abort the response so the received file is not valid JSON. A flush that does not complete within 60 seconds, or a client disconnect, SHALL end the export the same way, roll back its transaction, and release its database connection. The export SHALL ignore query parameters.
+The web SHALL export the `grimoire-backup` format, through the export pipeline, as an owner's whole collection in one version 1 backup with `source` `web`, `account` the owner's account marker ("Backup Account Marker And Copy Ids"), every game included, and no copy of another owner. Each `public.cards` row SHALL become one Copy: `id` and `catalog_print_id` lowercase hyphenated, `game`, `name`, `set_code`, `collector_number`, `finish`, `condition`, and `notes` as stored, and `inserted_at` and `updated_at` as stored in UTC whole seconds; `user_id` and `quantity` SHALL NOT be written. `exported_at` SHALL be the export's read instant in whole seconds. The export SHALL read in one read-only `REPEATABLE READ` transaction ordered by `id` and stream the document, flushing at least every 1,000 copies, so it never holds the whole file in memory. The web writer SHALL write exactly: the top-level members as compact JSON on the first line, `account` after `source`, ending in `"copies":[`; each Copy as compact JSON with no spaces on its own line, lines separated by `,` and a line feed; then a line holding `]}` and a final line feed. Strings SHALL be escaped exactly as `Utf8JsonWriter` escapes them with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`. Every authorization and availability check SHALL finish before the first byte is sent; a failure after that SHALL abort the response so the received file is not valid JSON. A flush that does not complete within 60 seconds, or a client disconnect, SHALL end the export the same way, roll back its transaction, and release its database connection. The export SHALL ignore query parameters.
 
 #### Scenario: Export a mixed collection
 
@@ -166,19 +181,19 @@ The web SHALL export the `grimoire-backup` format, through the export pipeline, 
 - **WHEN** an owner exports a backup, then edits, deletes, and adds copies, then replaces with that backup against the same catalog and exports again
 - **THEN** the two files are byte-identical apart from `exported_at`
 
-#### Scenario: Round trip into another database
+#### Scenario: Round trip into a restored database
 
-- **WHEN** an owner's backup replaces the empty collection of an owner on another database with the same catalog, and that owner exports
+- **WHEN** an owner's backup replaces the empty collection of the same account, with the same `users.id`, on another database with the same catalog, and that account exports
 - **THEN** the two files are byte-identical apart from `exported_at`
 
-#### Scenario: Round trip into another account on the same database
+#### Scenario: Round trip into another account
 
-- **WHEN** an owner's backup replaces another account's collection on the same database while the first owner keeps their copies, and that account exports
-- **THEN** the second file equals the first, apart from `exported_at`, after each id in the first is replaced by its derived id for that account and the copies are sorted again by the new ids
+- **WHEN** an owner's backup replaces another account's collection while the first owner keeps their copies, and that account exports
+- **THEN** the second file holds the same copies as the first, every member equal apart from `id`, each under an id the first file does not hold, and its `account` is that account's marker
 
 ### Requirement: Backup Import Validation And Issue Codes
 
-A backup import SHALL check the file before its rows, in this order, and report only the first file-level issue found: `file_too_large`, `invalid_encoding`, `malformed_json` (not one JSON value, trailing content, or a duplicate member name), `unsupported_format` (no top-level object or wrong `format`), `newer_version`, `unsupported_version`, `invalid_document` (`exported_at`, `source`, or `copies` absent or invalid), `too_many_copies`, `duplicate_copy_id` (two valid ids equal ignoring case, or, on the web, one valid id equal to an id in another copy's derived chain for the importing owner), `catalog_not_synced` (the catalog is not generally ready, observed as the CSV import observes it), then, for merge, `no_importable_copies` (no copies, or every copy has a row error), and for replace, `row_errors_block_replace` (any copy has a row error). After any of the first nine, no row SHALL be evaluated. The file-level issue, when there is one, SHALL be listed first among the preview's issues. A `duplicate_copy_id` SHALL name, as its `copyId` detail, the id of the first row in file order whose id another row shares ignoring case, or, when it is found through the derived chain, the first row in file order whose id sits in another row's derived chain.
+A backup import SHALL check the file before its rows, in this order, and report only the first file-level issue found: `file_too_large`, `invalid_encoding`, `malformed_json` (not one JSON value, trailing content, or a duplicate member name), `unsupported_format` (no top-level object or wrong `format`), `newer_version`, `unsupported_version`, `invalid_document` (`exported_at`, `source`, or `copies` absent or invalid, or `account` present and neither null nor an account marker), `too_many_copies`, `duplicate_copy_id` (two valid ids equal ignoring case, whatever the file's account), `catalog_not_synced` (the catalog is not generally ready, observed as the CSV import observes it), then, for merge, `no_importable_copies` (no copies, or every copy has a row error), and for replace, `row_errors_block_replace` (any copy has a row error). After any of the first nine, no row SHALL be evaluated. The file-level issue, when there is one, SHALL be listed first among the preview's issues. A `duplicate_copy_id` SHALL name, as its `copyId` detail, the id of the first row in file order whose id another row shares ignoring case.
 
 Each element of `copies` SHALL be one row, identified by its zero-based index and, when readable, its copy id. A row SHALL be skipped with exactly one error, the first of: `invalid_copy`, `invalid_id`, `invalid_game`, `invalid_name`, `invalid_set_code`, `invalid_collector_number`, `invalid_print_id`, `print_game_mismatch`, `invalid_finish`, `invalid_condition`, `invalid_notes`, `invalid_timestamp`. A valid row SHALL carry, in this order, any of the warnings `print_not_in_catalog` (its print is not an MTG Scryfall print in the catalog), `identity_from_catalog` (its print resolves and the print's canonical name, set code, or collector number differs from the row's, naming the differing members in the order `name`, `set_code`, `collector_number`), `finish_not_offered` (its print resolves and advertises at least one finish but not the row's concrete finish), `future_timestamp` (`updated_at` more than 24 hours after the server's clock), `same_time_differs` (merge, defined there), and `print_link_removed` (an `update` would write no print over a stored copy that has one, naming the stored print). A warning SHALL never skip a row. An issue's details SHALL carry its variable parts under fixed keys: `fields` for `identity_from_catalog`, `storedPrintId` for `print_link_removed`, and `copyId` for `duplicate_copy_id`; every other issue's details SHALL be empty.
 
@@ -209,7 +224,7 @@ Each element of `copies` SHALL be one row, identified by its zero-based index an
 
 ### Requirement: Backup Import Restore Rules
 
-A backup import SHALL write each importable row as a restore, not as a create or update under the collection's create rules. The written copy SHALL take: the restored copy id; the importing owner; the row's `game`; the print's canonical name, set code, and collector number when the print resolves, else the row's normalized values; the resolved print, else, on the web, no print (the iPhone app instead keeps an unresolved print id as written, by the `ios-application` requirement "Phone Backup Keeps Unresolved Print Links"); the row's `finish` and `condition` as written, including `unknown` and a finish the print does not advertise; the row's normalized notes; quantity one; and the row's `inserted_at` and `updated_at` exactly. Restored copies SHALL group with other copies by the normal grouping rule. The import SHALL compare a row with a stored copy using the values it would write.
+A backup import SHALL write each importable row as a restore, not as a create or update under the collection's create rules. The written copy SHALL take: the restored copy id, or the fresh id "Backup Account Marker And Copy Ids" gives; the importing owner; the row's `game`; the print's canonical name, set code, and collector number when the print resolves, else the row's normalized values; the resolved print, else, on the web, no print (the iPhone app instead keeps an unresolved print id as written, by the `ios-application` requirement "Phone Backup Keeps Unresolved Print Links"); the row's `finish` and `condition` as written, including `unknown` and a finish the print does not advertise; the row's normalized notes; quantity one; and the row's `inserted_at` and `updated_at` exactly. Restored copies SHALL group with other copies by the normal grouping rule. The import SHALL compare a row with a stored copy using the values it would write.
 
 #### Scenario: Warn before clearing a print link
 
@@ -228,14 +243,14 @@ A backup import SHALL write each importable row as a restore, not as a create or
 
 ### Requirement: Backup Import Merge Mode
 
-In merge mode, a backup import SHALL, for each importable row, find the owner's copy with the row's id, else the owner's copy with each id of the row's derived chain, in order (Copy Identity Across Owners), and then:
+In merge mode, a backup import SHALL, for each importable row of a file from the importing account or naming no account, find the owner's copy with the row's id, and then:
 
 - with no such copy, `create` it;
 - when the stored `updated_at` is strictly earlier than the row's, `update` the copy to the row's values;
 - when they are equal, keep the stored copy as `unchanged`, adding `same_time_differs` when any other member differs;
 - when the stored `updated_at` is later, keep the stored copy as `kept_newer`.
 
-Merge MUST NOT delete any copy. A skipped row SHALL be skipped only, and the other rows SHALL still apply.
+Every importable row of another account's file SHALL be `create`, matched with no stored copy ("Backup Account Marker And Copy Ids"). Merge MUST NOT delete any copy. A skipped row SHALL be skipped only, and the other rows SHALL still apply.
 
 #### Scenario: A newer row updates
 
@@ -259,12 +274,12 @@ Merge MUST NOT delete any copy. A skipped row SHALL be skipped only, and the oth
 
 #### Scenario: Merge the same file twice
 
-- **WHEN** an owner merges a backup, then previews the same file again, and no other account holds all nine derived-chain ids of any of its rows
+- **WHEN** an owner merges a backup from their own account or naming no account, then previews the same file again, and no insert of the first apply conflicted
 - **THEN** every row is `unchanged` and applying writes nothing
 
 ### Requirement: Backup Import Replace Mode
 
-In replace mode, a backup import SHALL make the owner's collection equal the file: each row's restored copy SHALL be created when absent, updated when any member differs (timestamps included), and left `unchanged` when every member is equal; and every copy of the owner that is not a row's restored copy SHALL be deleted. A replace preview with any row error MUST NOT be complete (`row_errors_block_replace`), so a skipped row can never become a deletion; such a preview SHALL still count each row's action but SHALL report zero copies to delete and no delete change group. A file with no copies SHALL be a complete replace that deletes every copy of the owner.
+In replace mode, a backup import SHALL make the owner's collection equal the file: each row's restored copy SHALL be created when absent, updated when any member differs (timestamps included), and left `unchanged` when every member is equal; and every copy of the owner that is not a row's restored copy SHALL be deleted. For another account's file no row has a restored copy, so a replace SHALL delete every copy of the owner and create every row under a fresh id, making the collection equal the file in every member but `id`. A replace preview with any row error MUST NOT be complete (`row_errors_block_replace`), so a skipped row can never become a deletion; such a preview SHALL still count each row's action but SHALL report zero copies to delete and no delete change group. A file with no copies SHALL be a complete replace that deletes every copy of the owner.
 
 #### Scenario: Replace a collection
 
@@ -278,7 +293,7 @@ In replace mode, a backup import SHALL make the owner's collection equal the fil
 
 #### Scenario: Replace twice with one file
 
-- **WHEN** an owner replaces with a file, then previews a replace with the same file, and no other account holds all nine derived-chain ids of any of its rows
+- **WHEN** an owner replaces with a file from their own account or naming no account, then previews a replace with the same file, and no insert of the first apply conflicted
 - **THEN** every row is `unchanged` and nothing is deleted
 
 #### Scenario: Replace with an empty backup
@@ -286,33 +301,67 @@ In replace mode, a backup import SHALL make the owner's collection equal the fil
 - **WHEN** an owner with five copies previews a replace with a backup holding no copies
 - **THEN** the preview is complete with five copies to delete
 
-### Requirement: Backup Import Copy Identity Across Owners
+### Requirement: Backup Account Marker And Copy Ids
 
-A backup import's preview, apply answer, and error answers MUST NOT reveal whether another owner holds a copy id: each SHALL be the same whether or not one does. Every read and update SHALL carry the importing owner's predicate, and an insert MAY conflict on another owner's id. A row's derived id SHALL be the UUID version 5 with namespace `7960c602-fd6f-4abf-b58b-19c373d9f467` and name the UTF-8 text `<owner id>/<row id>`, both lowercase hyphenated. A row's derived chain SHALL be its derived id followed by the UUIDs version 5 in the same namespace named `<owner id>/<row id>/<n>` for `n` from 1 to 8. A row SHALL find the owner's copy by its id, then by each derived-chain id in order. A created row SHALL be written under its own id when no copy holds it, otherwise under the first derived-chain id no copy holds, and when all nine are held, under a new random version 4 id; a conflict MUST NOT fail the apply. The preview SHALL show a created row as `create` whether or not another owner holds its id. The written id MAY show in the importing owner's later exports.
+A backup's `account` member SHALL name the account whose copy ids the file holds. A web account's marker SHALL be the UUID version 5 (RFC 9562) with namespace `b18ae0b3-dc1e-415b-9b80-6c821e63f661` and name the UTF-8 text of the account's `users.id`, lowercase hyphenated, so a file never holds the internal id itself; the web export SHALL write the exporting owner's marker. A web import SHALL classify the file against the importing owner as `same` (its marker is the owner's), `none` (it names no account), or `other` (any other marker). For a `same` or `none` file the import SHALL use the file's ids: a row matches the owner's copy with the row's id, and a created row is inserted under the row's id. For an `other` file the import SHALL use none of the file's ids: every importable row SHALL be `create`, matched with no stored copy, with no restored copy id in the preview, and inserted under a fresh random version 4 id. Every read, update, and delete SHALL carry the importing owner's predicate. An insert whose id another account holds SHALL insert that row under a fresh random version 4 id instead; such a conflict MUST NOT fail the apply or change another account's copy, and the preview, apply answer, error answers, and diagnostics MUST be the same whether or not one occurs. The written id MAY show in the importing owner's later exports. The marker SHALL NOT be treated as an authorization: an import only ever writes the importing session's own collection.
 
-#### Scenario: Import another account's backup
+#### Scenario: Export the account marker
 
-- **WHEN** an owner merges a backup whose copy ids another owner's copies hold
-- **THEN** the preview shows each as `create`, the apply writes them under their derived ids, and the other owner's copies are unchanged
+- **WHEN** the owner whose `users.id` is `00000000-0000-4000-8000-0000000000a1` exports a backup
+- **THEN** the file's `account` is `34c20e5a-40f3-57e0-a0e4-35661196b308`
 
-#### Scenario: Merge that backup again
+#### Scenario: Merge another account's backup
+
+- **WHEN** an owner merges a backup whose `account` is another account's marker, one of whose rows has the id of a copy the owner holds
+- **THEN** the preview shows every row as `create` with no restored copy id, the apply writes each under a new id, and the owner's copy with that id and every copy of the other account are unchanged
+
+#### Scenario: Merge another account's backup again
 
 - **WHEN** the owner merges the same backup a second time
-- **THEN** every row finds the owner's copy by its derived id and is `unchanged`
+- **THEN** every row is `create` again and the apply adds every copy again
 
-#### Scenario: A planted derived id
+#### Scenario: Replace with another account's backup
 
-- **WHEN** another account holds a row's id and that row's derived id for the importing owner
-- **THEN** the apply succeeds, writes the copy under the first numbered derived-chain id, answers the same counts as if no id were held, and a repeat merge finds that copy as `unchanged`
+- **WHEN** an owner holding five copies replaces with another account's backup of three copies
+- **THEN** the preview shows three to create and five to delete, and the apply leaves exactly three copies, equal to the file's apart from their ids
 
-#### Scenario: Every derived-chain id planted
+#### Scenario: A backup naming no account keeps its ids
 
-- **WHEN** another account holds a row's id and all nine of its derived-chain ids for the importing owner
-- **THEN** the apply succeeds and writes the copy under a random version 4 id, and a later merge of the same file shows that row as `create` again
+- **WHEN** an owner merges a backup with no `account` whose copy ids no account holds
+- **THEN** each copy is written under its own id, and merging the file again shows every row `unchanged`
+
+#### Scenario: An id another account holds
+
+- **WHEN** an owner merges a backup naming their own account or no account, and another account holds one of its row ids
+- **THEN** the preview shows that row as `create` under the row's id, the apply succeeds with the same counts as if no account held the id and writes the copy under a new random version 4 id, and the other account's copy is unchanged
+
+#### Scenario: A restored database keeps the marker
+
+- **WHEN** the database is restored from a backup and the owner merges a collection backup they exported before
+- **THEN** the file is the owner's own account's, and its rows match the owner's copies by id
+
+### Requirement: Backup Account Marker On A Client Without Accounts
+
+A Grimoire client with no accounts, such as the iPhone app, SHALL keep at most one bound account marker, SHALL write it as `account` on export (null while unbound), and SHALL classify a file as `same` when its marker equals the bound marker or the client is unbound and the file names an account, `none` when the file names no account, and `other` when the file names an account and the client is bound to a different one. A merge SHALL use the file's ids for `same` and `none` files and SHALL create every importable row of an `other` file under a fresh random version 4 id. A replace SHALL use the file's ids whatever the file's account. A committed merge of a file naming an account into an unbound client SHALL bind the client to that marker; a committed replace SHALL set the binding to the file's marker, or unbind the client when the file names no account; nothing else SHALL change the binding, and it SHALL change in the same write as the apply. The client's preview and its apply check SHALL include the classification, so a binding change between them makes the apply stale.
+
+#### Scenario: A phone export carries its account
+
+- **WHEN** a phone that replaced its collection from the web account whose marker is `34c20e5a-40f3-57e0-a0e4-35661196b308` exports a backup
+- **THEN** the file's `account` is that marker, and importing it into that web account matches copies by id
+
+#### Scenario: A phone merges a second account's backup
+
+- **WHEN** a phone bound to one account merges a backup naming another account
+- **THEN** every row is `create` under a new id, and the phone stays bound to its account
+
+#### Scenario: A phone replace follows the file's account
+
+- **WHEN** a phone bound to one account replaces its collection with a backup naming another account
+- **THEN** the phone's copies keep the file's ids and the phone is bound to the file's account
 
 ### Requirement: Backup Import Preview And Verified Apply
 
-The server SHALL hold no backup preview between requests. A preview SHALL run in one read-only `REPEATABLE READ` transaction and MUST NOT change the collection. It SHALL answer the mode, completeness, the source hash (lowercase SHA-256 hex of the file's bytes as received), a preview fingerprint, the document header, the totals (copies read, to create, to update, unchanged, kept newer, skipped, to delete), every issue's count by severity and code, the first 1,000 issues by row index, and the first 2,000 change groups (created, updated, and deleted copies grouped by action and the eight grouping fields, with their copy counts), each list with a truncation flag. When a file-level issue stops the file before any row is evaluated (any issue through `catalog_not_synced`), `copiesRead` SHALL be the `copies` array's length when the reader got past the format check and `copies` is an array, else 0, and every other total SHALL be 0; a replace preview refused with `row_errors_block_replace` SHALL still count every row's action in its totals. The fingerprint SHALL be a SHA-256 over a canonical text of the mode, the source hash, a digest of every copy of the owner (every member, ordered by id), completeness, every row's index, copy id, action, restored copy id, resolved print, written name, set code, collector number, finish, and condition (a skipped row contributing only its index, its copy id when readable, and the action, with every other value null), and every issue's severity, code, and row index.
+The server SHALL hold no backup preview between requests. A preview SHALL run in one read-only `REPEATABLE READ` transaction and MUST NOT change the collection. It SHALL answer the mode, completeness, the source hash (lowercase SHA-256 hex of the file's bytes as received), a preview fingerprint, the document header with the file's account classification (`same`, `none`, or `other`, or none when the file's `account` is invalid), the totals (copies read, to create, to update, unchanged, kept newer, skipped, to delete), every issue's count by severity and code, the first 1,000 issues by row index, and the first 2,000 change groups (created, updated, and deleted copies grouped by action and the eight grouping fields, with their copy counts), each list with a truncation flag. When a file-level issue stops the file before any row is evaluated (any issue through `catalog_not_synced`), `copiesRead` SHALL be the `copies` array's length when the reader got past the format check and `copies` is an array, else 0, and every other total SHALL be 0; a replace preview refused with `row_errors_block_replace` SHALL still count every row's action in its totals. The fingerprint SHALL be a SHA-256 over a canonical text of the mode, the file's account classification, the source hash, a digest of every copy of the owner (every member, ordered by id), completeness, every row's index, copy id, action, restored copy id, resolved print, written name, set code, collector number, finish, and condition (a skipped row contributing only its index, its copy id when readable, and the action, with every other value null), and every issue's severity, code, and row index.
 
 An apply SHALL carry the same file, the mode, and the preview fingerprint, and SHALL run as one collection mutation serialized with every other mutation of the owner. Inside it the system SHALL re-read the file, re-resolve its prints, re-read the owner's copies, rebuild the preview, hold every resolved print against concurrent removal in ascending id order, and compare the fingerprint, all before any write. A fingerprint mismatch, or a resolved print the hold no longer finds, MUST answer stale; otherwise an incomplete rebuilt preview MUST answer incomplete; each writes nothing. The system SHALL then delete, update, and insert as the preview showed, in set-based batches of at most 1,000. A deadlock SHALL be retried once and a second SHALL answer the collection conflict outcome. A committed apply SHALL answer the copies created, updated, deleted, unchanged, kept newer, and skipped, and, when at least one copy was created, updated, or deleted, SHALL notify the mutation observers once with the update kind. An apply that writes nothing SHALL end without committing and notify no observer.
 
@@ -345,7 +394,7 @@ An apply SHALL carry the same file, the mode, and the preview fingerprint, and S
 
 The backup import SHALL be the `grimoire-backup` format of the collection import pipeline ("Collection Import And Export Pipeline"), served only through `POST /app-api/collection/import/grimoire-backup/preview` and `POST /app-api/collection/import/grimoire-backup/apply`, with no bearer transport. Its `mode` part SHALL be `merge` or `replace`, its file limit 67,108,864 bytes, and its request body limit 67,174,400 bytes for the preview and the apply alike.
 
-- A preview MUST answer `200` with the pipeline's preview envelope whose `grimoireBackup` section holds the document header, the totals, the issue counts, the first 1,000 issues, and the first 2,000 change groups, complete or not.
+- A preview MUST answer `200` with the pipeline's preview envelope whose `grimoireBackup` section holds the document header (its `account` member `same`, `none`, `other`, or null when the file's marker is invalid, never the marker itself), the totals, the issue counts, the first 1,000 issues, and the first 2,000 change groups, complete or not.
 - A committed apply MUST answer `200` with the applied envelope whose `grimoireBackup` section holds `copiesCreated`, `copiesUpdated`, `copiesDeleted`, `copiesUnchanged`, `copiesKeptNewer`, and `copiesSkipped`.
 - A stale apply MUST answer `409` `urn:grimoire:problem:collection-import-stale`, judged before completeness, and an incomplete apply `422` `urn:grimoire:problem:collection-import-incomplete` with the rebuilt preview envelope as `preview`.
 - A body over 67,174,400 bytes MUST answer `413`; a file over 67,108,864 bytes within that limit MUST produce a preview with `file_too_large`.

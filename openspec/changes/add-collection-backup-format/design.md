@@ -32,7 +32,7 @@ The Repository Owner redirected the web side on 12/16/2026:
 - **D-A, one page.** "I just want an import / export that accounts for different imports via adapters or providers." One Import And Export page replaces the Import page (`/cards/import`, ManaBox CSV) and the planned Backup And Restore page (`/cards/backup`). The owner picks a file type; "the differences in behavior can be accounted for in options when going through the import / export process".
 - **D-B, server providers too.** One import pipeline and one export pipeline that every format implements, with routes parameterized by format, the ManaBox CSV import reworked into a provider and its routes moved. Only the app's own frontend calls today's `/app-api/collection/import/**` routes, so they move with no compatibility route (single-owner app; fix forward).
 - **D-C, ManaBox CSV export now,** beside the Grimoire backup export.
-- **D-D, revise this change,** not a follow-up. Groups 2 and 3 stand: the format, the fixtures, the reader, the planner, the fingerprint, and the derived ids are unchanged.
+- **D-D, revise this change,** not a follow-up. Groups 2 and 3 stand: the format, the fixtures, the reader, the planner, the fingerprint, and the derived ids are unchanged. (Revision 4, 12/17/2026, later replaces the derived ids with an account marker.)
 - **D-E, mechanics are the orchestrator's to settle.** Reviewing Open Questions 7 to 18, the owner ruled them small mechanics of import and export: "we could just assume the maximum compatibility on our side while ensuring support for manabox exports". They are settled under that rule (Open Questions, Resolved): every default stands except Open Question 8, where the ManaBox CSV export now fills `Set name` and `Rarity` so the file matches ManaBox's own export.
 
 Settled by the orchestrator from group 2's report, recorded here:
@@ -45,11 +45,15 @@ Settled by the orchestrator from group 2's report, recorded here:
 
 Settled by the orchestrator from group 3's work, recorded here:
 
-- `duplicate_copy_id`'s `copyId` detail, for the derived-chain half, names the first row in file order whose id sits in another row's derived chain.
+- `duplicate_copy_id`'s `copyId` detail, for the derived-chain half, names the first row in file order whose id sits in another row's derived chain. (Revision 4 removes the derived-chain half; `duplicate_copy_id` is again only ids equal ignoring case.)
 - An unpaired surrogate escape in a member name, anywhere in the file and unknown members included, makes the file `malformed_json`; in a member's value it is that member's row error.
 - The fingerprint's entry for a skipped row is exactly `[index, copyId if readable else null, "skipped", null, null, null, null, null, null, null]`.
 - The file-level issue, when there is one, is listed first in `issues`, ahead of every row issue.
 - A leading byte-order mark is stripped after the UTF-8 validity check, so a file with a valid mark and invalid bytes after it is `invalid_encoding`.
+
+## Revision 4 (12/17/2026): An Account Marker Replaces The Derived Ids
+
+At the group 6 approval the Repository Owner kept replace's deletions and the file's timestamps as built and rejected the per-owner derived ids: "the design flaw is serializing the internal id" (Owner Approval). They proposed instead that the file say which account it belongs to, so its ids are used only when that same account imports it. Revision 4 does that (Decision 6, Global Constraints Account Marker). The web export writes a top-level `account` member, an opaque per-account value; an import into that account uses the file's copy ids as before; an import into any other account ignores them and creates every copy under a new id; and a file with no marker, as an iPhone app that never imported a web backup writes, keeps its ids. The nine-id derived chain, its test vector, the derived half of `duplicate_copy_id`, and the planting analysis are gone. Nothing has shipped, so format version 1 changes in place rather than becoming version 2. Groups 2 to 6 are built, so the rework is a new group, 6R, between groups 6 and 7 (tasks). The phone change `add-ios-collection-portability` is still `planned` and adopts the marker in its own revision (Interfaces, Account Marker Contract For Change 4).
 
 ## Goals / Non-Goals
 
@@ -61,7 +65,7 @@ Settled by the orchestrator from group 3's work, recorded here:
 - One import pipeline and one export pipeline on the server, each format a provider, and one Import And Export page in the browser (D-A, D-B).
 - A ManaBox CSV export that Grimoire's own ManaBox import reads back to the same Magic copies, counted by print, finish, and condition (D-C).
 - A change made while an export runs is saved at once, and the website tells the owner it is not in that export (Owner Approval, group 5; Decision 21).
-- Round trips are lossless. Export, then replace into the same owner after their collection changed, or into an owner on another database, with the same catalog: a second export is byte-identical apart from `exported_at`. Into another account on the same database, ids the first account holds are written under derived ids (Decision 6), and since writers sort by `id`, that export equals the first after replacing each id with its derived id and sorting the copies again by the new ids, apart from `exported_at`.
+- Round trips are lossless. Export, then replace into the same account after its collection changed, or into the same account on a restored or moved database (which keeps `users.id`), with the same catalog: a second export is byte-identical apart from `exported_at`. Into another account, the file's ids are not used (Decision 6): that account's export holds the same copies, every member equal apart from `id`, under new ids, with its own `account`.
 
 **Non-Goals:**
 
@@ -88,6 +92,7 @@ A backup file is one UTF-8 JSON text (RFC 8259). A leading byte-order mark is st
 | `version` | integer | yes | `1`; Integer below |
 | `exported_at` | string | yes | the export instant, `YYYY-MM-DDTHH:MM:SSZ` (Timestamp below); informational only |
 | `source` | string | yes | the writer: `web` or `ios` from Grimoire's writers; a reader accepts any 1 to 32 characters of `a`–`z`, `0`–`9`, and `-` |
+| `account` | string or null | no (absent means null) | the account marker (Account Marker below): a hyphenated UUID (exactly 36 characters, not trimmed, either case, read as lowercase), not the nil UUID; null means the file names no account |
 | `copies` | array of Copy | yes | 0 to 100,000 elements |
 
 Each Copy is an object:
@@ -118,12 +123,13 @@ Each Copy is an object:
 - **Id order:** wherever this design sorts or orders by `id` (the writers' `copies`, the collection digest, the fingerprint's rows), it means ordinal order of the 36-character lowercase hyphenated text. PostgreSQL's `uuid` order equals it. Code sorts the lowercase strings with ordinal comparison, never by `Guid.ToByteArray()` bytes, whose first three fields are little-endian and so order differently.
 - **Unknown members** at the top level or in a Copy are ignored, never an error.
 - **No `quantity` member.** Each Copy is one physical copy.
-- **Writers** (both platforms) write every member of every Copy, nulls explicit, in the order of the tables, top-level members first, and `copies` sorted by `id` ascending in lowercase text order. The web writer's exact bytes are: `{"format":"grimoire-collection-backup","version":1,"exported_at":"…","source":"web","copies":[` then a line feed, then each Copy as compact JSON with no spaces, separated by `,` and a line feed, then a line feed and `]}` and a final line feed. An empty collection writes `"copies":[` line feed `]}` line feed. Strings are escaped exactly as `Utf8JsonWriter` escapes them with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`, so most non-ASCII text is written as UTF-8; the golden `states/` files pin the bytes (task 2.4). Readers accept any valid JSON whitespace and order.
+- **Writers** (both platforms) write every top-level member, `account` included (null when the writer names no account), and every member of every Copy, nulls explicit, in the order of the tables, top-level members first, and `copies` sorted by `id` ascending in lowercase text order. The web writer's exact bytes are: `{"format":"grimoire-collection-backup","version":1,"exported_at":"…","source":"web","account":"<the owner's account marker>","copies":[` then a line feed, then each Copy as compact JSON with no spaces, separated by `,` and a line feed, then a line feed and `]}` and a final line feed. An empty collection writes `"copies":[` line feed `]}` line feed. Strings are escaped exactly as `Utf8JsonWriter` escapes them with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`, so most non-ASCII text is written as UTF-8; the golden `states/` files pin the bytes (task 2.4). Readers accept any valid JSON whitespace and order.
 
 ### Versioning
 
 - `version` names the whole contract. A reader built for version N refuses a file whose `version` is an Integer above N with `newer_version`, and any other unsupported value (a string, a non-Integer number such as `2.0` or `1e1`, zero, a negative) with `unsupported_version`.
 - Within version 1 a writer MAY add a member only when a version 1 reader that ignores it still restores the same copies (informational data). A new copy field that restore depends on, a new `game`, `finish`, or `condition` token, or a changed meaning MUST bump `version`. So a version 1 reader treats an unknown token as the row error, never as something to ignore.
+- `account` changes which ids an import writes, so it is not informational, and a reader that ignored it would restore under the wrong ids. It is part of version 1 itself, not an added member: no backup has shipped, so Revision 4 amends version 1 in place, and every version 1 reader reads it.
 
 ### File Identity
 
@@ -158,9 +164,9 @@ Checked in this order; the first one found is the only file-level error reported
 | 4 | `unsupported_format` | top level not an object, or `format` absent or not `grimoire-collection-backup` | The file is not a Grimoire backup. |
 | 5 | `newer_version` | `version` an integer above 1 | This backup was made by a newer version of Grimoire. Update Grimoire, then try again. |
 | 6 | `unsupported_version` | `version` absent or any other non-1 value | This backup's version is not supported. |
-| 7 | `invalid_document` | `exported_at`, `source`, or `copies` absent or invalid | The backup is damaged: its header is incomplete. |
+| 7 | `invalid_document` | `exported_at`, `source`, or `copies` absent or invalid, or `account` present and neither null nor an account marker (a non-string, a string that is not a hyphenated UUID, or the nil UUID) | The backup is damaged: its header is incomplete. |
 | 8 | `too_many_copies` | more than 100,000 copies | The backup has more than 100,000 copies. |
-| 9 | `duplicate_copy_id` | two copies with valid ids that are equal ignoring case (the reader checks this), or (web) one copy's id equals an id in another copy's derived chain for the importing owner, so both could resolve to one stored copy (the planner checks this half, before check 10) (details: the first such id) | The backup is damaged: two copies share one id. |
+| 9 | `duplicate_copy_id` | two copies with valid ids that are equal ignoring case, whatever the file's account (details: the id of the first row in file order whose id another row shares) | The backup is damaged: two copies share one id. |
 | 10 | `catalog_not_synced` | the catalog is not generally ready (the CSV import's observation) | The card catalog is not ready yet. Try again after the catalog import finishes. |
 | 11 | `no_importable_copies` | merge mode, and the file has no copies or every copy has a row error | Nothing in this backup can be imported. |
 | 12 | `row_errors_block_replace` | replace mode, and any copy has a row error | Replace needs every copy in the backup to be valid. Fix or remove the copies with errors, or use Merge. |
@@ -201,23 +207,39 @@ A warning never skips a row; a row may carry several, in this order. Every issue
 
 | Action | Merge | Replace |
 | --- | --- | --- |
-| `create` | the owner has no copy with the row's id or any id of its derived chain (Decision 6 for the id written) | same |
-| `update` | the owner's copy has a strictly earlier `updated_at` | the owner's copy differs in any member, timestamps included |
+| `create` | the file is another account's (every valid row), or the owner has no copy with the row's id (Account Marker for the id written) | same |
+| `update` | the owner's copy with the row's id has a strictly earlier `updated_at` | the owner's copy with the row's id differs in any member, timestamps included |
 | `unchanged` | equal `updated_at` (warning `same_time_differs` when other members differ) | every member equal |
-| `kept_newer` | the owner's copy has a later `updated_at` | never |
+| `kept_newer` | the owner's copy with the row's id has a later `updated_at` | never |
 | `skipped` | a row error | never complete (`row_errors_block_replace`) |
 
-Deletions, replace only: every copy of the owner whose id is not a row's restored copy id. Members compare after normalization and print canonicalization, so the values compared are the values that would be written.
+A row of another account's file is never matched with a stored copy, so it is never `update`, `unchanged`, or `kept_newer`, and never warns `same_time_differs` or `print_link_removed`. Deletions, replace only: every copy of the owner whose id is not a row's restored copy id; for another account's file no row has one, so that is every copy of the owner. Members compare after normalization and print canonicalization, so the values compared are the values that would be written.
 
 ### Preview Fingerprint And Collection Digest
 
 - **Source hash:** lowercase SHA-256 hex of the uploaded file bytes exactly as received (no normalization; the apply re-uploads the same bytes).
 - **Collection digest:** lowercase SHA-256 hex of the UTF-8 compact JSON array `["grimoire-collection-digest-v1", [[id, game, name, set_code, collector_number, catalog_print_id, finish, condition, notes, inserted_at, updated_at], …]]` over every copy of the owner ordered by `id` (lowercase text order), timestamps as Timestamp strings, nulls as JSON null.
-- **Fingerprint:** lowercase SHA-256 hex of the UTF-8 compact JSON array `["grimoire-collection-backup-preview-v1", mode, sourceHash, collectionDigest, complete, rows, issues]`, where `rows` is, per row in index order, `[index, copyId or null, action, restoredCopyId or null, printId or null, name, setCode, collectorNumber, finish, condition]` with the values that would be written; a skipped row is exactly `[index, copyId if readable else null, "skipped", null, null, null, null, null, null, null]`. `issues` is every issue (not only the first 1,000) as `[severity, code, index or null]` in issue order: the file-level issue first when there is one, then row issues by row index and, within a row, in table order. Both arrays are written by `Utf8JsonWriter` with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` (so astral characters, U+2028, U+2029, and U+007F are `\u` escapes); only the web computes them.
+- **Fingerprint:** lowercase SHA-256 hex of the UTF-8 compact JSON array `["grimoire-collection-backup-preview-v1", mode, account, sourceHash, collectionDigest, complete, rows, issues]`, where `account` is the file's account match (`same`, `none`, or `other`, Account Marker) or null when the header was not read or its `account` is invalid, and `rows` is, per row in index order, `[index, copyId or null, action, restoredCopyId or null, printId or null, name, setCode, collectorNumber, finish, condition]` with the values that would be written (a `create` row's restored copy id is the row's id, or null for another account's file, whose ids are chosen at apply); a skipped row is exactly `[index, copyId if readable else null, "skipped", null, null, null, null, null, null, null]`. `issues` is every issue (not only the first 1,000) as `[severity, code, index or null]` in issue order: the file-level issue first when there is one, then row issues by row index and, within a row, in table order. Both arrays are written by `Utf8JsonWriter` with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` (so astral characters, U+2028, U+2029, and U+007F are `\u` escapes); only the web computes them. The fingerprint's label stays `-v1` though Revision 4 adds `account`: a fingerprint lives only from one preview to its apply and is never stored, so a deploy between the two answers stale, as any change does.
 
-### Copy Id Across Owners
+### Account Marker
 
-When the row's `id` names no copy of the owner, the id written is the row's id if no copy of any owner holds it, else an id of the derived chain below. The derived id is the UUID version 5 (RFC 9562) with namespace `7960c602-fd6f-4abf-b58b-19c373d9f467` and name the UTF-8 text `<owner id>/<row id>`, both lowercase hyphenated. Test vector: owner `00000000-0000-4000-8000-0000000000a1`, row id `11111111-1111-4111-8111-111111111111` gives `50e1f4f7-8b08-5442-86a5-dcf9b8917fcc`. The **derived chain** of a row is the derived id followed by `derived(owner, row, n)` for n = 1 to 8: the same UUID version 5 with name `<owner id>/<row id>/<n>`, `n` in decimal. Lookup order for a row: the owner's copy with the row id, then the owner's copy with each chain id in order, then `create`. Every read and update keeps the owner predicate; whether another owner holds an id is learned only from the insert's conflict. A created row is inserted under the row id, else the first chain id no copy holds; only when all nine chain ids are held (another account planted them) is it inserted under a new random version 4 id (Decision 6). No preview, apply answer, or Problem says which id was written or that a conflict happened; the written id does show in the importer's next export.
+Revision 4 (Decision 6). This replaces the earlier Copy Id Across Owners rule and its derived chain.
+
+| Item | Value |
+| --- | --- |
+| Account marker of a web account | the UUID version 5 (RFC 9562) with namespace `b18ae0b3-dc1e-415b-9b80-6c821e63f661` and name the UTF-8 text of the account's `users.id`, lowercase hyphenated |
+| Test vectors | `users.id` `00000000-0000-4000-8000-0000000000a1` gives `34c20e5a-40f3-57e0-a0e4-35661196b308`; `00000000-0000-4000-8000-0000000000b2` gives `3b1d2b13-2bd2-5ff1-a617-f0965d150e2c` |
+| Written by | the web export, always: the exporting owner's marker, both transports alike. The iPhone app writes the marker it is bound to, or null (Interfaces, Account Marker Contract For Change 4) |
+| Account match (the importing owner against the file) | `same`: `account` equals the owner's marker. `none`: `account` absent or null. `other`: any other valid marker |
+| Ids, `same` and `none` | as before Revision 4, without the chain: a row finds the owner's copy with the row's id; a created row is inserted under the row's id; replace keeps the ids |
+| Ids, `other` | the file's ids are neither looked up nor written: every valid row is `create`, its restored copy id null in the preview, and it is inserted under a fresh id. Merge never matches a stored copy, so merging the file again creates every copy again. Replace deletes every copy of the owner and creates every row |
+| Fresh id | `Guid.NewGuid()`, a random version 4 UUID, the generator every web create already uses (`CollectionMutations.cs`, `CollectionImportWriter.cs`) |
+| An insert that conflicts | every insert is `INSERT … ON CONFLICT (id) DO NOTHING RETURNING id` with the owner as `user_id`; a row the statement did not insert (another account holds that id) is inserted again under a fresh id, at most three times (as built), and a fourth failure is a defect that rolls the apply back. A conflict never fails the apply and never reads, updates, or deletes another account's row |
+| What answers show | the preview, the apply answer, every Problem, and every log are the same whether or not an insert conflicted. A conflict can occur only for a `same` or `none` file, whose `create` row shows the row's id as its restored copy id; the copy is created either way, so `create` is still true, and no preview shows ids. The written id shows in the importer's next export |
+| Reported to the page | the preview's `grimoireBackup.document.account`: `same`, `none`, `other`, or null when `account` is invalid (Preview Body) |
+
+- **Never a secret, never in the clear.** The marker is a one-way hash of `users.id`, so a file never carries the account's internal id. It is not an authorization: anyone can write any marker into a file, but an import only ever writes into the importing session's own account, and a file that claims the importer's own marker with ids another account holds goes through the conflict path above. So a guessable marker gains nothing, and no server key is needed (Decision 6, Alternatives).
+- **It moves with the account.** A database restored from a `pg_dump` backup, or moved to another server that way, keeps `users.id`, so the marker, and with it every earlier backup's ids, still matches. Signing up again on a fresh server makes a new `users.id`, so an old backup is `other` there: its copies come in under new ids, nothing is lost, and a replace on each side once makes the two match again (Risks). External identities linked to one `User` through any OIDC provider share that user's one marker.
 
 ### Import And Export Formats
 
@@ -277,7 +299,7 @@ Every format answers one envelope. Exactly one format section is an object, the 
   "sourceHash": "<64 hex>",
   "manaBoxCsv": null,
   "grimoireBackup": {
-    "document": { "version": 1, "exportedAt": "2026-12-08T12:00:00Z", "source": "ios", "copies": 3 },
+    "document": { "version": 1, "exportedAt": "2026-12-08T12:00:00Z", "source": "ios", "account": "none", "copies": 3 },
     "totals": { "copiesRead": 3, "copiesToCreate": 1, "copiesToUpdate": 1, "copiesUnchanged": 1, "copiesKeptNewer": 0, "copiesSkipped": 0, "copiesToDelete": 0 },
     "issueCounts": [ { "severity": "warning", "code": "print_not_in_catalog", "count": 1 } ],
     "issues": [ { "severity": "warning", "code": "print_not_in_catalog", "index": 2, "copyId": "…", "message": "…", "details": {} } ],
@@ -290,7 +312,7 @@ Every format answers one envelope. Exactly one format section is an object, the 
 
 - **Envelope:** `format`, `mode`, `complete`, `previewFingerprint` (the backup design's former `fingerprint`, renamed to match the apply part), and `sourceHash` (each format's own hash rule: raw bytes for a backup, newline-normalized bytes for ManaBox CSV, as today).
 - **`manaBoxCsv`:** `{ "totals": …, "rows": …, "issues": … }`, today's CSV preview members with today's shapes and values. `sourceText` is removed; `sourceHash`, `previewFingerprint`, and `complete` move to the envelope unchanged.
-- **`grimoireBackup`:** as shown. `document` is null when a file-level issue of order 1 to 4 stopped the read; its `copies` is the array length when readable. `issueCounts` is ordered by severity (`error` first), then code.
+- **`grimoireBackup`:** as shown. `document` is null when a file-level issue of order 1 to 4 stopped the read; its `copies` is the array length when readable. Its `account` is the file's account match for the signed-in owner (Account Marker): `same`, `none`, or `other`, or null when the file's `account` member is invalid (the file is then `invalid_document`); it never carries the marker itself. The OpenAPI document declares it a nullable string `enum` of the three tokens. `issueCounts` is ordered by severity (`error` first), then code.
 - **Change groups** are the `create`, `update`, and `delete` copies grouped by action and the eight grouping fields, with the values written (for `delete`, the stored values); ordered by action (`create`, `update`, `delete`), then the collection's identity order key (`CollectionOrderingProductRule.CompareIdentity`, in memory; not the list's SQL order); groups that tie keep first-appearance order (rows, then deletions by id). Change groups are display-only and not in the fingerprint.
 - **Applied body:** the same envelope without `mode`, `complete`, `previewFingerprint`, and `sourceHash`: `{"format": "manabox-csv", "manaBoxCsv": {"copiesAdded": 5, "groupsTouched": 2, "rowsSkipped": 1}, "grimoireBackup": null}`, or `{"format": "grimoire-backup", "manaBoxCsv": null, "grimoireBackup": {"copiesCreated": 1, "copiesUpdated": 1, "copiesDeleted": 0, "copiesUnchanged": 1, "copiesKeptNewer": 0, "copiesSkipped": 0}}`.
 - **Observers:** a ManaBox CSV apply notifies once with the `Create` kind, as today. A backup apply that created, updated, or deleted at least one copy notifies the collection mutation observers once with the `Update` kind. A backup apply with nothing to write ends as done without committing (as the undo route does), notifies no observer, still logs `1753`, and answers the Applied body with zero created, updated, and deleted counts.
@@ -310,13 +332,13 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | `inserted_at`, `updated_at` | as stored (UTC, whole seconds), formatted as Timestamp |
 | not exported | `user_id` (the importer is the owner) and `quantity` (each row is one copy) |
 
-`exported_at` is the read transaction's start, truncated to whole seconds. Every copy of the owner is exported, every game included, with no cap.
+`exported_at` is the read transaction's start, truncated to whole seconds. `account` is the exporting owner's account marker, computed from `user_id` by the one-way rule in Account Marker; the `user_id` itself is never written. Every copy of the owner is exported, every game included, with no cap.
 
 ### Field Mapping, Import
 
 | Stored column | Written value |
 | --- | --- |
-| `id` | the restored copy id (the row id, the owner's existing id, or the derived id) |
+| `id` | the restored copy id (the row's id, which is also the matched stored copy's id), or a fresh random version 4 id for every row of another account's file and for a `same` or `none` row whose insert conflicted (Account Marker) |
 | `user_id` | the session user |
 | `game` | the row's |
 | `name`, `set_code`, `collector_number` | the print's canonical values when the print resolves, else the row's normalized values |
@@ -373,11 +395,11 @@ Every format's apply uses the same two Problem types: `urn:grimoire:problem:coll
 | `1730`–`1732` | `CollectionImportPreviewed`, `CollectionImportApplied`, `CollectionImportRefused` | as today | unchanged: the ManaBox CSV provider logs exactly today's fields, with route token `collection_import` |
 | `1750` | `CollectionExported` | Information | format, transport, copies written, copies left out, elapsed ms |
 | `1751` | `CollectionExportAborted` | Warning | format, transport, reason (`database`, `write_timeout`, or `client_disconnected`), copies written, elapsed ms (a failure after the headers were sent) |
-| `1752` | `CollectionBackupPreviewed` | Information | mode, complete, copies read, the seven totals, row issue codes with counts, file-level code, elapsed ms |
-| `1753` | `CollectionBackupApplied` | Information | mode, the six applied counts, elapsed ms |
+| `1752` | `CollectionBackupPreviewed` | Information | mode, account (`same`, `none`, `other`, or `unknown` when the header was not read or its `account` is invalid), complete, copies read, the seven totals, row issue codes with counts, file-level code, elapsed ms |
+| `1753` | `CollectionBackupApplied` | Information | mode, account (`same`, `none`, or `other`), the six applied counts, elapsed ms |
 | `1754` | `CollectionBackupRefused` | Information | mode, outcome (`stale` or `incomplete`), reason (`preview_fingerprint` or `catalog_reference` for a stale apply; `incomplete` for an incomplete one) |
 
-`1755`–`1759` stay reserved (Decision 19). Retries and exhausted retries reuse `1713` and `1714` with the kind token `import` (ManaBox CSV, as today) or `backup`. For a ManaBox CSV export, copies written is the sum of the written rows' quantities. The export summary logs nothing. No event carries a name, set code, collector number, note, card, copy, print, or owner id, or file content. No product analytics event is added or changed. The export-in-progress registry and header log nothing.
+`1755`–`1759` stay reserved (Decision 19). Retries and exhausted retries reuse `1713` and `1714` with the kind token `import` (ManaBox CSV, as today) or `backup`. For a ManaBox CSV export, copies written is the sum of the written rows' quantities. The export summary logs nothing. No event carries a name, set code, collector number, note, card, copy, print, or owner id, an account marker, or file content; the account token is the match, never the marker. No event says whether an insert conflicted (Account Marker). No product analytics event is added or changed. The export-in-progress registry and header log nothing.
 
 ### Export In Progress Notice
 
@@ -436,8 +458,11 @@ The owner's group 5 decision (Owner Approval, item 4): a change made while an ex
 | Merge save | Merge Into Collection |
 | Replace save | Replace Collection |
 | Backup discard | Discard Preview |
+| Another account's backup, merge (preview note) | This backup came from another Grimoire account, so its copies are added as new copies. Merging it again adds them again. |
+| Another account's backup, replace (preview note) | This backup came from another Grimoire account, so every copy in your collection is deleted and the backup's copies are added as new copies. |
 | Replace dialog title | Replace your collection? |
 | Replace dialog text | This deletes {n} copies that are not in the backup. It can't be undone. |
+| Replace dialog text, another account's backup | This deletes all {n} copies in your collection and adds the backup's copies as new copies. It can't be undone. |
 | Replace dialog confirm | Delete {n} Copies And Replace |
 | Backup stale | Your collection or the catalog changed since the preview. Choose the file again to see a fresh preview. |
 | Saved (merge) | Backup merged: {created} added, {updated} updated. |
@@ -461,7 +486,7 @@ The owner's group 5 decision (Owner Approval, item 4): a change made while an ex
 | ManaBox download | Download ManaBox CSV |
 | Back link | Back To Collection |
 
-- **Import behavior:** "Import from" defaults to ManaBox CSV (Open Question 9). Changing it discards any held preview, empties the file control, and resets the mode to the format's default. The mode legend shows only for a format with more than one mode; ManaBox CSV sends `mode` `add`. Choosing a file previews it at once in the chosen mode; changing the mode while a backup preview is held previews the same file again at once. Save sends the held `File`, the mode, and the preview fingerprint. The replace dialog appears only when `copiesToDelete` is above zero. A held preview registers unsaved work; choosing another file discards it. Success notifies and returns to `/cards`.
+- **Import behavior:** "Import from" defaults to ManaBox CSV (Open Question 9). Changing it discards any held preview, empties the file control, and resets the mode to the format's default. The mode legend shows only for a format with more than one mode; ManaBox CSV sends `mode` `add`. Choosing a file previews it at once in the chosen mode; changing the mode while a backup preview is held previews the same file again at once. Save sends the held `File`, the mode, and the preview fingerprint. The replace dialog appears only when `copiesToDelete` is above zero. When the held preview's `grimoireBackup.document.account` is `other`, the preview shows the mode's another-account note as a plain paragraph above the totals, and the replace dialog uses its another-account text; `same`, `none`, and null show no note. A held preview registers unsaved work; choosing another file discards it. Success notifies and returns to `/cards`.
 - **Export behavior:** "Export as" defaults to Grimoire backup. Choosing a format fetches its summary and points the download link at that format; the link works while the summary loads or fails. A collection-unavailable answer renders the collection-unavailable state for the page.
 - **Export in progress notice:** on every page, not only this one, a change whose answer carries the export-running header raises one warning action notice with the text in Global Constraints, Export In Progress Notice, after the change's own outcome; the change's own notice, announcement, refetch, and navigation do not change (Decision 21).
 
@@ -505,17 +530,33 @@ Timestamps are written verbatim. Last-writer-wins only converges if the receiver
 
 **Alternatives:** skip such rows (not lossless); write "now" (no convergence).
 
-### 6. Another Owner's Copy Id Gets A Per-Owner Derived Id
+### 6. An Account Marker Decides Whether A File's Copy Ids Are Used (Revision 4)
 
-Copy ids are random UUIDs, so a collision means one account is importing a backup made by another (a friend's file, or a second account). Refusing the row would say that some account holds that id, which the owner boundary forbids, and would block the import. Using the derived id (Global Constraints) imports the copy and stays idempotent: merging the same file again finds the derived id and answers `unchanged`, so no duplicates appear. The derived id is namespaced by owner, so it cannot collide with another account's.
+This Decision replaces the earlier "Another Owner's Copy Id Gets A Per-Owner Derived Id", which the Repository Owner rejected at the group 6 approval on 12/17/2026 (Owner Approval). Exact values are in Global Constraints, Account Marker.
 
-The preview never learns about the collision: it looks only at the owner's copies, and for a copy the owner lacks it says `create` either way. At apply, the insert uses `ON CONFLICT (id) DO NOTHING RETURNING id`; rows it did not insert are inserted again under the next id of their derived chain, with the same `ON CONFLICT` clause, up to nine times.
+**The problem.** A copy id is the stored row's primary key, and the file carries it so that importing your own backup again finds the same copies: merge updates them, replace keeps them, and nothing duplicates. But ids are unique across every account, so another account's file can name ids that account still holds. The derived ids answered that by rewriting the id per importing owner, which then needed a nine-id chain, a planting analysis, and a test vector both platforms compute, all to keep an id meaningful in an account it never belonged to. The owner named the flaw: the internal id was being serialized and then reused outside its own account.
 
-**Planting.** Ids from a file are written as they are, so an account that knew another owner's id and a copy id in that owner's backup could first create copies under that owner's derived ids. The precondition is that owner ids never reach another account: a user id leaves the server only to its own user (`AccountSignIn` in `Features/Accounts/Internal/Http` answers the signing-in user alone) and to administrators (the product-access admin routes under `/app-api/admin/product-access` list users by id, in `Features/Analytics/Internal/Http/Admin`), who are already trusted with every account; the OIDC `sub` claim (`Features/Accounts/Internal/Provider/ProviderPrincipals.cs`) carries it only to a client the user authorized, in that user's own tokens; backups carry no owner id. Task 1.2's reviewer confirms no other route shows a user id. Even so, a conflict on a derived id never fails the apply, which would let a planter block that file forever. The insert walks the derived chain (the derived id, then eight numbered ids, Global Constraints), and lookup walks the same chain, so a repeat merge still finds the copy and stays idempotent unless all nine are planted. Only then is the copy inserted under a new random version 4 id; that copy is created again by each later merge of the same file, which the preview shows as `create`.
+**The rule.** An id means something only inside the account that wrote it, so the file says which account that is, and an import uses the ids only there. The web export writes the exporting account's marker. Importing into that account (`same`) uses the ids exactly as before, without any chain. Importing into another account (`other`) ignores them: every copy is created under a fresh id, so the importing account gets every copy and never needs to know which ids exist elsewhere. A file with no marker (`none`) is one the iPhone app wrote before it ever imported a web backup, so its ids are ids the phone made, which no web account holds except through earlier imports of that same file; it is treated as `same`.
 
-**What is revealed.** The preview, the apply answer, and every Problem are the same whether or not another account holds an id. The written id is not: the importer's next export shows a derived or random id where the file had another one. That tells the importer that some account holds that id, but only an importer who already holds the id (in the file they imported) can learn it, and copy ids are random version 4 UUIDs. This residual disclosure is accepted, for the human approval at group 6 (tasks).
+**Merge and replace of another account's file.** Merge adds every copy as a new copy, so merging the same file twice adds them twice. That is the honest outcome when nothing in the file identifies the importer's copies, and the preview says so before Save (Frontend, the another-account notes). Replace makes the collection equal the file in every member but `id`: it deletes every copy of the owner and creates every copy of the file. Matching an `other` file's rows to stored copies by content instead would guess, and two equal copies (same print, finish, condition, notes, and dates) cannot be told apart.
 
-**Alternatives:** a row error (leaks existence in the answer, blocks the import); always a fresh random id (duplicates on every repeat merge); failing the apply on the second conflict (lets a planter block the file).
+**A conflict on insert.** A `same` or `none` file can still name an id another account holds: a hand-made file that claims the importer's marker, the same phone file imported into two accounts, or a phone bound to one account that merged a file with no marker which another account had already imported. The insert's `ON CONFLICT (id) DO NOTHING` skips that row and the write inserts it again under a fresh id. The apply never fails on it, never touches another account's row, and answers exactly as if no id were held; the preview's `create` is still true, because a copy is created, and no preview names the id. Only the importer's next export shows that the copy has a new id, which tells someone who already holds the old id (they imported it from the file) that some account holds it too. Copy ids are random version 4 UUIDs, so nobody learns an id they did not have. Such a copy is created again by each later merge of the same file. This is the derived chain's residual disclosure without the chain; it is part of group 6R's human approval.
+
+**The marker is a hint, not a key.** Anyone can type any marker into a file, and that is harmless: an import writes only into the importing session's own account, a claim of another account's marker makes the file `other` (fresh ids), and a claim of the importer's own marker makes it `same`, where a held id takes the conflict path. So the marker can be a plain UUID version 5 of `users.id`: it does not show the internal id, it needs no secret, it is the same for every OIDC identity linked to the user, and it survives a database restore or a move to another server, which keep `users.id`.
+
+**The iPhone app has no account.** It keeps the marker of the web backup it last restored or first merged, writes it on export, and gives a merged file from a different account fresh ids, so a phone export carries only ids its account can use (Interfaces, Account Marker Contract For Change 4).
+
+**Removed by this Decision:** `CollectionBackupIds` and its nine-id chain, the `derivedChain` test vector in `cases.json`, the derived half of `duplicate_copy_id` and its planner check, the derived-chain lookup in merge, and the planting precondition (that owner ids never reach another account), which nothing now depends on.
+
+**Alternatives:**
+
+- *Per-owner derived ids* (the built group 6): rejected by the owner; they reuse an internal id outside its account and needed the chain and planting analysis to stay safe.
+- *A keyed marker* (an HMAC of `users.id` under a server secret): hides nothing more that matters, since the marker is no secret (above), and a database restored onto a server with a new secret, or a server whose secret was lost, would make every earlier backup `other`. It also adds a secret to keep.
+- *A portable copy id column* (a second, file-only id on `public.cards` and on the phone's `copies`): it stops serializing the internal id, but it is a table and shape change on both platforms, a second identity to keep in step through every create, edit, and import, and another account importing the file would still collide on it and need this same marker or a rewrite rule. The marker gets the owner's outcome with no schema change.
+- *Always fresh ids*, even for your own file: every repeat merge duplicates, and replace could never report `unchanged`, so restoring your own backup would churn every id.
+- *Refusing another account's file:* the owner asked for imports from other accounts to work, and refusing would say nothing the page cannot say better.
+- *The marker inside `source`* (`web:<marker>`): `source` is informational and free-form for other writers; mixing a rule-bearing value into it would make readers parse it. A member of its own is clearer.
+- *Treating a file with no marker as another account's:* every phone-to-web merge would duplicate, and phone-to-web is the common direction.
 
 ### 7. Merge Is Last-Writer-Wins On `updated_at`; Ties Keep The Stored Copy
 
@@ -523,7 +564,7 @@ Strictly later wins. On a tie the stored copy stays, because the two sides canno
 
 ### 8. Replace Requires A Fully Valid File And Writes Exactly
 
-Replace deletes what the file lacks, so a skipped row would turn into a deleted copy. Any row error therefore blocks replace (`row_errors_block_replace`). An empty file is a valid replace: it deletes every copy, after the confirmation dialog names how many. Replace compares every member, timestamps included, so replacing twice with the same file answers all `unchanged` the second time, except a row whose nine derived-chain ids another account all holds (Decision 6): its copy was written under a random id, so the second replace creates it again and deletes the first.
+Replace deletes what the file lacks, so a skipped row would turn into a deleted copy. Any row error therefore blocks replace (`row_errors_block_replace`). An empty file is a valid replace: it deletes every copy, after the confirmation dialog names how many. Replace compares every member, timestamps included, so replacing twice with the same file answers all `unchanged` the second time, with two exceptions (Decision 6): a row whose insert conflicted was written under a fresh id, so the second replace creates it again and deletes the first; and another account's file never matches stored copies, so each replace with it deletes every copy and creates every row again.
 
 ### 9. The Preview Covers The Owner's Collection Too
 
@@ -562,9 +603,9 @@ That change owns the Collection feature, its tests, and the collection frontend 
 | `Internal/Portability/ManaBoxCsv/ManaBoxCsvExportProvider.cs` | the ManaBox CSV export provider: the grouped read, row splitting, left-out reasons, and the summary |
 | `Internal/Portability/ManaBoxCsv/ManaBoxCsvWriter.cs` | the CSV bytes: header, quoting, the inverted condition mapping |
 | `Internal/Backup/CollectionBackupFormat.cs` | the format constants, tokens, limits, codes, messages, and the Timestamp parser and formatter |
-| `Internal/Backup/CollectionBackupReader.cs` | bytes to a read document: file-level checks 1 to 9 and row validation and normalization; pure |
-| `Internal/Backup/CollectionBackupPlanner.cs` | a read document, the resolved prints, the owner's copies, the mode, and the clock to a plan: actions, restored copy ids, warnings, deletions, totals, change groups, checks 10 to 12; pure |
-| `Internal/Backup/CollectionBackupIds.cs` | the UUID version 5 derivation |
+| `Internal/Backup/CollectionBackupReader.cs` | bytes to a read document: file-level checks 1 to 9 (the `account` member as read, absent, null, a marker, or invalid) and row validation and normalization; pure |
+| `Internal/Backup/CollectionBackupPlanner.cs` | a read document, the resolved prints, the owner's copies, the owner id, the mode, and the clock to a plan: the account match, actions, restored copy ids, warnings, deletions, totals, change groups, checks 10 to 12; pure |
+| `Internal/Backup/CollectionBackupAccount.cs` | the account marker (UUID version 5 of `users.id`) and the account match (Revision 4; replaces `CollectionBackupIds.cs`, the derived ids) |
 | `Internal/Backup/CollectionBackupFingerprint.cs` | source hash, collection digest, fingerprint |
 | `Internal/Backup/CollectionBackupRecords.cs` | the records the above pass |
 | `Internal/Backup/CollectionBackupExportWriter.cs` | the streaming writer and its exact bytes |
@@ -594,7 +635,7 @@ The owner asked for import and export "via adapters or providers" on the server 
 | Mutation kind and retry kind token | `Create`, `import` | `Update`, `backup` |
 | Plan (bytes, mode, owner, clock, transaction) | today's parse, resolve, and preview build | read, resolve, owner copies, plan, fingerprint |
 | Plan result | complete, fingerprint, source hash, the print ids to hold, the wire section | the same |
-| Write (plan, context, owner, clock) | today's insert of the importable rows' copies | delete, update, insert through the derived chain; nothing to write answers done |
+| Write (plan, context, owner, clock) | today's insert of the importable rows' copies | delete, update, insert under the row's id (`same`, `none`) or a fresh id (`other`), a conflicting insert again under a fresh id; nothing to write answers done |
 | Applied section and observer rule | `copiesAdded`, `groupsTouched`, `rowsSkipped`; always notify `Create` | the six counts; notify `Update` only when a copy changed |
 | Diagnostics | `1730`–`1732`, as today | `1752`–`1754` |
 
@@ -681,8 +722,27 @@ The owner decided on 12/16/2026 (Owner Approval, group 5) that an export holds t
 ### Produced For Changes 3 And 4
 
 - **The format:** "Format Version 1", "Versioning", "File Identity", and "Limits" above, and the `collection-portability` spec, which is normative.
-- **Import rules the phone applies:** the row errors and warnings, the row actions, merge and replace, and the field mapping. The phone does not apply the copy-id-across-owners rule or the derived-id part of `duplicate_copy_id` (one owner), the fingerprint, or `catalog_not_synced` (its catalog always ships); the `cases.json` `platforms` field marks those cases `web` only.
+- **Import rules the phone applies:** the row errors and warnings, the row actions, merge and replace, the field mapping, and the account marker rule for a client without accounts (below). The phone does not apply the web's insert-conflict path (it has one owner, so no other account holds an id), the fingerprint, or `catalog_not_synced` (its catalog always ships); the `cases.json` `platforms` field marks those cases `web` only.
 - **Requirement change 4 must meet: keep unresolved print links.** The phone's user database has no foreign key to its catalog. When a backup row names a `catalog_print_id` the phone's catalog does not hold, the phone MUST store that id as written (warning `print_not_in_catalog`, copy valued as missing a price) and MUST export it unchanged. Otherwise a web copy linked to a print newer than the phone's catalog would come back from a phone export with no print, and a web replace would clear the link. The web's `print_link_removed` warning is the second guard, for files that already lost a link.
+
+### Account Marker Contract For Change 4
+
+Revision 4 (Decision 6). The phone has no account, so it carries the marker of the web account it follows. The `collection-portability` requirement "Backup Account Marker On A Client Without Accounts" is normative; this restates it with the mechanics:
+
+| Item | Rule |
+| --- | --- |
+| Bound marker | at most one, in `user.sqlite`'s `app_state` table (migration `0002_app_state`, already built) under the key `backup_account`, the lowercase marker text; no row means the phone is unbound. No migration is needed |
+| Export | writes `"account":"<bound marker>"` after `source`, or `"account":null` while unbound |
+| Account match | `same`: the file's marker equals the bound marker, or the phone is unbound and the file has a marker. `none`: the file has no marker. `other`: the file has a marker and the phone is bound to a different one |
+| Merge | `same` and `none`: by id, as today's phone plan. `other`: every valid row is `create` under a fresh random version 4 id; the binding does not change |
+| Replace | by id, whatever the marker: the phone's collection becomes the file, ids included |
+| Binding after a committed apply | a merge of a marked file into an unbound phone binds it to that marker; a replace sets the binding to the file's marker, or unbinds the phone when the file has none; nothing else changes it. The binding is written in the apply's own write transaction, even when no copy changed, so a stale apply changes nothing |
+| Stale check | the plan includes the account match, so a binding change between preview and apply makes the rebuilt plan differ and the apply stale |
+| Preview | shows when a merge adds every copy as new (`other`) and when a replace will make the phone follow a different account; the strings are change 4's |
+
+Why replace rebinds and merge does not: a replace makes the phone a copy of that account's collection, so its ids are that account's from then on (an owner who moves to a new account replaces the phone once). A merge from a second account only adds copies, and fresh ids keep them usable by the account the phone already follows, so a phone export never carries ids that its account cannot use.
+
+What change 4 must adopt, in its own revision before its claim (it is `planned`, 1 of 51 tasks, so nothing is built): its proposal's backup bullet; design Decision 4 (the writer writes `account` after `source`; a round trip matches byte for byte apart from `exported_at`, `source`, and, while the phone is unbound, `account`), Decision 6 (the account match in the plan), Decision 7 ("there is no derived id" becomes the rule above), the Context sentence on what the phone does not apply, and the file-level order (`duplicate_copy_id` is ids equal ignoring case; `invalid_document` includes an invalid `account`); its `ios-application` delta "Phone Backup Import Preview" ("SHALL NOT apply derived copy ids" becomes this rule) and the export requirement (the marker); task 4.1 (`derivedChain` is gone; the runner binds the phone to `accountMarkers.owner` before each `ios` case and honors `expect.freshIds`); and tests for each binding transition in the table. Until it adopts them, change 4's planned text contradicts this change, and the cross-change review of change 4's revision checks the list.
 - **The fixtures:** `src/contracts/collection-backup/v1/`:
 
 ```
@@ -743,15 +803,30 @@ states/*.grimoirebackup       owner collections before and after a case, in form
 
 - `catalog` is `catalog.json` or `none` (an unready catalog, `web` only).
 - `expect.ios`, when present, is an object whose members replace the same-named members of `expect` on the phone (`rows`, `totals`, `after`, or any other); a phone runner reads `expect` with those members replaced, and the web ignores it. The `print_not_in_catalog` cases carry it: the phone keeps the unresolved id (Interfaces, keep unresolved print links), so its `after` names a phone state file, `states/<case>.ios.grimoirebackup`, holding the copy with the id as written; the merge case over a stored linked copy also replaces `rows`, because the phone keeps the id and so raises no `print_link_removed`. Phone state files are written with `source` `ios` and are not web golden files.
-- `derivedChain` (header member, beside `owner`): `{"rowId": "11111111-1111-4111-8111-111111111111", "ids": [nine ids]}`, the test vector's derived chain for `owner`, computed once by the web's `CollectionBackupIds` and checked by both platforms.
+- `accountMarkers` (header member, beside `owner`; Revision 4 removes `derivedChain`): `{"owner": "34c20e5a-40f3-57e0-a0e4-35661196b308", "otherOwner": "3b1d2b13-2bd2-5ff1-a617-f0965d150e2c"}`, the account markers of `owner` and `otherOwner` (Account Marker's test vectors), checked by the web's `CollectionBackupAccount` test. The phone never computes a marker; its runner binds the phone to `accountMarkers.owner` before each `ios` case.
+- Markers in the fixture files: every web `states/` file carries `account` `accountMarkers.owner`, except `states/other-owner-holds.grimoirebackup` and `states/cross-account-export.grimoirebackup`, which are the other owner's collection and export and carry `accountMarkers.otherOwner`; phone state files carry `accountMarkers.owner`. `valid/merge-actions.grimoirebackup`, `valid/replace-actions.grimoirebackup`, and `valid/conflicting-id-same-account.grimoirebackup` carry `accountMarkers.owner` and `valid/other-account.grimoirebackup` `accountMarkers.otherOwner`; `valid/account-uppercase.grimoirebackup` carries `accountMarkers.owner` in upper case; every other `valid/` and `invalid/` file has no `account` member, except the `invalid/account-*` files.
+- `expect.freshIds` (optional, default false): true when the apply writes some copies under fresh ids (another account's file, or an insert conflict). The runner then compares the owner's copies after apply with `after` this way: a stored copy whose id is in `after` equals that copy, every member; the other stored copies, without `id`, equal the rest of `after`, without `id`, as multisets; and each of their ids is a version 4 UUID that is neither a row id of the file nor an id in `before`. `after` files list such copies under any ids, usually the file's own.
 - `rows[].issues` lists codes in issue order; `rows[].details`, present when any of the row's issues has details, maps an issue code to that issue's details object (`identity_from_catalog` `fields`, `print_link_removed` `storedPrintId`); `duplicate_copy_id` is a file-level issue, so its `copyId` is in `fileIssueDetails`, never in a row; `fileIssue` is a code or null; `fileIssueDetails` is the file-level issue's details object or null (`{"copyId": "…"}` for `duplicate_copy_id`, which every `duplicate_copy_id` case carries; null for every other code and when there is no file-level issue).
-- `rows[].restoredCopyId` is the planner's restored copy id: for `create` it is always the row's id, because the preview never sees another owner's copies; the id actually written (the derived id after a conflict) shows in `after`.
-- `after` is compared copy by copy, every member, ignoring `exported_at` and `source`; it is null when the case is incomplete (nothing is written).
+- `rows[].restoredCopyId` is the planner's restored copy id: for `create` it is the row's id for a `same` or `none` file, because the preview never sees another owner's copies, and null for every row of an `other` file; the id actually written (a fresh id after a conflict, or for an `other` file) shows only through `after` and `expect.freshIds`.
+- `after` is compared copy by copy, every member, ignoring `exported_at`, `source`, and `account` (with `expect.freshIds`, as that item says); it is null when the case is incomplete (nothing is written).
 - `file` may instead be `{"generate": "<rule>"}` for the two cases too large to commit: `too-many-copies` (100,001 copies of the minimal copy, ids `00000000-0000-4000-8000-` followed by the 12-digit zero-padded index plus one) and `file-too-large` (the minimal file followed by spaces to 67,108,865 bytes).
 
 `states/escapes.grimoirebackup` is a web golden file with one copy whose `name` and `notes` hold every class the writer escapes or must not escape: the control characters U+0001–U+001F (U+0000 is invalid in a backup), which take the short forms `\b`, `\t`, `\n`, `\f`, and `\r` or a `\u00XX` escape, then U+007F, `"`, `\`, `<`, `>`, `&`, `'`, `+`, `` ` ``, U+2028, U+2029, a non-ASCII BMP character, and an astral character (as the writer emits it, a surrogate-pair escape or UTF-8). U+0009–U+000D, U+2028, and U+2029 sit inside the text, never at either end, because the reader trims them there. Its bytes are whatever `Utf8JsonWriter` with `UnsafeRelaxedJsonEscaping` writes, pinned by task 2.4; a merge-into-empty case restores it.
 
-The committed case list, at least: merge into empty; every finish and condition; the null print and non-MTG copies; notes with 255 code points including a line feed, a quote, a backslash, and a character outside the Basic Multilingual Plane; the stored-only `unknown` finish; an empty backup in merge (`no_importable_copies`) and replace (deletes all); unknown members ignored; absent nullable members; uppercase ids normalized; `print_not_in_catalog`; `identity_from_catalog`; `finish_not_offered`; `future_timestamp`; every row error in one file (merge skips them; replace refuses); merge `update`, `unchanged`, `kept_newer`, and `same_time_differs`; replace with update, unchanged, and deletions; replace twice is all unchanged; the other-owner id (`web`, with the derived id from the test vector); a repeat merge of the other-owner file is unchanged (`web`); `catalog_not_synced` (`web`); and one case per file-level code.
+The committed case list, at least: merge into empty; every finish and condition; the null print and non-MTG copies; notes with 255 code points including a line feed, a quote, a backslash, and a character outside the Basic Multilingual Plane; the stored-only `unknown` finish; an empty backup in merge (`no_importable_copies`) and replace (deletes all); unknown members ignored; absent nullable members; uppercase ids normalized; `print_not_in_catalog`; `identity_from_catalog`; `finish_not_offered`; `future_timestamp`; every row error in one file (merge skips them; replace refuses); merge `update`, `unchanged`, `kept_newer`, and `same_time_differs`; replace with update, unchanged, and deletions; replace twice is all unchanged; `catalog_not_synced` (`web`); and one case per file-level code. Revision 4 replaces the derived-id cases (`other-owner-id`, `other-owner-repeat-merge`, `duplicate-copy-id-derived`) with these, the `other` ones run with the phone bound to `accountMarkers.owner`:
+
+| Case | Platforms | File, mode, before | Expect |
+| --- | --- | --- | --- |
+| `conflicting-id` | `web` | `valid/conflicting-id.grimoirebackup` (renamed from `valid/other-owner.grimoirebackup`; no marker; one copy, id `11111111-1111-4111-8111-111111111111`), merge, empty; `otherOwnerBefore` `states/other-owner-holds.grimoirebackup` (that id) | `create`, restored copy id the row's id; `after` `states/conflicting-id-after.grimoirebackup` (the copy as restored, under the row's id), `freshIds` true; the other owner unchanged |
+| `conflicting-id-repeat-merge` | `web` | the same file, merge, `states/conflicting-id-reassigned.grimoirebackup` (that copy under `22222222-2222-4222-8222-222222222222`); the other owner as above | `create` again; `after` `states/conflicting-id-twice.grimoirebackup` (both copies), `freshIds` true |
+| `same-account-conflicting-id` | `web` | `valid/conflicting-id-same-account.grimoirebackup` (the same copy with the owner's marker), merge, empty; the other owner as above | as `conflicting-id` |
+| `account-uppercase` | `web`, `ios` | `valid/account-uppercase.grimoirebackup` (the minimal copy, `account` the owner's marker in upper case), merge, empty | as `merge-into-empty`: `same` |
+| `account-other-merge` | `web`, `ios` | `valid/other-account.grimoirebackup` (other owner's marker; row 0 has id `0a7e0001-0000-4000-8000-000000000001`, which the owner also holds with different notes; row 1 a new id), merge, `states/other-account-before.grimoirebackup` (the owner's `0a7e0001…` copy and one more) | both rows `create`, restored copy ids null; the owner's two copies untouched; `after` `states/other-account-merged.grimoirebackup` (the owner's two copies and the file's two), `freshIds` true |
+| `account-other-replace` | `web`, `ios` | the same file, replace, the same before | web: both rows `create` (null ids), 2 to delete; `after` `states/other-account-replaced.grimoirebackup` (the file's two copies under the file's ids), `freshIds` true. `expect.ios`: the phone replaces by id, so row 0 `update` (restored id `0a7e0001…`), row 1 `create` (its id), 1 to delete, the same `after` with `freshIds` false |
+| `cross-account-round-trip` | `web` | as built, with `states/cross-account-export.grimoirebackup` now carrying the other owner's marker | every row `create` with a null restored id, 1 to delete; `after` `states/cross-account-export.grimoirebackup`, `freshIds` true; `states/cross-account-after.grimoirebackup` is deleted |
+| `account-not-uuid`, `account-nil`, `account-number` | `web`, `ios` | `invalid/account-not-uuid.grimoirebackup` (`"account":"34c20e5a"`), `invalid/account-nil.grimoirebackup` (the nil UUID), `invalid/account-number.grimoirebackup` (`"account":1`), merge, empty | `invalid_document` |
+
+`valid/duplicate-copy-id-derived.grimoirebackup` and `states/other-owner-derived.grimoirebackup` are deleted. Every other case keeps its expected outcome: a file with the owner's marker or none plans exactly as before Revision 4.
 
 - **The API:** `GET /api/v1/collection/export/grimoire-backup` (bearer, `cards:read`) for future sync and API clients. The phone does not call the web in its first version.
 - **Unaffected by the 12/16/2026 revision:** the format, the fixtures, the import rules, and everything above. The web's provider pipeline, routes, and page are web-only; whether the phone offers ManaBox CSV import or export is change 4's decision.
@@ -762,7 +837,7 @@ The fixture folder above, complete, and `CollectionBackupContractTests` proving 
 
 ### Group 3 Produces
 
-`CollectionBackupReader.Read(ReadOnlySpan<byte>) → CollectionBackupDocument` (file-level checks 1 to 9, the case-insensitive half of 9 only; it takes no owner), `CollectionBackupPlanner.Plan(document, mode, catalogReady, prints, ownerCopies, ownerId, now) → CollectionBackupPlan` (the derived-chain half of check 9, then checks 10 to 12, then rows), `CollectionBackupFingerprint`, and `CollectionBackupIds.Derive(ownerId, copyId)` and `DeriveChain(ownerId, copyId)` (nine ids), driven by `cases.json`.
+`CollectionBackupReader.Read(ReadOnlySpan<byte>) → CollectionBackupDocument` (file-level checks 1 to 9, the case-insensitive half of 9 only; it takes no owner), `CollectionBackupPlanner.Plan(document, mode, catalogReady, prints, ownerCopies, ownerId, now) → CollectionBackupPlan` (the derived-chain half of check 9, then checks 10 to 12, then rows), `CollectionBackupFingerprint`, and `CollectionBackupIds.Derive(ownerId, copyId)` and `DeriveChain(ownerId, copyId)` (nine ids), driven by `cases.json`. (Built; group 6R replaces the derived ids and the planner's derived half.)
 
 ### Group 4 Produces
 
@@ -776,19 +851,38 @@ The provider registry, the route constraints, `CollectionImportPipeline` (previe
 
 `GrimoireBackupImportProvider` with the store's apply statements, `grimoire-backup` registered on the import routes, and diagnostics `1752`–`1754`. Also (Revision 3, Decision 21): `CollectionExportActivity` and its registration in `CollectionExportPipeline.ExportAsync`; the header `X-Grimoire-Collection-Export-Running: true` on the five browser change answers while an export of the owner runs; and its declaration in the application document.
 
+### Group 6R Produces
+
+Revision 4 (Decision 6), on the built groups 2, 3, 3.0, 5, and 6:
+
+- `Internal/Backup/CollectionBackupAccount.cs`: `NamespaceId`, `Marker(Guid ownerId) → Guid`, and `Match(CollectionBackupHeader? header, Guid ownerId) → CollectionBackupAccountMatch?` (`Same`, `None`, `Other`; null when the header was not read or its `account` is invalid), with the tokens `same`, `none`, and `other` in `CollectionBackupTokens`. `CollectionBackupIds.cs` and `CollectionBackupIdsTests.cs` are deleted.
+- `CollectionBackupFormat`: the member `account` in `DocumentMembers` (after `source`) and not in `RequiredDocumentMembers`; the marker's parse (the copy id rule).
+- `CollectionBackupReader` and `CollectionBackupRecords`: the header's account as read (absent or null, a marker, or invalid, which is `invalid_document`); no other reader change.
+- `CollectionBackupPlanner`: the plan's `Account` match; `other` rows `create` with a null restored copy id and no lookup; lookup by the row's id only; `FirstIdInAnotherChain` and the chains removed.
+- `CollectionBackupFingerprint`: `account` after `mode`.
+- `CollectionBackupExportWriter`: `WriteHeader(output, exportedAt, account)` and `Write(exportedAt, account, copies)` with `Guid? account` (null writes `"account":null`, for tests); `GrimoireBackupExportProvider` passes `CollectionBackupAccount.Marker(input.OwnerId)`.
+- `GrimoireBackupImportProvider`: each created row's first candidate is its row id (`same`, `none`) or a fresh id (`other`), and a row an insert skipped tries a fresh id, at most three times; `PendingCopy`'s chain is removed. `CollectionBackupStore`'s statements do not change.
+- `Internal/Http/CollectionBackupRepresentations.cs`: `document.account`. The two generated contracts regenerated.
+- `DiagnosticEvents.Collection.cs`: the `account` field on `1752` and `1753`.
+- The fixtures and cases of "Produced For Changes 3 And 4" as revised.
+
 ### Group 7 Produces
 
 `ICatalogPrintLookup.GetExportLabelsAsync` and `CatalogPrintExportLabels`, `ManaBoxCsvExportProvider` and `ManaBoxCsvWriter`, `manabox-csv` registered on the export routes, and the golden file `tests/Fixtures/collection/manabox/grimoire-export.csv`.
 
 ### Group 9 Produces
 
-The Import And Export page (Frontend) and the export-in-progress notice (Decision 21): the `warning` notice tone in `notices.ts` and `NoticeStack.vue`, `collectionExportRunningHeader` and `onCollectionExportRunning` in the adapter, `src/frontend/src/shared/collectionExportNotice.ts`, and the shell's subscription in `AppShell.vue`.
+The Import And Export page (Frontend), with the another-account notes and replace dialog text (Revision 4), and the export-in-progress notice (Decision 21): the `warning` notice tone in `notices.ts` and `NoticeStack.vue`, `collectionExportRunningHeader` and `onCollectionExportRunning` in the adapter, `src/frontend/src/shared/collectionExportNotice.ts`, and the shell's subscription in `AppShell.vue`.
 
 ## Risks / Trade-offs
 
 - **A catalog gap unlinks copies on the web.** A phone backup naming a print the web catalog lacks restores that copy on the web with no print (`print_not_in_catalog`), because `cards` has a foreign key. Because timestamps are kept, a later merge back to the phone leaves the phone's link alone unless the web copy is edited first. Accepted; the warning names each such copy.
 - **A file that lost a link clears it on update.** A file whose copy has no print, written over a stored copy that has one, clears the link (merge when the file is newer, replace always). The phone must not cause this (Interfaces, keep unresolved print links), and `print_link_removed` shows every case in the preview before Save.
-- **Collision disclosure and planting** (Decision 6). The written id tells an importer who already holds an id that another account holds it too. Planting needs the victim's owner id, which only the victim and administrators see; even then the derived chain keeps repeat merges idempotent unless all nine ids are planted, and planting never fails the import.
+- **Another account's backup duplicates on a repeat merge** (Decision 6). Its ids are never used, so each merge adds every copy again, and each replace deletes and recreates every copy. The preview's another-account note says so before Save. An owner who restores their own backup is unaffected.
+- **Moving to a new account.** Signing up again (a fresh server, or a second account) gives a new marker, so the old account's backups import as new copies and the phone, still bound to the old account, sends `other` files to the new one. A replace of the new account with the old backup, then a replace of the phone with the new account's export, makes both match again. A database restore or move keeps `users.id`, so it needs none of this.
+- **A conflicting id gets a fresh id, and the next export shows it** (Decision 6). Only a `same` or `none` file can conflict: a hand-made file claiming the importer's marker, or one phone file imported into two accounts. The copy is created under a fresh id, the answer is the same as without the conflict, and the importer's next export shows the new id, which tells someone who already held the old id that another account holds it too. A later merge of the same file creates that copy again. Accepted, for group 6R's human approval.
+- **The marker links a person's files.** Every backup of one account carries the same marker, so two files shared with someone else can be told to come from one account. It is a pseudonym: it does not show `users.id`, an email, or anything else, and the files already hold that account's whole collection.
+- **A phone bound to the wrong account.** A phone follows the account of the last web backup it replaced from (or first merged while unbound). A phone used with two web accounts follows one of them; its exports into the other are `other`, which adds copies rather than matching them. Change 4's preview names the phone's account relation.
 - **Merge has no tombstones.** A copy deleted on one device and still present in a backup from another comes back on merge. The Merge option's text says so; Replace is the way to make a collection match one backup exactly.
 - **The export can write copies its own import refuses.** `public.cards` has no `CHECK` constraints (`CollectionShapeDdl.cs`), so a stored copy could hold an off-list token, `updated_at` earlier than `inserted_at`, untrimmed or over-long text. The backup export writes every copy as stored (it never alters data); the import reports such a copy's row error, so merge skips it and replace refuses the file. Task 5.1 pins this with seeded off-rule rows; the ManaBox CSV export leaves such a copy out as `unsupported_value` (task 7.2). Whether any exist in the owner's data is Open Question 6.
 - **Clock skew wins merges.** A device clock set far ahead makes its copies win every merge until that time. The `future_timestamp` warning shows it; nothing clamps it, because clamping is lossy.
@@ -815,7 +909,7 @@ The Import And Export page (Frontend) and the export-in-progress notice (Decisio
 ## Review Focus
 
 - Decision 5's exceptions: that each MODIFIED `collection-management` requirement names exactly the restore, and that the Undo invariant's single exception cannot be reached by any other statement.
-- Decision 6: that no preview, apply answer, or Problem reveals another owner's copy, including the timing of the conflict path; that the residual disclosure through the written id is acceptable (human approval); and that planting cannot fail an apply.
+- Decision 6 (Revision 4): that an import uses a file's ids only for `same` and `none` files and never for `other`; that no statement reads, updates, or deletes another account's row and a conflicting insert never fails the apply; that no preview, apply answer, Problem, or log differs with a conflict, including its timing; that the residual disclosure through the next export is acceptable (human approval); that the marker cannot be reversed to `users.id` and survives a database restore; that the phone contract keeps a phone export usable by the account it follows; and that every case whose outcome Revision 4 does not mean to change keeps it.
 - The fingerprint and digest: that every input of every action is covered, so an apply can never write something the preview did not show.
 - Replace: that no path deletes a copy the preview did not count, and that a row error can never reach deletion.
 - That `cases.json` alone, with the spec, lets a Swift implementer reproduce every outcome.
@@ -855,6 +949,8 @@ The Import And Export page (Frontend) and the export-in-progress notice (Decisio
 
 Revision 3 adds no open question: the owner's group 5 approval decided what an export holds and asked for the notice, and left its mechanics to us under D-E; Decision 21 settles them.
 
+Revision 4 adds no open question: the owner chose the account marker and left its mechanics to us (D-E); Decision 6, Global Constraints Account Marker, and the Account Marker Contract For Change 4 settle them. The owner sees the settled mechanics on the Revision 4 approval page (task 1.9).
+
 ## Evidence
 
 Tasks 6.7, 12.1, and the acceptance commands record theirs here.
@@ -871,6 +967,8 @@ Measured on the `grimoire-validate` stack (Docker 29.10.2) with `web` and `db` l
 
 Preview is under 15 s and apply under 60 s, so neither is material. A one-off client (not committed) held the validate-profile lock for the whole run and stopped the stack afterwards.
 
+Revision 4 (12/17/2026): under the account marker the measured scenario is an `other` file, which no longer conflicts: each copy is inserted once under a fresh id, instead of failing once and being inserted again under its derived id, and the planner no longer derives nine ids per row. The new path does strictly less work than the one measured, and the conflict path, now reached only by a `same` or `none` file, retries a conflicting row once under a fresh id, the same work as the measured retry under a derived id. So the measurement stands and group 6R does not repeat it.
+
 ## Owner Approval
 
 The Repository Owner approved the plan on 12/8/2026 on the plan approval page (version 2), with no changes. Open Questions 1 to 6 keep their defaults: the type identifier stays until a public release; the 100,000-copy and 64 MiB limits stay; the replace confirmation names the copies to delete; no backup events; the bearer export stays (Decision 11); the off-rule count is not run.
@@ -883,6 +981,12 @@ Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner
 2. **What an export holds:** the collection as of the export's snapshot, as built. Changes made during an export go through right away; nothing blocks them.
 3. **Stall limit:** one minute per 1,000-item chunk, as built (the 60-second flush timeout, Decision 11).
 4. **A warning for changes during an export**, in the owner's words: "I am fine with the recommended approach, but pair that with a warning that is made visible if (for whatever reason) a user is using another tab to make edits at the same time as exporting that indicates the change will not be included in the export that is running." The owner left the mechanics to us (D-E); Revision 3 settles them in Decision 21 and Global Constraints, Export In Progress Notice.
+
+**Group 6 human approval (12/17/2026).** The Repository Owner reviewed group 6 on the group 6 approval page and in chat, deciding:
+
+1. **Replace deletes** the copies the file doesn't have, after the preview shows them, as built (Decision 8).
+2. **Imported copies keep the file's added and edited dates**, the one exception to the shared `updated_at` rule, as built (Decision 5).
+3. **The derived-id design is rejected.** In the owner's words: "the design flaw is serializing the internal id", and then: "you could also include in the backup file something that indicates it is specific to an account, so it only is applied or looked at if the same account is in play on the export and import". Then: "revise the plan and peer review it to make sure we arent missing something". Revision 4 replaces the derived ids with an account marker (Decision 6), leaving its mechanics to us under D-E. Group 6 is not approved as a whole until group 6R lands: the owner approves Revision 4 (task 1.9) and then group 6R as built (tasks, Human approval).
 
 ## Review Record
 
@@ -902,3 +1006,4 @@ Revision 1 (12/16/2026) applies the owner's web redirect (D-A to D-D). The owner
 | Group 5 build review (12/16/2026) | Independent reviewer | None. Minor (7): `CollectionProblemTypes.FallbackNotFound` copies the private fallback 404 type with no test tying them; an unexpected writer fault logs reason `database` and a cancellation from neither the request nor the flush timeout logs `client_disconnected`; no test pins the snapshot's `REPEATABLE READ` and `READ ONLY`; both transports are never compared through the real pipeline for one owner; the mixed-collection fixture folds the unlinked and `unknown`-finish copies into one; the abort is not exercised through a real HTTP host; `exported_at` comes from the app clock read right after `BEGIN` | Group 7's tests assert the snapshot's isolation and read-only mode, since its label read must share the snapshot; group 12's scenario-to-test list names the folded fixture copy; the rest accepted as built. No further material findings |
 | Group 6 build review (12/16/2026) | Independent reviewer | None. Minor (6): the "plan only reads" tests saw only the collection context's commands, not the catalog's raw ones; the 100,000-copy apply's catalog-command bound could pass with nothing counted; the Undo-exception guard caught the SQL constant but not a call to `UpdateCopiesAsync` or a `using static` import; inserts ran in file order, so two accounts importing shared ids at once could deadlock; event `1754`'s reason `incomplete` was missing from the design; the 100,000-copy measurement covers only the create path | Fixed in `cfc68f33`: Npgsql tracing records every command and the tests assert only reads, the apply asserts catalog commands were seen, the guard covers every use of the method and static imports, each insert batch is sorted by id (test `EachInsertBatchGoesInIdOrder`), the diagnostics row lists `incomplete`; the measurement's margins are large and it stands. No further material findings |
 | Revision 3 (12/16/2026) | Independent reviewer, via the coordinator | 2 material: the notice's tone rested on a false premise, that a warning tone needed a new token, when `--warning` and `--warning-text` exist, are contrast-checked, and the owner asked for a warning, while the design system allowed only two tones (M1); the revision renumbered group 6's contracts task while group 6 was being built from the earlier numbering (M2). 7 minor: one task's delay could still let a browser merge the two announcements within a frame; task 6.10 did not name the pipeline's existing constructor callers; the stall test did not stall mid-stream; the design said the worker runs no collection change, but its catalog replacement clears print links; nothing pinned that the bearer export counts; Risks missed that the count ends while the browser may still be receiving bytes; no accessibility check of the notice | A `warning` notice tone (stripe `--warning`, always stays) with a MODIFIED `frontend-design-system` delta for "Action Notice Placement And Look" and "Action Notice Timing And Dismissal", Global Constraints, Decision 21 and its Alternatives, the design system guide (task 9.6), and five more write-set paths; group 6 keeps 6.9 as written and appends the registry as 6.10 and the header as 6.11, which regenerates and commits the contracts again; tasks 1.8, `tasks.md`'s status, and the proposal's status say the revision merges while group 6 is in flight and the write set is claimed before group 9. Minor: the warning waits for the next animation frame, then the task, stated in the requirement, with the remaining limit in Risks; 6.10 updates `CollectionBackupExportPostgreSqlTests.cs`'s pipeline construction and group 7's tests use the new constructor; the stall test seeds 1,001 copies with the changed groups after the first chunk; Decision 21 says every owner change and adds a catalog replacement risk; the registry test runs both transport tokens and the transport test pins one pipeline for both export routes; a Risks line for the bytes still in flight; task 10.3 adds the notice to the accessibility matrix through `page.route`. Confirmation (same reviewer): 1 material, 10.3 sent a real delete from the read-only matrix's shared fixture owner; 3 minor (merge mechanics for the dirty `tasks.md`, a task number slip in this row, hidden tabs). 10.3 is now a fresh-user test whose user deletes their own card, with merged headers and the matrix's three schemes; 1.8 states the merge resolution; the row names 6.10; Risks gains the hidden-tab line. No further material findings |
+| Revision 4 (12/17/2026) | pending | pending | pending |
