@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs"
   ],
