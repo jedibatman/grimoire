@@ -176,7 +176,7 @@ describe('the ManaBox CSV import', () => {
 
     const chosen = csv()
     await choose(chosen)
-    const heading = await screen.findByRole('heading', { level: 3, name: 'Import Preview Ready' })
+    const heading = await screen.findByRole('heading', { name: 'Import Preview Ready' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(announcement()).toBe('Preview ready: 2 copies to add. Nothing has been saved.')
     // The preview takes focus and says it: no action notice.
@@ -249,6 +249,24 @@ describe('the ManaBox CSV import', () => {
     expect(hasUnsavedWork()).toBe(false)
     // The page shows this itself: no action notice.
     expect(noticeTexts()).toEqual([])
+  })
+
+  it('offers to choose another file from the file-refused state, and previews the file chosen next', async () => {
+    previewAnswer = () => HttpResponse.json(refusedManaBoxPreview)
+    await renderPage()
+    await choose(csv())
+
+    const refused = await screen.findByTestId('import-refused')
+    expect(refused.textContent).toContain('Resolve what is listed, then choose the file again.')
+    expect(fileInput().disabled).toBe(false)
+    expect(fileInput().value).toBe('')
+
+    previewAnswer = () => HttpResponse.json(manaBoxPreview())
+    await choose(csv())
+    await screen.findByRole('heading', { name: 'Import Preview Ready' })
+    expect(screen.queryByTestId('import-refused')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
+    expect(previews).toBe(2)
   })
 
   it('shows an incomplete preview without Save', async () => {

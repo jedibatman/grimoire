@@ -17,7 +17,7 @@ namespace Grimoire.Server.IntegrationTests.Collection.Import;
 /// <summary>
 /// The ManaBox CSV import through the import pipeline against PostgreSQL 16 (design Decisions 14
 /// and 15), with today's outcomes: a preview writes nothing; an apply of the re-uploaded file
-/// adds one row per copy that joins matching groups, notifies observers once with the create
+/// adds one row per copy that joins matching groups and leaves every held copy as it was, notifies observers once with the create
 /// kind, and logs 1731; a forged or outdated preview, a catalog replacement or rename, and a
 /// print removed before the hold answer stale before anything is written; an incomplete rebuild
 /// answers incomplete; a deadlock retries once under the kind token <c>import</c>; and the copies
@@ -96,6 +96,41 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal([(owner, CollectionMutationKind.Create)], observer.Calls);
         Assert.Equal(1, database.EventCount(1731));
         Assert.Equal(1, database.EventCount(1710));
+    }
+
+    /// <summary>
+    /// A record that matches a held copy's print, finish, and condition while the held copy has
+    /// other notes adds the record's copies and leaves the held copy exactly as it was, every
+    /// column and both timestamps included.
+    /// </summary>
+    [Fact]
+    public async Task AnApplyLeavesAMatchingHeldCopyWithOtherNotesExactlyAsItWas()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var held = Assert.Single(await database.InsertCopiesAsync(
+            owner,
+            1,
+            Cancellation,
+            printId: P1,
+            notes: "binder page 3",
+            insertedAt: new DateTime(2026, 3, 1, 8, 15, 30)));
+        await database.Catalog.ExecuteAsync(
+            $"UPDATE public.cards SET updated_at = TIMESTAMP '2026-04-02 09:45:12' WHERE id = '{held}'",
+            Cancellation);
+        var before = await RowTextAsync(database, held);
+
+        var outcome = await ApplyAsync(database, owner, File(Line("Lightning Bolt", "LDG", "161", "normal", 2, P1.ToString())));
+
+        Assert.Equal(new CollectionImportApplyOutcome.Applied(new ManaBoxCsvImportApplied(2, 1, 0)), outcome);
+        Assert.Equal(before, await RowTextAsync(database, held));
+        var copies = await database.CopiesAsync(Cancellation, owner);
+        Assert.Equal(3, copies.Count);
+        Assert.All(
+            copies.Where(copy => copy.Id != held),
+            static copy => Assert.Equal(
+                ("mtg", "Lightning Bolt", "LDG", "161", 1, "nonfoil", "near_mint", (string?)null, (Guid?)P1),
+                (copy.Game, copy.Name, copy.SetCode, copy.CollectorNumber, copy.Quantity, copy.Finish, copy.Condition, copy.Notes, copy.CatalogPrintId)));
     }
 
     [Fact]
@@ -344,6 +379,15 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     /// <summary>Previews <paramref name="file"/>, then applies it with its own fingerprint.</summary>
     private static async Task<CollectionImportApplyOutcome> ApplyAsync(CollectionTestDatabase database, Guid owner, byte[] file) =>
         await ApplyAsync(database, owner, file, (await PreviewAsync(database, owner, file)).Fingerprint);
+
+    /// <summary>The whole <c>cards</c> row of <paramref name="id"/> as PostgreSQL writes it as text, every column included.</summary>
+    private static async Task<string> RowTextAsync(CollectionTestDatabase database, Guid id)
+    {
+        await using var connection = await database.Catalog.OpenAdminAsync(Cancellation);
+        await using var command = new Npgsql.NpgsqlCommand("SELECT c::text FROM public.cards c WHERE c.id = @id", connection);
+        command.Parameters.AddWithValue("id", id);
+        return Assert.IsType<string>(await command.ExecuteScalarAsync(Cancellation));
+    }
 
     private static string Line(string name, string setCode, string number, string foil, int quantity, string scryfallId = "", string condition = "near_mint") =>
         $"{name},{setCode},Ledger,{number},{foil},rare,{quantity},1,{scryfallId},1.00,false,false,false,{condition},en,false,USD,2026-11-30T18:00:00Z";

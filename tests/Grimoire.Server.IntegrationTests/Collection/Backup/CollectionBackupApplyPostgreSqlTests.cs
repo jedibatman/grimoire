@@ -319,6 +319,38 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Contains("copiesCreated=0 copiesUpdated=0 copiesDeleted=0 copiesUnchanged=1 copiesKeptNewer=1 copiesSkipped=1", applied.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A merge or a replace that updates a stored copy to a row whose <c>inserted_at</c> equals
+    /// its <c>updated_at</c> stores exactly the row's two timestamps, so the two stay equal: a
+    /// merge to a newer row, and a replace to a row older than the stored copy.
+    /// </summary>
+    [Theory]
+    [InlineData(MergeMode, "2026-06-03T07:20:45Z")]
+    [InlineData(ReplaceMode, "2026-05-20T16:05:09Z")]
+    public async Task AnUpdateToARowWithEqualTimestampsStoresThemEqual(string mode, string timestamp)
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1) with { UpdatedAt = Later }], Cancellation);
+        var file = File(Copy(
+            ("id", Quoted(Id(1))),
+            ("game", "\"mtg\""),
+            ("name", "\"Lightning Bolt\""),
+            ("set_code", "\"STA\""),
+            ("collector_number", "\"105\""),
+            ("catalog_print_id", Quoted(IdText(Bolt))),
+            ("notes", "\"restored\""),
+            ("inserted_at", Quoted(timestamp)),
+            ("updated_at", Quoted(timestamp))));
+
+        var outcome = await PreviewAndApplyAsync(database, file, mode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(0, 1, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        var instant = CollectionBackupStates.Instant(timestamp);
+        var copy = Assert.Single(await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal(Stored(1) with { Notes = "restored", InsertedAt = instant, UpdatedAt = instant }, copy);
+        Assert.Equal(copy.InsertedAt, copy.UpdatedAt);
+    }
+
     // Values.
 
     /// <summary>
