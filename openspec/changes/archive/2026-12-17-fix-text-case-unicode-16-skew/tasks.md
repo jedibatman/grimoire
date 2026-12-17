@@ -1,4 +1,4 @@
-Status: drafted 12/17/2026; the Repository Owner asked for this fix on 12/17/2026. Plan review closed after two rounds and implementation review after one; `pnpm validate` passed. The owner approved merging, archiving, and uploading `main` on 12/17/2026; merged into `main` as f79e7af9 and archived with spec sync. CI's result on `main` is recorded in the design's Evidence.
+Status: drafted 12/17/2026; the Repository Owner asked for this fix on 12/17/2026. Plan review closed after two rounds and implementation review after one; `pnpm validate` passed. The owner approved merging, archiving, and uploading `main` on 12/17/2026; merged into `main` as f79e7af9 and archived with spec sync. CI's `Validate` result on `main` is recorded in the design's Evidence once the upload's run finishes.
 
 Rules:
 - One contributor builds the change on `change/fix-text-case-unicode-16-skew/a`, cut from `main` after the claim.
@@ -21,4 +21,4 @@ Rules:
 
 - [x] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
 - [x] 3.2 Independent implementation review until no material findings remain, recorded in the design
-- [x] 3.3 Merge into `main`, archive with spec sync, and after the owner's go-ahead to upload `main`, record CI's `Validate` result on `main` (the Backend step "Check for pending EF model changes" has not run on `main` since 12/14/2026, so a failure there is reported as separate)
+- [ ] 3.3 Merge into `main`, archive with spec sync, and after the owner's go-ahead to upload `main`, record CI's `Validate` result on `main` (the Backend step "Check for pending EF model changes" has not run on `main` since 12/14/2026, so a failure there is reported as separate)
