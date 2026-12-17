@@ -1,5 +1,19 @@
 ## MODIFIED Requirements
 
+### Requirement: Owner-Scoped Collection Boundary
+
+The system SHALL associate every physical collection copy with exactly one canonical owner. Collection reads and mutations MUST be scoped to the authenticated owner and MUST NOT reveal or mutate another owner's copies. The one exception is a backup import's insert whose copy id another owner already holds: the importing owner's later exports MAY show the fresh id written instead, and a later preview of the same file MAY plan that row `create` again, as the `collection-portability` requirement "Backup Account Marker And Copy Ids" allows; the import never changes the other owner's copy.
+
+#### Scenario: List an owner's collection
+
+- **WHEN** an authenticated owner requests their collection
+- **THEN** the system returns only groups formed from that owner's physical copies
+
+#### Scenario: Address another owner's copy
+
+- **WHEN** an owner attempts to read, update, or delete a physical-copy identifier owned by someone else
+- **THEN** the system returns no collection group for that identifier and leaves the other owner's copies unchanged
+
 ### Requirement: Catalog-Backed MTG Identity
 
 The system SHALL require a valid catalog print reference for newly created or updated MTG collection identity. A valid catalog print reference MUST determine the stored game, card name, set code, and collector number, regardless of conflicting caller-supplied identity values. The one exception is a copy written by the backup import of the `collection-portability` capability, which restores a copy as its backup holds it: an MTG copy whose backup names no print, or a print the catalog does not hold, is restored with no catalog print and its own name, set code, and collector number, as a catalog replacement leaves such a copy. When a restored copy's print resolves, the print still determines its stored identity.
