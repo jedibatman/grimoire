@@ -1,0 +1,21 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Grimoire/Collection/QuickAddModel.swift",
+    "src/ios/Grimoire/Collection/QuickAddSheet.swift",
+    "src/ios/GrimoireUITests/QuickAddTests.swift",
+    "src/ios/GrimoireUITests/CollectionToolbarTests.swift"
+  ],
+  "shared": [
+    "src/ios/Grimoire/Collection/CollectionView.swift",
+    "src/ios/Grimoire/Search/CardDetailView.swift",
+    "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
+    "src/ios/GrimoireUITests/SearchTests.swift",
+    "src/ios/GrimoireUITests/CollectionTests.swift",
+    "src/ios/GrimoireUITests/CardDetailTests.swift",
+    "docs/development/ios.md",
+    "docs/architecture.md",
+    "README.md"
+  ],
+  "exclude": []
+}
