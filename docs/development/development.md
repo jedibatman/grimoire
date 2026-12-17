@@ -471,7 +471,7 @@ To try an import by hand, use the disposable `validate` profile, never `grimoire
 
 1. `pnpm start --profile validate`, then `pnpm catalog:bootstrap --profile validate --no-build`.
 2. Sign in at `http://localhost:4110/users/log-in` with any email, taking the link from `/dev/mailbox` ([Identity In Development](#identity-in-development)).
-3. Open `/cards/import` and choose `tests/Fixtures/collection/manabox/collection-export.csv`; its five prints are in the seed bundle. `row-errors.csv` and the files under `malformed/` show the skipped-row and refused-file states.
+3. Open `/cards/import-export`, leave Import from on ManaBox CSV (the default), and choose `tests/Fixtures/collection/manabox/collection-export.csv`; its five prints are in the seed bundle. `row-errors.csv` and the files under `malformed/` show the skipped-row and refused-file states.
 4. Select Save, then see the imported groups on `/cards`. `pnpm stop --profile validate` when done.
 
 ### Analytics Tests
