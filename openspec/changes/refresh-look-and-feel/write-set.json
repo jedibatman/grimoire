@@ -1,0 +1,34 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Grimoire/Design/Typography.swift",
+    "src/ios/Grimoire/Design/DesignTokens.generated.swift",
+    "src/ios/Grimoire/Resources/Assets.xcassets/Grimoire/rarityUncommon.colorset/**",
+    "src/ios/Grimoire/Resources/Assets.xcassets/Grimoire/rarityRare.colorset/**",
+    "src/ios/Grimoire/Resources/Assets.xcassets/Grimoire/rarityMythic.colorset/**",
+    "src/ios/Grimoire/Components/Symbols/SetSymbol.swift",
+    "src/ios/GrimoireTests/DesignTokensTests.swift",
+    "src/ios/GrimoireTests/Components/Symbols/SymbolViewsTests.swift",
+    "src/ios/GrimoireTests/SymbolImagesTests.swift",
+    "scripts/ios/design-tokens.test.mjs",
+    "src/frontend/src/shared/cards/SetBadge.vue",
+    "src/frontend/src/shared/cards/SetBadge.test.ts",
+    "src/frontend/src/app/palette.test.ts",
+    "src/frontend/e2e/set-badge-rarity.e2e.ts"
+  ],
+  "shared": [
+    "src/frontend/src/app/styles.css",
+    "src/frontend/src/shared/cards/presentation.ts",
+    "src/frontend/src/shared/cards/presentation.test.ts",
+    "src/frontend/src/features/catalog/CatalogPrintRow.vue",
+    "src/frontend/src/features/catalog/CatalogDetailView.vue",
+    "src/frontend/src/features/collection/CollectionCardForm.vue",
+    "src/frontend/src/features/collection/formState.ts",
+    "src/frontend/src/features/collection/formState.test.ts",
+    "src/frontend/src/features/collection/addOne.test.ts",
+    "src/ios/Grimoire/Search/CardDetailView.swift",
+    "src/ios/Grimoire/Collection/ChoosePrintingSheet.swift",
+    "docs/design/design-system.md"
+  ],
+  "exclude": []
+}
