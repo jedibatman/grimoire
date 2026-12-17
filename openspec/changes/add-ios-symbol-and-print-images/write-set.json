@@ -29,7 +29,8 @@
     "src/ios/GrimoireTests/SymbolImagesTests.swift",
     "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
     "src/ios/GrimoireTests/Search/PrintThumbnailLoadingTests.swift",
-    "scripts/ios/about-notice.test.mjs"
+    "scripts/ios/about-notice.test.mjs",
+    "src/ios/Config/Shared.xcconfig"
   ],
   "shared": [
     "package.json",
