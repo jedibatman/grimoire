@@ -10,6 +10,7 @@ import {
   closeAccountMenu,
   collectionFixture,
   datedCardDetail,
+  dismissNotices,
   expect,
   expectAxeClean,
   expectNoHorizontalOverflow,
@@ -25,6 +26,7 @@ import {
   realProblem,
   server,
   signIn,
+  tabTo,
   test,
   themeStorageKey,
   type StoredAccount,
@@ -1104,12 +1106,13 @@ for (const scheme of schemes) {
 // | List, collection unavailable          | available | stored (fresh) | list answered 503 with `collectionState: absent`        |
 // | Form, collection unavailable          | available | stored (fresh) | item answered 503 with `collectionState: incompatible`  |
 // | Confirmed delete (focus, announce)    | accounts  | fresh          | two manual entries made, then the first one deleted     |
+// | Export running warning                | accounts  | fresh          | one entry deleted, its answer marked by `page.route`    |
 //
 // The fixture owner signs in once per project through its own stored session and only renders or
 // reads; it never submits a collection write (an import preview writes nothing). The stored session's user submits only the blank
 // field-errors form, which the server refuses, so it never writes a collection row and its list
-// stays empty. The confirmed-delete row signs in a new `uniqueEmail` user per scheme on the
-// `accounts` server, whose raised access-request limit absorbs those sign-ins.
+// stays empty. The confirmed-delete and export-warning rows each sign in a new `uniqueEmail` user
+// per scheme on the `accounts` server, whose raised access-request limit absorbs those sign-ins.
 
 const collectionListPath = '/app-api/collection/cards'
 
@@ -1292,6 +1295,10 @@ const storedCollectionRows: Row[] = [
   },
 ]
 
+/** The warning a collection change saved during an export of the same collection raises. */
+const exportRunningText =
+  "This change was saved, but it won't be in the export of your collection that is running now. Export again after that export finishes to include it."
+
 for (const scheme of schemes) {
   test.describe(`accessibility matrix, ${scheme.name}, collection`, () => {
     test.beforeEach(async ({ page }) => {
@@ -1391,6 +1398,42 @@ for (const scheme of schemes) {
       await page.waitForTimeout(1_000)
       await expectRow(page, { name: 'success notice with a link', heading: 'Collection', open: async () => undefined }, scheme)
       await expect(notice).toBeVisible()
+    })
+
+    test('fresh user: a delete saved while an export runs shows the export warning', async ({ page }) => {
+      await signIn(page, server('accounts'), { email: uniqueEmail('matrix-export-running') })
+      await createManualCard(page, server('accounts'), 'Matrix Export')
+      await dismissNotices(page)
+      // The server sends the header only while an export of this user runs; the route adds it to
+      // the real answer. `fulfill` replaces the answer's headers, so they are merged here.
+      await page.route(
+        (url) => /^\/app-api\/collection\/cards\/[^/]+$/u.test(url.pathname),
+        async (route) => {
+          if (route.request().method() !== 'DELETE') {
+            await route.fallback()
+            return
+          }
+          const response = await route.fetch()
+          await route.fulfill({
+            response,
+            headers: { ...response.headers(), 'X-Grimoire-Collection-Export-Running': 'true' },
+          })
+        },
+      )
+      await page.getByRole('button', { name: 'Delete Matrix Export' }).focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog', { name: 'Delete 1 copy of Matrix Export?' })
+      await dialog.getByRole('button', { name: 'Confirm Delete' }).focus()
+      await page.keyboard.press('Enter')
+      await expect(dialog).toBeHidden()
+      await expect(appAnnouncer(page)).toHaveText('Deleted 1 copy of Matrix Export.')
+      const notice = noticeStack(page).locator('[data-tone="warning"]')
+      await expect(notice.locator('.notice-text')).toHaveText(exportRunningText)
+      await expectRow(page, { name: 'export running warning', heading: 'Collection', open: async () => undefined }, scheme)
+      await tabTo(page, notice.getByRole('button', { name: 'Dismiss' }), 40)
+      await expectVisibleFocus(notice.getByRole('button', { name: 'Dismiss' }))
+      await page.keyboard.press('Enter')
+      await expect(notice).toHaveCount(0)
     })
   })
 }
