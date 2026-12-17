@@ -150,6 +150,46 @@ async function narrowed<T, U extends T>(pending: Promise<ApiOutcome<T>>, isShape
 }
 
 /**
+ * The response header a browser change answer carries, with the value `true`, when an export of the
+ * owner's collection was running when the change was saved: the change is not in that export.
+ */
+export const collectionExportRunningHeader = 'X-Grimoire-Collection-Export-Running'
+
+const exportRunningListeners = new Set<() => void>()
+
+/**
+ * Calls `listener` once for each collection change whose answer says an export of the owner's
+ * collection was running when it was saved. Returns the function that unsubscribes it.
+ */
+export function onCollectionExportRunning(listener: () => void): () => void {
+  exportRunningListeners.add(listener)
+  return () => {
+    exportRunningListeners.delete(listener)
+  }
+}
+
+/**
+ * Wraps a change call: a `2xx` answer whose export-running header is exactly `true` calls every
+ * listener once, before the outcome resolves. A listener that throws is ignored, as the client
+ * ignores its own signal listeners, so the outcome stays what the answer says.
+ */
+function watchExportRunning<T extends { response: Response }>(call: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    const result = await call()
+    if (result.response.ok && result.response.headers.get(collectionExportRunningHeader) === 'true') {
+      for (const listener of [...exportRunningListeners]) {
+        try {
+          listener()
+        } catch {
+          // A listener failure must not change the change's outcome.
+        }
+      }
+    }
+    return result
+  }
+}
+
+/**
  * Lists the signed-in owner's collection groups, by name or by highest value, and only those whose
  * name, set code, or notes contain `q` when it is not blank. The stats describe the whole
  * collection either way.
@@ -193,7 +233,10 @@ export function undoCollectionAdd(
 ): Promise<ApiOutcome<CollectionUndoAddResult>> {
   const body = { copy_ids: [...copyIds] }
   return shaped(
-    settle(() => transport.POST('/app-api/collection/undo-add', { body, ...options }), options.signal),
+    settle(
+      watchExportRunning(() => transport.POST('/app-api/collection/undo-add', { body, ...options })),
+      options.signal,
+    ),
     isUndone,
   )
 }
@@ -214,7 +257,13 @@ export function createCollectionCard(
   // The create schema requires `quantity` and `finish`; the server answers its own field errors
   // when they are missing, so the browser sends what it has.
   const body = { card } as Schemas['CollectionCardCreateRequest']
-  return shaped(settle(() => transport.POST('/app-api/collection/cards', { body, ...options }), options.signal), isCreated)
+  return shaped(
+    settle(
+      watchExportRunning(() => transport.POST('/app-api/collection/cards', { body, ...options })),
+      options.signal,
+    ),
+    isCreated,
+  )
 }
 
 /** Updates the group the addressed copy belongs to and answers it under that copy's id. */
@@ -225,7 +274,9 @@ export function updateCollectionCard(
 ): Promise<ApiOutcome<CollectionCardSummary>> {
   return shaped(
     settle(
-      () => transport.PATCH('/app-api/collection/cards/{id}', { params: { path: { id } }, body: { card }, ...options }),
+      watchExportRunning(() =>
+        transport.PATCH('/app-api/collection/cards/{id}', { params: { path: { id } }, body: { card }, ...options }),
+      ),
       options.signal,
     ),
     isSummary,
@@ -235,7 +286,7 @@ export function updateCollectionCard(
 /** Deletes every copy of the addressed group. */
 export function deleteCollectionCard(id: string, options: RequestOptions = {}): Promise<ApiOutcome<void>> {
   return settle(
-    () => transport.DELETE('/app-api/collection/cards/{id}', { params: { path: { id } }, ...options }),
+    watchExportRunning(() => transport.DELETE('/app-api/collection/cards/{id}', { params: { path: { id } }, ...options })),
     options.signal,
     { expectBody: false },
   )
@@ -309,12 +360,13 @@ export function applyCollectionImport(
   ]
   return narrowed(
     settle(
-      () =>
+      watchExportRunning(() =>
         transport.POST('/app-api/collection/import/{format}/apply', {
           params: { path: { format } },
           body: { file: '', mode, previewFingerprint },
           bodySerializer: () => importForm(file, fileName, fields),
         }),
+      ),
       undefined,
     ),
     isImportApplied,

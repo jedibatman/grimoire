@@ -237,3 +237,54 @@ describe('removing notices', () => {
     expect(spoken).toEqual([])
   })
 })
+
+describe('the warning tone', () => {
+  it('is never timed, with or without a link or stays', () => {
+    notify({ tone: 'warning', text: 'plain' })
+    notify({ tone: 'warning', text: 'link', action: { kind: 'link', label: 'View Card', to: '/cards/7' } })
+    notify({ tone: 'warning', text: 'stays', stays: true })
+    notify({ tone: 'warning', text: 'not stays', stays: false })
+
+    expect(notices.value.map((notice) => [notice.text, notice.timed])).toEqual([
+      ['plain', false],
+      ['link', false],
+      ['stays', false],
+      ['not stays', false],
+    ])
+  })
+
+  it('is never counted among the three timed notices', () => {
+    notify({ tone: 'warning', text: 'warning' })
+    for (const number of [1, 2, 3, 4]) {
+      notify({ tone: 'success', text: `success ${String(number)}` })
+    }
+
+    expect(texts()).toEqual(['warning', 'success 2', 'success 3', 'success 4'])
+  })
+
+  it('replaces a warning showing under its key, as the newest', () => {
+    notify({ tone: 'warning', text: 'first', key: 'collection-export-running' })
+    notify({ tone: 'success', text: 'Deleted 1 copy of Bolt.' })
+    const again = notify({ tone: 'warning', text: 'first', key: 'collection-export-running' })
+
+    expect(texts()).toEqual(['Deleted 1 copy of Bolt.', 'first'])
+    expect(notices.value[1]?.id).toBe(again)
+  })
+
+  it('replaces a warning with the same text and no key, and keeps a success or failure with the same text', () => {
+    notify({ tone: 'success', text: 'Same words.' })
+    notify({ tone: 'failure', text: 'Same words.' })
+    notify({ tone: 'warning', text: 'Same words.' })
+    const again = notify({ tone: 'warning', text: 'Same words.' })
+
+    expect(notices.value.map((notice) => notice.tone)).toEqual(['success', 'failure', 'warning'])
+    expect(notices.value[2]?.id).toBe(again)
+  })
+
+  it('is spoken like the other tones', async () => {
+    notify({ tone: 'warning', text: 'This change was saved.' })
+    await settle()
+
+    expect(spoken).toEqual(['This change was saved.'])
+  })
+})

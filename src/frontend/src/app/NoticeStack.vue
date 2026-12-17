@@ -416,6 +416,10 @@ async function onUndo(notice: ShownNotice): Promise<void> {
   pointer-events: auto;
 }
 
+.notice-card[data-tone="warning"] {
+  border-inline-start-color: var(--warning);
+}
+
 .notice-card[data-tone="failure"] {
   border-inline-start-color: var(--danger);
 }

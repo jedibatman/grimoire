@@ -417,6 +417,44 @@ describe('dismissal', () => {
   })
 })
 
+describe('a warning', () => {
+  it('renders with the warning tone, stays past 30 seconds, and has Dismiss', async () => {
+    await mountStack()
+    notify({ tone: 'warning', text: 'This change was saved.' })
+    await settle()
+
+    expect(card('This change was saved.').dataset['tone']).toBe('warning')
+    focusBy('pointer', outside())
+    await advance(30_000)
+    expect(shown()).toEqual(['This change was saved.'])
+
+    await fireEvent.click(dismissButton('This change was saved.'))
+    await settle()
+    expect(shown()).toEqual([])
+  })
+
+  it('is dismissed by Escape while it holds focus', async () => {
+    await mountStack()
+    notify({ tone: 'warning', text: 'This change was saved.' })
+    notify({ tone: 'failure', text: 'other' })
+    await settle()
+
+    const button = dismissButton('This change was saved.')
+    button.focus()
+    await fireEvent.keyDown(button, { key: 'Escape' })
+    await settle()
+    expect(shown()).toEqual(['other'])
+  })
+
+  it('has a stripe in the warning color', () => {
+    const rule = /\.notice-card\[data-tone="warning"\]\s*\{([^}]*)\}/u.exec(styleText(noticeStackSource))
+    expect(rule).not.toBeNull()
+    expect(
+      declarations(`.warning-rule { ${rule?.[1] ?? ''} }`).map(({ property, value }) => `${property}: ${value}`),
+    ).toEqual(['border-inline-start-color: var(--warning)'])
+  })
+})
+
 describe('focus', () => {
   it('does not move focus when a notice arrives', async () => {
     await mountStack()

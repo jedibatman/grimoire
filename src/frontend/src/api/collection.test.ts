@@ -5,12 +5,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import {
   applyCollectionImport,
   collectionExportPath,
+  collectionExportRunningHeader,
   createCollectionCard,
   deleteCollectionCard,
   getCollectionCard,
   getCollectionExportSummary,
   getCollectionOwnedCounts,
   listCollectionCards,
+  onCollectionExportRunning,
   previewCollectionImport,
   undoCollectionAdd,
   updateCollectionCard,
@@ -579,5 +581,135 @@ describe('the collection export adapter', () => {
     const envelopes: [api.CollectionImportPreview, api.CollectionImportApplied] = [backupPreview, backupApplied]
     const sections: [api.CollectionGrimoireBackupPreview | null, api.CollectionNoAccountIds] = [backupPreview.grimoireBackup, 'use']
     expect([formats, envelopes, sections]).toHaveLength(3)
+  })
+})
+
+describe('the export-running signal', () => {
+  const running = { [collectionExportRunningHeader]: 'true' }
+  const created = { data: summary, added_copy_ids: [id], print_copy_count: null }
+  const undone = { removed_copies: 1, changed_copies: 0, missing_copies: 0 }
+  const file = new File(['{}'], 'grimoire.grimoirebackup')
+
+  /** Every change call, each answering its success with `headers`. */
+  function changeCalls(headers: Record<string, string>) {
+    server.use(
+      http.post(cardsUrl, () => HttpResponse.json(created, { status: 201, headers })),
+      http.patch(cardUrl, () => HttpResponse.json(summary, { headers })),
+      http.delete(cardUrl, () => new HttpResponse(null, { status: 204, headers })),
+      http.post(undoUrl, () => HttpResponse.json(undone, { headers })),
+      http.post(backupApplyUrl, () => HttpResponse.json(backupApplied, { headers })),
+    )
+    return {
+      create: () => createCollectionCard({ name: 'Pikachu' }),
+      update: () => updateCollectionCard(id, { notes: 'x' }),
+      delete: () => deleteCollectionCard(id),
+      undo: () => undoCollectionAdd([id]),
+      apply: () => applyCollectionImport('grimoire-backup', file, file.name, 'merge', 'b'.repeat(64)),
+    }
+  }
+
+  it('calls a listener once for each change answer that carries the header, before the outcome resolves', async () => {
+    const calls = changeCalls(running)
+    for (const [name, call] of Object.entries(calls)) {
+      let resolved = false
+      const seen: boolean[] = []
+      const stop = onCollectionExportRunning(() => seen.push(resolved))
+      const outcome = await call().then((answer) => {
+        resolved = true
+        return answer
+      })
+      stop()
+      expect([name, seen]).toEqual([name, [false]])
+      expect([name, outcome.ok]).toEqual([name, true])
+    }
+  })
+
+  it('leaves each outcome as it would be without the header', async () => {
+    const outcomes = async (headers: Record<string, string>) => {
+      const calls = changeCalls(headers)
+      return Promise.all(Object.values(calls).map((call) => call()))
+    }
+    const stop = onCollectionExportRunning(() => {})
+    const withHeader = await outcomes(running)
+    stop()
+    expect(withHeader).toEqual(await outcomes({}))
+  })
+
+  it('calls no listener when the header is absent, is not exactly true, or comes with a refusal', async () => {
+    let signals = 0
+    const stop = onCollectionExportRunning(() => {
+      signals += 1
+    })
+    for (const headers of [{}, { [collectionExportRunningHeader]: 'TRUE' }, { [collectionExportRunningHeader]: '1' }]) {
+      const calls = changeCalls(headers)
+      await Promise.all(Object.values(calls).map((call) => call()))
+    }
+    server.use(
+      http.post(backupApplyUrl, () =>
+        HttpResponse.json(
+          { title: 'Problem', status: 422, type: 'urn:grimoire:problem:collection-import-incomplete', preview: backupPreview },
+          { status: 422, headers: { 'Content-Type': 'application/problem+json', ...running } },
+        ),
+      ),
+      http.post(cardsUrl, () =>
+        HttpResponse.json(
+          { title: 'Problem', status: 409, type: 'urn:grimoire:problem:collection-conflict' },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json', ...running } },
+        ),
+      ),
+    )
+    expect(await createCollectionCard({ name: 'Pikachu' })).toMatchObject({ ok: false, problem: { kind: 'collection-conflict' } })
+    expect(await applyCollectionImport('grimoire-backup', file, file.name, 'merge', 'b'.repeat(64))).toMatchObject({
+      ok: false,
+      problem: { kind: 'collection-import-incomplete' },
+    })
+    stop()
+    expect(signals).toBe(0)
+  })
+
+  it('never calls a listener from the reads or the import preview', async () => {
+    let signals = 0
+    const stop = onCollectionExportRunning(() => {
+      signals += 1
+    })
+    server.use(
+      http.get(cardsUrl, () => HttpResponse.json({ data: [summary], meta }, { headers: running })),
+      http.get(cardUrl, () => HttpResponse.json({ data: summary, print: null }, { headers: running })),
+      http.get(ownedCountsUrl, () => HttpResponse.json({ data: [] }, { headers: running })),
+      http.post(backupPreviewUrl, () => HttpResponse.json(backupPreview, { headers: running })),
+      http.get('/app-api/collection/export/:format/summary', () =>
+        HttpResponse.json({ format: 'grimoire-backup', copies: 1, copiesIncluded: 1, leftOut: [] }, { headers: running }),
+      ),
+    )
+
+    expect((await listCollectionCards()).ok).toBe(true)
+    expect((await getCollectionCard(id)).ok).toBe(true)
+    expect((await getCollectionOwnedCounts([id])).ok).toBe(true)
+    expect((await previewCollectionImport('grimoire-backup', file, file.name, 'merge')).ok).toBe(true)
+    expect((await getCollectionExportSummary('grimoire-backup')).ok).toBe(true)
+    stop()
+    expect(signals).toBe(0)
+  })
+
+  it('stops calling a listener once it unsubscribes, and ignores a listener that throws', async () => {
+    const calls = changeCalls(running)
+    let signals = 0
+    const stop = onCollectionExportRunning(() => {
+      signals += 1
+    })
+    const stopThrowing = onCollectionExportRunning(() => {
+      throw new Error('listener failed')
+    })
+    expect(await calls.delete()).toEqual({ ok: true, data: undefined })
+    stop()
+    expect(await calls.delete()).toEqual({ ok: true, data: undefined })
+    stopThrowing()
+    expect(signals).toBe(1)
+  })
+
+  it('names the header, and exports it and the subscription from the API module', () => {
+    expect(collectionExportRunningHeader).toBe('X-Grimoire-Collection-Export-Running')
+    expect(api.collectionExportRunningHeader).toBe(collectionExportRunningHeader)
+    expect(api.onCollectionExportRunning).toBe(onCollectionExportRunning)
   })
 })
