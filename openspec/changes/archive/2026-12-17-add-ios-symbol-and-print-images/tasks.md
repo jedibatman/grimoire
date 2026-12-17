@@ -76,4 +76,4 @@ Review tier: T3.
 
 - [x] 7.1 Whole-branch review at T3 by fresh reviewers, including `openspec-verify-change`; fix and rereview until no material findings remain; record it in the Review Record
 - [x] 7.2 Acceptance: `pnpm ios:test`, `pnpm test:scripts`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate add-ios-symbol-and-print-images --strict`, and `git diff --check` pass; record each in the Build Record
-- [ ] 7.3 Merge into `main`, archive with spec sync, and ask the owner to install from a `main` build and check symbols, set symbols, and print thumbnails on the phone; record the result
+- [x] 7.3 Merge into `main`, archive with spec sync, and ask the owner to install from a `main` build and check symbols, set symbols, and print thumbnails on the phone; record the result
