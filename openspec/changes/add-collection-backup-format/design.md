@@ -1247,6 +1247,17 @@ Some covered rows rest on more than one test, or on a stand-in for the scenario'
 | `vue-frontend-application` | Collection Export In Progress Notice | No export running | `src/frontend/src/app/collectionExportNotice.test.ts` `shows only the deleted notice when the delete answer has no export-running header`; `src/frontend/src/api/collection.test.ts` `calls no listener when the header is absent, is not exactly true, or comes with a refusal` |
 | `vue-frontend-application` | Collection Export In Progress Notice | Check the export notice for accessibility | `src/frontend/e2e/accessibility-matrix.e2e.ts` `fresh user: a delete saved while an export runs shows the export warning` (three schemes, both viewport projects); `src/frontend/src/app/NoticeStack.test.ts` `has a stripe in the warning color` |
 
+### Acceptance (12/17/2026)
+
+On `7b75bbdd`, the build branch with `main` at `22214feb` merged in, after the whole-change review's fixes:
+
+- `pnpm validate`: passed, every lane. .NET 8,057 tests (8,045 passed, 12 explicit not run, 0 failed); the frontend lane (checks, Vitest and Playwright) passed; scripts, the EF pending-model checks, the image build and the Compose stack gates passed.
+- `pnpm check:naming`: no hits. `pnpm check:write-set`: 239 committed changed paths inside the declared set.
+- `pnpm exec openspec validate --strict --all`: 25 passed, 0 failed. `pnpm run check:openspec` and `pnpm run check:docs`: passed.
+- `pnpm contract:regenerate`, then `git diff --exit-code`: no change to the generated contracts.
+
+Task 12.2 (the round trips in CI) is recorded after `main` is uploaded and CI runs.
+
 ## Owner Approval
 
 The Repository Owner approved the plan on 12/8/2026 on the plan approval page (version 2), with no changes. Open Questions 1 to 6 keep their defaults: the type identifier stays until a public release; the 100,000-copy and 64 MiB limits stay; the replace confirmation names the copies to delete; no backup events; the bearer export stays (Decision 11); the off-rule count is not run.
