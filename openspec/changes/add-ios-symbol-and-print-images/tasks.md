@@ -65,10 +65,10 @@ Review tier: T1. Consumes groups 3 and 4. Produces `PrintThumbnail` and `CardIma
 Review tier: T1.
 
 - [x] 6.1 `scripts/ios/about-notice.test.mjs`, failing first: a case that the app's Scryfall notice says the symbol images bundled in the app come from Scryfall and the Wizards notice names set symbols; then `Grimoire/Settings/AboutNotice.swift` as App Strings give them; `pnpm test:scripts` passes
-- [ ] 6.2 `README.md` Data And Trademarks: add `src/ios/Grimoire/Resources/Symbols.xcassets` (and its lock) to the Scryfall data list, add set symbols to the Wizards line, and say the app bundles the mana and set symbol images
-- [ ] 6.3 `docs/development/ios.md`: a "Symbol Images" section (what `pnpm ios:symbols` does, when to run it, `--check`, `--force`, that the script test fails after a seed refresh until it runs, and that a run stopped between its folder renames is undone with `git restore src/ios/Grimoire/Resources/Symbols.xcassets`), the Components row naming `Symbols/` and `PrintThumbnail`, and the image sizes line naming `small` in print rows
-- [ ] 6.4 `docs/architecture.md` iPhone App: symbols are bundled vector images drawn by one layer, and the Card images bullet names `small` thumbnails in print lists and Choose Printing
-- [ ] 6.5 `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`, `pnpm test:scripts`
+- [x] 6.2 `README.md` Data And Trademarks: add `src/ios/Grimoire/Resources/Symbols.xcassets` (and its lock) to the Scryfall data list, add set symbols to the Wizards line, and say the app bundles the mana and set symbol images
+- [x] 6.3 `docs/development/ios.md`: a "Symbol Images" section (what `pnpm ios:symbols` does, when to run it, `--check`, `--force`, that the script test fails after a seed refresh until it runs, and that a run stopped between its folder renames is undone with `git restore src/ios/Grimoire/Resources/Symbols.xcassets`), the Components row naming `Symbols/` and `PrintThumbnail`, and the image sizes line naming `small` in print rows
+- [x] 6.4 `docs/architecture.md` iPhone App: symbols are bundled vector images drawn by one layer, and the Card images bullet names `small` thumbnails in print lists and Choose Printing
+- [x] 6.5 `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`, `pnpm test:scripts`
 
 ## 7. Whole-Change Review And Acceptance (Orchestrator)
 

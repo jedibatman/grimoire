@@ -17,11 +17,11 @@ The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build it
 | --- | --- |
 | `src/ios/Grimoire.xcodeproj` | The project: the app target `Grimoire`, the test targets `GrimoireTests` and `GrimoireUITests`, and the shared scheme `Grimoire` |
 | `src/ios/Grimoire.xctestplan` | The test plan `Grimoire`: the app's unit and UI tests and the five package test targets |
-| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Collection/`, `Search/`, `Components/` (the toast, card image, and mana symbol views), `Settings/`, `Design/`, and `Resources/Assets.xcassets` |
+| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Collection/`, `Search/`, `Components/` (the toast and card image views, `PrintThumbnail` for print rows, `FlowLayout`, and in `Symbols/` the card and set symbol views), `Settings/`, `Design/`, `Resources/Assets.xcassets`, and `Resources/Symbols.xcassets` (see [Symbol Images](#symbol-images)) |
 | `src/ios/Packages/` | Five local Swift packages: `GrimoireData`, `GrimoireEvents`, `GrimoireCollection`, `GrimoirePortability`, and `GrimoireRecognition` |
-| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity) and `Local.example.xcconfig`; your `Local.xcconfig` goes here and is ignored |
-| `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, both ignored; only the folder's `.gitignore` is tracked |
-| `scripts/ios/` | The catalog build, the test command, the design token and text case table generators, the usage report, and their Node tests |
+| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity), `Local.example.xcconfig`, and `symbol-images.lock.json`, the symbol images' lock; your `Local.xcconfig` goes here and is ignored |
+| `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, and `symbol-images-staging/` while `pnpm ios:symbols` writes, all ignored; only the folder's `.gitignore` is tracked |
+| `scripts/ios/` | The catalog build, the symbol images script, the test command, the design token and text case table generators, the usage report, and their Node tests |
 | `src/contracts/text/` | `case-v1.json`, the web's letter case table that the app's text case tables are generated from (see [The Shared Case Table](#the-shared-case-table)) |
 | `.tmp/ios/` | Build products and test result bundles from `pnpm ios:test` (ignored) |
 
@@ -51,6 +51,31 @@ Xcode does not run `pnpm ios:catalog`. The "Bundle Catalog" build phase of the `
 | --- | --- | --- |
 | `error: Grimoire catalog input not found: <path>. Run pnpm ios:catalog.` | A file the phase reads is missing: the catalog, its manifest, the seed manifest, or the schema file. The path is absolute | Run `pnpm ios:catalog`, then build again. If the path is the seed manifest or the schema file, restore that committed file from Git |
 | `error: Grimoire catalog is stale. Run pnpm ios:catalog.` | The seed manifest, the catalog schema, or `catalog.sqlite` no longer matches the hash in `catalog-manifest.json`, as after pulling a new seed | Run `pnpm ios:catalog`, which sees the same mismatch and rebuilds, then build again |
+
+## Symbol Images
+
+```bash
+pnpm ios:symbols
+```
+
+This writes the mana and set symbol images that the app bundles, so it draws them with no network. It reads each symbol's `svg_uri` in `symbology_seed.json` and each set's `icon_svg_uri` in `sets_seed.json` from `src/catalog-seed/mtg`, and downloads each SVG they name from Scryfall's `svgs.scryfall.io`. It writes them to the asset catalog `src/ios/Grimoire/Resources/Symbols.xcassets`, card symbols as `CardSymbols/<name>` in their own colours and set symbols as `SetIcons/<name>` as template images, and writes the lock `src/ios/Config/symbol-images.lock.json`, which records the seed files' hashes and each image's source link, the hash of the file as served, and the hash of the committed file. Sets that share a file share one image. Today's seed gives 84 card symbols and 369 set symbols; the first run, which downloaded all 453, took 73 seconds. Never edit the images or the lock by hand; commit what the script writes.
+
+- **Downloads.** One file at a time, each request at least 100 ms after the one before, with a 30-second timeout, no redirects, and no retry. A file whose lock entry has the same source link and whose committed bytes match the lock is reused without a request. When nothing would change, it prints "Symbol images are up to date." and writes nothing. `--force` downloads every file again.
+- **Checks.** A link that is not `https` on `svgs.scryfall.io` under `/card-symbols/` or `/sets/`, an answer other than 2xx, a redirect, a timeout, or an SVG that fails the script's checks (more than 64 KB, not UTF-8, no `<svg>` root with a `viewBox`, or holding a script, an event attribute, or anything that can load other content) stops the run, naming the file, and writes nothing. The script adds a `width` and `height` to each file's root element so its natural size fits 32 by 32 points; without them Xcode's raster copies of the set symbols take about 40 MB. There is no way to leave one image out, so a seed refresh whose images fail goes back to the owner.
+- **When to run it.** After a seed refresh that changes `symbology_seed.json` or `sets_seed.json`. Until you run it and commit its output, `pnpm test:scripts`, and so `pnpm validate` and CI, fails: `symbol-images.test.mjs` checks the committed images and lock against the seed, and its failure lists each difference and ends with "Run pnpm ios:symbols to update the committed symbol images and their lock."
+- **`--check`.** Downloads and writes nothing. It prints "Symbol images are up to date." when the seed, the images, and the lock agree; otherwise it prints each difference, such as an image that is missing, an image the seed does not name, bytes that differ from the lock, or a seed file that changed, then the same "Run pnpm ios:symbols …" line.
+- **Exit codes.** 0 written, up to date, or checked clean; 1 a failed run or a difference; 2 bad arguments, such as `--check` with `--force`.
+
+A run builds the new folders in `src/ios/Build/symbol-images-staging/<pid>` (ignored) and writes the new lock beside the old one as `symbol-images.lock.json.partial`. Only then does it move the old `CardSymbols` and `SetIcons` folders out and the new ones in, and rename the lock into place last. A run that fails before the moves has written nothing in the repository, and one that fails during them moves back what it moved, so the committed images and lock stay as they were. A run killed between those renames can leave the asset catalog half replaced. To recover, run `pnpm ios:symbols` again, which downloads what is missing and replaces both folders, or restore the committed state with both of these:
+
+```bash
+git restore src/ios/Grimoire/Resources/Symbols.xcassets
+git clean -fd src/ios/Grimoire/Resources/Symbols.xcassets
+```
+
+`git restore` alone leaves the new image sets the killed run had already moved in, which Git does not track, and `pnpm ios:symbols --check` then reports them as images the seed does not name. A killed run can also leave `symbol-images.lock.json.partial` behind in `src/ios/Config/` as an untracked file: delete it, or leave it for the next run that writes images, which replaces it. A later run that writes images removes the staging folders of runs that are no longer running.
+
+`Shared.xcconfig` sets `ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO`, beside `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO`. Otherwise Xcode generates a Swift symbol for each asset, and some asset names, such as `SetIcons/all` (Alliances), are not valid Swift names: the generated file then holds a warning, which `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` makes a build error. The app uses no generated asset symbols; it names each image by its asset name, such as `CardSymbols/W`.
 
 ## Running In Xcode
 
@@ -113,7 +138,7 @@ Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, a
 
 ### What Validate And CI Run
 
-`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
+`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the symbol images, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
 
 ## User Database Migrations
 
@@ -194,7 +219,7 @@ When online, the app refreshes prices, finishes, and image links for the collect
 | "Scryfall asked Grimoire to slow down. Will try again after {time}." | Scryfall answered `429` twice in a row. No refresh starts until then, including Refresh Now and opened cards |
 | "Couldn't refresh. Will try again after {time}." | Server errors, timeouts, or connection errors outlasted the retries, or Scryfall sent an unexpected answer. No refresh starts until then |
 
-A time that is not today reads "{date} at {time}". Each run that ends is also recorded in the Usage Log as a `refresh_done` event with its trigger, outcome, and counts. Card images download when viewed, only from `https` links on `cards.scryfall.io`, and stay in the app's `Caches` folder, at most 300 MB; Settings shows the cache's size, and Clear Image Cache deletes the images after asking.
+A time that is not today reads "{date} at {time}". Each run that ends is also recorded in the Usage Log as a `refresh_done` event with its trigger, outcome, and counts. Card images download when viewed, `normal` size on card detail and group detail, `small` in the print rows of card detail and Choose Printing, and `large` in the enlarged viewer, only from `https` links on `cards.scryfall.io`, and stay in the app's `Caches` folder, at most 300 MB; Settings shows the cache's size, and Clear Image Cache deletes the images after asking.
 
 ## Messages In The App
 
