@@ -5,7 +5,9 @@
 // once and answers false when the save fails, keeping the sheet open over the failure's toast;
 // the edit form fills its draft. Each row is two sibling buttons (change
 // add-ios-symbol-and-print-images, Decision 5): the print's thumbnail, which opens the enlarged
-// viewer, and the rest of the row, its set symbol and text, which chooses the print.
+// viewer, and the rest of the row, its set symbol and text, which chooses the print. The second
+// fills the row beside the thumbnail, edge to edge, so a tap anywhere outside the thumbnail
+// chooses; at accessibility text sizes the thumbnail sits above it, as in card detail.
 import GrimoireData
 import SwiftUI
 
@@ -31,6 +33,7 @@ struct ChoosePrintingSheet: View {
     @State private var saving = false
     @State private var symbolTable: CatalogSymbolTable = .empty
     @State private var viewedImage: ViewedImage?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(appModel: AppModel, name: String, onChoose: @escaping (EffectivePrint) async -> Bool) {
         self.appModel = appModel
@@ -44,22 +47,7 @@ struct ChoosePrintingSheet: View {
                 ForEach(cards) { card in
                     Section(card.name) {
                         ForEach(card.prints) { print in
-                            HStack(spacing: Spacing.md) {
-                                PrintThumbnail(print: print, title: CardDetailModel.printTitle(print.base)) {
-                                    viewedImage = ViewedImage(
-                                        url: print.imageURL(.large),
-                                        title: "\(card.name), \(CardDetailModel.printTitle(print.base))")
-                                }
-                                Button {
-                                    choose(print)
-                                } label: {
-                                    row(print)
-                                }
-                                .buttonStyle(.borderless)
-                            }
-                            // Both buttons wait out a save, so no viewer opens under the
-                            // sheet's dismissal.
-                            .disabled(saving)
+                            printRow(print, cardName: card.name)
                         }
                     }
                 }
@@ -105,6 +93,40 @@ struct ChoosePrintingSheet: View {
             saving = false
             if taken { dismiss() }
         }
+    }
+
+    /// The thumbnail and the choosing text side by side, or stacked at accessibility sizes. The
+    /// row has no insets of its own but the leading one: the padding sits inside the choosing
+    /// button, so the whole row outside the thumbnail chooses.
+    private func printRow(_ print: EffectivePrint, cardName: String) -> some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+        return layout {
+            PrintThumbnail(print: print, title: CardDetailModel.printTitle(print.base)) {
+                viewedImage = ViewedImage(
+                    url: print.imageURL(.large),
+                    title: "\(cardName), \(CardDetailModel.printTitle(print.base))")
+            }
+            .padding(stacked ? .top : .vertical, Spacing.sm)
+            Button {
+                choose(print)
+            } label: {
+                row(print)
+                    .padding(.leading, stacked ? 0 : Spacing.md)
+                    .padding(.trailing, Spacing.lg)
+                    .padding(.vertical, Spacing.sm)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+        }
+        // The text's button takes the row's full height beside a taller thumbnail.
+        .fixedSize(horizontal: false, vertical: true)
+        .listRowInsets(EdgeInsets(top: 0, leading: Spacing.lg, bottom: 0, trailing: 0))
+        // Both buttons wait out a save, so no viewer opens under the sheet's dismissal.
+        .disabled(saving)
     }
 
     private func row(_ print: EffectivePrint) -> some View {

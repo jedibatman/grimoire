@@ -43,10 +43,17 @@ struct SearchFilterSheet: View {
                     ForEach(Self.colors, id: \.self) { color in
                         Toggle(isOn: member(color, of: \.colors)) {
                             // Read from the model, so a sheet opened before the table loads
-                            // draws the symbols once it arrives.
-                            SymbolImage("{\(color)}", table: model.symbolTable, textStyle: .body)
+                            // shows the bare letter and draws the symbol once it arrives.
+                            if model.symbolTable.symbol("{\(color)}") != nil {
+                                SymbolImage("{\(color)}", table: model.symbolTable, textStyle: .body)
+                            } else {
+                                Text(color)
+                            }
                         }
-                        .accessibilityLabel(Self.colorNames[color] ?? color)
+                        // Read as a toggle named by the colour alone, not by the symbol's text.
+                        .accessibilityRepresentation {
+                            Toggle(Self.colorNames[color] ?? color, isOn: member(color, of: \.colors))
+                        }
                     }
                 }
                 Section("Card Type") {
