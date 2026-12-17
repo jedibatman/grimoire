@@ -1,0 +1,20 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Grimoire/Search/ImageViewer.swift",
+    "src/ios/Grimoire/Search/ImageZoom.swift",
+    "src/ios/GrimoireTests/Search/ImageZoomTests.swift",
+    "src/ios/GrimoireUITests/ImageViewerTests.swift"
+  ],
+  "shared": [
+    "src/ios/Grimoire/Search/CardDetailView.swift",
+    "src/ios/Grimoire/Collection/ChoosePrintingSheet.swift",
+    "src/ios/Grimoire/Collection/GroupDetailView.swift",
+    "src/ios/GrimoireUITests/SearchTests.swift",
+    "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
+    "src/ios/GrimoireUITests/CardDetailTests.swift",
+    "docs/development/ios.md",
+    "docs/design/design-system.md"
+  ],
+  "exclude": []
+}
