@@ -46,7 +46,7 @@ Review tier: T1. Consumes group 3. Produces `SymbolText`, `SymbolImage`, `SetSym
 - [x] 4.3 Replace `ManaSymbolsText` in `Grimoire/Search/CatalogSearchView.swift` (`.subheadline`) and `Grimoire/Search/CardDetailView.swift` (`.body`), with `CatalogSearchModel` and `CardDetailModel` loading `symbolTable` where they load `symbols` today; update `GrimoireTests/Search/CatalogSearchModelTests.swift` and `CardDetailModelTests.swift` for the renamed member, failing first
 - [x] 4.4 `Grimoire/Search/SearchFilterSheet.swift`: each colour toggle shows `SymbolImage` in place of its letter, keeping its accessibility label; the sheet takes the table from `CatalogSearchView`
 - [x] 4.5 Delete `Grimoire/Components/ManaSymbolsText.swift` and `GrimoireTests/Components/ManaSymbolsTextTests.swift`; `grep -rn "ManaSymbolsText" src/ios` finds nothing
-- [ ] 4.6 Evidence: `pnpm ios:test` passes; record counts and a simulator screenshot of Lightning Bolt's detail and of a search row in the Build Record
+- [x] 4.6 Evidence: `pnpm ios:test` passes; record counts and a simulator screenshot of Lightning Bolt's detail and of a search row in the Build Record
 
 ## 5. Print Thumbnails And Set Symbols
 
