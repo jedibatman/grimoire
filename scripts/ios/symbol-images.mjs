@@ -201,6 +201,11 @@ const FORBIDDEN = [
   ["an href attribute", /\bhref\s*=/],
   ["a url( that is not a local #reference", /url\((?!['"]?#)/],
   ["an on… event attribute", /(?:^|[\s"'/])on[a-z]+\s*=/],
+  ["a prefixed element", /<[a-z_][\w.-]*:/],
+  ["a backslash", /\\/],
+  ["image-set(", /image-set\(/],
+  ["<animate", /<animate/],
+  ["<set", /<set/],
 ];
 const CHARACTER_REFERENCE = /&#(?:x([0-9a-f]+)|([0-9]+));/gi;
 
@@ -267,6 +272,18 @@ export function sizeSvg(body) {
   const longest = Math.max(width, height);
   const size = ` width="${formatLength((NATURAL_SIZE * width) / longest)}" height="${formatLength((NATURAL_SIZE * height) / longest)}"`;
   return Buffer.from(text.slice(0, tagStart) + size + text.slice(tagStart), "utf8");
+}
+
+// The body as served: the committed bytes without the ` width="…" height="…"` that
+// sizeSvg inserted right after `<svg`; null when the file does not start that way.
+const INSERTED_SIZE = / width="[^"]*" height="[^"]*"/y;
+function unsizeSvg(bytes) {
+  const text = bytes.toString("utf8");
+  const start = ROOT_START.exec(text);
+  if (!start) return null;
+  INSERTED_SIZE.lastIndex = start[0].length;
+  if (!INSERTED_SIZE.exec(text)) return null;
+  return Buffer.from(text.slice(0, start[0].length) + text.slice(INSERTED_SIZE.lastIndex), "utf8");
 }
 
 // ── The lock (design, Global Constraints, "Lock File") ──────────────────────────────
@@ -399,12 +416,22 @@ function processIsGone(pid) {
 
 // Removes the staging folders of runs that were interrupted: those whose process is no
 // longer running. A running run's folder is left alone.
-function removeAbandonedStaging() {
-  if (!existsSync(STAGING)) return;
-  for (const name of readdirSync(STAGING)) {
+function removeAbandonedStaging(stagingDir) {
+  if (!existsSync(stagingDir)) return;
+  for (const name of readdirSync(stagingDir)) {
     const pid = /^\d+$/.test(name) ? Number(name) : null;
-    if (pid !== null && pid !== process.pid && processIsGone(pid)) rmSync(path.join(STAGING, name), { recursive: true, force: true });
+    if (pid !== null && pid !== process.pid && processIsGone(pid)) rmSync(path.join(stagingDir, name), { recursive: true, force: true });
   }
+}
+
+// What the asset catalog's root holds besides Contents.json, CardSymbols, and SetIcons.
+// A run moves only those three, so anything else would stay and differ on every run.
+function strayRootItems(assetDir) {
+  if (!existsSync(assetDir)) return [];
+  const expected = new Set([CONTENTS, ...NAMESPACES]);
+  return readdirSync(assetDir)
+    .filter((name) => !expected.has(name) && !IGNORED_NAMES.has(name))
+    .sort(byCodePoint);
 }
 
 // Moves the staged namespace folders and root Contents.json into place, moving the old
@@ -439,10 +466,25 @@ function replaceFolders(assetDir, staged, retired) {
 }
 
 // Downloads, checks, and sizes every image the seed names, then replaces the committed
-// images and lock. Answers what it did.
-export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = globalThis.fetch, sleep = defaultSleep, force = false }) {
+// images and lock, staging under `stagingDir` (on the same volume as `assetDir`). Answers
+// what it did.
+export async function writeSymbolImages({
+  seedDir,
+  assetDir,
+  lockPath,
+  fetch = globalThis.fetch,
+  sleep = defaultSleep,
+  force = false,
+  stagingDir = STAGING,
+}) {
   const plan = planImages(seedDir);
   if (plan.problems.length) throw new SymbolImageError(plan.problems.join("\n"));
+  const stray = strayRootItems(assetDir);
+  if (stray.length) {
+    throw new SymbolImageError(
+      `The asset catalog ${path.basename(assetDir)} holds ${stray.join(", ")} beside ${CONTENTS}, ${NAMESPACES.join(", and ")}; remove ${stray.length === 1 ? "it" : "them"} and run again.`,
+    );
+  }
   const committed = readLock(lockPath);
   const locked = new Map((committed?.lock.images ?? []).map((entry) => [entry.asset, entry]));
 
@@ -480,8 +522,8 @@ export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = g
   };
   if (matchesDisk(assetDir, lockPath, files, lock)) return summary;
 
-  removeAbandonedStaging();
-  const staging = path.join(STAGING, String(process.pid));
+  removeAbandonedStaging(stagingDir);
+  const staging = path.join(stagingDir, String(process.pid));
   rmSync(staging, { recursive: true, force: true });
   const staged = path.join(staging, "new");
   const retired = path.join(staging, "old");
@@ -497,7 +539,7 @@ export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = g
     rmSync(partialLock, { force: true });
     rmSync(staging, { recursive: true, force: true });
     try {
-      rmdirSync(STAGING);
+      rmdirSync(stagingDir);
     } catch {
       // Another run's staging folder is still there.
     }
@@ -524,7 +566,15 @@ export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
   for (const name of [SYMBOLOGY_FILE, SETS_FILE]) {
     if (lock.seed[name] !== plan.seed[name]) problems.push(`The seed file ${name} changed since the lock was written.`);
   }
-  if (lockText(lock.seed, lock.images) !== text) problems.push(`The lock ${path.basename(lockPath)} is not in the script's format.`);
+  const assets = new Set();
+  for (const entry of lock.images) {
+    if (assets.has(entry?.asset)) problems.push(`${entry.asset} appears more than once in the lock.`);
+    assets.add(entry?.asset);
+  }
+  const sorted = [...lock.images].sort((left, right) => byCodePoint(String(left?.asset), String(right?.asset)));
+  if (lockText(lock.seed, sorted) !== text) {
+    problems.push(`The lock ${path.basename(lockPath)} is not in the script's format, with its images sorted by asset.`);
+  }
 
   const locked = new Map(lock.images.map((entry) => [entry.asset, entry]));
   const named = new Map(plan.images.map((image) => [image.asset, image]));
@@ -559,6 +609,20 @@ export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
     expected.set(contentsPath, imageSetContents(splitAsset(image.asset).stem, isTemplate(image.setIcon, bytes)));
     if (entry && (sha256(bytes) !== entry.sha256 || bytes.length !== entry.bytes)) {
       problems.push(`${image.asset} has bytes that differ from the lock.`);
+    } else if (entry) {
+      // The committed bytes match the lock; they must also be the served file, as its
+      // source_sha256 records it, passed through the checks and sized as a run would.
+      const served = unsizeSvg(bytes);
+      if (!served) {
+        problems.push(`${image.asset} does not have the natural size the script adds right after <svg.`);
+      } else {
+        const sized = sizeSvg(served);
+        if (sized instanceof Error) problems.push(`${image.asset} ${sized.message}.`);
+        else if (!sized.equals(bytes)) problems.push(`${image.asset} is not its served file with the script's natural size.`);
+        if (sha256(served) !== entry.source_sha256) {
+          problems.push(`${image.asset} without its natural size does not match the lock's source_sha256.`);
+        }
+      }
     }
   }
   for (const entry of lock.images) {

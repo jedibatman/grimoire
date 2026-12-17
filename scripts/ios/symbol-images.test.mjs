@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, describe, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkSymbolImages, isSingleDark, RUN_HINT, sizeSvg, writeSymbolImages } from "./symbol-images.mjs";
+import { checkSymbolImages, isSingleDark, RUN_HINT, sizeSvg, SymbolImageError, writeSymbolImages } from "./symbol-images.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./symbol-images.mjs", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("./fixtures/symbol-images", import.meta.url));
@@ -14,10 +14,10 @@ const FIXTURE_SEED = path.join(FIXTURE, "seed");
 const FIXTURE_SVG = path.join(FIXTURE, "svg");
 const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const BUILD = path.join(REPOSITORY_ROOT, "src/ios/Build");
-const STAGING = path.join(BUILD, "symbol-images-staging");
 
-// The scratch folders live in the Git-ignored src/ios/Build, beside the script's staging
-// folder, so the script's renames stay on one volume as they do in a real run.
+// The scratch folders live in the Git-ignored src/ios/Build, on the repository's volume,
+// so the script's renames stay on one volume as they do in a real run. Each workspace has
+// its own staging folder; no test touches the repository's symbol-images-staging.
 mkdirSync(BUILD, { recursive: true });
 const scratch = mkdtempSync(path.join(BUILD, "symbol-images-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -81,12 +81,18 @@ function fakeNetwork(table = routes()) {
   return { fetch, sleep, events, requests: () => events.filter((event) => event.type === "fetch") };
 }
 
-// A fresh asset folder and lock path beside a copy of the fixture seed.
+// A fresh asset folder, lock path, and staging folder beside a copy of the fixture seed.
 function workspace() {
   const root = folder("workspace");
   const seedDir = path.join(root, "seed");
   cpSync(FIXTURE_SEED, seedDir, { recursive: true });
-  return { root, seedDir, assetDir: path.join(root, "Symbols.xcassets"), lockPath: path.join(root, "symbol-images.lock.json") };
+  return {
+    root,
+    seedDir,
+    assetDir: path.join(root, "Symbols.xcassets"),
+    lockPath: path.join(root, "symbol-images.lock.json"),
+    stagingDir: path.join(root, "staging"),
+  };
 }
 
 async function written(overrides = {}) {
@@ -208,7 +214,8 @@ function writeSeed(seedDir, name, value) {
 
 describe("writeSymbolImages", () => {
   test("writes the asset catalog layout, the natural sizes, and the lock, byte for byte", async () => {
-    const { assetDir, lockPath, seedDir } = await written();
+    const paths = await written();
+    const { assetDir, lockPath, seedDir } = paths;
     const files = {};
     (function walk(directory, prefix) {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -229,7 +236,7 @@ describe("writeSymbolImages", () => {
     }
     assert.deepEqual(files, expected);
     assert.equal(readFileSync(lockPath, "utf8"), expectedLock(seedDir));
-    assert.equal(existsSync(STAGING), false);
+    assert.equal(existsSync(paths.stagingDir), false);
   });
 
   test("a second run makes no request and changes no byte", async () => {
@@ -310,7 +317,7 @@ describe("writeSymbolImages", () => {
         return true;
       });
       assert.deepEqual(snapshot(paths), before);
-      assert.equal(existsSync(STAGING), false);
+      assert.equal(existsSync(paths.stagingDir), false);
     }
 
     const symbolURL = (uri) => (seedDir) =>
@@ -406,6 +413,11 @@ describe("writeSymbolImages", () => {
       "script-entity.svg",
       "onload-root.svg",
       "onclick.svg",
+      "prefixed-tag.svg",
+      "backslash.svg",
+      "image-set.svg",
+      "animate.svg",
+      "set.svg",
     ]) {
       test(`a body that fails: ${name}`, () => assertFails({ overrides: { [WU]: body(name) }, named: "CardSymbols/WU" }));
     }
@@ -425,7 +437,7 @@ describe("writeSymbolImages", () => {
         chmodSync(setIcons, 0o755);
       }
       assert.deepEqual(snapshot(paths), before);
-      assert.equal(existsSync(STAGING), false);
+      assert.equal(existsSync(paths.stagingDir), false);
       assert.equal(existsSync(`${paths.lockPath}.partial`), false);
     });
 
@@ -443,25 +455,47 @@ describe("writeSymbolImages", () => {
       }
       assert.equal(network.requests().length, 5);
       assert.deepEqual(snapshot(paths), before);
-      assert.equal(existsSync(STAGING), false);
+      assert.equal(existsSync(paths.stagingDir), false);
     });
   });
 
   test("stages under its own process id and removes only staging folders whose process is gone", async () => {
     const paths = await written();
-    const gone = path.join(STAGING, "4194305");
-    const running = path.join(STAGING, String(process.ppid));
+    const gone = path.join(paths.stagingDir, "4194305");
+    const running = path.join(paths.stagingDir, String(process.ppid));
     mkdirSync(gone, { recursive: true });
     mkdirSync(running, { recursive: true });
-    try {
-      const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
-      await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
-      assert.equal(existsSync(gone), false);
-      assert.equal(existsSync(path.join(STAGING, String(process.pid))), false);
-      assert.deepEqual(readdirSync(STAGING), [String(process.ppid)]);
-    } finally {
-      rmSync(STAGING, { recursive: true, force: true });
-    }
+    const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
+    await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
+    assert.equal(existsSync(gone), false);
+    assert.equal(existsSync(path.join(paths.stagingDir, String(process.pid))), false);
+    assert.deepEqual(readdirSync(paths.stagingDir), [String(process.ppid)]);
+  });
+
+  test("a stray item in the asset catalog's root fails the run before any request", async () => {
+    const paths = await written();
+    writeFileSync(path.join(paths.assetDir, "notes.txt"), "stray\n");
+    mkdirSync(path.join(paths.assetDir, "Other"));
+    const before = snapshot(paths);
+    const network = fakeNetwork();
+    await assert.rejects(writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true }), (error) => {
+      assert.ok(error instanceof SymbolImageError);
+      assert.match(error.message, /notes\.txt/);
+      assert.match(error.message, /Other/);
+      return true;
+    });
+    assert.equal(network.events.length, 0);
+    assert.deepEqual(snapshot(paths), before);
+    assert.ok(checkSymbolImages(paths).some((problem) => problem.includes("notes.txt")));
+  });
+
+  test("Finder's .DS_Store in the asset catalog's root is not a stray item", async () => {
+    const paths = await written();
+    writeFileSync(path.join(paths.assetDir, ".DS_Store"), "");
+    const network = fakeNetwork();
+    const summary = await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep });
+    assert.equal(summary.changed, false);
+    assert.equal(network.events.length, 0);
   });
 
   test("a body of exactly 65,536 bytes passes", async () => {
@@ -493,6 +527,20 @@ describe("writeSymbolImages", () => {
       await assert.rejects(run, /CardSymbols\/1000000 .*timed out after 30 seconds/);
     } finally {
       mock.timers.reset();
+    }
+  });
+
+  test("each added check names what it found", () => {
+    for (const [name, found] of [
+      ["prefixed-tag.svg", "a prefixed element"],
+      ["backslash.svg", "a backslash"],
+      ["image-set.svg", "image-set("],
+      ["animate.svg", "<animate"],
+      ["set.svg", "<set"],
+    ]) {
+      const result = sizeSvg(body(name));
+      assert.ok(result instanceof Error, name);
+      assert.equal(result.message, `contains ${found}`, name);
     }
   });
 
@@ -573,6 +621,69 @@ describe("checkSymbolImages", () => {
     const problems = checkSymbolImages(paths);
     assert.equal(problems.length, 1);
     assert.match(problems[0], /SetIcons\/old/);
+  });
+
+  // Rewrites one lock entry with `change` applied, keeping the lock in the script's format.
+  function editLock(paths, change) {
+    const lock = JSON.parse(readFileSync(paths.lockPath, "utf8"));
+    change(lock);
+    writeFileSync(paths.lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+  }
+  // Replaces a committed SVG and moves its lock entry's sha256 and bytes to match it.
+  function tamper(paths, asset, text) {
+    const [namespace, stem] = asset.split("/");
+    writeFileSync(path.join(paths.assetDir, `${namespace}/${stem}.imageset/${stem}.svg`), text);
+    editLock(paths, (lock) => {
+      const entry = lock.images.find((image) => image.asset === asset);
+      entry.sha256 = sha256(Buffer.from(text));
+      entry.bytes = Buffer.byteLength(text);
+    });
+  }
+
+  test("reports a changed SVG whose sha256 and bytes in the lock were changed to match", async () => {
+    const paths = await written();
+    tamper(paths, "CardSymbols/WU", SIZED["CardSymbols/WU"].replace("#ccc", "#ddd"));
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], /CardSymbols\/WU/);
+    assert.match(problems[0], /source_sha256/);
+  });
+
+  test("reports a committed SVG that fails the SVG checks, even when both hashes match it", async () => {
+    const paths = await written();
+    const served = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" onload="void 0"><circle fill="#ccc" cx="50" cy="50" r="50"/></svg>\n';
+    const committed = served.replace("<svg", '<svg width="32" height="32"');
+    tamper(paths, "CardSymbols/WU", committed);
+    editLock(paths, (lock) => {
+      lock.images.find((image) => image.asset === "CardSymbols/WU").source_sha256 = sha256(Buffer.from(served));
+    });
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], /CardSymbols\/WU/);
+    assert.match(problems[0], /on… event attribute/);
+  });
+
+  test("reports a committed SVG without the natural size the script adds", async () => {
+    const paths = await written();
+    tamper(paths, "CardSymbols/WU", body("WU.svg").toString("utf8"));
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], /CardSymbols\/WU/);
+  });
+
+  test("reports a lock whose images are out of order", async () => {
+    const paths = await written();
+    editLock(paths, (lock) => lock.images.reverse());
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0], /symbol-images\.lock\.json/);
+  });
+
+  test("reports a lock that lists an image twice", async () => {
+    const paths = await written();
+    editLock(paths, (lock) => lock.images.splice(1, 0, { ...lock.images[0] }));
+    const problems = checkSymbolImages(paths);
+    assert.ok(problems.some((problem) => /CardSymbols\/1000000 .*more than once/.test(problem)), problems.join("\n"));
   });
 
   test("reports changed bytes", async () => {
