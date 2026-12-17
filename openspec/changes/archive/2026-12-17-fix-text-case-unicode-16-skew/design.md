@@ -33,6 +33,7 @@ A new test builds the host table without U+019B's upper entry (`HostTable.Value.
 | `TextCaseContractTests` with the new tests, before the fix, macOS ICU (12/17/2026) | 15 of 16 passed; `ATableOnlyU019BUpperEntryPassesOnAnOlderIcuHost` failed, as CI's check did |
 | Same class after the fix at 4ecc2018, macOS ICU and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true` (12/17/2026) | 16 of 16 passed on each |
 | `pnpm validate` at 4ecc2018 (12/17/2026) | Passed, every lane: `Grimoire.Server.Tests` 461 passed, `Grimoire.Server.IntegrationTests` 5,173 passed, `Grimoire.GameRules.Tests` 1,710 passed, 0 failed; frontend e2e, `test:scripts`, the four EF pending-model checks, the image build, and the Compose gates passed. `pnpm check:naming` no hits; `pnpm check:write-set` 3 paths inside the declared set |
+| CI `Validate` on `main` at be02e523, run 50156168309 (12/17/2026) | Passed, every job: Backend (including the EF pending-model check that had not run on `main` since 12/14/2026), Frontend, OpenSpec governance and docs, Image and Compose, five integration shards, and four release browser shards |
 
 ## Review Record
 
