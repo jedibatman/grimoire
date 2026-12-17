@@ -30,6 +30,9 @@ A new test builds the host table without U+019B's upper entry (`HostTable.Value.
 
 | Run | Result |
 | --- | --- |
+| `TextCaseContractTests` with the new tests, before the fix, macOS ICU (12/17/2026) | 15 of 16 passed; `ATableOnlyU019BUpperEntryPassesOnAnOlderIcuHost` failed, as CI's check did |
+| Same class after the fix at 4ecc2018, macOS ICU and `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true` (12/17/2026) | 16 of 16 passed on each |
+| `pnpm validate` at 4ecc2018 (12/17/2026) | Passed, every lane: `Grimoire.Server.Tests` 461 passed, `Grimoire.Server.IntegrationTests` 5,173 passed, `Grimoire.GameRules.Tests` 1,710 passed, 0 failed; frontend e2e, `test:scripts`, the four EF pending-model checks, the image build, and the Compose gates passed. `pnpm check:naming` no hits; `pnpm check:write-set` 3 paths inside the declared set |
 
 ## Review Record
 
@@ -37,3 +40,4 @@ A new test builds the host table without U+019B's upper entry (`HostTable.Value.
 | --- | --- | --- | --- |
 | Plan 1 (12/17/2026) | Independent general-purpose subagent | 1: the carried-over "A newer host ICU" scenario contradicted the new exception, and its U+A7CB example was false (the table maps U+A7CB). Minor: the exception tolerated both directions; no invariant-mode CI check was weighed; the cause commit was misnamed; the skipped EF step could fail separately | Scenario rewritten (U+A7CE, "apart from U+019B's upper case"); exception made file-only with a reverse test; invariant-mode CI check named as deferred; proposal names 48bdeab4; U+A7CB comment fix and EF note added to tasks |
 | Plan 2 (12/17/2026) | Same reviewer | None. Minor: spell out the reverse test's construction; it passes before the fix; a repeated phrase in the scenario; a stray blank line | All four applied. No further material findings |
+| Implementation (12/17/2026) | Fresh general-purpose subagent, tier T1, over `770d7f67..4ecc2018` | None. Minor: task 2.2's "the class passes" had no recorded evidence yet; task 1.3 was ticked in the fix commit; an ambiguous "which Unicode 16 added" in the iOS guide | Evidence recorded; 1.3's tick left as is (accurate); the guide sentence reworded. No further material findings |

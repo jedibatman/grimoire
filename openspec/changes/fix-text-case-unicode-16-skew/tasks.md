@@ -19,6 +19,6 @@ Rules:
 
 ## 3. Evidence And Review
 
-- [ ] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
-- [ ] 3.2 Independent implementation review until no material findings remain, recorded in the design
+- [x] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
+- [x] 3.2 Independent implementation review until no material findings remain, recorded in the design
 - [ ] 3.3 Merge into `main`, archive with spec sync, and after the owner's go-ahead to upload `main`, record CI's `Validate` result on `main` (the Backend step "Check for pending EF model changes" has not run on `main` since 12/14/2026, so a failure there is reported as separate)
