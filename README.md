@@ -81,7 +81,7 @@ The MIT license in [`LICENSE`](LICENSE) covers Grimoire's own code and documenta
 - **Wizards of the Coast content.** Magic: The Gathering card names, card text, mana symbols, set symbols, and other game content belong to Wizards of the Coast.
 - **Fan Content Policy.** Grimoire is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
-The iPhone app bundles a catalog built from the seed bundle's card, set, and symbol files and Scryfall's mana and set symbol images, and its About Grimoire screen shows these notices. When online, it also downloads card images from Scryfall as cards are viewed and refreshes prices from Scryfall.
+The iPhone app bundles a catalog built from the seed bundle's card, set, and symbol files. It also bundles Scryfall's mana and set symbol images, and its About Grimoire screen shows these notices. When online, it also downloads card images from Scryfall as cards are viewed and refreshes prices from Scryfall.
 
 ## Known Gaps
 

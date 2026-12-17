@@ -25,6 +25,7 @@ None.
 ### Modified Capabilities
 
 - `ios-application`: adds "Card And Set Symbols On The Phone" and "Print Images In Print Lists"; changes "Card Image Cache" (a print thumbnail's placeholder is blank) and "Data And Trademark Notices In The App" (names the bundled symbol images).
+- `current-state-documentation`: changes "Third-Party Data Notice And Security Policy" (the README's list of Scryfall data names the iPhone app's symbol images and their lock).
 
 ## Impact
 

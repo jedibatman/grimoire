@@ -152,6 +152,7 @@ dotnet run --project src/backend/Grimoire.Server --no-launch-profile -- \
 - Write to a scratch directory. Replace the committed bundle under `src/catalog-seed/mtg` only in a deliberate, reviewed change, and only with the command's unedited output: the image, `verify`, and the performance corpus all read it.
 - The same change re-pins and regenerates the rules coverage tracking data, following the Seed Refresh steps in [`scripts/rules-coverage/README.md`](../../scripts/rules-coverage/README.md). Until it does, `pnpm check:rules-coverage` fails with `seed-mismatch`.
 - The same change regenerates the rules support manifest, `src/catalog-seed/mtg/rules_support_manifest.jsonl`, with the command in [Rules Library Tests](#rules-library-tests). Until it does, `SupportManifestTests.ManifestsPinTheirSources` fails with its source-mismatch message.
+- The same change runs `pnpm ios:symbols` and commits its output, the iPhone app's symbol images and their lock ([Symbol Images](ios.md#symbol-images)). Until it does, `pnpm test:scripts` fails with a message naming the command.
 - This differs from the console's seed refresh, which reimports the committed bundle through the worker and writes no file.
 
 ### Performance, Evidence, And Coverage Tools
