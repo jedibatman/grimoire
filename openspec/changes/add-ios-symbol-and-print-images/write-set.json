@@ -29,15 +29,16 @@
     "src/ios/GrimoireTests/SymbolImagesTests.swift",
     "src/ios/GrimoireUITests/SymbolsAndPrintsTests.swift",
     "src/ios/GrimoireTests/Search/PrintThumbnailLoadingTests.swift",
-    "scripts/ios/about-notice.test.mjs",
-    "src/ios/Config/Shared.xcconfig"
+    "scripts/ios/about-notice.test.mjs"
   ],
   "shared": [
     "package.json",
     "README.md",
     "docs/architecture.md",
     "docs/development/ios.md",
-    "scripts/naming/terms.json"
+    "scripts/naming/terms.json",
+    "src/ios/Config/Shared.xcconfig",
+    "docs/development/development.md"
   ],
   "exclude": []
 }
