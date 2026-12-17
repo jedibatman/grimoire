@@ -1,0 +1,552 @@
+// `pnpm ios:symbols`: writes the iPhone app's bundled symbol images (design, Decision 2
+// of add-ios-symbol-and-print-images). It reads the seed bundle's symbol and set files,
+// downloads each named SVG from Scryfall's SVG host one at a time, checks it, adds a
+// 32-point natural size to its root element, and replaces the asset catalog's
+// `CardSymbols` and `SetIcons` folders and the lock in one step at the end, so a failed
+// run leaves them as they were. A file whose lock entry has the same source and whose
+// committed bytes match the lock is reused without a request; `--force` downloads all.
+// `--check` downloads nothing and reports each difference between the seed, the
+// committed images, and the lock. Exit codes: 0 written, up to date, or checked clean;
+// 1 a failed run or a difference; 2 bad arguments.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const USAGE = "Usage: node scripts/ios/symbol-images.mjs [--check | --force]";
+export const RUN_HINT = "Run pnpm ios:symbols to update the committed symbol images and their lock.";
+export const UP_TO_DATE = "Symbol images are up to date.";
+export const USER_AGENT = "Grimoire-Scripts/1.0";
+export const REQUEST_GAP_MS = 100;
+export const TIMEOUT_MS = 30_000;
+export const MAX_BODY_BYTES = 65_536;
+export const NATURAL_SIZE = 32;
+
+const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const DEFAULT_SEED = path.join(REPOSITORY_ROOT, "src/catalog-seed/mtg");
+const DEFAULT_ASSETS = path.join(REPOSITORY_ROOT, "src/ios/Grimoire/Resources/Symbols.xcassets");
+const DEFAULT_LOCK = path.join(REPOSITORY_ROOT, "src/ios/Config/symbol-images.lock.json");
+const STAGING = path.join(REPOSITORY_ROOT, "src/ios/Build/symbol-images-staging");
+
+const SYMBOLOGY_FILE = "symbology_seed.json";
+const SETS_FILE = "sets_seed.json";
+const CARD_SYMBOLS = "CardSymbols";
+const SET_ICONS = "SetIcons";
+const NAMESPACES = [CARD_SYMBOLS, SET_ICONS];
+const CONTENTS = "Contents.json";
+// Finder's folder metadata is never an image and never a difference.
+const IGNORED_NAMES = new Set([".DS_Store"]);
+
+// A seed, download, check, or file problem: exit 1.
+export class SymbolImageError extends Error {}
+
+// A problem with the command line: exit 2.
+class UsageError extends Error {}
+
+// ── Image names (design, Global Constraints, "Image Names") ─────────────────────────
+
+const CARD_SYMBOL_URL = /^https:\/\/svgs\.scryfall\.io\/card-symbols\/([A-Za-z0-9_-]{1,32})\.svg$/;
+const SET_ICON_URL = /^https:\/\/svgs\.scryfall\.io\/sets\/([A-Za-z0-9_-]{1,32})\.svg(?:\?.*)?$/s;
+
+// "CardSymbols/WU" for a card symbol's svg_uri, or null when it fails the rule.
+export function cardSymbolImageName(uri) {
+  const match = typeof uri === "string" ? CARD_SYMBOL_URL.exec(uri) : null;
+  return match ? `${CARD_SYMBOLS}/${match[1]}` : null;
+}
+
+// "SetIcons/m10" for a set's icon_svg_uri, or null when it fails the rule.
+export function setIconImageName(uri) {
+  const match = typeof uri === "string" ? SET_ICON_URL.exec(uri) : null;
+  return match ? `${SET_ICONS}/${match[1]}` : null;
+}
+
+const byCodePoint = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+// ── The plan the seed names ─────────────────────────────────────────────────────────
+
+function readSeedFile(seedDir, name) {
+  const file = path.join(seedDir, name);
+  let bytes;
+  try {
+    bytes = readFileSync(file);
+  } catch (problem) {
+    throw new SymbolImageError(`Cannot read the seed file ${name}: ${problem.message}`);
+  }
+  let entries;
+  try {
+    entries = JSON.parse(bytes.toString("utf8"));
+  } catch (problem) {
+    throw new SymbolImageError(`The seed file ${name} is not JSON: ${problem.message}`);
+  }
+  if (!Array.isArray(entries)) throw new SymbolImageError(`The seed file ${name} is not a JSON array.`);
+  return { hash: sha256(bytes), entries };
+}
+
+// Every image the seed names, sorted by asset, and each URL that fails the image-name
+// rule. A set icon shared by several sets takes the first such set's URL by set code.
+function planImages(seedDir) {
+  const symbology = readSeedFile(seedDir, SYMBOLOGY_FILE);
+  const sets = readSeedFile(seedDir, SETS_FILE);
+  const images = new Map();
+  const problems = [];
+
+  const symbols = symbology.entries
+    .map((entry) => ({ key: String(entry?.symbol), uri: entry?.svg_uri }))
+    .sort((left, right) => byCodePoint(left.key, right.key));
+  for (const { key, uri } of symbols) {
+    const asset = cardSymbolImageName(uri);
+    if (!asset) {
+      problems.push(`The symbol ${key} has an svg_uri that is not https://svgs.scryfall.io/card-symbols/<name>.svg: ${uri}`);
+    } else if (!images.has(asset)) {
+      images.set(asset, { asset, source: uri, template: false });
+    }
+  }
+
+  const icons = sets.entries
+    .map((entry) => ({ key: String(entry?.code), uri: entry?.icon_svg_uri }))
+    .sort((left, right) => byCodePoint(left.key, right.key));
+  for (const { key, uri } of icons) {
+    const asset = setIconImageName(uri);
+    if (!asset) {
+      problems.push(`The set ${key} has an icon_svg_uri that is not https://svgs.scryfall.io/sets/<name>.svg: ${uri}`);
+    } else if (!images.has(asset)) {
+      images.set(asset, { asset, source: uri, template: true });
+    }
+  }
+
+  return {
+    seed: { [SYMBOLOGY_FILE]: symbology.hash, [SETS_FILE]: sets.hash },
+    images: [...images.values()].sort((left, right) => byCodePoint(left.asset, right.asset)),
+    problems,
+  };
+}
+
+// ── The asset catalog's files (design, Global Constraints, "Asset Catalog Layout") ──
+
+const ROOT_CONTENTS = json({ info: { author: "xcode", version: 1 } });
+const NAMESPACE_CONTENTS = json({ info: { author: "xcode", version: 1 }, properties: { "provides-namespace": true } });
+
+function imageSetContents(stem, template) {
+  return json({
+    images: [{ filename: `${stem}.svg`, idiom: "universal" }],
+    info: { author: "xcode", version: 1 },
+    properties: { "preserves-vector-representation": true, "template-rendering-intent": template ? "template" : "original" },
+  });
+}
+
+function splitAsset(asset) {
+  const [namespace, stem] = asset.split("/");
+  return { namespace, stem };
+}
+
+const imageSetFolder = (asset) => {
+  const { namespace, stem } = splitAsset(asset);
+  return `${namespace}/${stem}.imageset`;
+};
+const svgPath = (asset) => `${imageSetFolder(asset)}/${splitAsset(asset).stem}.svg`;
+
+// ── SVG checks and natural size (design, Global Constraints) ───────────────────────
+
+const FORBIDDEN = ["<script", "<foreignobject", "<image", "<use", "href=", "url(http", "@import"];
+const ROOT_START = /^[ \t\r\n]*(?:<\?xml[\s\S]*?\?>[ \t\r\n]*)?<svg(?=[ \t\r\n/>])/;
+const ATTRIBUTE = /([^\s=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/g;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+// "32", "17.143": rounded to 3 decimals without trailing zeros or a trailing point.
+export function formatLength(value) {
+  const fixed = value.toFixed(3);
+  return fixed.replace(/0+$/, "").replace(/\.$/, "");
+}
+
+// The served body with ` width="W" height="H"` inserted after `<svg`, or an Error
+// naming the check it fails.
+export function sizeSvg(body) {
+  if (body.length > MAX_BODY_BYTES) return new Error(`is ${body.length} bytes, over ${MAX_BODY_BYTES}`);
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body);
+  } catch {
+    return new Error("is not UTF-8");
+  }
+  const start = ROOT_START.exec(text);
+  if (!start) return new Error("does not start with an <svg> element");
+  const lower = text.toLowerCase();
+  const forbidden = FORBIDDEN.find((needle) => lower.includes(needle));
+  if (forbidden) return new Error(`contains ${forbidden}`);
+
+  const tagStart = start[0].length;
+  let tagEnd = tagStart;
+  let quote = null;
+  for (; tagEnd < text.length; tagEnd += 1) {
+    const character = text[tagEnd];
+    if (quote) {
+      if (character === quote) quote = null;
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (character === ">") {
+      break;
+    }
+  }
+  if (tagEnd >= text.length) return new Error("has an unclosed <svg> start tag");
+  const attributes = new Map();
+  for (const match of text.slice(tagStart, tagEnd).matchAll(ATTRIBUTE)) {
+    attributes.set(match[1], match[2] ?? match[3]);
+  }
+  if (!attributes.has("viewBox")) return new Error("has no viewBox on its <svg> element");
+  if (attributes.has("width") || attributes.has("height")) return new Error("already has a width or height on its <svg> element");
+  const parts = attributes.get("viewBox").trim().split(/[ \t\r\n,]+/);
+  if (parts.length !== 4 || !parts.every((part) => NUMBER.test(part))) {
+    return new Error(`has a viewBox that is not four numbers: ${attributes.get("viewBox")}`);
+  }
+  const [width, height] = parts.slice(2).map(Number);
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
+    return new Error(`has a viewBox without a positive width and height: ${attributes.get("viewBox")}`);
+  }
+  const longest = Math.max(width, height);
+  const size = ` width="${formatLength((NATURAL_SIZE * width) / longest)}" height="${formatLength((NATURAL_SIZE * height) / longest)}"`;
+  return Buffer.from(text.slice(0, tagStart) + size + text.slice(tagStart), "utf8");
+}
+
+// ── The lock (design, Global Constraints, "Lock File") ──────────────────────────────
+
+function lockText(seed, entries) {
+  return json({
+    version: 1,
+    seed: { [SYMBOLOGY_FILE]: seed[SYMBOLOGY_FILE], [SETS_FILE]: seed[SETS_FILE] },
+    images: entries.map(({ asset, source, source_sha256, sha256: hash, bytes }) => ({ asset, source, source_sha256, sha256: hash, bytes })),
+  });
+}
+
+function readLock(lockPath) {
+  if (!existsSync(lockPath)) return null;
+  const text = readFileSync(lockPath, "utf8");
+  let lock;
+  try {
+    lock = JSON.parse(text);
+  } catch (problem) {
+    throw new SymbolImageError(`The lock ${path.basename(lockPath)} is not JSON: ${problem.message}`);
+  }
+  if (lock?.version !== 1 || !Array.isArray(lock.images) || typeof lock.seed !== "object" || lock.seed === null) {
+    throw new SymbolImageError(`The lock ${path.basename(lockPath)} is not a version 1 symbol image lock.`);
+  }
+  return { text, lock };
+}
+
+function readIfFile(file) {
+  try {
+    return readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+// ── Writing ─────────────────────────────────────────────────────────────────────────
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function download(image, fetch) {
+  const fail = (reason) => new SymbolImageError(`${image.asset} (${image.source}) ${reason}`);
+  let response;
+  let body;
+  try {
+    response = await fetch(image.source, {
+      headers: { "User-Agent": USER_AGENT, Accept: "image/svg+xml" },
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.redirected) throw fail("was redirected");
+    if (response.status < 200 || response.status > 299) throw fail(`answered HTTP ${response.status}`);
+    body = Buffer.from(await response.arrayBuffer());
+  } catch (problem) {
+    if (problem instanceof SymbolImageError) throw problem;
+    const reason = problem?.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000} seconds` : problem?.message ?? String(problem);
+    throw fail(`could not be downloaded: ${reason}`);
+  }
+  return body;
+}
+
+// Every file the asset folder should hold, by path relative to it, with its bytes.
+function assetFiles(images) {
+  const files = new Map([[CONTENTS, Buffer.from(ROOT_CONTENTS)]]);
+  for (const namespace of NAMESPACES) files.set(`${namespace}/${CONTENTS}`, Buffer.from(NAMESPACE_CONTENTS));
+  for (const image of images) {
+    const { stem } = splitAsset(image.asset);
+    files.set(svgPath(image.asset), image.sized);
+    files.set(`${imageSetFolder(image.asset)}/${CONTENTS}`, Buffer.from(imageSetContents(stem, image.template)));
+  }
+  return files;
+}
+
+// Every file under a folder, by relative path; an empty map when it does not exist.
+function listFiles(directory) {
+  const files = new Map();
+  (function walk(current, prefix) {
+    if (!existsSync(current)) return;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (IGNORED_NAMES.has(entry.name)) continue;
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(current, entry.name), relative);
+      else files.set(relative, path.join(current, entry.name));
+    }
+  })(directory, "");
+  return files;
+}
+
+function matchesDisk(assetDir, lockPath, files, lock) {
+  const onDisk = listFiles(assetDir);
+  if (onDisk.size !== files.size) return false;
+  for (const [relative, bytes] of files) {
+    const file = onDisk.get(relative);
+    if (!file || !bytes.equals(readFileSync(file))) return false;
+  }
+  const committedLock = readIfFile(lockPath);
+  return committedLock !== null && committedLock.toString("utf8") === lock;
+}
+
+function writeFiles(root, files) {
+  for (const [relative, bytes] of files) {
+    const file = path.join(root, relative);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, bytes);
+  }
+}
+
+// Moves the staged namespace folders and root Contents.json into place, moving the old
+// ones into the staging folder first; on any failure it moves back what it moved.
+function replaceFolders(assetDir, staged, retired) {
+  const moved = [];
+  try {
+    mkdirSync(assetDir, { recursive: true });
+    for (const name of [...NAMESPACES, CONTENTS]) {
+      const target = path.join(assetDir, name);
+      if (existsSync(target)) {
+        renameSync(target, path.join(retired, name));
+        moved.push({ from: path.join(retired, name), to: target });
+      }
+      renameSync(path.join(staged, name), target);
+      moved.push({ from: target, to: path.join(staged, name) });
+    }
+  } catch (problem) {
+    const unrestored = [];
+    for (const { from, to } of moved.reverse()) {
+      try {
+        renameSync(from, to);
+      } catch {
+        unrestored.push(to);
+      }
+    }
+    const suffix = unrestored.length
+      ? ` Could not move back ${unrestored.join(", ")}; restore the folder with git restore.`
+      : "";
+    throw new SymbolImageError(`Could not replace the symbol images: ${problem.message}.${suffix}`);
+  }
+}
+
+// Downloads, checks, and sizes every image the seed names, then replaces the committed
+// images and lock. Answers what it did.
+export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = globalThis.fetch, sleep = defaultSleep, force = false }) {
+  const plan = planImages(seedDir);
+  if (plan.problems.length) throw new SymbolImageError(plan.problems.join("\n"));
+  const committed = readLock(lockPath);
+  const locked = new Map((committed?.lock.images ?? []).map((entry) => [entry.asset, entry]));
+
+  let downloaded = 0;
+  let reused = 0;
+  const images = [];
+  for (const image of plan.images) {
+    const entry = locked.get(image.asset);
+    if (!force && entry && entry.source === image.source) {
+      const current = readIfFile(path.join(assetDir, svgPath(image.asset)));
+      if (current && sha256(current) === entry.sha256) {
+        images.push({ ...image, sized: current, source_sha256: entry.source_sha256 });
+        reused += 1;
+        continue;
+      }
+    }
+    if (downloaded > 0) await sleep(REQUEST_GAP_MS);
+    downloaded += 1;
+    const body = await download(image, fetch);
+    const sized = sizeSvg(body);
+    if (sized instanceof Error) throw new SymbolImageError(`${image.asset} (${image.source}) ${sized.message}`);
+    images.push({ ...image, sized, source_sha256: sha256(body) });
+  }
+
+  const entries = images.map((image) => ({ ...image, sha256: sha256(image.sized), bytes: image.sized.length }));
+  const lock = lockText(plan.seed, entries);
+  const files = assetFiles(images);
+  const summary = {
+    changed: false,
+    downloaded,
+    reused,
+    cardSymbols: images.filter((image) => !image.template).length,
+    setIcons: images.filter((image) => image.template).length,
+    bytes: entries.reduce((total, entry) => total + entry.bytes, 0),
+  };
+  if (matchesDisk(assetDir, lockPath, files, lock)) return summary;
+
+  rmSync(STAGING, { recursive: true, force: true });
+  const staged = path.join(STAGING, "new");
+  const retired = path.join(STAGING, "old");
+  try {
+    mkdirSync(retired, { recursive: true });
+    writeFiles(staged, files);
+    replaceFolders(assetDir, staged, retired);
+  } finally {
+    rmSync(STAGING, { recursive: true, force: true });
+  }
+
+  const temporary = `${lockPath}.partial`;
+  try {
+    mkdirSync(path.dirname(lockPath), { recursive: true });
+    writeFileSync(temporary, lock);
+    renameSync(temporary, lockPath);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  return { ...summary, changed: true };
+}
+
+// ── Checking ────────────────────────────────────────────────────────────────────────
+
+// Each difference between the seed, the committed images, and the lock, as one line
+// naming what differs; empty when they agree. Downloads nothing.
+export function checkSymbolImages({ seedDir, assetDir, lockPath }) {
+  const plan = planImages(seedDir);
+  const problems = [...plan.problems];
+  let committed;
+  try {
+    committed = readLock(lockPath);
+  } catch (problem) {
+    return [...problems, problem.message];
+  }
+  if (!committed) return [...problems, `The lock ${path.basename(lockPath)} is missing.`];
+  const { lock, text } = committed;
+
+  for (const name of [SYMBOLOGY_FILE, SETS_FILE]) {
+    if (lock.seed[name] !== plan.seed[name]) problems.push(`The seed file ${name} changed since the lock was written.`);
+  }
+  if (lockText(lock.seed, lock.images) !== text) problems.push(`The lock ${path.basename(lockPath)} is not in the script's format.`);
+
+  const locked = new Map(lock.images.map((entry) => [entry.asset, entry]));
+  const named = new Map(plan.images.map((image) => [image.asset, image]));
+  const onDisk = listFiles(assetDir);
+  const expected = new Map([
+    [CONTENTS, ROOT_CONTENTS],
+    ...NAMESPACES.map((namespace) => [`${namespace}/${CONTENTS}`, NAMESPACE_CONTENTS]),
+  ]);
+
+  for (const image of plan.images) {
+    const entry = locked.get(image.asset);
+    const svg = svgPath(image.asset);
+    expected.set(`${imageSetFolder(image.asset)}/${CONTENTS}`, imageSetContents(splitAsset(image.asset).stem, image.template));
+    expected.set(svg, null);
+    if (!entry) {
+      problems.push(`${image.asset} is missing from the lock.`);
+    } else if (entry.source !== image.source) {
+      problems.push(`${image.asset} has source ${entry.source} in the lock but ${image.source} in the seed.`);
+    }
+    const file = onDisk.get(svg);
+    if (!file) {
+      problems.push(`${image.asset} is missing from the asset catalog.`);
+      continue;
+    }
+    if (!onDisk.has(`${imageSetFolder(image.asset)}/${CONTENTS}`)) {
+      problems.push(`${image.asset} has no ${CONTENTS} in its image set.`);
+    }
+    const bytes = readFileSync(file);
+    if (entry && (sha256(bytes) !== entry.sha256 || bytes.length !== entry.bytes)) {
+      problems.push(`${image.asset} has bytes that differ from the lock.`);
+    }
+  }
+  for (const entry of lock.images) {
+    if (!named.has(entry.asset)) problems.push(`${entry.asset} is in the lock but the seed does not name it.`);
+  }
+
+  const extraImages = new Set();
+  for (const [relative, file] of onDisk) {
+    if (!expected.has(relative)) {
+      const match = /^([^/]+)\/([^/]+)\.imageset\//.exec(relative);
+      if (match && NAMESPACES.includes(match[1]) && !named.has(`${match[1]}/${match[2]}`)) {
+        extraImages.add(`${match[1]}/${match[2]}`);
+      } else {
+        problems.push(`${relative} is an extra file in the asset catalog.`);
+      }
+      continue;
+    }
+    const contents = expected.get(relative);
+    if (contents !== null && readFileSync(file, "utf8") !== contents) problems.push(`${relative} differs from the asset catalog layout.`);
+  }
+  for (const asset of extraImages) problems.push(`${asset} is in the asset catalog but the seed does not name it.`);
+  for (const relative of expected.keys()) {
+    if (!relative.includes(".imageset/") && !onDisk.has(relative)) problems.push(`${relative} is missing from the asset catalog.`);
+  }
+  return problems;
+}
+
+// ── Command line ────────────────────────────────────────────────────────────────────
+
+export function parseArguments(argv) {
+  const options = { check: false, force: false };
+  for (const argument of argv) {
+    if (argument === "--check") options.check = true;
+    else if (argument === "--force") options.force = true;
+    else throw new UsageError(`Unknown argument: ${argument}`);
+  }
+  if (options.check && options.force) throw new UsageError("--check and --force cannot be used together.");
+  return options;
+}
+
+export async function main(argv, { out = (line) => console.log(line), error = (line) => console.error(line) } = {}) {
+  let options;
+  try {
+    options = parseArguments(argv);
+  } catch (problem) {
+    if (!(problem instanceof UsageError)) throw problem;
+    error(problem.message);
+    error(USAGE);
+    return 2;
+  }
+  const paths = { seedDir: DEFAULT_SEED, assetDir: DEFAULT_ASSETS, lockPath: DEFAULT_LOCK };
+  try {
+    if (options.check) {
+      const problems = checkSymbolImages(paths);
+      if (!problems.length) {
+        out(UP_TO_DATE);
+        return 0;
+      }
+      for (const problem of problems) error(problem);
+      error(RUN_HINT);
+      return 1;
+    }
+    const started = performance.now();
+    const summary = await writeSymbolImages({ ...paths, force: options.force });
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    if (!summary.changed) {
+      out(UP_TO_DATE);
+    } else {
+      out(
+        `Wrote ${summary.cardSymbols + summary.setIcons} symbol images (${summary.cardSymbols} card symbols, ${summary.setIcons} set symbols), ` +
+          `${summary.bytes} bytes: ${summary.downloaded} downloaded, ${summary.reused} reused, in ${seconds} s.`,
+      );
+    }
+    return 0;
+  } catch (problem) {
+    error(problem instanceof SymbolImageError ? problem.message : `Could not write the symbol images: ${problem?.message ?? problem}`);
+    return 1;
+  }
+}
+
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  process.exitCode = await main(process.argv.slice(2));
+}

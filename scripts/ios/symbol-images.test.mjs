@@ -1,0 +1,476 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { after, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { checkSymbolImages, RUN_HINT, writeSymbolImages } from "./symbol-images.mjs";
+
+const SCRIPT = fileURLToPath(new URL("./symbol-images.mjs", import.meta.url));
+const FIXTURE = fileURLToPath(new URL("./fixtures/symbol-images", import.meta.url));
+const FIXTURE_SEED = path.join(FIXTURE, "seed");
+const FIXTURE_SVG = path.join(FIXTURE, "svg");
+const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const BUILD = path.join(REPOSITORY_ROOT, "src/ios/Build");
+const STAGING = path.join(BUILD, "symbol-images-staging");
+
+// The scratch folders live in the Git-ignored src/ios/Build, beside the script's staging
+// folder, so the script's renames stay on one volume as they do in a real run.
+mkdirSync(BUILD, { recursive: true });
+const scratch = mkdtempSync(path.join(BUILD, "symbol-images-test-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let folders = 0;
+function folder(name) {
+  folders += 1;
+  return path.join(scratch, `${folders}-${name}`);
+}
+
+const CARD = (stem) => `https://svgs.scryfall.io/card-symbols/${stem}.svg`;
+const WU = CARD("WU");
+const HALF = CARD("HALF");
+const MILLION = CARD("1000000");
+const M10 = "https://svgs.scryfall.io/sets/m10.svg?1796014800";
+const XYZ_PROMOS = "https://svgs.scryfall.io/sets/xyz.svg?100"; // pxyz, first by set code
+const XYZ = "https://svgs.scryfall.io/sets/xyz.svg?200";
+
+const body = (name) => readFileSync(path.join(FIXTURE_SVG, name));
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// The fixture's served bodies by URL; `xyz` answers under either version.
+function routes(overrides = {}) {
+  return {
+    [WU]: body("WU.svg"),
+    [HALF]: body("HALF.svg"),
+    [MILLION]: body("1000000.svg"),
+    [M10]: body("m10.svg"),
+    [XYZ_PROMOS]: body("xyz.svg"),
+    [XYZ]: body("xyz.svg"),
+    ...overrides,
+  };
+}
+
+// An injected fetch and sleep that record, in one list, each request (with its options
+// and how many were in flight when it started) and each sleep.
+function fakeNetwork(table = routes()) {
+  const events = [];
+  let inFlight = 0;
+  async function fetch(url, init) {
+    inFlight += 1;
+    events.push({ type: "fetch", url, init, inFlight });
+    try {
+      await Promise.resolve();
+      const answer = table[url];
+      if (answer === undefined) return new Response("missing", { status: 404 });
+      if (typeof answer === "function") return await answer(url, init);
+      return new Response(answer, { status: 200 });
+    } finally {
+      inFlight -= 1;
+    }
+  }
+  async function sleep(ms) {
+    events.push({ type: "sleep", ms });
+  }
+  return { fetch, sleep, events, requests: () => events.filter((event) => event.type === "fetch") };
+}
+
+// A fresh asset folder and lock path beside a copy of the fixture seed.
+function workspace() {
+  const root = folder("workspace");
+  const seedDir = path.join(root, "seed");
+  cpSync(FIXTURE_SEED, seedDir, { recursive: true });
+  return { root, seedDir, assetDir: path.join(root, "Symbols.xcassets"), lockPath: path.join(root, "symbol-images.lock.json") };
+}
+
+async function written(overrides = {}) {
+  const paths = workspace();
+  const network = fakeNetwork(routes(overrides));
+  await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep });
+  return { ...paths, network };
+}
+
+// Every file under a folder, by relative path, with its bytes and modification time.
+function snapshot(paths) {
+  const files = {};
+  function walk(directory, prefix) {
+    if (!existsSync(directory)) return;
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const full = path.join(directory, entry.name);
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(full, relative);
+      else files[relative] = { bytes: readFileSync(full).toString("base64"), mtime: statSync(full).mtimeMs };
+    }
+  }
+  walk(paths.assetDir, "assets");
+  if (existsSync(paths.lockPath)) {
+    files.lock = { bytes: readFileSync(paths.lockPath).toString("base64"), mtime: statSync(paths.lockPath).mtimeMs };
+  }
+  return files;
+}
+
+const ROOT_CONTENTS = `{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
+`;
+const NAMESPACE_CONTENTS = `{
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "provides-namespace": true
+  }
+}
+`;
+function imageSetContents(stem, intent) {
+  return `{
+  "images": [
+    {
+      "filename": "${stem}.svg",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  },
+  "properties": {
+    "preserves-vector-representation": true,
+    "template-rendering-intent": "${intent}"
+  }
+}
+`;
+}
+
+// The sized files the fixture must produce, byte for byte.
+const SIZED = {
+  "CardSymbols/1000000":
+    '<svg width="32" height="17.143" viewBox="0 0 28 15" xmlns="http://www.w3.org/2000/svg"><rect width="28" height="15" rx="7"/></svg>\n',
+  "CardSymbols/HALF":
+    '<?xml version="1.0" encoding="UTF-8"?>\n<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M50 0a50 50 0 0 0 0 100z"/></svg>\n',
+  "CardSymbols/WU":
+    '<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle fill="#ccc" cx="50" cy="50" r="50"/></svg>\n',
+  "SetIcons/m10":
+    '<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="M0 0h1024v1024H0z"/></svg>\n',
+  "SetIcons/xyz":
+    '<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg"\n  viewBox="0,0,32,32"><path d="M0 16L16 0L32 16L16 32z"/></svg>\n',
+};
+const SOURCES = {
+  "CardSymbols/1000000": [MILLION, "1000000.svg"],
+  "CardSymbols/HALF": [HALF, "HALF.svg"],
+  "CardSymbols/WU": [WU, "WU.svg"],
+  "SetIcons/m10": [M10, "m10.svg"],
+  "SetIcons/xyz": [XYZ_PROMOS, "xyz.svg"],
+};
+
+function expectedLock(seedDir) {
+  const seedHash = (name) => sha256(readFileSync(path.join(seedDir, name)));
+  const images = Object.keys(SIZED)
+    .map(
+      (asset) => `    {
+      "asset": "${asset}",
+      "source": "${SOURCES[asset][0]}",
+      "source_sha256": "${sha256(body(SOURCES[asset][1]))}",
+      "sha256": "${sha256(Buffer.from(SIZED[asset]))}",
+      "bytes": ${Buffer.byteLength(SIZED[asset])}
+    }`,
+    )
+    .join(",\n");
+  return `{
+  "version": 1,
+  "seed": {
+    "symbology_seed.json": "${seedHash("symbology_seed.json")}",
+    "sets_seed.json": "${seedHash("sets_seed.json")}"
+  },
+  "images": [
+${images}
+  ]
+}
+`;
+}
+
+function readSeed(seedDir, name) {
+  return JSON.parse(readFileSync(path.join(seedDir, name), "utf8"));
+}
+function writeSeed(seedDir, name, value) {
+  writeFileSync(path.join(seedDir, name), `${JSON.stringify(value, null, 2)}\n`);
+}
+
+describe("writeSymbolImages", () => {
+  test("writes the asset catalog layout, the natural sizes, and the lock, byte for byte", async () => {
+    const { assetDir, lockPath, seedDir } = await written();
+    const files = {};
+    (function walk(directory, prefix) {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) walk(path.join(directory, entry.name), relative);
+        else files[relative] = readFileSync(path.join(directory, entry.name), "utf8");
+      }
+    })(assetDir, "");
+    const expected = {
+      "Contents.json": ROOT_CONTENTS,
+      "CardSymbols/Contents.json": NAMESPACE_CONTENTS,
+      "SetIcons/Contents.json": NAMESPACE_CONTENTS,
+    };
+    for (const [asset, sized] of Object.entries(SIZED)) {
+      const [namespace, stem] = asset.split("/");
+      expected[`${namespace}/${stem}.imageset/${stem}.svg`] = sized;
+      expected[`${namespace}/${stem}.imageset/Contents.json`] = imageSetContents(stem, namespace === "SetIcons" ? "template" : "original");
+    }
+    assert.deepEqual(files, expected);
+    assert.equal(readFileSync(lockPath, "utf8"), expectedLock(seedDir));
+    assert.equal(existsSync(STAGING), false);
+  });
+
+  test("a second run makes no request and changes no byte", async () => {
+    const paths = await written();
+    const before = snapshot(paths);
+    const network = fakeNetwork();
+    const summary = await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep });
+    assert.equal(network.events.length, 0);
+    assert.equal(summary.changed, false);
+    assert.deepEqual(snapshot(paths), before);
+  });
+
+  test("--force requests every file again", async () => {
+    const paths = await written();
+    const network = fakeNetwork();
+    await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
+    assert.deepEqual(network.requests().map((event) => event.url).sort(), [MILLION, HALF, WU, M10, XYZ_PROMOS].sort());
+  });
+
+  test("sets that share one icon get one image, sourced from the first set by code", async () => {
+    const { assetDir, lockPath, network } = await written();
+    assert.deepEqual(readdirSync(path.join(assetDir, "SetIcons")).sort(), ["Contents.json", "m10.imageset", "xyz.imageset"]);
+    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+    assert.equal(lock.images.find((image) => image.asset === "SetIcons/xyz").source, XYZ_PROMOS);
+    assert.equal(network.requests().filter((event) => event.url.includes("/sets/xyz.svg")).length, 1);
+  });
+
+  test("requests one file at a time, at least 100 ms apart, with the two headers, no redirect, and a timeout", async () => {
+    const { network } = await written();
+    const { events } = network;
+    assert.equal(network.requests().length, 5);
+    assert.equal(events[0].type, "fetch");
+    for (let index = 1; index < events.length; index += 1) {
+      if (events[index].type === "fetch") {
+        assert.equal(events[index - 1].type, "sleep", `request ${index} did not wait`);
+        assert.ok(events[index - 1].ms >= 100);
+      }
+    }
+    for (const request of network.requests()) {
+      assert.equal(request.inFlight, 1);
+      const headers = new Headers(request.init.headers);
+      assert.equal(headers.get("user-agent"), "Grimoire-Scripts/1.0");
+      assert.equal(headers.get("accept"), "image/svg+xml");
+      assert.equal(request.init.redirect, "error");
+      assert.ok(request.init.signal instanceof AbortSignal);
+    }
+  });
+
+  test("removes an image the seed no longer names", async () => {
+    const paths = await written();
+    writeSeed(
+      paths.seedDir,
+      "symbology_seed.json",
+      readSeed(paths.seedDir, "symbology_seed.json").filter((symbol) => symbol.symbol !== "{½}"),
+    );
+    const network = fakeNetwork();
+    await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep });
+    assert.equal(network.events.length, 0);
+    assert.equal(existsSync(path.join(paths.assetDir, "CardSymbols/HALF.imageset")), false);
+    const lock = JSON.parse(readFileSync(paths.lockPath, "utf8"));
+    assert.deepEqual(
+      lock.images.map((image) => image.asset),
+      ["CardSymbols/1000000", "CardSymbols/WU", "SetIcons/m10", "SetIcons/xyz"],
+    );
+    assert.deepEqual(checkSymbolImages(paths), []);
+  });
+
+  describe("a failure names the file and changes nothing", () => {
+    // Runs with `change` applied to a written workspace and asserts the run fails naming
+    // `named`, and that the asset folders and lock are as they were.
+    async function assertFails({ seed, overrides = {}, force = true, named }) {
+      const paths = await written();
+      if (seed) seed(paths.seedDir);
+      const before = snapshot(paths);
+      const network = fakeNetwork(routes(overrides));
+      await assert.rejects(writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force }), (error) => {
+        assert.match(error.message, new RegExp(named.replace(/[.?/]/g, "\\$&")));
+        return true;
+      });
+      assert.deepEqual(snapshot(paths), before);
+      assert.equal(existsSync(STAGING), false);
+    }
+
+    const symbolURL = (uri) => (seedDir) =>
+      writeSeed(
+        seedDir,
+        "symbology_seed.json",
+        readSeed(seedDir, "symbology_seed.json").map((symbol) => (symbol.symbol === "{W/U}" ? { ...symbol, svg_uri: uri } : symbol)),
+      );
+    const setURL = (uri) => (seedDir) =>
+      writeSeed(
+        seedDir,
+        "sets_seed.json",
+        readSeed(seedDir, "sets_seed.json").map((set) => (set.code === "m10" ? { ...set, icon_svg_uri: uri } : set)),
+      );
+
+    test("a URL on another host", () => assertFails({ seed: symbolURL("https://example.com/card-symbols/WU.svg"), named: "https://example.com/card-symbols/WU.svg" }));
+    test("an http URL", () => assertFails({ seed: setURL("http://svgs.scryfall.io/sets/m10.svg?1"), named: "http://svgs.scryfall.io/sets/m10.svg?1" }));
+    test("a URL on another path", () => assertFails({ seed: symbolURL("https://svgs.scryfall.io/other/WU.svg"), named: "https://svgs.scryfall.io/other/WU.svg" }));
+    test("a missing URL", () => assertFails({ seed: symbolURL(null), named: "{W/U}" }));
+    test("a redirect", () =>
+      assertFails({
+        overrides: {
+          [WU]: (url, init) => {
+            assert.equal(init.redirect, "error");
+            throw new TypeError("fetch failed: unexpected redirect");
+          },
+        },
+        named: WU,
+      }));
+    test("a followed redirect", () =>
+      assertFails({
+        overrides: {
+          [WU]: () => {
+            const response = new Response(body("WU.svg"), { status: 200 });
+            Object.defineProperty(response, "redirected", { value: true });
+            return response;
+          },
+        },
+        named: WU,
+      }));
+    test("a non-2xx status", () => assertFails({ overrides: { [M10]: () => new Response("gone", { status: 410 }) }, named: M10 }));
+    test("a timeout", () =>
+      assertFails({
+        overrides: {
+          [HALF]: () => {
+            throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+          },
+        },
+        named: HALF,
+      }));
+    test("a body over 65,536 bytes", () =>
+      assertFails({
+        overrides: { [WU]: Buffer.from(`<svg viewBox="0 0 1 1">${" ".repeat(65_536)}</svg>`) },
+        named: "CardSymbols/WU",
+      }));
+    for (const name of [
+      "not-utf8.svg",
+      "not-svg.svg",
+      "no-viewbox.svg",
+      "script.svg",
+      "foreign-object.svg",
+      "image.svg",
+      "use.svg",
+      "href.svg",
+      "url-http.svg",
+      "import.svg",
+      "has-width.svg",
+      "bad-viewbox.svg",
+    ]) {
+      test(`a body that fails: ${name}`, () => assertFails({ overrides: { [WU]: body(name) }, named: "CardSymbols/WU" }));
+    }
+    test("a failure before the reused images are replaced", () => assertFails({ overrides: { [M10]: body("script.svg") }, named: "SetIcons/m10" }));
+
+    test("a failure after the new folders are staged leaves the committed folders and lock unchanged", { skip: process.getuid?.() === 0 }, async () => {
+      const paths = await written();
+      const before = snapshot(paths);
+      const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
+      // A read-only asset folder lets the script stage the new folders and then fails its
+      // first rename, the step between staging and replacing.
+      chmodSync(paths.assetDir, 0o555);
+      try {
+        await assert.rejects(writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true }));
+      } finally {
+        chmodSync(paths.assetDir, 0o755);
+      }
+      assert.equal(network.requests().length, 5);
+      assert.deepEqual(snapshot(paths), before);
+      assert.equal(existsSync(STAGING), false);
+    });
+  });
+
+  test("a changed body replaces the committed image and its lock entry", async () => {
+    const paths = await written();
+    const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
+    await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
+    const sized = readFileSync(path.join(paths.assetDir, "CardSymbols/WU.imageset/WU.svg"), "utf8");
+    assert.equal(sized, '<svg width="32" height="32" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle fill="#999" cx="50" cy="50" r="40"/></svg>\n');
+    const entry = JSON.parse(readFileSync(paths.lockPath, "utf8")).images.find((image) => image.asset === "CardSymbols/WU");
+    assert.equal(entry.source_sha256, sha256(body("WU-changed.svg")));
+    assert.equal(entry.sha256, sha256(Buffer.from(sized)));
+    assert.deepEqual(checkSymbolImages(paths), []);
+  });
+});
+
+describe("checkSymbolImages", () => {
+  test("passes on the written fixture", async () => {
+    const paths = await written();
+    assert.deepEqual(checkSymbolImages(paths), []);
+  });
+
+  test("reports a missing image", async () => {
+    const paths = await written();
+    rmSync(path.join(paths.assetDir, "CardSymbols/HALF.imageset"), { recursive: true });
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /CardSymbols\/HALF/);
+    assert.match(problems[0], /missing/);
+  });
+
+  test("reports an extra image", async () => {
+    const paths = await written();
+    cpSync(path.join(paths.assetDir, "SetIcons/m10.imageset"), path.join(paths.assetDir, "SetIcons/old.imageset"), { recursive: true });
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /SetIcons\/old/);
+  });
+
+  test("reports changed bytes", async () => {
+    const paths = await written();
+    writeFileSync(path.join(paths.assetDir, "CardSymbols/WU.imageset/WU.svg"), SIZED["CardSymbols/WU"].replace("#ccc", "#ddd"));
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /CardSymbols\/WU/);
+  });
+
+  test("reports a changed seed hash", async () => {
+    const paths = await written();
+    writeFileSync(path.join(paths.seedDir, "sets_seed.json"), `${readFileSync(path.join(paths.seedDir, "sets_seed.json"), "utf8")}\n`);
+    const problems = checkSymbolImages(paths);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /sets_seed\.json/);
+  });
+
+  test("reports a seed symbol with no committed image", async () => {
+    const paths = await written();
+    const symbols = readSeed(paths.seedDir, "symbology_seed.json");
+    writeSeed(paths.seedDir, "symbology_seed.json", [...symbols, { symbol: "{T}", svg_uri: CARD("T"), english: "tap this permanent" }]);
+    const problems = checkSymbolImages(paths);
+    assert.ok(problems.some((problem) => /CardSymbols\/T\b/.test(problem)), problems.join("\n"));
+  });
+
+  test("reports a missing lock", async () => {
+    const paths = await written();
+    rmSync(paths.lockPath);
+    assert.ok(checkSymbolImages(paths).length > 0);
+  });
+});
+
+describe("command line", () => {
+  test("--check with --force is a usage error", () => {
+    const result = spawnSync(process.execPath, [SCRIPT, "--check", "--force"], { encoding: "utf8" });
+    assert.equal(result.status, 2);
+  });
+
+  test("an unknown argument is a usage error", () => {
+    const result = spawnSync(process.execPath, [SCRIPT, "--seed"], { encoding: "utf8" });
+    assert.equal(result.status, 2);
+  });
+});
