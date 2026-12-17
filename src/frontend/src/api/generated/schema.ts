@@ -2071,6 +2071,8 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
+        /** @enum {unknown} */
+        CollectionBackupAccountToken: "same" | "none" | "other" | null;
         CollectionBackupAppliedResponse: {
             /** Format: int32 */
             copiesCreated: number;
@@ -2106,6 +2108,7 @@ export interface components {
             version: null | number;
             exportedAt: null | string;
             source: null | string;
+            account: null | components["schemas"]["CollectionBackupAccountToken"];
             /** Format: int32 */
             copies: null | number;
         };

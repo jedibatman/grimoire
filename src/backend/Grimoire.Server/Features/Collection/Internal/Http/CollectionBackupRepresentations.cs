@@ -24,7 +24,7 @@ internal sealed record CollectionBackupPreviewResponse(
     bool ChangesTruncated)
 {
     public static CollectionBackupPreviewResponse From(CollectionBackupPlan plan) => new(
-        CollectionBackupDocumentResponse.From(plan.Header),
+        CollectionBackupDocumentResponse.From(plan.Header, plan.Account),
         CollectionBackupTotalsResponse.From(plan.Totals),
         [.. plan.IssueCounts.Select(static count => new CollectionBackupIssueCountResponse(Severity(count.Severity), count.Code, count.Count))],
         [.. plan.ListedIssues.Select(CollectionBackupIssueResponse.From)],
@@ -44,17 +44,31 @@ internal sealed record CollectionBackupPreviewResponse(
 /// The document header as read: <see cref="Version"/> when the file's <c>version</c> is an
 /// integer that fits (null for any other number, such as <c>2.0</c> or <c>1e1</c>), and
 /// <c>exportedAt</c>, <c>source</c>, and the <c>copies</c> array's length as read, each null
-/// when absent or of the wrong type.
+/// when absent or of the wrong type; and the file's account match (Account Marker), null when
+/// its <c>version</c> is not 1 or its <c>account</c> is invalid. The marker itself is never
+/// answered.
 /// </summary>
-internal sealed record CollectionBackupDocumentResponse(int? Version, string? ExportedAt, string? Source, int? Copies)
+internal sealed record CollectionBackupDocumentResponse(
+    int? Version,
+    string? ExportedAt,
+    string? Source,
+    CollectionBackupAccountToken? Account,
+    int? Copies)
 {
-    public static CollectionBackupDocumentResponse? From(CollectionBackupHeader? header) =>
+    public static CollectionBackupDocumentResponse? From(CollectionBackupHeader? header, CollectionBackupAccountMatch? account) =>
         header is null
             ? null
             : new(
                 int.TryParse(header.Version, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var version) ? version : null,
                 header.ExportedAt,
                 header.Source,
+                account switch
+                {
+                    CollectionBackupAccountMatch.Same => CollectionBackupAccountToken.Same,
+                    CollectionBackupAccountMatch.None => CollectionBackupAccountToken.None,
+                    CollectionBackupAccountMatch.Other => CollectionBackupAccountToken.Other,
+                    _ => null
+                },
                 header.Copies);
 }
 
@@ -153,6 +167,20 @@ internal sealed record CollectionBackupAppliedResponse(
         applied.CopiesUnchanged,
         applied.CopiesKeptNewer,
         applied.CopiesSkipped);
+}
+
+/// <summary>The account match tokens of <c>document.account</c>.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CollectionBackupAccountToken>))]
+internal enum CollectionBackupAccountToken
+{
+    [JsonStringEnumMemberName(CollectionBackupTokens.Same)]
+    Same,
+
+    [JsonStringEnumMemberName(CollectionBackupTokens.None)]
+    None,
+
+    [JsonStringEnumMemberName(CollectionBackupTokens.Other)]
+    Other
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CollectionBackupChangeActionToken>))]

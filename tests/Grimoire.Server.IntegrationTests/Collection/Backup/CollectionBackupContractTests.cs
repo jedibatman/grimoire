@@ -24,6 +24,29 @@ public sealed class CollectionBackupContractTests
 
     private static readonly string[] Catalogs = [CatalogFile, NoCatalog];
 
+    // The phone's account binding tokens (iosBoundBefore and expect.ios.boundAfter).
+    private static readonly string[] BindingTokens = ["unbound", "owner", "otherOwner"];
+
+    // The cases whose apply writes some copies under fresh ids (design, Revision 4).
+    private static readonly string[] FreshIdCases =
+    [
+        "conflicting-id", "conflicting-id-repeat-merge", "same-account-conflicting-id", "account-other-merge",
+        "account-other-replace", "cross-account-round-trip"
+    ];
+
+    // What Revision 4 removed: the derived chain, its cases, and their files.
+    private static readonly string[] RemovedNames =
+    [
+        "derivedChain", "duplicate-copy-id-derived", "other-owner-derived", "valid/other-owner.grimoirebackup", "cross-account-after"
+    ];
+
+    // The hyphenated UUID pattern of the copy id and the account marker.
+    private const string UuidPattern = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$";
+
+    // The state files that hold the other owner's collection or export.
+    private static readonly string[] OtherOwnerStates =
+        ["states/other-owner-holds.grimoirebackup", "states/cross-account-export.grimoirebackup"];
+
     private const string DetailsMember = "details";
 
     private const string FileIssueDetailsMember = "fileIssueDetails";
@@ -61,6 +84,19 @@ public sealed class CollectionBackupContractTests
         Assert.Equal(CollectionBackupFormat.Version, properties.GetProperty("version").GetProperty("const").GetInt32());
         Assert.Equal(CollectionBackupFormat.MaxCopies, properties.GetProperty("copies").GetProperty("maxItems").GetInt32());
         Assert.Equal(CollectionBackupFormat.MaxSourceLength, properties.GetProperty("source").GetProperty("maxLength").GetInt32());
+        Assert.DoesNotContain(CollectionBackupFormat.Members.Account, CollectionBackupFormat.RequiredDocumentMembers);
+        Assert.Equal(
+            CollectionBackupFormat.Members.Source,
+            CollectionBackupFormat.DocumentMembers[IndexOf(CollectionBackupFormat.DocumentMembers, CollectionBackupFormat.Members.Account) - 1]);
+
+        // The account marker: a string with the hyphenated UUID pattern, or null.
+        var account = properties.GetProperty(CollectionBackupFormat.Members.Account).GetProperty("anyOf").EnumerateArray().ToList();
+        Assert.Equal(2, account.Count);
+        Assert.Equal("#/$defs/uuid", account[0].GetProperty("$ref").GetString());
+        Assert.Equal("null", account[1].GetProperty("type").GetString());
+        var uuid = schema.GetProperty("$defs").GetProperty("uuid");
+        Assert.Equal("string", uuid.GetProperty("type").GetString());
+        Assert.Equal(UuidPattern, uuid.GetProperty("pattern").GetString());
 
         var copyProperties = copy.GetProperty("properties");
         Assert.Equal(CollectionBackupFormat.Games, Strings(copyProperties.GetProperty("game").GetProperty("enum")));
@@ -83,24 +119,110 @@ public sealed class CollectionBackupContractTests
     // cases.json
 
     [Fact]
-    public void TheCasesHeaderNamesTheOwnersTheClockAndTheDerivedChain()
+    public void TheCasesHeaderNamesTheOwnersTheClockAndTheAccountMarkers()
     {
         var header = CasesJson;
 
         Assert.Equal("grimoire-collection-backup-cases", header.GetProperty("fixtures").GetString());
         Assert.Equal(CollectionBackupFormat.Version, header.GetProperty("version").GetInt32());
-        Assert.True(Guid.TryParseExact(header.GetProperty("owner").GetString(), "D", out var owner));
-        Assert.True(Guid.TryParseExact(header.GetProperty("otherOwner").GetString(), "D", out var otherOwner));
-        Assert.NotEqual(owner, otherOwner);
+        Assert.Equal("00000000-0000-4000-8000-0000000000a1", header.GetProperty("owner").GetString());
+        Assert.Equal("00000000-0000-4000-8000-0000000000b2", header.GetProperty("otherOwner").GetString());
         Assert.True(CollectionBackupFormat.TryParseTimestamp(header.GetProperty("now").GetString(), out _));
 
-        var chain = header.GetProperty("derivedChain");
-        Assert.Equal("11111111-1111-4111-8111-111111111111", chain.GetProperty("rowId").GetString());
-        var ids = Strings(chain.GetProperty("ids"));
-        Assert.Equal(9, ids.Count);
-        Assert.Equal("50e1f4f7-8b08-5442-86a5-dcf9b8917fcc", ids[0]);
-        Assert.Equal(9, ids.Distinct(StringComparer.Ordinal).Count());
-        Assert.All(ids, static id => Assert.Equal(CollectionBackupFormat.IdText(Guid.ParseExact(id, "D")), id));
+        // The design's two Account Marker test vectors; the derived chain is gone.
+        Assert.Equal(["owner", "otherOwner"], header.GetProperty("accountMarkers").EnumerateObject().Select(static member => member.Name));
+        Assert.Equal(("34c20e5a-40f3-57e0-a0e4-35661196b308", "3b1d2b13-2bd2-5ff1-a617-f0965d150e2c"), AccountMarkers);
+        Assert.False(header.TryGetProperty("derivedChain", out _));
+    }
+
+    [Fact]
+    public void NoCaseOrFileNamesWhatRevision4Removed()
+    {
+        var cases = File.ReadAllText(PathOf(CasesFile));
+        var files = Directory.GetFiles(Root, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(Root, path).Replace(Path.DirectorySeparatorChar, '/'))
+            .ToList();
+
+        Assert.All(RemovedNames, name => Assert.DoesNotContain(name, cases, StringComparison.Ordinal));
+        Assert.All(RemovedNames, name => Assert.DoesNotContain(files, file => file.Contains(name, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void EveryStateFileCarriesTheAccountTheFixtureNotesGiveIt()
+    {
+        var (owner, otherOwner) = AccountMarkers;
+        foreach (var path in Directory.GetFiles(PathOf("states"), "*.grimoirebackup").Order(StringComparer.Ordinal))
+        {
+            var relative = $"states/{Path.GetFileName(path)}";
+            var root = Json(relative);
+            Assert.True(
+                root.TryGetProperty(CollectionBackupFormat.Members.Account, out var account) && account.ValueKind == JsonValueKind.String,
+                $"{relative} has no account marker");
+            Assert.Equal(OtherOwnerStates.Contains(relative) ? otherOwner : owner, account.GetString());
+        }
+    }
+
+    [Fact]
+    public void FreshIdsIsABooleanTrueInExactlyTheFreshIdCases()
+    {
+        foreach (var item in Cases)
+        {
+            if (item.Expect.TryGetProperty("freshIds", out var freshIds))
+            {
+                Assert.True(freshIds.ValueKind is JsonValueKind.True or JsonValueKind.False, $"{item.Name}: freshIds is {freshIds.ValueKind}");
+            }
+
+            if (item.Platforms.Contains(Web))
+            {
+                Assert.True(FreshIdCases.Contains(item.Name) == item.ExpectationFor(Web).FreshIds, $"{item.Name}: freshIds");
+            }
+        }
+
+        Assert.All(FreshIdCases, name => Assert.Contains(Cases, item => item.Name == name));
+    }
+
+    [Fact]
+    public void AWebCreateRowHasNoRestoredIdExactlyWhenTheFileNamesAnotherAccount()
+    {
+        foreach (var item in CasesFor(Web))
+        {
+            foreach (var row in item.ExpectationFor(Web).Rows.Where(static row => row.Action == "create"))
+            {
+                Assert.True(
+                    ReadsAsAnotherAccount(item, Web) == (row.RestoredCopyId is null),
+                    $"{item.Name} row {row.Index}: restoredCopyId {row.RestoredCopyId}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ThePhoneBindingIsAbsentOrOneOfItsTokens()
+    {
+        foreach (var item in Cases)
+        {
+            if (item.Expect.TryGetProperty("ios", out var ios) && ios.TryGetProperty("boundAfter", out var after))
+            {
+                Assert.Equal(JsonValueKind.String, after.ValueKind);
+                Assert.Contains(after.GetString(), BindingTokens);
+            }
+
+            Assert.True(item.Expect.TryGetProperty("boundAfter", out _) is false, $"{item.Name}: boundAfter outside expect.ios");
+            if (item.IosBoundBefore is not null || RawCase(item.Name).TryGetProperty("iosBoundBefore", out _))
+            {
+                Assert.Equal(JsonValueKind.String, RawCase(item.Name).GetProperty("iosBoundBefore").ValueKind);
+                Assert.Contains(item.IosBoundBefore, BindingTokens);
+                Assert.Contains(Ios, item.Platforms);
+            }
+        }
+    }
+
+    [Fact]
+    public void APhoneOnlyCaseIsAcceptedAndTheWebSkipsIt()
+    {
+        var phoneOnly = Cases.Where(static item => item.Platforms is [Ios]).Select(static item => item.Name).ToList();
+
+        Assert.Equal(["ios-unbound-merge-binds", "ios-replace-no-account-unbinds"], phoneOnly);
+        Assert.DoesNotContain(CasesFor(Web), item => phoneOnly.Contains(item.Name));
     }
 
     [Fact]
@@ -178,8 +300,10 @@ public sealed class CollectionBackupContractTests
                 foreach (var row in expected.Rows)
                 {
                     Assert.Contains(row.Action, Actions);
-                    if (row.Action == "skipped")
+                    if (row.Action == "skipped" || (row.Action == "create" && row.RestoredCopyId is null && ReadsAsAnotherAccount(item, platform)))
                     {
+                        // A skipped row, or a create row on a platform that reads the file as
+                        // another account's, has no restored copy id.
                         Assert.Null(row.RestoredCopyId);
                     }
                     else
@@ -217,8 +341,13 @@ public sealed class CollectionBackupContractTests
             var hasIos = item.Expect.TryGetProperty("ios", out var ios);
             var unresolvedPrint = item.ExpectationFor(Web).Rows.Any(static row => row.Issues.Contains("print_not_in_catalog"));
 
-            // A case whose print the catalog lacks carries the phone's outcome, which keeps the id.
-            Assert.Equal(unresolvedPrint, hasIos);
+            // A case whose print the catalog lacks carries the phone's outcome, which keeps the
+            // id; any other case marked for the phone may carry one.
+            if (unresolvedPrint)
+            {
+                Assert.True(hasIos, $"{item.Name}: a print_not_in_catalog case has no expect.ios");
+            }
+
             if (!hasIos)
             {
                 continue;
@@ -228,10 +357,23 @@ public sealed class CollectionBackupContractTests
             foreach (var member in ios.EnumerateObject())
             {
                 Assert.NotEqual("ios", member.Name);
-                Assert.True(item.Expect.TryGetProperty(member.Name, out _), $"{item.Name}: expect.ios.{member.Name} names no member of expect");
+                Assert.True(
+                    member.Name == "boundAfter" || item.Expect.TryGetProperty(member.Name, out _),
+                    $"{item.Name}: expect.ios.{member.Name} names no member of expect");
             }
 
-            var after = ios.GetProperty("after").GetString();
+            if (!ios.TryGetProperty("after", out var afterMember))
+            {
+                continue;
+            }
+
+            var after = afterMember.GetString();
+            Assert.True(Exists(after!), $"{item.Name}: expect.ios.after {after} does not exist");
+            if (!unresolvedPrint)
+            {
+                continue;
+            }
+
             Assert.Equal($"states/{item.Name}.ios.grimoirebackup", after);
             var state = Json(after!);
             Assert.Equal(CollectionBackupFormat.FormatName, state.GetProperty("format").GetString());
@@ -573,8 +715,8 @@ public sealed class CollectionBackupContractTests
 
     /// <summary>
     /// Every web state file is byte for byte what <see cref="CollectionBackupExportWriter"/>
-    /// writes for its copies and <c>exported_at</c>, the copies mapped member by member with
-    /// no backup rule.
+    /// writes for its copies, <c>exported_at</c>, and <c>account</c>, the copies mapped member
+    /// by member with no backup rule.
     /// </summary>
     [Fact]
     public void EveryWebStateFileIsTheWebWritersExactBytes()
@@ -598,10 +740,42 @@ public sealed class CollectionBackupContractTests
 
             var expected = CollectionBackupExportWriter.Write(
                 CollectionBackupStates.Instant(root.GetProperty("exported_at").GetString()!),
+                Guid.ParseExact(root.GetProperty("account").GetString()!, "D"),
                 copies);
             Assert.True(expected.AsSpan().SequenceEqual(bytes), $"{Path.GetFileName(path)} is not the web writer's bytes");
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="platform"/> reads the case's file as another account's: on the
+    /// web, a file naming an account other than the owner's; on the phone, a file naming an
+    /// account other than the one <c>iosBoundBefore</c> binds it to (an unbound phone reads any
+    /// marked file as its own).
+    /// </summary>
+    private static bool ReadsAsAnotherAccount(CollectionBackupCase item, string platform)
+    {
+        if (item.File.ValueKind != JsonValueKind.String || AccountOf(item.File.GetString()!) is not { } account)
+        {
+            return false;
+        }
+
+        var (owner, otherOwner) = AccountMarkers;
+        if (platform == Web)
+        {
+            return account != owner;
+        }
+
+        return (item.IosBoundBefore ?? "owner") switch
+        {
+            "unbound" => false,
+            "owner" => account != owner,
+            "otherOwner" => account != otherOwner,
+            var token => throw new InvalidOperationException($"{item.Name}: iosBoundBefore {token}")
+        };
+    }
+
+    private static JsonElement RawCase(string name) =>
+        CasesJson.GetProperty("cases").EnumerateArray().Single(item => item.GetProperty("name").GetString() == name);
 
     private static bool IsIdText(string value) =>
         Guid.TryParseExact(value, "D", out var id) && CollectionBackupFormat.IdText(id) == value;

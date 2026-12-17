@@ -19,8 +19,9 @@ namespace Grimoire.Server.Infrastructure.Diagnostics;
 /// <item><c>1750</c>–<c>1759</c>, portability: an export written <c>1750</c> and an export
 /// aborted after its headers <c>1751</c>, each by format, transport, copy counts, and (for
 /// <c>1751</c>) reason; a backup import previewed <c>1752</c>, applied <c>1753</c>, and refused
-/// as stale or incomplete <c>1754</c>, by mode, counts, issue-code counts, and outcome and
-/// reason tokens; <c>1755</c>–<c>1759</c> are reserved.</item>
+/// as stale or incomplete <c>1754</c>, by mode, the account match token (never the marker),
+/// counts, issue-code counts, and outcome and reason tokens; <c>1755</c>–<c>1759</c> are
+/// reserved.</item>
 /// </list>
 /// Events carry the transport, mutation kind, counts, elapsed time, and fixed outcome,
 /// reason, and field tokens: never a name, set code, collector number, note, card, print,
@@ -425,12 +426,14 @@ internal static partial class DiagnosticEvents
     }
 
     /// <summary>
-    /// A backup preview: the mode, completeness, the seven totals, the row issue codes with
-    /// their counts (warnings included), the file-level issue code if any, and the elapsed time.
+    /// A backup preview: the mode, the account match (<c>same</c>, <c>none</c>, <c>other</c>,
+    /// or <c>unknown</c>), completeness, the seven totals, the row issue codes with their counts
+    /// (warnings included), the file-level issue code if any, and the elapsed time.
     /// </summary>
     public static void CollectionBackupPreviewed(
         ILogger logger,
         string mode,
+        string account,
         bool complete,
         int copiesRead,
         int copiesToCreate,
@@ -450,6 +453,7 @@ internal static partial class DiagnosticEvents
 
         var traceId = CollectionTraceId;
         var safeMode = SafeBackupMode(mode);
+        var safeAccount = SafeBackupAccount(account);
         var safeIssueCodes = CodeCounts(issueCodes);
         var safeFileCodes = CodeCounts(fileCodes);
         LogCollectionBackupPreviewed(
@@ -458,6 +462,7 @@ internal static partial class DiagnosticEvents
             "collection_import",
             complete ? "complete" : "incomplete",
             safeMode,
+            safeAccount,
             copiesRead,
             copiesToCreate,
             copiesToUpdate,
@@ -470,10 +475,14 @@ internal static partial class DiagnosticEvents
             elapsedMs);
     }
 
-    /// <summary>A backup apply that ended, with or without writing: the mode, the six applied counts, and the elapsed time.</summary>
+    /// <summary>
+    /// A backup apply that ended, with or without writing: the mode, the account match
+    /// (<c>same</c>, <c>none</c>, or <c>other</c>), the six applied counts, and the elapsed time.
+    /// </summary>
     public static void CollectionBackupApplied(
         ILogger logger,
         string mode,
+        string account,
         int copiesCreated,
         int copiesUpdated,
         int copiesDeleted,
@@ -489,12 +498,14 @@ internal static partial class DiagnosticEvents
 
         var traceId = CollectionTraceId;
         var safeMode = SafeBackupMode(mode);
+        var safeAccount = SafeBackupAccount(account);
         LogCollectionBackupApplied(
             logger,
             traceId,
             "collection_import",
             "applied",
             safeMode,
+            safeAccount,
             copiesCreated,
             copiesUpdated,
             copiesDeleted,
@@ -524,6 +535,9 @@ internal static partial class DiagnosticEvents
 
     private static string SafeBackupMode(string mode) =>
         mode is "merge" or "replace" ? mode : "unknown";
+
+    private static string SafeBackupAccount(string account) =>
+        account is "same" or "none" or "other" ? account : "unknown";
 
     // The format ids hold a hyphen, which SafeToken refuses, so the known ids are a closed set.
     private static string SafeExportFormat(string format) =>
@@ -653,16 +667,16 @@ internal static partial class DiagnosticEvents
         int copiesWritten, double elapsedMs);
 
     [LoggerMessage(EventId = 1752, EventName = "CollectionBackupPreviewed", Level = LogLevel.Information,
-        Message = "Collection backup traceId={traceId} route={route} outcome={outcome} mode={mode} copiesRead={copiesRead} copiesToCreate={copiesToCreate} copiesToUpdate={copiesToUpdate} copiesUnchanged={copiesUnchanged} copiesKeptNewer={copiesKeptNewer} copiesSkipped={copiesSkipped} copiesToDelete={copiesToDelete} issueCodes={issueCodes} fileCodes={fileCodes} elapsedMs={elapsedMs}")]
+        Message = "Collection backup traceId={traceId} route={route} outcome={outcome} mode={mode} account={account} copiesRead={copiesRead} copiesToCreate={copiesToCreate} copiesToUpdate={copiesToUpdate} copiesUnchanged={copiesUnchanged} copiesKeptNewer={copiesKeptNewer} copiesSkipped={copiesSkipped} copiesToDelete={copiesToDelete} issueCodes={issueCodes} fileCodes={fileCodes} elapsedMs={elapsedMs}")]
     private static partial void LogCollectionBackupPreviewed(
-        ILogger logger, string traceId, string route, string outcome, string mode, int copiesRead, int copiesToCreate,
+        ILogger logger, string traceId, string route, string outcome, string mode, string account, int copiesRead, int copiesToCreate,
         int copiesToUpdate, int copiesUnchanged, int copiesKeptNewer, int copiesSkipped, int copiesToDelete, string issueCodes,
         string fileCodes, double elapsedMs);
 
     [LoggerMessage(EventId = 1753, EventName = "CollectionBackupApplied", Level = LogLevel.Information,
-        Message = "Collection backup traceId={traceId} route={route} outcome={outcome} mode={mode} copiesCreated={copiesCreated} copiesUpdated={copiesUpdated} copiesDeleted={copiesDeleted} copiesUnchanged={copiesUnchanged} copiesKeptNewer={copiesKeptNewer} copiesSkipped={copiesSkipped} elapsedMs={elapsedMs}")]
+        Message = "Collection backup traceId={traceId} route={route} outcome={outcome} mode={mode} account={account} copiesCreated={copiesCreated} copiesUpdated={copiesUpdated} copiesDeleted={copiesDeleted} copiesUnchanged={copiesUnchanged} copiesKeptNewer={copiesKeptNewer} copiesSkipped={copiesSkipped} elapsedMs={elapsedMs}")]
     private static partial void LogCollectionBackupApplied(
-        ILogger logger, string traceId, string route, string outcome, string mode, int copiesCreated, int copiesUpdated,
+        ILogger logger, string traceId, string route, string outcome, string mode, string account, int copiesCreated, int copiesUpdated,
         int copiesDeleted, int copiesUnchanged, int copiesKeptNewer, int copiesSkipped, double elapsedMs);
 
     [LoggerMessage(EventId = 1754, EventName = "CollectionBackupRefused", Level = LogLevel.Information,

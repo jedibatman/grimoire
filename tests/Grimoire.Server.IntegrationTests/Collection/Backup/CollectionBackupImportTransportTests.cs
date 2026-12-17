@@ -339,7 +339,7 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
             ["document", "totals", "issueCounts", "issues", "issuesTruncated", "changes", "changesTruncated"],
             Section(preview).EnumerateObject().Select(static member => member.Name));
         Assert.Equal(
-            """{"version":1,"exportedAt":"2026-12-01T09:30:00Z","source":"web","copies":1}""",
+            """{"version":1,"exportedAt":"2026-12-01T09:30:00Z","source":"web","account":"none","copies":1}""",
             Section(preview).GetProperty("document").GetRawText());
         Assert.Equal("create", Section(preview).GetProperty("changes")[0].GetProperty("action").GetString());
 
@@ -362,6 +362,44 @@ public sealed class CollectionBackupImportHttpPostgreSqlTests(PostgreSqlFixture 
             """{"format":"grimoire-backup","manaBoxCsv":null,"grimoireBackup":{"copiesCreated":1,"copiesUpdated":0,"copiesDeleted":0,"copiesUnchanged":0,"copiesKeptNewer":0,"copiesSkipped":0}}""",
             (await CollectionBackupImportRequests.OkAsync(applied, Cancellation)).GetRawText());
         Assert.Equal(2, await world.CopyCountAsync(world.SessionOwner, Cancellation));
+    }
+
+    /// <summary>
+    /// The preview's <c>document.account</c> is <c>same</c> for the session user's own export,
+    /// <c>other</c> for another account's, <c>none</c> for a file with no marker, null with
+    /// <c>invalid_document</c> for an invalid marker, and null for a <c>newer_version</c> file
+    /// with a valid marker; the answer never holds the marker's text.
+    /// </summary>
+    [Fact]
+    public async Task ThePreviewSaysWhoseAccountTheFileNamesAndNeverTheMarker()
+    {
+        using var world = await PostgreSqlCollectionTransportWorld.CreateAsync(fixture, Cancellation);
+        var browser = await world.CreateBrowserAsync(Cancellation);
+        var own = CollectionBackupFormat.IdText(CollectionBackupAccount.Marker(world.SessionOwner));
+        var other = CollectionBackupFormat.IdText(CollectionBackupAccount.Marker(Guid.NewGuid()));
+        (byte[] File, string? Account, string FileIssue)[] cases =
+        [
+            (FileWithAccount(Quoted(own), "1", BoltCopy(1)), "same", "catalog_not_synced"),
+            (FileWithAccount(Quoted(own.ToUpperInvariant()), "1", BoltCopy(1)), "same", "catalog_not_synced"),
+            (FileWithAccount(Quoted(other), "1", BoltCopy(1)), "other", "catalog_not_synced"),
+            (File(BoltCopy(1)), "none", "catalog_not_synced"),
+            (FileWithAccount("null", "1", BoltCopy(1)), "none", "catalog_not_synced"),
+            (FileWithAccount("\"34c20e5a\"", "1", BoltCopy(1)), null, "invalid_document"),
+            (FileWithAccount(Quoted(own), "2", BoltCopy(1)), null, "newer_version")
+        ];
+
+        foreach (var (file, account, fileIssue) in cases)
+        {
+            using var response = await browser.SendAsync(CollectionBackupImportRequests.PreviewRequest(browser, file), Cancellation);
+            var text = await response.Content.ReadAsStringAsync(Cancellation);
+            var preview = await CollectionBackupImportRequests.OkAsync(response, Cancellation);
+
+            var document = Section(preview).GetProperty("document");
+            Assert.Equal(account, document.GetProperty("account").GetString());
+            Assert.Equal(fileIssue, Codes(preview)[0]);
+            Assert.DoesNotContain(own, text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(other, text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>Before any catalog import the preview is incomplete (<c>catalog_not_synced</c>), so its apply is too.</summary>

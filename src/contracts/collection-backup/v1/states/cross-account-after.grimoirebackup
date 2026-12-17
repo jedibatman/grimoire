@@ -1,5 +1,0 @@
-{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","copies":[
-{"id":"36826045-ba3b-51ff-b363-cb5a11b34152","game":"pokemon","name":"Pikachu","set_code":"BS","collector_number":"58","catalog_print_id":null,"finish":"nonfoil","condition":"light_played","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
-{"id":"49fbdeba-684e-54ce-967b-501a527ece1e","game":"mtg","name":"Unlinked Card","set_code":"OLD","collector_number":"12","catalog_print_id":null,"finish":"unknown","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"},
-{"id":"9a37689b-90d1-5357-9be1-6978e26311ad","game":"mtg","name":"Lightning Bolt","set_code":"STA","collector_number":"105","catalog_print_id":"b14fae63-2e82-49c1-8e62-d84a65f27479","finish":"foil","condition":"near_mint","notes":"trade binder","inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
-]}

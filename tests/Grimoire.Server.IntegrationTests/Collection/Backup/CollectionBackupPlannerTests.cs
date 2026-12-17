@@ -23,6 +23,10 @@ public sealed class CollectionBackupPlannerTests
 
     private static readonly DateTime Time = CollectionBackupStates.Instant(Timestamp);
 
+    private static readonly string OwnerMarker = CollectionBackupContractFixtures.AccountMarkers.Owner;
+
+    private static readonly string OtherMarker = CollectionBackupContractFixtures.AccountMarkers.OtherOwner;
+
     public static TheoryData<string> WebCases => [.. CollectionBackupContractFixtures.CasesFor(CollectionBackupContractFixtures.Web).Select(static item => item.Name)];
 
     // cases.json
@@ -86,9 +90,8 @@ public sealed class CollectionBackupPlannerTests
         if (expect.After is not null)
         {
             var others = item.OtherOwnerBefore is null ? [] : CollectionBackupStates.Copies(item.OtherOwnerBefore);
-            Assert.Equal(
-                CollectionBackupStates.Copies(expect.After).OrderBy(static copy => copy.Id, IdOrder),
-                Apply(plan, before, others).OrderBy(static copy => copy.Id, IdOrder));
+            var fileIds = CollectionBackupReader.Read(item.FileBytes()).Rows.Select(static row => row.CopyId).OfType<Guid>();
+            CollectionBackupStates.AssertAfter(expect, before, fileIds, Apply(plan, before, others));
         }
     }
 
@@ -151,28 +154,9 @@ public sealed class CollectionBackupPlannerTests
     }
 
     [Fact]
-    public void ARowFindsTheOwnersCopyByItsIdThenEachChainIdInOrder()
-    {
-        var rowId = Guid.Parse(Id(3));
-        var chain = CollectionBackupIds.DeriveChain(Owner, rowId);
-        var file = File(Copy(("id", Quoted(Id(3)))));
-
-        var byChain = Plan(file, CollectionBackupMode.Merge, [Stored(chain[5]), Stored(chain[2])]);
-        var byId = Plan(file, CollectionBackupMode.Merge, [Stored(chain[0]), Stored(rowId)]);
-        var none = Plan(file, CollectionBackupMode.Merge, [Stored(CollectionBackupIds.Derive(Guid.NewGuid(), rowId))]);
-
-        Assert.Equal(chain[2], byChain.Rows.Single().RestoredCopyId);
-        Assert.Equal(CollectionBackupTokens.Unchanged, byChain.Rows.Single().Action);
-        Assert.Equal(rowId, byId.Rows.Single().RestoredCopyId);
-        Assert.Equal(CollectionBackupTokens.Create, none.Rows.Single().Action);
-        Assert.Equal(rowId, none.Rows.Single().RestoredCopyId);
-    }
-
-    [Fact]
     public void DeletionsAreExactlyTheOwnersCopiesOutsideTheRestoredIds()
     {
-        var derived = CollectionBackupIds.Derive(Owner, Guid.Parse(Id(3)));
-        CollectionBackupCopy[] stored = [Stored(4), Stored(1), Stored(derived), Stored(2)];
+        CollectionBackupCopy[] stored = [Stored(4), Stored(1), Stored(3), Stored(2)];
         var file = File(Copy(("id", Quoted(Id(1)))), Copy(("id", Quoted(Id(3)))), Copy(("id", Quoted(Id(5)))));
 
         var replace = Plan(file, CollectionBackupMode.Replace, stored);
@@ -180,7 +164,7 @@ public sealed class CollectionBackupPlannerTests
 
         Assert.Equal([Guid.Parse(Id(2)), Guid.Parse(Id(4))], replace.Deletions.Select(static copy => copy.Id));
         Assert.Equal(2, replace.Totals.CopiesToDelete);
-        Assert.Equal(derived, replace.Rows[1].RestoredCopyId);
+        Assert.Equal(Guid.Parse(Id(3)), replace.Rows[1].RestoredCopyId);
         Assert.Empty(merge.Deletions);
         Assert.Equal(0, merge.Totals.CopiesToDelete);
     }
@@ -239,44 +223,116 @@ public sealed class CollectionBackupPlannerTests
             CollectionBackupReader.Read(File(Copy())), CollectionBackupMode.Merge, true, CollectionBackupStates.Prints(), [], Owner,
             DateTime.SpecifyKind(Now, DateTimeKind.Local)));
 
-    // Check 9, the derived-chain half
+    // The account match
 
     [Fact]
-    public void TheDerivedChainHalfIsReportedBeforeCatalogNotSynced()
+    public void ASameAndANoneFilePlanTheSameRows()
     {
-        var document = CollectionBackupReader.Read(CollectionBackupContractFixtures.Bytes("valid/duplicate-copy-id-derived.grimoirebackup"));
+        var newer = Quoted(Stamp(Time.AddHours(1)));
+        string[] copies = [Copy(("id", Quoted(Id(1))), ("updated_at", newer)), Copy(("id", Quoted(Id(2)))), Copy(("id", Quoted(Id(5))))];
+        CollectionBackupCopy[] stored = [Stored(1), Stored(2), Stored(3)];
 
-        var plan = CollectionBackupPlanner.Plan(document, CollectionBackupMode.Merge, false, new Dictionary<Guid, CatalogPrintReference>(), [], Owner, Now);
+        foreach (var mode in new[] { CollectionBackupMode.Merge, CollectionBackupMode.Replace })
+        {
+            var same = Plan(FileWithAccount(Quoted(OwnerMarker), "1", copies), mode, stored);
+            var none = Plan(File(copies), mode, stored);
 
-        Assert.Equal(Codes.DuplicateCopyId, plan.FileIssue?.Code);
-        Assert.Single(plan.Issues);
-        Assert.Equal("50e1f4f7-8b08-5442-86a5-dcf9b8917fcc", plan.FileIssue!.Details[CollectionBackupTokens.CopyIdDetail]);
-        Assert.Empty(plan.Rows);
-        Assert.Equal(new CollectionBackupTotals(2, 0, 0, 0, 0, 0, 0), plan.Totals);
+            Assert.Equal(CollectionBackupAccountMatch.Same, same.Account);
+            Assert.Equal(CollectionBackupAccountMatch.None, none.Account);
+            Assert.Equal(none.Rows, same.Rows);
+            Assert.Equal(none.Deletions, same.Deletions);
+            Assert.Equal(none.Totals, same.Totals);
+            Assert.Equal(
+                [CollectionBackupTokens.Update, CollectionBackupTokens.Unchanged, CollectionBackupTokens.Create],
+                same.Rows.Select(static row => row.Action));
+            Assert.Equal([Guid.Parse(Id(1)), Guid.Parse(Id(2)), Guid.Parse(Id(5))], same.Rows.Select(static row => row.RestoredCopyId));
+        }
     }
 
     [Fact]
-    public void TheDerivedChainHalfNamesTheFirstRowInFileOrderAndCountsRowsWithLaterErrors()
+    public void AnOtherMergeCreatesEveryValidRowWithNoRestoredIdAndKeepsTheRowWarnings()
     {
-        var rowId = Guid.Parse(Id(7));
-        var numbered = CollectionBackupIds.DeriveChain(Owner, rowId)[8];
-        var file = File(
-            Copy(("id", Quoted(Id(1)))),
-            Copy(("id", Quoted(IdText(numbered))), ("game", "\"chess\"")),
-            Copy(("id", Quoted(Id(7)))));
+        var file = FileWithAccount(
+            Quoted(OtherMarker),
+            "1",
+            // The owner holds this id with a print and another note at the same time: no
+            // same_time_differs, no print_link_removed.
+            Copy(("id", Quoted(Id(1))), ("game", "\"mtg\""), ("name", "\"Lightning Bolt\""), ("notes", "\"theirs\"")),
+            Copy(("id", Quoted(Id(2))), ("game", "\"mtg\""), ("name", "\"Mystery\""), ("catalog_print_id", Quoted(Guid.NewGuid().ToString()))),
+            Copy(("id", Quoted(Id(3))), ("game", "\"mtg\""), ("name", "\"Counterspell\""), ("catalog_print_id", Quoted(CounterspellPrint)),
+                ("finish", "\"foil\""), ("updated_at", Quoted(Stamp(Now.AddDays(2))))),
+            Copy(("id", Quoted(Id(4))), ("game", "\"chess\"")));
+        CollectionBackupCopy[] stored = [Linked(1), Stored(3)];
 
-        var plan = Plan(file, CollectionBackupMode.Merge, []);
+        var plan = Plan(file, CollectionBackupMode.Merge, stored);
 
-        Assert.Equal(Codes.DuplicateCopyId, plan.FileIssue?.Code);
-        Assert.Equal(IdText(numbered), plan.FileIssue!.Details[CollectionBackupTokens.CopyIdDetail]);
+        Assert.True(plan.Complete);
+        Assert.Equal(CollectionBackupAccountMatch.Other, plan.Account);
+        Assert.Equal(
+            [CollectionBackupTokens.Create, CollectionBackupTokens.Create, CollectionBackupTokens.Create, CollectionBackupTokens.Skipped],
+            plan.Rows.Select(static row => row.Action));
+        Assert.All(plan.Rows, static row => Assert.Null(row.RestoredCopyId));
+        Assert.All(plan.Rows, static row => Assert.Null(row.Stored));
+        Assert.Equal(
+            [Codes.PrintNotInCatalog, Codes.IdentityFromCatalog, Codes.FinishNotOffered, Codes.FutureTimestamp, Codes.InvalidGame],
+            plan.Issues.Select(static issue => issue.Code));
+        Assert.Equal(new CollectionBackupTotals(4, 3, 0, 0, 0, 1, 0), plan.Totals);
+        Assert.Empty(plan.Deletions);
     }
 
     [Fact]
-    public void AnotherOwnersChainIsNotADuplicate()
+    public void AnOtherReplaceDeletesEveryCopyOfTheOwner()
     {
-        var file = File(Copy(("id", Quoted(Id(1)))), Copy(("id", Quoted(IdText(CollectionBackupIds.Derive(Guid.NewGuid(), Guid.Parse(Id(1))))))));
+        var file = FileWithAccount(Quoted(OtherMarker), "1", Copy(("id", Quoted(Id(1)))), Copy(("id", Quoted(Id(5))), ("name", "\"Other Card\"")));
+        CollectionBackupCopy[] stored = [Stored(2), Stored(1)];
 
-        Assert.Null(Plan(file, CollectionBackupMode.Merge, []).FileIssue);
+        var plan = Plan(file, CollectionBackupMode.Replace, stored);
+
+        Assert.True(plan.Complete);
+        Assert.Equal([CollectionBackupTokens.Create, CollectionBackupTokens.Create], plan.Rows.Select(static row => row.Action));
+        Assert.All(plan.Rows, static row => Assert.Null(row.RestoredCopyId));
+        Assert.Equal([Guid.Parse(Id(1)), Guid.Parse(Id(2))], plan.Deletions.Select(static copy => copy.Id));
+        Assert.Equal(new CollectionBackupTotals(2, 2, 0, 0, 0, 0, 2), plan.Totals);
+        Assert.Equal(
+            [(CollectionBackupTokens.Create, "Other Card", 1), (CollectionBackupTokens.Create, "Test Card", 1), (CollectionBackupTokens.Delete, "Test Card", 2)],
+            plan.Changes.Select(static group => (group.Action, group.Name, group.Copies)));
+    }
+
+    [Fact]
+    public void AnOtherFileWithIdsEqualIgnoringCaseIsStillADuplicate()
+    {
+        var plan = Plan(
+            FileWithAccount(Quoted(OtherMarker), "1", Copy(("id", Quoted(Id(10)))), Copy(("id", Quoted(Id(10).ToUpperInvariant())))),
+            CollectionBackupMode.Merge,
+            []);
+
+        Assert.Equal(Codes.DuplicateCopyId, plan.FileIssue?.Code);
+        Assert.Equal(CollectionBackupAccountMatch.Other, plan.Account);
+    }
+
+    [Fact]
+    public void RowsWhoseIdsWereInEachOthersDerivedChainsPlanAsTwoRows()
+    {
+        // 50e1f4f7-… was the first derived id of the row id for the cases' owner.
+        var plan = Plan(
+            File(Copy(("id", "\"11111111-1111-4111-8111-111111111111\"")), Copy(("id", "\"50e1f4f7-8b08-5442-86a5-dcf9b8917fcc\""))),
+            CollectionBackupMode.Merge,
+            []);
+
+        Assert.Null(plan.FileIssue);
+        Assert.Equal([CollectionBackupTokens.Create, CollectionBackupTokens.Create], plan.Rows.Select(static row => row.Action));
+    }
+
+    [Fact]
+    public void AStoppedPlanCarriesTheAccountMatchItsHeaderAllows()
+    {
+        var newer = Plan(FileWithAccount(Quoted(OwnerMarker), "2", Copy()), CollectionBackupMode.Merge, []);
+        var invalid = Plan(FileWithAccount("1", "1", Copy()), CollectionBackupMode.Merge, []);
+        var unready = Plan(FileWithAccount(Quoted(OtherMarker), "1", Copy()), CollectionBackupMode.Merge, [], catalogReady: false);
+
+        Assert.Null(newer.Account);
+        Assert.Null(invalid.Account);
+        Assert.Equal(CollectionBackupAccountMatch.Other, unready.Account);
     }
 
     // Warnings
@@ -469,7 +525,7 @@ public sealed class CollectionBackupPlannerTests
     }
 
     // The apply as the design defines it, in memory: deletions, then updates, then each create
-    // under the row id or the first derived-chain id no copy of any owner holds.
+    // under its restored copy id when no copy of any owner holds it, else under a fresh id.
     private static List<CollectionBackupCopy> Apply(
         CollectionBackupPlan plan,
         IReadOnlyList<CollectionBackupCopy> before,
@@ -488,7 +544,7 @@ public sealed class CollectionBackupPlannerTests
             }
             else if (row.Action == CollectionBackupTokens.Create)
             {
-                var id = new[] { row.CopyId!.Value }.Concat(CollectionBackupIds.DeriveChain(Owner, row.CopyId!.Value)).First(held.Add);
+                var id = row.RestoredCopyId is { } restored && held.Add(restored) ? restored : Guid.NewGuid();
                 after[id] = row.Written! with { Id = id };
             }
         }

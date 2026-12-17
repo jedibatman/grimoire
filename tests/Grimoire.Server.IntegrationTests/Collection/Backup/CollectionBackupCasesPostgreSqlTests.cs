@@ -10,8 +10,9 @@ namespace Grimoire.Server.IntegrationTests.Collection.Backup;
 /// <c>grimoire-backup</c> provider against PostgreSQL: the catalog seeded from
 /// <c>catalog.json</c> as a seed bundle, <c>before</c> for the owner and
 /// <c>otherOwnerBefore</c> for the other owner, then a preview checked against <c>expect</c>
-/// and an apply whose stored copies, every member, equal <c>after</c> and
-/// <c>otherOwnerAfter</c>. A case that cannot apply leaves both owners' copies as they were.
+/// and an apply whose stored copies, every member, equal <c>after</c> (compared as
+/// <c>expect.freshIds</c> says) and <c>otherOwnerAfter</c>. A case that cannot apply leaves both
+/// owners' copies as they were. Phone-only cases are not run.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionBackupCasesPostgreSqlTests(PostgreSqlFixture fixture)
@@ -76,8 +77,10 @@ public sealed class CollectionBackupCasesPostgreSqlTests(PostgreSqlFixture fixtu
         if (expect.Complete)
         {
             Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome);
-            Assert.Equal(
-                CollectionBackupStates.Copies(expect.After!).OrderBy(static copy => copy.Id, IdOrder),
+            CollectionBackupStates.AssertAfter(
+                expect,
+                before,
+                CollectionBackupReader.Read(file).Rows.Select(static row => row.CopyId).OfType<Guid>(),
                 await database.CopiesAsync(owner, Cancellation));
             Assert.Equal(
                 (expect.OtherOwnerAfter is null ? [] : CollectionBackupStates.Copies(expect.OtherOwnerAfter)).OrderBy(static copy => copy.Id, IdOrder),

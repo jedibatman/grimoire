@@ -62,6 +62,16 @@ internal static class CollectionBackupTestFiles
     public static byte[] File(params string[] copies) =>
         Encoding.UTF8.GetBytes(Header + "\n" + string.Join(",\n", copies) + "\n]}\n");
 
+    /// <summary>
+    /// A file whose header carries <c>"account":</c><paramref name="accountRaw"/> (a raw JSON
+    /// value) after <c>source</c>, with <paramref name="version"/> and <paramref name="copies"/>.
+    /// </summary>
+    public static byte[] FileWithAccount(string accountRaw, string version = "1", params string[] copies) =>
+        Encoding.UTF8.GetBytes(
+            Header.Replace("\"version\":1", $"\"version\":{version}", StringComparison.Ordinal)
+                .Replace("\"copies\":[", $"\"account\":{accountRaw},\"copies\":[", StringComparison.Ordinal) +
+            "\n" + string.Join(",\n", copies) + "\n]}\n");
+
     /// <summary>The file read.</summary>
     public static CollectionBackupDocument Read(string text) => CollectionBackupReader.Read(Encoding.UTF8.GetBytes(text));
 

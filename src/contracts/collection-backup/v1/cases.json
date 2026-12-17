@@ -4,19 +4,9 @@
   "owner": "00000000-0000-4000-8000-0000000000a1",
   "otherOwner": "00000000-0000-4000-8000-0000000000b2",
   "now": "2026-12-08T12:00:00Z",
-  "derivedChain": {
-    "rowId": "11111111-1111-4111-8111-111111111111",
-    "ids": [
-      "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc",
-      "8da67d75-5f1c-5a02-8c8c-9155a6f04a1b",
-      "add66dc2-8bc3-559e-a168-464e38eddfa6",
-      "2d7edff9-bd54-5e0c-81d2-675cb623c40c",
-      "062fc093-e0a8-5baf-8938-ed754447fae8",
-      "04f4b0f6-deaf-5be0-999d-cbf561235d50",
-      "0aa074b8-bc85-53f3-9e4b-b19c6b015402",
-      "0a17ff32-bd7c-5f67-970a-747011573b9a",
-      "b246dc69-4fb6-581f-a39b-e35c081e0d66"
-    ]
+  "accountMarkers": {
+    "owner": "34c20e5a-40f3-57e0-a0e4-35661196b308",
+    "otherOwner": "3b1d2b13-2bd2-5ff1-a617-f0965d150e2c"
   },
   "cases": [
     {
@@ -1642,13 +1632,13 @@
       }
     },
     {
-      "name": "other-owner-id",
-      "description": "A row id another owner holds: the preview shows create under the row id; the copy is written under the derived id.",
+      "name": "conflicting-id",
+      "description": "A file naming no account whose row id another account holds: the preview shows create under the row id; the apply writes the copy under a fresh id and leaves the other account's copy alone.",
       "platforms": [
         "web"
       ],
       "catalog": "catalog.json",
-      "file": "valid/other-owner.grimoirebackup",
+      "file": "valid/conflicting-id.grimoirebackup",
       "mode": "merge",
       "before": "states/empty.grimoirebackup",
       "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
@@ -1673,20 +1663,21 @@
           "copiesSkipped": 0,
           "copiesToDelete": 0
         },
-        "after": "states/other-owner-derived.grimoirebackup",
-        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup"
+        "after": "states/conflicting-id-after.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
       }
     },
     {
-      "name": "other-owner-repeat-merge",
-      "description": "Merging that file again finds the copy by its derived id: unchanged.",
+      "name": "conflicting-id-repeat-merge",
+      "description": "Merging that file again: the owner's copy is under its fresh id, not the row id, so the row is created again under another fresh id.",
       "platforms": [
         "web"
       ],
       "catalog": "catalog.json",
-      "file": "valid/other-owner.grimoirebackup",
+      "file": "valid/conflicting-id.grimoirebackup",
       "mode": "merge",
-      "before": "states/other-owner-derived.grimoirebackup",
+      "before": "states/conflicting-id-reassigned.grimoirebackup",
       "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
       "expect": {
         "complete": true,
@@ -1695,58 +1686,306 @@
         "rows": [
           {
             "index": 0,
-            "action": "unchanged",
-            "restoredCopyId": "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc",
+            "action": "create",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
             "issues": []
           }
         ],
         "totals": {
           "copiesRead": 1,
-          "copiesToCreate": 0,
-          "copiesToUpdate": 0,
-          "copiesUnchanged": 1,
-          "copiesKeptNewer": 0,
-          "copiesSkipped": 0,
-          "copiesToDelete": 0
-        },
-        "after": "states/other-owner-derived.grimoirebackup",
-        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup"
-      }
-    },
-    {
-      "name": "duplicate-copy-id-derived",
-      "description": "One row's id is in another row's derived chain for the owner, so both could resolve to one stored copy.",
-      "platforms": [
-        "web"
-      ],
-      "catalog": "catalog.json",
-      "file": "valid/duplicate-copy-id-derived.grimoirebackup",
-      "mode": "merge",
-      "before": "states/empty.grimoirebackup",
-      "otherOwnerBefore": null,
-      "expect": {
-        "complete": false,
-        "fileIssue": "duplicate_copy_id",
-        "fileIssueDetails": {
-          "copyId": "50e1f4f7-8b08-5442-86a5-dcf9b8917fcc"
-        },
-        "rows": [],
-        "totals": {
-          "copiesRead": 2,
-          "copiesToCreate": 0,
+          "copiesToCreate": 1,
           "copiesToUpdate": 0,
           "copiesUnchanged": 0,
           "copiesKeptNewer": 0,
           "copiesSkipped": 0,
           "copiesToDelete": 0
         },
-        "after": null,
+        "after": "states/conflicting-id-twice.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "same-account-conflicting-id",
+      "description": "A file naming the owner's own account whose row id another account holds: as with no account, the copy is written under a fresh id.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/conflicting-id-same-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/conflicting-id-after.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "account-uppercase",
+      "description": "The owner's account marker in upper case is the owner's own account: the file's ids are used.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/account-uppercase.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
         "otherOwnerAfter": null
       }
     },
     {
+      "name": "account-other-merge",
+      "description": "Merge another account's backup: every row is created under a fresh id, even one whose id the owner holds, and the owner's copies are untouched.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/other-account-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/other-account-merged.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true,
+        "ios": {
+          "boundAfter": "owner"
+        }
+      }
+    },
+    {
+      "name": "account-other-replace",
+      "description": "Replace with another account's backup: every copy of the owner is deleted and every row is created under a fresh id; the phone replaces by id and moves to that account.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "replace",
+      "before": "states/other-account-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 2
+        },
+        "after": "states/other-account-replaced.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true,
+        "ios": {
+          "rows": [
+            {
+              "index": 0,
+              "action": "update",
+              "restoredCopyId": "0a7e0001-0000-4000-8000-000000000001",
+              "issues": []
+            },
+            {
+              "index": 1,
+              "action": "create",
+              "restoredCopyId": "0a7e0001-0000-4000-8000-000000000002",
+              "issues": []
+            }
+          ],
+          "totals": {
+            "copiesRead": 2,
+            "copiesToCreate": 1,
+            "copiesToUpdate": 1,
+            "copiesUnchanged": 0,
+            "copiesKeptNewer": 0,
+            "copiesSkipped": 0,
+            "copiesToDelete": 1
+          },
+          "freshIds": false,
+          "boundAfter": "otherOwner"
+        }
+      }
+    },
+    {
+      "name": "ios-unbound-merge-binds",
+      "description": "A phone that follows no account merges a marked backup: its ids are used, and the phone binds to that account.",
+      "platforms": [
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "iosBoundBefore": "unbound",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0a7e0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0a7e0001-0000-4000-8000-000000000002",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/other-account-replaced.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "otherOwner"
+        }
+      }
+    },
+    {
+      "name": "ios-replace-no-account-unbinds",
+      "description": "A phone bound to an account replaces with a backup naming no account: the copies are restored by id and the phone unbinds.",
+      "platforms": [
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "replace",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "iosBoundBefore": "owner",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "unbound"
+        }
+      }
+    },
+    {
       "name": "cross-account-round-trip",
-      "description": "Replace with another account's export while it keeps its copies: every copy is written under its derived id and the owner's other copy is deleted.",
+      "description": "Replace with another account's export while it keeps its copies: every copy is created under a fresh id and the owner's other copy is deleted.",
       "platforms": [
         "web"
       ],
@@ -1763,19 +2002,19 @@
           {
             "index": 0,
             "action": "create",
-            "restoredCopyId": "1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11",
+            "restoredCopyId": null,
             "issues": []
           },
           {
             "index": 1,
             "action": "create",
-            "restoredCopyId": "5e7a9c1e-3f5b-4d7a-9c1e-3f5b7d9a1c22",
+            "restoredCopyId": null,
             "issues": []
           },
           {
             "index": 2,
             "action": "create",
-            "restoredCopyId": "c4e6a8c0-2e4a-4c6e-b8a0-c2e4a6c8e044",
+            "restoredCopyId": null,
             "issues": []
           }
         ],
@@ -1788,8 +2027,9 @@
           "copiesSkipped": 0,
           "copiesToDelete": 1
         },
-        "after": "states/cross-account-after.grimoirebackup",
-        "otherOwnerAfter": "states/cross-account-export.grimoirebackup"
+        "after": "states/cross-account-export.grimoirebackup",
+        "otherOwnerAfter": "states/cross-account-export.grimoirebackup",
+        "freshIds": true
       }
     },
     {
@@ -3029,6 +3269,96 @@
         "rows": [],
         "totals": {
           "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-not-uuid",
+      "description": "An account that is not a hyphenated UUID is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-not-uuid.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-nil",
+      "description": "An account that is the nil UUID is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-nil.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-number",
+      "description": "An account that is a number is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-number.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
           "copiesToCreate": 0,
           "copiesToUpdate": 0,
           "copiesUnchanged": 0,

@@ -8,9 +8,9 @@ namespace Grimoire.Server.Features.Collection.Internal.Backup;
 /// The preview's hashes (design, Preview Fingerprint And Collection Digest), each the
 /// lowercase SHA-256 hex of compact UTF-8 JSON: the source hash over the file's bytes as
 /// received; the collection digest over every member of every copy of the owner in id order;
-/// and the fingerprint over the mode, both hashes, completeness, every row's planned values,
-/// and every issue's severity, code, and index. Messages, details, and the listed subsets are
-/// not in it.
+/// and the fingerprint over the mode, the account match, both hashes, completeness, every
+/// row's planned values, and every issue's severity, code, and index. Messages, details, and
+/// the listed subsets are not in it.
 /// </summary>
 internal static class CollectionBackupFingerprint
 {
@@ -70,6 +70,7 @@ internal static class CollectionBackupFingerprint
             writer.WriteStartArray();
             writer.WriteStringValue(FingerprintVersion);
             writer.WriteStringValue(CollectionBackupTokens.Mode(plan.Mode));
+            WriteNullable(writer, plan.Account is { } account ? CollectionBackupTokens.Account(account) : null);
             writer.WriteStringValue(sourceHash);
             writer.WriteStringValue(collectionDigest);
             writer.WriteBooleanValue(plan.Complete);

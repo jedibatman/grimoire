@@ -11,12 +11,13 @@ using static Grimoire.Server.IntegrationTests.Collection.Backup.CollectionBackup
 namespace Grimoire.Server.IntegrationTests.Collection.Backup;
 
 /// <summary>
-/// Export, then import, then export again (design Decisions 5 to 7 and 11): a replace with the
-/// owner's own export after edits, deletions, and additions; a replace into an owner on a fresh
-/// database with the same catalog; and a replace into another owner on the same database,
-/// whose copies take the derived ids. Each second export equals the first apart from
-/// <c>exported_at</c> (and, for another owner, the ids). The collection holds every finish,
-/// condition, and game, and an unlinked MTG copy.
+/// Export, then import, then export again (design Decisions 5 to 7 and 11, Account Marker): a
+/// replace with the owner's own export after edits, deletions, and additions; a replace into an
+/// owner on a fresh database with the same catalog; a replace into another owner on the same
+/// database, whose copies take fresh ids; and a replace with that export's account removed into
+/// another owner on a fresh database, which keeps the ids. Each second export equals the first
+/// apart from <c>exported_at</c> (and, for another owner, the account and, for (c), the ids).
+/// The collection holds every finish, condition, and game, and an unlinked MTG copy.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlFixture fixture)
@@ -99,26 +100,57 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
 
     /// <summary>
     /// (c) Another owner on the same database replaces with the first owner's export, who keeps
-    /// their copies: the second export is the first with each id replaced by its derived id for
-    /// the other owner, sorted again by the new ids.
+    /// their copies: the second export holds the same copies compared without ids, each id new
+    /// and none of the first file's, under the other owner's account marker.
     /// </summary>
     [Fact]
-    public async Task ReplacingIntoAnotherOwnerExportsTheFileUnderDerivedIds()
+    public async Task ReplacingIntoAnotherOwnerExportsTheCopiesUnderFreshIds()
     {
         await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
         await database.InsertAsync(Owner, Seeded, Cancellation);
         var first = await ExportAsync(database, Owner, FirstExport);
-        Assert.Equal(first, Rewrite(first, static id => id));
 
         var preview = await PreviewAsync(database, first, ReplaceMode, OtherOwner);
+        Assert.Equal(CollectionBackupAccountMatch.Other, preview.Backup.Account);
         await ApplyAsync(database, first, ReplaceMode, OtherOwner, preview.PreviewFingerprint);
+        var second = await ExportAsync(database, OtherOwner, SecondExport);
 
-        Assert.Equal(
-            Seeded.OrderBy(static copy => copy.Id, IdOrder),
-            await database.CopiesAsync(Owner, Cancellation));
-        AssertSameApartFromExportedAt(
-            Rewrite(first, static id => CollectionBackupIds.Derive(OtherOwner, id)),
-            await ExportAsync(database, OtherOwner, SecondExport));
+        Assert.Equal(Seeded.OrderBy(static copy => copy.Id, IdOrder), await database.CopiesAsync(Owner, Cancellation));
+        var firstDocument = CollectionBackupReader.Read(first);
+        var secondDocument = CollectionBackupReader.Read(second);
+        Assert.Equal(CollectionBackupAccount.Marker(OtherOwner), secondDocument.Header!.Account);
+        var firstIds = firstDocument.Rows.Select(static row => row.CopyId!.Value).ToHashSet();
+        Assert.All(secondDocument.Rows, row =>
+        {
+            Assert.DoesNotContain(row.CopyId!.Value, firstIds);
+            Assert.Equal(4, row.CopyId!.Value.Version);
+        });
+        Assert.Equal(WithoutIds(firstDocument), WithoutIds(secondDocument));
+    }
+
+    /// <summary>
+    /// (d) The first export with its account removed (a phone file that follows no account)
+    /// replaces into another owner on a second fresh database: that owner's export is the file
+    /// again, byte for byte, apart from <c>exported_at</c> and <c>account</c>.
+    /// </summary>
+    [Fact]
+    public async Task ReplacingAFileWithNoAccountIntoAnotherOwnerKeepsItsIds()
+    {
+        byte[] first;
+        await using (var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation))
+        {
+            await database.InsertAsync(Owner, Seeded, Cancellation);
+            first = CollectionBackupStates.WithAccount(await ExportAsync(database, Owner, FirstExport), null);
+        }
+
+        await using var fresh = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var preview = await PreviewAsync(fresh, first, ReplaceMode, OtherOwner);
+        Assert.Equal(CollectionBackupAccountMatch.None, preview.Backup.Account);
+        await ApplyAsync(fresh, first, ReplaceMode, OtherOwner, preview.PreviewFingerprint);
+        var second = await ExportAsync(fresh, OtherOwner, SecondExport);
+
+        Assert.Equal(CollectionBackupAccount.Marker(OtherOwner), CollectionBackupReader.Read(second).Header!.Account);
+        AssertSameApartFromExportedAt(first, CollectionBackupStates.WithAccount(second, null));
     }
 
     private static async Task<byte[]> ExportAsync(CollectionBackupDatabase database, Guid owner, DateTimeOffset now)
@@ -146,22 +178,13 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
         Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome);
     }
 
-    /// <summary>The export with each copy's id mapped and the copies sorted again by the new ids.</summary>
-    private static byte[] Rewrite(byte[] export, Func<Guid, Guid> map)
-    {
-        var lines = Encoding.UTF8.GetString(export).Split('\n');
-        Assert.Equal(["]}", ""], lines[^2..]);
-        var copies = lines[1..^2]
-            .Select(static line => line.TrimEnd(','))
-            .Select(line =>
-            {
-                var id = map(Guid.Parse(CopyId().Match(line).Groups[1].Value));
-                return (Id: id, Line: CopyId().Replace(line, $"{{\"id\":\"{IdText(id)}\"", 1));
-            })
-            .OrderBy(static copy => copy.Id, IdOrder)
-            .Select(static copy => copy.Line);
-        return Encoding.UTF8.GetBytes(lines[0] + "\n" + string.Join(",\n", copies) + "\n]}\n");
-    }
+    // A read file's copies without their ids, in a stable order.
+    private static List<CollectionBackupCopy> WithoutIds(CollectionBackupDocument document) =>
+    [
+        .. document.Rows
+            .Select(static row => row.Copy! with { Id = Guid.Empty })
+            .OrderBy(static copy => copy.ToString(), StringComparer.Ordinal)
+    ];
 
     private static void AssertSameApartFromExportedAt(byte[] expected, byte[] actual)
     {
@@ -170,9 +193,6 @@ public sealed partial class CollectionBackupRoundTripPostgreSqlTests(PostgreSqlF
             ExportedAt().Replace(Encoding.UTF8.GetString(expected), string.Empty, 1),
             ExportedAt().Replace(Encoding.UTF8.GetString(actual), string.Empty, 1));
     }
-
-    [GeneratedRegex("^\\{\"id\":\"([0-9a-f-]{36})\"")]
-    private static partial Regex CopyId();
 
     [GeneratedRegex("\"exported_at\":\"[^\"]*\"")]
     private static partial Regex ExportedAt();

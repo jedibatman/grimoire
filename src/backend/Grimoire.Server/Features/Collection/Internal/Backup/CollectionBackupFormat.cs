@@ -64,6 +64,7 @@ internal static class CollectionBackupFormat
         public const string Version = "version";
         public const string ExportedAt = "exported_at";
         public const string Source = "source";
+        public const string Account = "account";
         public const string Copies = "copies";
 
         public const string Id = "id";
@@ -79,11 +80,13 @@ internal static class CollectionBackupFormat
         public const string UpdatedAt = "updated_at";
     }
 
-    /// <summary>The top-level members in writer order; all are required.</summary>
+    /// <summary>The top-level members in writer order.</summary>
     public static readonly IReadOnlyList<string> DocumentMembers =
-        [Members.Format, Members.Version, Members.ExportedAt, Members.Source, Members.Copies];
+        [Members.Format, Members.Version, Members.ExportedAt, Members.Source, Members.Account, Members.Copies];
 
-    public static readonly IReadOnlyList<string> RequiredDocumentMembers = DocumentMembers;
+    /// <summary>The top-level members a reader requires: all but <c>account</c>, whose absence means null.</summary>
+    public static readonly IReadOnlyList<string> RequiredDocumentMembers =
+        [Members.Format, Members.Version, Members.ExportedAt, Members.Source, Members.Copies];
 
     /// <summary>The Copy members in writer order.</summary>
     public static readonly IReadOnlyList<string> CopyMembers =
@@ -199,7 +202,7 @@ internal static class CollectionBackupFormat
         [Codes.UnsupportedFormat] = "The file is not a Grimoire backup.",
         [Codes.NewerVersion] = "This backup was made by a newer version of Grimoire. Update Grimoire, then try again.",
         [Codes.UnsupportedVersion] = "This backup's version is not supported.",
-        [Codes.InvalidDocument] = "The backup is damaged: its header is incomplete.",
+        [Codes.InvalidDocument] = "The backup is damaged: its header is incomplete or invalid.",
         [Codes.TooManyCopies] = "The backup has more than 100,000 copies.",
         [Codes.DuplicateCopyId] = "The backup is damaged: two copies share one id.",
         [Codes.CatalogNotSynced] = "The card catalog is not ready yet. Try again after the catalog import finishes.",

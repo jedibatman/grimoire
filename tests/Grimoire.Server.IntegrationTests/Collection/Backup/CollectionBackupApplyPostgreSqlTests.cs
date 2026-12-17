@@ -18,14 +18,15 @@ using static Grimoire.Server.IntegrationTests.Collection.Backup.CollectionBackup
 namespace Grimoire.Server.IntegrationTests.Collection.Backup;
 
 /// <summary>
-/// The backup apply against PostgreSQL (design Decisions 5 to 9 and 14, Copy Id Across Owners):
+/// The backup apply against PostgreSQL (design Decisions 5 to 9 and 14, Account Marker):
 /// an owner change, a catalog replacement, a removed print, or a forged fingerprint between
 /// preview and apply is stale and writes nothing, and the hold blocks a print's removal; an
 /// incomplete rebuild is incomplete, after the stale check; a deadlock retries once under the
 /// kind token <c>backup</c>; a fault after the deletes rolls everything back; observers hear one
 /// <c>Update</c> only when a copy changed; restored copies are valued as stored; a row id
-/// another account holds is written under the derived chain, or a random id when all nine are
-/// planted; replace deletes exactly the copies the file lacks; every statement on
+/// another account holds, and every row of another account's file, is written under a fresh
+/// id; replace deletes exactly the copies the file lacks, and every copy for another account's
+/// file; every statement on
 /// <c>public.cards</c> carries the owner; and a plan only reads.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
@@ -44,6 +45,10 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     private static Guid Owner => CollectionBackupDatabase.Owner;
+
+    private static string OwnerMarker => CollectionBackupContractFixtures.AccountMarkers.Owner;
+
+    private static string OtherMarker => CollectionBackupContractFixtures.AccountMarkers.OtherOwner;
 
     // Stale and incomplete.
 
@@ -281,7 +286,7 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal([(Owner, CollectionMutationKind.Update)], observer.Calls);
         var applied = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1753);
         Assert.Contains(
-            "mode=replace copiesCreated=1 copiesUpdated=1 copiesDeleted=1 copiesUnchanged=0 copiesKeptNewer=0 copiesSkipped=0",
+            "mode=replace account=none copiesCreated=1 copiesUpdated=1 copiesDeleted=1 copiesUnchanged=0 copiesKeptNewer=0 copiesSkipped=0",
             applied.Message,
             StringComparison.Ordinal);
     }
@@ -349,77 +354,116 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
 
     // Copy ids across owners.
 
-    [Fact]
-    public async Task ARowIdAndDerivedIdHeldByAnotherAccountUseTheFirstNumberedChainId()
+    /// <summary>
+    /// A third account holding the row id of a file that names no account, or the owner's own
+    /// account, makes the apply write the copy under a fresh version 4 id and answer the counts
+    /// it answers with no third account; the third account's copies stay exactly as they were,
+    /// and a repeat merge creates the copy once more.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARowIdAnotherAccountHoldsIsWrittenUnderAFreshId(bool ownersMarker)
     {
         await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
         var third = await database.AddOwnerAsync(Cancellation);
+        await database.InsertAsync(third, [Stored(1) with { Notes = "the third account's" }], Cancellation);
+        var thirdBefore = await database.CopiesAsync(third, Cancellation);
+        var file = ownersMarker ? FileWithAccount(Quoted(OwnerMarker), "1", BoltCopy(1)) : File(BoltCopy(1));
         var row = Guid.Parse(Id(1));
-        var chain = CollectionBackupIds.DeriveChain(Owner, row);
-        await database.InsertAsync(third, [Stored(1), Stored(1) with { Id = chain[0] }], Cancellation);
-        var file = File(BoltCopy(1));
 
         var first = await PreviewAndApplyAsync(database, file, MergeMode);
         var repeat = await PreviewAsync(database, file, MergeMode);
         var second = await ApplyAsync(database, file, MergeMode, repeat.PreviewFingerprint);
 
-        Assert.Equal(1, Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(first).Result).CopiesCreated);
-        Assert.Equal(chain[1], Assert.Single(await database.CopiesAsync(Owner, Cancellation)).Id);
-        Assert.Equal((CollectionBackupTokens.Unchanged, (Guid?)chain[1]), (Assert.Single(repeat.Backup.Rows).Action, repeat.Backup.Rows[0].RestoredCopyId));
-        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 0, 1, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
-        Assert.Equal(2, (await database.CopiesAsync(third, Cancellation)).Count);
-    }
-
-    [Fact]
-    public async Task ARowIdWithEveryChainIdPlantedIsWrittenUnderARandomId()
-    {
-        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
-        var third = await database.AddOwnerAsync(Cancellation);
-        var row = Guid.Parse(Id(1));
-        var chain = CollectionBackupIds.DeriveChain(Owner, row);
-        await database.InsertAsync(third, [Stored(1), .. chain.Select(id => Stored(1) with { Id = id })], Cancellation);
-        var planted = (await database.CopiesAsync(third, Cancellation)).Select(static copy => copy.Id).ToHashSet();
-        var file = File(BoltCopy(1));
-
-        Assert.IsType<CollectionImportApplyOutcome.Applied>(await PreviewAndApplyAsync(database, file, MergeMode));
-        var written = Assert.Single(await database.CopiesAsync(Owner, Cancellation)).Id;
-        Assert.DoesNotContain(written, planted);
-        Assert.Equal(4, written.Version);
-
-        // The random id is not on the chain, so merging the same file again creates again.
-        var again = await PreviewAndApplyAsync(database, file, MergeMode);
-        Assert.Equal(1, Assert.IsType<GrimoireBackupImportApplied>(Assert.IsType<CollectionImportApplyOutcome.Applied>(again).Result).CopiesCreated);
-        Assert.Equal(2, (await database.CopiesAsync(Owner, Cancellation)).Count);
-        Assert.Equal(10, (await database.CopiesAsync(third, Cancellation)).Count);
+        Assert.Equal(new GrimoireBackupImportApplied(1, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(first).Result);
+        Assert.Equal((CollectionBackupTokens.Create, (Guid?)row), (Assert.Single(repeat.Backup.Rows).Action, repeat.Backup.Rows[0].RestoredCopyId));
+        Assert.Equal(new GrimoireBackupImportApplied(1, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
+        var owners = await database.CopiesAsync(Owner, Cancellation);
+        Assert.Equal(2, owners.Count);
+        Assert.All(owners, copy =>
+        {
+            Assert.NotEqual(row, copy.Id);
+            Assert.Equal(4, copy.Id.Version);
+            Assert.Equal(Stored(1), copy with { Id = row });
+        });
+        Assert.Equal(thirdBefore, await database.CopiesAsync(third, Cancellation));
     }
 
     /// <summary>
-    /// Merging 100 copies whose ids another owner holds writes each under its derived id and
-    /// leaves the other owner untouched; merging again finds them all unchanged.
+    /// Merging 100 copies of the other owner's export (its marker, the other owner holding
+    /// every id) creates 100 copies under fresh ids and leaves the other owner untouched; merging
+    /// again creates 100 more.
     /// </summary>
     [Fact]
-    public async Task MergingAnotherOwnersIdsWritesDerivedIdsAndRepeatsUnchanged()
+    public async Task MergingAnotherAccountsExportCreatesEveryCopyUnderAFreshIdEachTime()
     {
         await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
         var others = Enumerable.Range(1, 100).Select(static n => Stored(n)).ToList();
         await database.InsertAsync(CollectionBackupDatabase.OtherOwner, others, Cancellation);
         var otherBefore = await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation);
-        var file = File([.. Enumerable.Range(1, 100).Select(static n => BoltCopy(n))]);
+        var file = FileWithAccount(Quoted(OtherMarker), "1", [.. Enumerable.Range(1, 100).Select(static n => BoltCopy(n))]);
 
         var first = await PreviewAndApplyAsync(database, file, MergeMode);
+        var afterFirst = await database.CopiesAsync(Owner, Cancellation);
         var second = await PreviewAndApplyAsync(database, file, MergeMode);
 
         Assert.Equal(new GrimoireBackupImportApplied(100, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(first).Result);
-        Assert.Equal(new GrimoireBackupImportApplied(0, 0, 0, 100, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
-        Assert.Equal(
-            others.Select(static copy => CollectionBackupIds.Derive(Owner, copy.Id)).Order(IdOrder),
-            (await database.CopiesAsync(Owner, Cancellation)).Select(static copy => copy.Id));
+        AssertFresh(others, afterFirst);
+        Assert.Equal(new GrimoireBackupImportApplied(100, 0, 0, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(second).Result);
+        Assert.Equal(200, (await database.CopiesAsync(Owner, Cancellation)).Count);
         Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
     }
 
     /// <summary>
-    /// Each insert batch goes in id order, the file's rows and each later batch of next
-    /// candidates alike, so two applies inserting the same ids at once take their row locks in
+    /// Replacing with the other owner's export deletes every copy the owner held, one whose id
+    /// equals a row's included, and creates 100 under fresh ids; every statement on
+    /// <c>public.cards</c> carries the owner.
+    /// </summary>
+    [Fact]
+    public async Task ReplacingWithAnotherAccountsExportDeletesEveryCopyOfTheOwner()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        var others = Enumerable.Range(1, 100).Select(static n => Stored(n)).ToList();
+        await database.InsertAsync(CollectionBackupDatabase.OtherOwner, others, Cancellation);
+        var otherBefore = await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation);
+        var file = FileWithAccount(Quoted(OtherMarker), "1", [.. Enumerable.Range(1, 100).Select(static n => BoltCopy(n))]);
+        await database.InsertAsync(Owner, [Stored(101), Stored(102) with { Notes = "kept apart" }], Cancellation);
+        var preview = await PreviewAsync(database, file, ReplaceMode);
+        database.ClearStatements();
+
+        var outcome = await ApplyAsync(database, file, ReplaceMode, preview.PreviewFingerprint);
+
+        Assert.Equal(new GrimoireBackupImportApplied(100, 0, 2, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        AssertFresh(others, await database.CopiesAsync(Owner, Cancellation));
+        Assert.Equal(otherBefore, await database.CopiesAsync(CollectionBackupDatabase.OtherOwner, Cancellation));
+        var cards = database.Statements.Where(static sql => sql.Contains("public.cards", StringComparison.Ordinal)).ToList();
+        Assert.Contains(cards, static sql => sql.TrimStart().StartsWith("DELETE", StringComparison.Ordinal));
+        Assert.Contains(cards, static sql => sql.TrimStart().StartsWith("INSERT", StringComparison.Ordinal));
+        Assert.All(cards, static sql => Assert.Contains("@owner", sql, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A replace whose file holds a row id the owner also holds deletes that copy too when the
+    /// file names another account.
+    /// </summary>
+    [Fact]
+    public async Task ReplacingWithAnotherAccountsFileDeletesTheOwnersCopyUnderARowsId()
+    {
+        await using var database = await CollectionBackupDatabase.CreateAsync(fixture, Cancellation);
+        await database.InsertAsync(Owner, [Stored(1)], Cancellation);
+
+        var outcome = await PreviewAndApplyAsync(database, FileWithAccount(Quoted(OtherMarker), "1", BoltCopy(1)), ReplaceMode);
+
+        Assert.Equal(new GrimoireBackupImportApplied(1, 0, 1, 0, 0, 0), Assert.IsType<CollectionImportApplyOutcome.Applied>(outcome).Result);
+        var copy = Assert.Single(await database.CopiesAsync(Owner, Cancellation));
+        Assert.NotEqual(Guid.Parse(Id(1)), copy.Id);
+        Assert.Equal(Stored(1), copy with { Id = Guid.Parse(Id(1)) });
+    }
+
+    /// <summary>
+    /// Each insert batch goes in id order, the file's rows and each later batch of fresh ids
+    /// alike, so two applies inserting the same ids at once take their row locks in
     /// one order and cannot deadlock on each other.
     /// </summary>
     [Fact]
@@ -438,7 +482,9 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         var batches = database.InsertedIdBatches;
         Assert.Equal(2, batches.Count);
         Assert.Equal(numbers.Select(static n => Guid.Parse(Id(n))).Order(IdOrder), batches[0]);
-        Assert.Equal(numbers.Select(static n => CollectionBackupIds.Derive(Owner, Guid.Parse(Id(n)))).Order(IdOrder), batches[1]);
+        Assert.Equal(batches[1].Order(IdOrder), batches[1]);
+        Assert.Equal(5, batches[1].Length);
+        Assert.All(batches[1], id => Assert.DoesNotContain(id, batches[0]));
     }
 
     // Replace and the owner predicate.
@@ -503,6 +549,21 @@ public sealed class CollectionBackupApplyPostgreSqlTests(PostgreSqlFixture fixtu
         Assert.Equal(2, (await database.CopiesAsync(Owner, Cancellation)).Count);
         Assert.Contains(database.Statements, static sql => sql.TrimStart().StartsWith("INSERT INTO public.cards", StringComparison.Ordinal));
         Assert.DoesNotContain(database.Statements, static sql => sql.Contains("UPDATE public.cards", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // The owner's copies are the given copies under fresh version 4 ids, none of them a given id.
+    private static void AssertFresh(List<CollectionBackupCopy> expected, IReadOnlyList<CollectionBackupCopy> actual)
+    {
+        var given = expected.Select(static copy => copy.Id).ToHashSet();
+        Assert.Equal(expected.Count, actual.Count);
+        Assert.All(actual, copy =>
+        {
+            Assert.DoesNotContain(copy.Id, given);
+            Assert.Equal(4, copy.Id.Version);
+        });
+        Assert.Equal(
+            expected.Select(static copy => copy with { Id = Guid.Empty }).OrderBy(static copy => copy.ToString(), StringComparer.Ordinal),
+            actual.Select(static copy => copy with { Id = Guid.Empty }).OrderBy(static copy => copy.ToString(), StringComparer.Ordinal));
     }
 
     private static CollectionBackupCopy Stored(int number) =>

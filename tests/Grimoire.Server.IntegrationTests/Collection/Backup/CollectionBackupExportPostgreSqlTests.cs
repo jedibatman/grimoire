@@ -73,7 +73,9 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
         await Pipeline(database, new FakeTimeProvider(StateInstant.AddMilliseconds(400)))
             .ExportAsync(Provider, owner, DiagnosticEvents.CollectionPublicTransport, response, Cancellation);
 
-        AssertBytes(CollectionBackupContractFixtures.Bytes(CrossAccountExport), response.Bytes);
+        AssertBytes(
+            CollectionBackupStates.WithAccount(CollectionBackupContractFixtures.Bytes(CrossAccountExport), CollectionBackupAccount.Marker(owner)),
+            response.Bytes);
         Assert.Equal((MediaType, "grimoire-2026-12-08.grimoirebackup"), response.Started.Single());
         Assert.False(response.Aborted);
         Assert.Equal(1, response.Body.Flushes);
@@ -102,7 +104,7 @@ public sealed class CollectionBackupExportPostgreSqlTests(PostgreSqlFixture fixt
         var response = new RecordingResponse();
         await pipeline.ExportAsync(Provider, owner, DiagnosticEvents.CollectionBrowserTransport, response, Cancellation);
 
-        AssertBytes(CollectionBackupContractFixtures.Bytes(Empty), response.Bytes);
+        AssertBytes(CollectionBackupStates.WithAccount(CollectionBackupContractFixtures.Bytes(Empty), CollectionBackupAccount.Marker(owner)), response.Bytes);
         Assert.Equal(new CollectionExportSummary(0, 0, []), await pipeline.SummarizeAsync(Provider, owner, Cancellation), SummaryComparer.Instance);
         Assert.Equal(new CollectionExportSummary(4, 4, []), await pipeline.SummarizeAsync(Provider, other, Cancellation), SummaryComparer.Instance);
         Assert.Contains("copiesWritten=0 copiesLeftOut=0", Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1750).Message, StringComparison.Ordinal);

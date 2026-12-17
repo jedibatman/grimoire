@@ -5,10 +5,12 @@ using static Grimoire.Server.Features.Collection.Internal.Backup.CollectionBacku
 namespace Grimoire.Server.Features.Collection.Internal.Backup;
 
 /// <summary>
-/// Plans a read document against the owner's copies (design, Decisions 5 to 9): the derived-chain
-/// half of file-level check 9, then checks 10 to 12, then each row's action, restored copy id,
-/// written values, and warnings; the totals; every issue with the first 1,000 listed and every
-/// one counted; the change groups, the first 2,000 listed; and a complete replace's deletions.
+/// Plans a read document against the owner's copies (design, Decisions 5 to 9): the account
+/// match, file-level checks 10 to 12, then each row's action, restored copy id, written values,
+/// and warnings; the totals; every issue with the first 1,000 listed and every one counted; the
+/// change groups, the first 2,000 listed; and a complete replace's deletions. A row of a file
+/// naming another account is never matched to a stored copy: it is created, with no restored
+/// copy id, so the apply writes it under a fresh id.
 /// Pure: the caller supplies the catalog's readiness and resolved prints, the owner's copies,
 /// and the clock.
 /// </summary>
@@ -33,31 +35,26 @@ internal static class CollectionBackupPlanner
             throw new ArgumentException("The planner's clock is UTC, never local time.", nameof(now));
         }
 
+        var account = CollectionBackupAccount.Match(document.Header, ownerId);
         if (document.FileIssue is { } readIssue)
         {
-            return Stopped(document, mode, readIssue);
-        }
-
-        var chains = document.Rows
-            .Where(static row => row.CopyId is not null)
-            .ToDictionary(static row => row.Index, row => CollectionBackupIds.DeriveChain(ownerId, row.CopyId!.Value));
-        if (FirstIdInAnotherChain(document.Rows, chains) is { } shared)
-        {
-            return Stopped(document, mode, CollectionBackupIssue.FileError(
-                Codes.DuplicateCopyId, CollectionBackupIssue.Detail(CollectionBackupTokens.CopyIdDetail, IdText(shared))));
+            return Stopped(document, mode, account, readIssue);
         }
 
         if (!catalogReady)
         {
-            return Stopped(document, mode, CollectionBackupIssue.FileError(Codes.CatalogNotSynced));
+            return Stopped(document, mode, account, CollectionBackupIssue.FileError(Codes.CatalogNotSynced));
         }
 
-        var stored = ownerCopies.ToDictionary(static copy => copy.Id);
+        // Another account's ids are neither looked up nor written.
+        var stored = account == CollectionBackupAccountMatch.Other
+            ? []
+            : ownerCopies.ToDictionary(static copy => copy.Id);
         var rows = new List<CollectionBackupPlannedRow>(document.Rows.Count);
         var rowIssues = new List<CollectionBackupIssue>();
         foreach (var row in document.Rows)
         {
-            rows.Add(PlanRow(row, mode, prints, stored, chains, now, rowIssues));
+            rows.Add(PlanRow(row, mode, prints, stored, account == CollectionBackupAccountMatch.Other, now, rowIssues));
         }
 
         var skipped = rows.Count(static row => row.Action == CollectionBackupTokens.Skipped);
@@ -86,7 +83,7 @@ internal static class CollectionBackupPlanner
             deletions.Count);
         IReadOnlyList<CollectionBackupIssue> issues = fileIssue is null ? rowIssues : [fileIssue, .. rowIssues];
         var changes = ChangeGroups(rows, deletions);
-        return Assemble(mode, fileIssue is null, document.Header, totals, rows, issues, changes, deletions);
+        return Assemble(mode, account, fileIssue is null, document.Header, totals, rows, issues, changes, deletions);
     }
 
     private static CollectionBackupPlannedRow PlanRow(
@@ -94,7 +91,7 @@ internal static class CollectionBackupPlanner
         CollectionBackupMode mode,
         IReadOnlyDictionary<Guid, CatalogPrintReference> prints,
         Dictionary<Guid, CollectionBackupCopy> stored,
-        Dictionary<int, IReadOnlyList<Guid>> chains,
+        bool freshIds,
         DateTime now,
         List<CollectionBackupIssue> issues)
     {
@@ -123,7 +120,7 @@ internal static class CollectionBackupPlanner
             warnings.Add(CollectionBackupIssue.RowWarning(Codes.FutureTimestamp, row.Index, copy.Id));
         }
 
-        var match = Find(stored, copy.Id, chains[row.Index]);
+        var match = stored.GetValueOrDefault(copy.Id);
         string action;
         if (match is null)
         {
@@ -143,7 +140,7 @@ internal static class CollectionBackupPlanner
         }
 
         issues.AddRange(warnings);
-        return new CollectionBackupPlannedRow(row.Index, copy.Id, action, written.Id, written, match);
+        return new CollectionBackupPlannedRow(row.Index, copy.Id, action, freshIds ? null : written.Id, written, match);
     }
 
     /// <summary>
@@ -215,51 +212,6 @@ internal static class CollectionBackupPlanner
         return CollectionBackupTokens.Unchanged;
     }
 
-    /// <summary>The owner's copy with the row's id, else with each id of its derived chain in order.</summary>
-    private static CollectionBackupCopy? Find(Dictionary<Guid, CollectionBackupCopy> stored, Guid id, IReadOnlyList<Guid> chain)
-    {
-        if (stored.TryGetValue(id, out var copy))
-        {
-            return copy;
-        }
-
-        foreach (var derived in chain)
-        {
-            if (stored.TryGetValue(derived, out copy))
-            {
-                return copy;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The id of the first row, in file order, whose id is in another row's derived chain for
-    /// the owner, so both rows could resolve to one stored copy.
-    /// </summary>
-    private static Guid? FirstIdInAnotherChain(IReadOnlyList<CollectionBackupRow> rows, Dictionary<int, IReadOnlyList<Guid>> chains)
-    {
-        var chainRow = new Dictionary<Guid, int>(chains.Count * CollectionBackupIds.ChainLength);
-        foreach (var (index, chain) in chains)
-        {
-            foreach (var id in chain)
-            {
-                chainRow.TryAdd(id, index);
-            }
-        }
-
-        foreach (var row in rows)
-        {
-            if (row.CopyId is { } id && chainRow.TryGetValue(id, out var index) && index != row.Index)
-            {
-                return id;
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// The change groups: created and updated copies by the values written, deleted copies by
     /// their stored values, grouped by action and the eight grouping fields, ordered by action
@@ -300,11 +252,16 @@ internal static class CollectionBackupPlanner
         ];
     }
 
-    private static CollectionBackupPlan Stopped(CollectionBackupDocument document, CollectionBackupMode mode, CollectionBackupIssue issue) =>
-        Assemble(mode, false, document.Header, new CollectionBackupTotals(document.CopiesRead, 0, 0, 0, 0, 0, 0), [], [issue], [], []);
+    private static CollectionBackupPlan Stopped(
+        CollectionBackupDocument document,
+        CollectionBackupMode mode,
+        CollectionBackupAccountMatch? account,
+        CollectionBackupIssue issue) =>
+        Assemble(mode, account, false, document.Header, new CollectionBackupTotals(document.CopiesRead, 0, 0, 0, 0, 0, 0), [], [issue], [], []);
 
     private static CollectionBackupPlan Assemble(
         CollectionBackupMode mode,
+        CollectionBackupAccountMatch? account,
         bool complete,
         CollectionBackupHeader? header,
         CollectionBackupTotals totals,
@@ -323,6 +280,7 @@ internal static class CollectionBackupPlanner
         ];
         return new CollectionBackupPlan(
             mode,
+            account,
             complete,
             header,
             totals,

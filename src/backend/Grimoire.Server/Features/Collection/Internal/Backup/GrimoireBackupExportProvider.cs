@@ -44,11 +44,11 @@ internal sealed class GrimoireBackupExportProvider : ICollectionExportProvider
 
         var copies = CollectionBackupStore.ReadOwnerCopiesAsync(context, input.OwnerId, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
-        return Task.FromResult<ICollectionExportReader>(new Reader(copies, input.ExportedAt));
+        return Task.FromResult<ICollectionExportReader>(new Reader(copies, input.ExportedAt, CollectionBackupAccount.Marker(input.OwnerId)));
     }
 
-    /// <summary>The owner's copies through the backup writer, one copy per item.</summary>
-    private sealed class Reader(IAsyncEnumerator<CollectionBackupCopy> copies, DateTime exportedAt) : ICollectionExportReader
+    /// <summary>The owner's copies through the backup writer, one copy per item, under the owner's account marker.</summary>
+    private sealed class Reader(IAsyncEnumerator<CollectionBackupCopy> copies, DateTime exportedAt, Guid account) : ICollectionExportReader
     {
         private readonly CollectionBackupExportWriter _writer = new();
 
@@ -56,7 +56,7 @@ internal sealed class GrimoireBackupExportProvider : ICollectionExportProvider
 
         public int CopiesLeftOut => 0;
 
-        public void WriteHeader(IBufferWriter<byte> output) => _writer.WriteHeader(output, exportedAt);
+        public void WriteHeader(IBufferWriter<byte> output) => _writer.WriteHeader(output, exportedAt, account);
 
         public async ValueTask<bool> WriteNextAsync(IBufferWriter<byte> output, CancellationToken cancellationToken)
         {

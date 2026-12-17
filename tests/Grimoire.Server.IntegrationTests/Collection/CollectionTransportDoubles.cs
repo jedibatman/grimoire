@@ -543,6 +543,7 @@ internal sealed class RecordingCollectionExportPipeline : ICollectionExportPipel
     /// <summary>The bytes every export writes.</summary>
     public static byte[] File { get; } = CollectionBackupExportWriter.Write(
         ExportedAt,
+        null,
         [
             new CollectionBackupCopy(
                 CollectionSamples.CardId,

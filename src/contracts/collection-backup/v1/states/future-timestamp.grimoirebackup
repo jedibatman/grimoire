@@ -1,4 +1,4 @@
-{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","copies":[
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","account":"34c20e5a-40f3-57e0-a0e4-35661196b308","copies":[
 {"id":"0f7e0001-0000-4000-8000-000000000001","game":"other","name":"Ahead By A Day And A Second","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-12-09T12:00:01Z"},
 {"id":"0f7e0002-0000-4000-8000-000000000002","game":"other","name":"Ahead By A Day","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-12-09T12:00:00Z"}
 ]}

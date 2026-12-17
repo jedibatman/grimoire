@@ -29,7 +29,9 @@ internal sealed record CollectionBackupExpectedTotals(
 /// A case's expected outcome. <see cref="FileIssueDetails"/> is the file-level issue's details,
 /// null when it has none or there is no file-level issue. <see cref="After"/> and
 /// <see cref="OtherOwnerAfter"/> name state files, null when nothing is written or no other
-/// owner takes part.
+/// owner takes part. <see cref="FreshIds"/> (absent means false) marks an apply that writes
+/// some copies under fresh ids, so those copies are compared without their ids.
+/// <see cref="BoundAfter"/> is the phone's account binding after the apply (phone only).
 /// </summary>
 internal sealed record CollectionBackupExpectation(
     bool Complete,
@@ -38,12 +40,15 @@ internal sealed record CollectionBackupExpectation(
     IReadOnlyList<CollectionBackupExpectedRow> Rows,
     CollectionBackupExpectedTotals Totals,
     string? After,
-    string? OtherOwnerAfter);
+    string? OtherOwnerAfter,
+    bool FreshIds = false,
+    string? BoundAfter = null);
 
 /// <summary>
 /// One case of <c>cases.json</c>. <see cref="File"/> is a fixture path or a
 /// <c>{"generate": rule}</c> object; <see cref="Expect"/> is the raw <c>expect</c> member,
-/// <c>ios</c> included.
+/// <c>ios</c> included. <see cref="IosBoundBefore"/> is the phone's account binding before the
+/// case (phone only; absent means <c>owner</c>).
 /// </summary>
 internal sealed record CollectionBackupCase(
     string Name,
@@ -54,7 +59,8 @@ internal sealed record CollectionBackupCase(
     string Mode,
     string Before,
     string? OtherOwnerBefore,
-    JsonElement Expect)
+    JsonElement Expect,
+    string? IosBoundBefore = null)
 {
     /// <summary>The outcome on <paramref name="platform"/>: <c>expect</c>, with <c>expect.ios</c>'s members over it on the phone.</summary>
     public CollectionBackupExpectation ExpectationFor(string platform)
@@ -134,6 +140,26 @@ internal static class CollectionBackupContractFixtures
     /// <summary>Every case.</summary>
     public static IReadOnlyList<CollectionBackupCase> Cases =>
         [.. CasesJson.GetProperty("cases").EnumerateArray().Select(static item => item.Deserialize<CollectionBackupCase>(JsonOptions)!)];
+
+    /// <summary>The account markers of the cases' <c>owner</c> and <c>otherOwner</c>, from the header's <c>accountMarkers</c>.</summary>
+    public static (string Owner, string OtherOwner) AccountMarkers =>
+    (
+        CasesJson.GetProperty("accountMarkers").GetProperty("owner").GetString()!,
+        CasesJson.GetProperty("accountMarkers").GetProperty("otherOwner").GetString()!
+    );
+
+    /// <summary>
+    /// The <c>account</c> member of a fixture file read as the format reads it (lowercase, a
+    /// leading byte order mark ignored), or null when the member is absent or not a string.
+    /// </summary>
+    public static string? AccountOf(string relative)
+    {
+        var bytes = Bytes(relative);
+        using var document = JsonDocument.Parse(bytes.AsMemory(bytes.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0));
+        return document.RootElement.TryGetProperty("account", out var account) && account.ValueKind == JsonValueKind.String
+            ? account.GetString()!.ToLowerInvariant()
+            : null;
+    }
 
     /// <summary>The cases <paramref name="platform"/> runs.</summary>
     public static IEnumerable<CollectionBackupCase> CasesFor(string platform) =>

@@ -1,4 +1,7 @@
 using System.Reflection;
+using System.Text;
+using Grimoire.Server.Features.Catalog.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -86,7 +89,7 @@ public sealed partial class DiagnosticEventRegistryTests
         string[] tokenNames =
         [
             "traceId", "route", "outcome", "transport", "kind", "fields", "reason", "objectClass", "manifestVersion", "errorType",
-            "skippedCodes", "fileCodes", "format", "mode", "issueCodes"
+            "skippedCodes", "fileCodes", "format", "mode", "issueCodes", "account"
         ];
         Type[] valueTypes = [typeof(int), typeof(double)];
         var methods = typeof(DiagnosticEvents)
@@ -278,11 +281,11 @@ public sealed partial class DiagnosticEventRegistryTests
         const string Hostile = "Host=db;Password=secret Lightning Bolt STA 105 trade binder 1d3f5b79-2a4c-4e6a-8b0d-2f4a6c8e0b11";
 
         DiagnosticEvents.CollectionBackupPreviewed(
-            logger, "merge", true, 5, 1, 1, 1, 1, 1, 0, ["print_not_in_catalog", "invalid_copy", "print_not_in_catalog", Hostile], [], 12.5);
-        DiagnosticEvents.CollectionBackupPreviewed(logger, "replace", false, 0, 0, 0, 0, 0, 0, 0, [], ["malformed_json"], 1.0);
-        DiagnosticEvents.CollectionBackupPreviewed(logger, Hostile, false, 0, 0, 0, 0, 0, 0, 0, [], [Hostile], 1.0);
-        DiagnosticEvents.CollectionBackupApplied(logger, "replace", 1, 2, 3, 4, 5, 6, 40.0);
-        DiagnosticEvents.CollectionBackupApplied(logger, Hostile, 0, 0, 0, 0, 0, 0, 2.0);
+            logger, "merge", "same", true, 5, 1, 1, 1, 1, 1, 0, ["print_not_in_catalog", "invalid_copy", "print_not_in_catalog", Hostile], [], 12.5);
+        DiagnosticEvents.CollectionBackupPreviewed(logger, "replace", "unknown", false, 0, 0, 0, 0, 0, 0, 0, [], ["malformed_json"], 1.0);
+        DiagnosticEvents.CollectionBackupPreviewed(logger, Hostile, Hostile, false, 0, 0, 0, 0, 0, 0, 0, [], [Hostile], 1.0);
+        DiagnosticEvents.CollectionBackupApplied(logger, "replace", "other", 1, 2, 3, 4, 5, 6, 40.0);
+        DiagnosticEvents.CollectionBackupApplied(logger, Hostile, Hostile, 0, 0, 0, 0, 0, 0, 2.0);
         DiagnosticEvents.CollectionBackupRefused(logger, "merge", "stale", "preview_fingerprint");
         DiagnosticEvents.CollectionBackupRefused(logger, "replace", "stale", "catalog_reference");
         DiagnosticEvents.CollectionBackupRefused(logger, "replace", "incomplete", "incomplete");
@@ -298,24 +301,80 @@ public sealed partial class DiagnosticEventRegistryTests
             }
         });
         Assert.Contains(
-            "route=collection_import outcome=complete mode=merge copiesRead=5 copiesToCreate=1 copiesToUpdate=1 copiesUnchanged=1 " +
+            "route=collection_import outcome=complete mode=merge account=same copiesRead=5 copiesToCreate=1 copiesToUpdate=1 copiesUnchanged=1 " +
             "copiesKeptNewer=1 copiesSkipped=1 copiesToDelete=0 issueCodes=invalid_copy:1,print_not_in_catalog:2,unknown:1 fileCodes= elapsedMs=12.5",
             logs.Entries[0].Message,
             StringComparison.Ordinal);
-        Assert.Contains("outcome=incomplete mode=replace copiesRead=0", logs.Entries[1].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=incomplete mode=replace account=unknown copiesRead=0", logs.Entries[1].Message, StringComparison.Ordinal);
         Assert.Contains("issueCodes= fileCodes=malformed_json:1", logs.Entries[1].Message, StringComparison.Ordinal);
-        Assert.Contains("mode=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
+        Assert.Contains("mode=unknown account=unknown", logs.Entries[2].Message, StringComparison.Ordinal);
         Assert.Contains("fileCodes=unknown:1", logs.Entries[2].Message, StringComparison.Ordinal);
         Assert.Contains(
-            "route=collection_import outcome=applied mode=replace copiesCreated=1 copiesUpdated=2 copiesDeleted=3 copiesUnchanged=4 " +
+            "route=collection_import outcome=applied mode=replace account=other copiesCreated=1 copiesUpdated=2 copiesDeleted=3 copiesUnchanged=4 " +
             "copiesKeptNewer=5 copiesSkipped=6 elapsedMs=40",
             logs.Entries[3].Message,
             StringComparison.Ordinal);
-        Assert.Contains("outcome=applied mode=unknown copiesCreated=0", logs.Entries[4].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=applied mode=unknown account=unknown copiesCreated=0", logs.Entries[4].Message, StringComparison.Ordinal);
         Assert.Contains("route=collection_import outcome=stale mode=merge reason=preview_fingerprint", logs.Entries[5].Message, StringComparison.Ordinal);
         Assert.Contains("outcome=stale mode=replace reason=catalog_reference", logs.Entries[6].Message, StringComparison.Ordinal);
         Assert.Contains("outcome=incomplete mode=replace reason=incomplete", logs.Entries[7].Message, StringComparison.Ordinal);
         Assert.Contains("outcome=unknown mode=unknown reason=unknown", logs.Entries[8].Message, StringComparison.Ordinal);
         Assert.Equal("merge", logs.Entries[0].Properties["mode"]);
+        Assert.Equal("same", logs.Entries[0].Properties["account"]);
+        Assert.Equal("other", logs.Entries[3].Properties["account"]);
+    }
+
+    /// <summary>
+    /// The backup provider logs <c>1752</c> with the file's account match: <c>same</c> for the
+    /// owner's marker, <c>none</c> for no marker, <c>other</c> for another, and <c>unknown</c>
+    /// for an invalid marker or a <c>newer_version</c> file; <c>1753</c> with the match it
+    /// applied. No captured event holds a marker or a copy id.
+    /// </summary>
+    [Fact]
+    public void TheBackupProviderLogsTheAccountMatchAndNeverAMarkerOrAnId()
+    {
+        using var logs = new TestLogCollectorProvider();
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(logs));
+        var provider = new GrimoireBackupImportProvider(null!, factory.CreateLogger<GrimoireBackupImportProvider>());
+        var owner = Guid.Parse("00000000-0000-4000-8000-0000000000a1");
+        var ownMarker = CollectionBackupFormat.IdText(CollectionBackupAccount.Marker(owner));
+        var otherMarker = CollectionBackupFormat.IdText(CollectionBackupAccount.Marker(Guid.Parse("00000000-0000-4000-8000-0000000000b2")));
+        const string CopyId = "0c0c0001-0000-4000-8000-000000000001";
+        (string Account, string Version, string Expected)[] files =
+        [
+            ($"\"{ownMarker}\"", "1", "same"),
+            ("null", "1", "none"),
+            ($"\"{otherMarker}\"", "1", "other"),
+            ("\"34c20e5a\"", "1", "unknown"),
+            ($"\"{ownMarker}\"", "2", "unknown")
+        ];
+
+        foreach (var (account, version, _) in files)
+        {
+            var file = Encoding.UTF8.GetBytes(
+                $$"""{"format":"grimoire-collection-backup","version":{{version}},"exported_at":"2026-12-01T09:30:00Z","source":"web","account":{{account}},"copies":[""" +
+                $$"""{"id":"{{CopyId}}","game":"other","name":"Test Card","finish":"nonfoil","condition":"near_mint","inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}]}""");
+            var plan = CollectionBackupPlanner.Plan(
+                CollectionBackupReader.Read(file), CollectionBackupMode.Merge, true, new Dictionary<Guid, CatalogPrintReference>(), [], owner,
+                new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc));
+            var imported = new GrimoireBackupImportPlan(plan, "f", "s", []);
+            provider.LogPreviewed(imported, 1.0);
+            if (plan.Complete)
+            {
+                provider.LogApplied(imported, new GrimoireBackupImportApplied(1, 0, 0, 0, 0, 0), 2.0);
+            }
+        }
+
+        Assert.Equal([1752, 1753, 1752, 1753, 1752, 1753, 1752, 1752], logs.Entries.Select(static entry => entry.EventId.Id));
+        Assert.Equal(
+            ["same", "same", "none", "none", "other", "other", "unknown", "unknown"],
+            logs.Entries.Select(static entry => (string?)entry.Properties["account"]));
+        Assert.All(logs.Entries, entry =>
+        {
+            Assert.DoesNotContain(ownMarker, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(otherMarker, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(CopyId, entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(owner.ToString(), entry.SearchableText, StringComparison.OrdinalIgnoreCase);
+        });
     }
 }

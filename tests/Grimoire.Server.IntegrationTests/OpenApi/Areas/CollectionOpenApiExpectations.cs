@@ -144,7 +144,7 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
         (string Schema, string[] Members)[] sections =
         [
             ("CollectionBackupPreviewResponse", ["document", "totals", "issueCounts", "issues", "issuesTruncated", "changes", "changesTruncated"]),
-            ("CollectionBackupDocumentResponse", ["version", "exportedAt", "source", "copies"]),
+            ("CollectionBackupDocumentResponse", ["version", "exportedAt", "source", "account", "copies"]),
             ("CollectionBackupTotalsResponse", ["copiesRead", "copiesToCreate", "copiesToUpdate", "copiesUnchanged", "copiesKeptNewer", "copiesSkipped", "copiesToDelete"]),
             ("CollectionBackupIssueCountResponse", ["severity", "code", "count"]),
             ("CollectionBackupIssueResponse", ["severity", "code", "index", "copyId", "message", "details"]),
@@ -164,6 +164,64 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                 !required.Order(StringComparer.Ordinal).SequenceEqual(members.Order(StringComparer.Ordinal), StringComparer.Ordinal))
             {
                 yield return $"{method} {path}: {schema} declares [{string.Join(", ", properties)}] with [{string.Join(", ", required)}] required, not [{string.Join(", ", members)}].";
+            }
+        }
+
+        foreach (var problem in DocumentAccount(root, path, method))
+        {
+            yield return problem;
+        }
+    }
+
+    /// <summary>
+    /// <c>CollectionBackupDocumentResponse.account</c> (design, Preview Body) is a nullable string
+    /// enum of exactly <c>same</c>, <c>none</c>, and <c>other</c>, inline or by reference.
+    /// </summary>
+    private static IEnumerable<string> DocumentAccount(JsonElement root, string path, string method)
+    {
+        var schemas = root.GetProperty("components").GetProperty("schemas");
+        if (!schemas.TryGetProperty("CollectionBackupDocumentResponse", out var documentSchema) ||
+            !documentSchema.GetProperty("properties").TryGetProperty("account", out var account))
+        {
+            yield break;
+        }
+
+        var values = new List<string?>();
+        var types = new List<string?>();
+        Collect(account);
+        var named = values.Where(static value => value is not null).ToArray();
+        var nullable = values.Contains(null) || types.Contains("null");
+        if (!named.SequenceEqual(["same", "none", "other"]) || !nullable || types.Any(static type => type is not ("string" or "null")))
+        {
+            yield return $"{method} {path}: CollectionBackupDocumentResponse.account is not a nullable string enum of [same, none, other] (values [{string.Join(", ", values)}], types [{string.Join(", ", types)}]).";
+        }
+
+        void Collect(JsonElement schema)
+        {
+            if (schema.TryGetProperty("$ref", out var reference))
+            {
+                Collect(schemas.GetProperty(reference.GetString()!["#/components/schemas/".Length..]));
+            }
+
+            foreach (var combinator in new[] { "oneOf", "anyOf" })
+            {
+                if (schema.TryGetProperty(combinator, out var options))
+                {
+                    foreach (var option in options.EnumerateArray())
+                    {
+                        Collect(option);
+                    }
+                }
+            }
+
+            if (schema.TryGetProperty("enum", out var enumeration))
+            {
+                values.AddRange(enumeration.EnumerateArray().Select(static value => value.ValueKind == JsonValueKind.Null ? null : value.GetString()));
+            }
+
+            if (schema.TryGetProperty("type", out var type))
+            {
+                types.AddRange(type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().Select(static item => item.GetString()) : [type.GetString()]);
             }
         }
     }

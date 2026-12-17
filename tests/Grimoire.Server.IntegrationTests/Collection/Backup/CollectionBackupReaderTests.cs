@@ -246,14 +246,84 @@ public sealed class CollectionBackupReaderTests
         Assert.Equal(Id(2), document.FileIssue!.Details[CollectionBackupTokens.CopyIdDetail]);
     }
 
+    // The account marker
+
+    private const string OwnerMarker = "34c20e5a-40f3-57e0-a0e4-35661196b308";
+
     [Fact]
-    public void TheReaderLeavesTheDerivedChainHalfToThePlanner()
+    public void AnAbsentOrNullAccountNamesNoAccount()
     {
-        var document = CollectionBackupReader.Read(CollectionBackupContractFixtures.Bytes("valid/duplicate-copy-id-derived.grimoirebackup"));
+        var absent = CollectionBackupReader.Read(File(Copy()));
+        var none = CollectionBackupReader.Read(FileWithAccount("null", "1", Copy()));
+
+        Assert.Null(absent.FileIssue);
+        Assert.Null(absent.Header!.Account);
+        Assert.False(absent.Header.AccountInvalid);
+        Assert.Null(none.FileIssue);
+        Assert.Null(none.Header!.Account);
+        Assert.False(none.Header.AccountInvalid);
+    }
+
+    [Theory]
+    [InlineData(OwnerMarker)]
+    [InlineData("34C20E5A-40F3-57E0-A0E4-35661196B308")]
+    public void AnAccountMarkerIsReadAsLowercase(string marker)
+    {
+        var document = CollectionBackupReader.Read(FileWithAccount(Quoted(marker), "1", Copy()));
 
         Assert.Null(document.FileIssue);
-        Assert.Equal(2, document.Rows.Count);
+        Assert.Equal(OwnerMarker, IdText(document.Header!.Account!.Value));
+        Assert.False(document.Header.AccountInvalid);
+        Assert.Single(document.Rows);
     }
+
+    [Theory]
+    [InlineData("\"34c20e5a-40f3-57e0-a0e4-35661196b30\"")]
+    [InlineData("\"34c20e5a-40f3-57e0-a0e4-35661196b3080\"")]
+    [InlineData("\"34c20e5a40f357e0a0e435661196b308\"")]
+    [InlineData("\" 34c20e5a-40f3-57e0-a0e4-35661196b308\"")]
+    [InlineData("\"34c20e5a-40f3-57e0-a0e4-35661196b308 \"")]
+    [InlineData("\"00000000-0000-0000-0000-000000000000\"")]
+    [InlineData("1")]
+    [InlineData("true")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public void AnAccountThatIsNotAMarkerIsInvalidDocument(string raw)
+    {
+        var document = CollectionBackupReader.Read(FileWithAccount(raw, "1", Copy()));
+
+        AssertFileIssue(document, Codes.InvalidDocument);
+        Assert.True(document.Header!.AccountInvalid);
+        Assert.Null(document.Header.Account);
+    }
+
+    [Fact]
+    public void AnInvalidAccountReportsTheCopiesArraysLength()
+    {
+        var document = CollectionBackupReader.Read(FileWithAccount("1", "1", Copy(("id", Quoted(Id(1)))), Copy(("id", Quoted(Id(2))))));
+
+        AssertFileIssue(document, Codes.InvalidDocument);
+        Assert.Equal(2, document.CopiesRead);
+    }
+
+    [Fact]
+    public void ANewerVersionWithAnInvalidAccountIsNewerVersion()
+    {
+        var document = CollectionBackupReader.Read(FileWithAccount("\"34c20e5a\"", "2", Copy()));
+
+        AssertFileIssue(document, Codes.NewerVersion);
+    }
+
+    [Fact]
+    public void InvalidDocumentSaysTheHeaderIsIncompleteOrInvalid() =>
+        Assert.Equal("The backup is damaged: its header is incomplete or invalid.", MessageFor(Codes.InvalidDocument));
+
+    [Theory]
+    [InlineData("invalid/account-not-uuid.grimoirebackup")]
+    [InlineData("invalid/account-nil.grimoirebackup")]
+    [InlineData("invalid/account-number.grimoirebackup")]
+    public void AnInvalidAccountFixtureIsInvalidDocument(string file) =>
+        AssertFileIssue(CollectionBackupReader.Read(CollectionBackupContractFixtures.Bytes(file)), Codes.InvalidDocument);
 
     [Fact]
     public void InvalidIdsAreNeverDuplicates()

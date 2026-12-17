@@ -10992,6 +10992,14 @@
         ],
         "type": "string"
       },
+      "CollectionBackupAccountToken": {
+        "enum": [
+          "same",
+          "none",
+          "other",
+          null
+        ]
+      },
       "CollectionBackupAppliedResponse": {
         "required": [
           "copiesCreated",
@@ -11103,6 +11111,7 @@
           "version",
           "exportedAt",
           "source",
+          "account",
           "copies"
         ],
         "type": "object",
@@ -11124,6 +11133,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionBackupAccountToken"
+              }
             ]
           },
           "copies": {

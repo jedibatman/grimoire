@@ -97,7 +97,7 @@ public sealed class CollectionBackupFingerprintTests
     {
         var plan = Plan(File(Copy(("id", Quoted(Id(2))), ("game", "\"chess\"")), Copy(("id", Quoted(Id(1))), ("name", "\" Bolt é \"")), "42"), CollectionBackupMode.Merge);
         var text =
-            """["grimoire-collection-backup-preview-v1","merge","s","d",true,[""" +
+            """["grimoire-collection-backup-preview-v1","merge","none","s","d",true,[""" +
             """[0,"0c0c0001-0000-4000-8000-000000000002","skipped",null,null,null,null,null,null,null],""" +
             """[1,"0c0c0001-0000-4000-8000-000000000001","create","0c0c0001-0000-4000-8000-000000000001",null,"Bolt é",null,null,"nonfoil","near_mint"],""" +
             """[2,null,"skipped",null,null,null,null,null,null,null]""" +
@@ -112,7 +112,7 @@ public sealed class CollectionBackupFingerprintTests
         var plan = Plan(File(Copy(("game", "\"mtg\""), ("name", "\"Lightning Bolt\""), ("set_code", "\"STA\""), ("collector_number", "\"105\""),
             ("catalog_print_id", "\"b14fae63-2e82-49c1-8e62-d84a65f27479\""), ("finish", "\"foil\"")), Copy(("id", Quoted(Id(2))), ("finish", "\"shiny\""))), CollectionBackupMode.Replace);
         var text =
-            """["grimoire-collection-backup-preview-v1","replace","s","d",false,[""" +
+            """["grimoire-collection-backup-preview-v1","replace","none","s","d",false,[""" +
             """[0,"0c0c0001-0000-4000-8000-000000000001","create","0c0c0001-0000-4000-8000-000000000001","b14fae63-2e82-49c1-8e62-d84a65f27479","Lightning Bolt","STA","105","foil","near_mint"],""" +
             """[1,"0c0c0001-0000-4000-8000-000000000002","skipped",null,null,null,null,null,null,null]""" +
             """],[["error","row_errors_block_replace",null],["error","invalid_finish",1]]]""";
@@ -122,8 +122,8 @@ public sealed class CollectionBackupFingerprintTests
 
     public static TheoryData<string> FingerprintInputs =>
     [
-        "mode", "sourceHash", "collectionDigest", "complete",
-        "row.index", "row.copyId", "row.action", "row.restoredCopyId", "row.printId", "row.name", "row.setCode",
+        "mode", "account", "sourceHash", "collectionDigest", "complete",
+        "row.index", "row.copyId", "row.action", "row.restoredCopyId", "row.restoredCopyIdNull", "row.printId", "row.name", "row.setCode",
         "row.collectorNumber", "row.finish", "row.condition", "row.removed",
         "issue.severity", "issue.code", "issue.index", "issue.added", "issue.removed"
     ];
@@ -141,6 +141,7 @@ public sealed class CollectionBackupFingerprintTests
         switch (input)
         {
             case "mode": plan = plan with { Mode = CollectionBackupMode.Replace }; break;
+            case "account": plan = plan with { Account = CollectionBackupAccountMatch.Other }; break;
             case "sourceHash": sourceHash = "t"; break;
             case "collectionDigest": digest = "e"; break;
             case "complete": plan = plan with { Complete = false }; break;
@@ -148,6 +149,7 @@ public sealed class CollectionBackupFingerprintTests
             case "row.copyId": plan = WithRow(plan, row with { CopyId = Guid.NewGuid() }); break;
             case "row.action": plan = WithRow(plan, row with { Action = CollectionBackupTokens.Update }); break;
             case "row.restoredCopyId": plan = WithRow(plan, row with { RestoredCopyId = Guid.NewGuid() }); break;
+            case "row.restoredCopyIdNull": plan = WithRow(plan, row with { RestoredCopyId = null }); break;
             case "row.printId": plan = WithRow(plan, row with { Written = written with { CatalogPrintId = Guid.NewGuid() } }); break;
             case "row.name": plan = WithRow(plan, row with { Written = written with { Name = "Other" } }); break;
             case "row.setCode": plan = WithRow(plan, row with { Written = written with { SetCode = "X" } }); break;
@@ -164,6 +166,33 @@ public sealed class CollectionBackupFingerprintTests
         }
 
         Assert.NotEqual(CollectionBackupFingerprint.Compute("s", "d", BasePlan()), CollectionBackupFingerprint.Compute(sourceHash, digest, plan));
+    }
+
+    [Fact]
+    public void TheFingerprintChangesWhenOnlyTheAccountMatchChanges()
+    {
+        var (owner, other) = CollectionBackupContractFixtures.AccountMarkers;
+        var same = Plan(FileWithAccount(Quoted(owner)), CollectionBackupMode.Merge);
+        var another = Plan(FileWithAccount(Quoted(other)), CollectionBackupMode.Merge);
+
+        Assert.Equal(CollectionBackupAccountMatch.Same, same.Account);
+        Assert.Equal(CollectionBackupAccountMatch.Other, another.Account);
+        Assert.Empty(same.Rows);
+        Assert.Empty(another.Rows);
+        Assert.Equal(same.Complete, another.Complete);
+        Assert.Equal(same.Issues, another.Issues);
+        Assert.NotEqual(CollectionBackupFingerprint.Compute("s", "d", same), CollectionBackupFingerprint.Compute("s", "d", another));
+    }
+
+    [Fact]
+    public void AnUnknownAccountMatchIsWrittenAsNull()
+    {
+        var plan = Plan(FileWithAccount("1"), CollectionBackupMode.Merge);
+        var text =
+            """["grimoire-collection-backup-preview-v1","merge",null,"s","d",false,[],[["error","invalid_document",null]]]""";
+
+        Assert.Null(plan.Account);
+        Assert.Equal(Sha256(text), CollectionBackupFingerprint.Compute("s", "d", plan));
     }
 
     [Fact]

@@ -30,8 +30,9 @@ internal sealed record GrimoireBackupImportApplied(
 /// The <c>grimoire-backup</c> import provider (design Decisions 5 to 9 and 14). A plan reads the
 /// file, resolves its print ids through the catalog with no keys, reads the owner's copies,
 /// plans, and fingerprints; it only reads. A write deletes, updates, then inserts in batches of
-/// 1,000, and inserts a created copy under its row id, else the first id of its derived chain no
-/// copy holds, else a new random id (Copy Id Across Owners). It notifies observers with the
+/// 1,000: a created copy under its restored copy id (its row id), or a fresh id when it has none
+/// (another account's file), and under a fresh id again when another account holds that id
+/// (Account Marker). It notifies observers with the
 /// update kind, retries under the kind token <c>backup</c>, and logs <c>1752</c> to <c>1754</c>.
 /// </summary>
 internal sealed class GrimoireBackupImportProvider(
@@ -40,7 +41,7 @@ internal sealed class GrimoireBackupImportProvider(
 {
     public const string Id = "grimoire-backup";
 
-    /// <summary>How many random ids a copy may try once its whole derived chain is held; one is all but certain.</summary>
+    /// <summary>How many fresh ids a copy may try after an insert skipped it; one is all but certain.</summary>
     private const int RandomIdAttempts = 3;
 
     public string FormatId => Id;
@@ -145,6 +146,7 @@ internal sealed class GrimoireBackupImportProvider(
         DiagnosticEvents.CollectionBackupPreviewed(
             logger,
             CollectionBackupTokens.Mode(backup.Mode),
+            AccountToken(backup),
             backup.Complete,
             totals.CopiesRead,
             totals.CopiesToCreate,
@@ -165,6 +167,7 @@ internal sealed class GrimoireBackupImportProvider(
         DiagnosticEvents.CollectionBackupApplied(
             logger,
             CollectionBackupTokens.Mode(Backup(plan).Mode),
+            AccountToken(Backup(plan)),
             counts.CopiesCreated,
             counts.CopiesUpdated,
             counts.CopiesDeleted,
@@ -182,11 +185,11 @@ internal sealed class GrimoireBackupImportProvider(
             reason);
 
     /// <summary>
-    /// Inserts one batch of created rows: each under its row id, and each one a copy of any
-    /// owner already holds under its next candidate (the derived chain in order, then a random
-    /// id) until every row is in. Each batch goes in id order, so two applies inserting the same
-    /// ids at once take their row locks in one order instead of deadlocking. Answers how many it
-    /// inserted.
+    /// Inserts one batch of created rows: each under its restored copy id, or a fresh id when it
+    /// has none, and each one the statement skipped (another account holds the id) under a fresh
+    /// id, at most <see cref="RandomIdAttempts"/> times, until every row is in. Each batch goes in
+    /// id order, so two applies inserting the same ids at once take their row locks in one order
+    /// instead of deadlocking. Answers how many it inserted.
     /// </summary>
     private static async Task<int> InsertAsync(
         CollectionDbContext context,
@@ -196,9 +199,11 @@ internal sealed class GrimoireBackupImportProvider(
     {
         var pending = rows
             .Select(static row => new PendingCopy(
-                row.Written ?? throw new InvalidOperationException("A created row carries its written copy."),
-                row.CopyId ?? throw new InvalidOperationException("A created row carries its copy id."),
-                Candidate: 0))
+                (row.Written ?? throw new InvalidOperationException("A created row carries its written copy.")) with
+                {
+                    Id = row.RestoredCopyId ?? Guid.NewGuid()
+                },
+                Retries: 0))
             .ToList();
         var inserted = 0;
         while (pending.Count > 0)
@@ -206,7 +211,7 @@ internal sealed class GrimoireBackupImportProvider(
             var written = await CollectionBackupStore.InsertCopiesAsync(
                 context, ownerId, [.. pending.Select(static copy => copy.Copy).OrderBy(static copy => copy.Id, IdOrder)], cancellationToken);
             inserted += written.Count;
-            pending = [.. pending.Where(copy => !written.Contains(copy.Copy.Id)).Select(copy => copy.Next(ownerId))];
+            pending = [.. pending.Where(copy => !written.Contains(copy.Copy.Id)).Select(static copy => copy.Next())];
         }
 
         return inserted;
@@ -226,31 +231,30 @@ internal sealed class GrimoireBackupImportProvider(
         }
     }
 
+    // The account match token the events carry, never the marker; unknown when there is none.
+    private static string AccountToken(CollectionBackupPlan plan) =>
+        plan.Account is { } account ? CollectionBackupTokens.Account(account) : "unknown";
+
     private static CollectionBackupPlan Backup(CollectionImportPlan plan) =>
         plan is GrimoireBackupImportPlan backup
             ? backup.Backup
             : throw new InvalidOperationException("The backup provider plans and writes only its own plans.");
 
     /// <summary>
-    /// A created copy waiting to be inserted under <see cref="CollectionBackupCopy.Id"/>, its
-    /// candidate number: 0 the row id, 1 to 9 the derived chain, then random ids.
+    /// A created copy waiting to be inserted under <see cref="CollectionBackupCopy.Id"/>, and how
+    /// many fresh ids it has tried after an insert skipped it.
     /// </summary>
-    private sealed record PendingCopy(CollectionBackupCopy Copy, Guid RowId, int Candidate)
+    private sealed record PendingCopy(CollectionBackupCopy Copy, int Retries)
     {
-        public PendingCopy Next(Guid ownerId)
+        public PendingCopy Next()
         {
-            var next = Candidate + 1;
-            if (next <= CollectionBackupIds.ChainLength)
-            {
-                return this with { Copy = Copy with { Id = CollectionBackupIds.DeriveChain(ownerId, RowId)[next - 1] }, Candidate = next };
-            }
-
-            if (next > CollectionBackupIds.ChainLength + RandomIdAttempts)
+            // A fourth skip is a defect; throwing rolls the whole apply back.
+            if (Retries == RandomIdAttempts)
             {
                 throw new InvalidOperationException("No id could be found for a restored copy.");
             }
 
-            return this with { Copy = Copy with { Id = Guid.NewGuid() }, Candidate = next };
+            return new PendingCopy(Copy with { Id = Guid.NewGuid() }, Retries + 1);
         }
     }
 }

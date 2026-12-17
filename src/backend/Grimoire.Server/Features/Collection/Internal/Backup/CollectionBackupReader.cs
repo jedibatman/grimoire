@@ -71,18 +71,22 @@ internal static class CollectionBackupReader
             return Refused(Codes.UnsupportedFormat, null);
         }
 
+        var accountValid = TryAccount(root, out var account);
         var header = new CollectionBackupHeader(
             root.TryGetProperty(Members.Version, out var version) && version.ValueKind == JsonValueKind.Number ? version.GetRawText() : null,
             root.TryGetProperty(Members.ExportedAt, out var exportedAt) && TryText(exportedAt, out var exportedAtText) ? exportedAtText : null,
             root.TryGetProperty(Members.Source, out var source) && TryText(source, out var sourceText) ? sourceText : null,
-            root.TryGetProperty(Members.Copies, out var copies) && copies.ValueKind == JsonValueKind.Array ? copies.GetArrayLength() : null);
+            root.TryGetProperty(Members.Copies, out var copies) && copies.ValueKind == JsonValueKind.Array ? copies.GetArrayLength() : null,
+            account,
+            !accountValid);
 
         if (VersionIssue(header.Version) is { } versionIssue)
         {
             return Refused(versionIssue, header);
         }
 
-        if (!TryParseTimestamp(header.ExportedAt, out _) || header.Source is null || !IsSource(header.Source) || header.Copies is null)
+        if (!TryParseTimestamp(header.ExportedAt, out _) || header.Source is null || !IsSource(header.Source) || header.Copies is null ||
+            header.AccountInvalid)
         {
             return Refused(Codes.InvalidDocument, header);
         }
@@ -107,10 +111,32 @@ internal static class CollectionBackupReader
     }
 
     /// <summary>
+    /// The <c>account</c> member: absent or null names no account; else it must be a marker,
+    /// read by the copy id rule (a hyphenated UUID of exactly 36 characters, not trimmed,
+    /// either case, not the nil UUID). False when it is present and not one.
+    /// </summary>
+    private static bool TryAccount(JsonElement root, out Guid? account)
+    {
+        account = null;
+        if (!root.TryGetProperty(Members.Account, out var element) || element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (!TryText(element, out var text) || !CollectionCastingProductRule.TryParseHyphenatedUuid(text, out var marker) || marker == Guid.Empty)
+        {
+            return false;
+        }
+
+        account = marker;
+        return true;
+    }
+
+    /// <summary>
     /// The version check, comparing the number token's text: an integer only when it matches
     /// <c>-?[0-9]+</c>, <c>1</c> supported, above 1 newer, anything else unsupported.
     /// </summary>
-    private static string? VersionIssue(string? token)
+    internal static string? VersionIssue(string? token)
     {
         if (token is null || token.Length == 0)
         {

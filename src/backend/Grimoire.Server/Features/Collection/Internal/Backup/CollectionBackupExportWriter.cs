@@ -18,14 +18,17 @@ internal sealed class CollectionBackupExportWriter
 
     private bool _wroteCopy;
 
-    /// <summary>The whole file for <paramref name="copies"/>, in the order given.</summary>
-    public static byte[] Write(DateTime exportedAt, IEnumerable<CollectionBackupCopy> copies)
+    /// <summary>
+    /// The whole file for <paramref name="copies"/>, in the order given, naming
+    /// <paramref name="account"/> (null writes <c>"account":null</c>).
+    /// </summary>
+    public static byte[] Write(DateTime exportedAt, Guid? account, IEnumerable<CollectionBackupCopy> copies)
     {
         ArgumentNullException.ThrowIfNull(copies);
 
         var output = new ArrayBufferWriter<byte>();
         var writer = new CollectionBackupExportWriter();
-        writer.WriteHeader(output, exportedAt);
+        writer.WriteHeader(output, exportedAt, account);
         foreach (var copy in copies)
         {
             writer.WriteCopy(output, copy);
@@ -35,8 +38,11 @@ internal sealed class CollectionBackupExportWriter
         return output.WrittenSpan.ToArray();
     }
 
-    /// <summary>The top-level members through <c>"copies":[</c> and a line feed, starting a new file.</summary>
-    public void WriteHeader(IBufferWriter<byte> output, DateTime exportedAt)
+    /// <summary>
+    /// The top-level members through <c>"copies":[</c> and a line feed, starting a new file;
+    /// <paramref name="account"/> is the account marker, null writing <c>"account":null</c>.
+    /// </summary>
+    public void WriteHeader(IBufferWriter<byte> output, DateTime exportedAt, Guid? account)
     {
         _wroteCopy = false;
         using (var json = new Utf8JsonWriter(output, Options))
@@ -46,6 +52,7 @@ internal sealed class CollectionBackupExportWriter
             json.WriteNumber(CollectionBackupFormat.Members.Version, CollectionBackupFormat.Version);
             json.WriteString(CollectionBackupFormat.Members.ExportedAt, CollectionBackupFormat.FormatTimestamp(exportedAt));
             json.WriteString(CollectionBackupFormat.Members.Source, CollectionBackupFormat.WebSource);
+            WriteNullable(json, CollectionBackupFormat.Members.Account, account is { } marker ? CollectionBackupFormat.IdText(marker) : null);
             json.WriteStartArray(CollectionBackupFormat.Members.Copies);
             json.Flush();
         }

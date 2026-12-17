@@ -48,6 +48,19 @@ internal static class CollectionBackupTokens
     /// <summary>The details key of <c>duplicate_copy_id</c>: the first such copy id.</summary>
     public const string CopyIdDetail = "copyId";
 
+    /// <summary>The account match tokens (<see cref="CollectionBackupAccountMatch"/>).</summary>
+    public const string Same = "same";
+    public const string None = "none";
+    public const string Other = "other";
+
+    public static string Account(CollectionBackupAccountMatch match) => match switch
+    {
+        CollectionBackupAccountMatch.Same => Same,
+        CollectionBackupAccountMatch.None => None,
+        CollectionBackupAccountMatch.Other => Other,
+        _ => throw new ArgumentOutOfRangeException(nameof(match), match, null)
+    };
+
     public static string Mode(CollectionBackupMode mode) => mode switch
     {
         CollectionBackupMode.Merge => CollectionBackupFormat.MergeMode,
@@ -93,8 +106,17 @@ internal sealed record CollectionBackupIssue(
 /// The top-level members as read, for the preview's <c>document</c>: the <c>version</c>
 /// number token's text (null when not a number), <c>exported_at</c> and <c>source</c> (null
 /// when not strings), and the length of <c>copies</c> (null when not an array).
+/// <see cref="Account"/> is the account marker, null when <c>account</c> is absent, null, or
+/// invalid; <see cref="AccountInvalid"/> says it was present and not a marker
+/// (<c>invalid_document</c>).
 /// </summary>
-internal sealed record CollectionBackupHeader(string? Version, string? ExportedAt, string? Source, int? Copies);
+internal sealed record CollectionBackupHeader(
+    string? Version,
+    string? ExportedAt,
+    string? Source,
+    int? Copies,
+    Guid? Account = null,
+    bool AccountInvalid = false);
 
 /// <summary>
 /// One element of <c>copies</c>: its zero-based index, its id when readable (a valid id),
@@ -117,8 +139,8 @@ internal sealed record CollectionBackupDocument(
 }
 
 /// <summary>
-/// One row's planned outcome: its action token, the restored copy id (the row's id, or the
-/// owner's copy it matched; null when skipped), the values it would write (null when
+/// One row's planned outcome: its action token, the restored copy id (the row's id; null when
+/// skipped, or when the row is written under a fresh id), the values it would write (null when
 /// skipped), and the owner's copy it matched (null for <c>create</c> and <c>skipped</c>).
 /// </summary>
 internal sealed record CollectionBackupPlannedRow(
@@ -163,10 +185,12 @@ internal sealed record CollectionBackupChangeGroup(
 /// <see cref="ListedIssues"/> the first 1,000, and <see cref="IssueCounts"/> counts them all
 /// by severity (<c>error</c> first) then code. <see cref="Changes"/> lists the first 2,000
 /// change groups. <see cref="Deletions"/> are the owner's copies a complete replace deletes,
-/// in id order.
+/// in id order. <see cref="Account"/> is the file's account match, null when the header was
+/// not read, its <c>version</c> is not 1, or its <c>account</c> is invalid.
 /// </summary>
 internal sealed record CollectionBackupPlan(
     CollectionBackupMode Mode,
+    CollectionBackupAccountMatch? Account,
     bool Complete,
     CollectionBackupHeader? Header,
     CollectionBackupTotals Totals,

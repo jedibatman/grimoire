@@ -23,6 +23,17 @@
       "minLength": 1,
       "maxLength": 32
     },
+    "account": {
+      "description": "The account marker: a UUID version 5 of the exporting web account, not trimmed, not the nil UUID, read as lowercase. Null or absent means the file names no account. An import into that account uses the file's copy ids; an import into another account creates every copy under a new id.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "copies": {
       "description": "Writers sort copies by id in ascending lowercase text order.",
       "type": "array",
