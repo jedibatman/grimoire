@@ -18,6 +18,7 @@ export const COLLECTION_BROWSER_PROBES = [
   ['DELETE', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['GET', '/app-api/collection/export/grimoire-backup'],
   ['GET', '/app-api/collection/export/grimoire-backup/summary'],
+  ['GET', '/app-api/collection/export/manabox-csv'],
   ['POST', '/app-api/collection/import/manabox-csv/preview'],
   ['POST', '/app-api/collection/import/manabox-csv/apply'],
   ['POST', '/app-api/collection/import/grimoire-backup/preview'],

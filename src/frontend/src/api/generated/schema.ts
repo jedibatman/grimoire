@@ -5582,7 +5582,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                format: "grimoire-backup";
+                format: "manabox-csv" | "grimoire-backup";
             };
             cookie?: never;
         };
@@ -5594,6 +5594,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "text/csv; charset=utf-8": string;
                     "application/vnd.grimoire.collection-backup+json": string;
                 };
             };
@@ -5631,7 +5632,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                format: "grimoire-backup";
+                format: "manabox-csv" | "grimoire-backup";
             };
             cookie?: never;
         };

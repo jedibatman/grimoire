@@ -26,7 +26,7 @@ const templates = (probes) =>
         `${method} ${path
           .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '/{id}')
           .replace(/^\/app-api\/collection\/import\/(?:manabox-csv|grimoire-backup)\//, '/app-api/collection/import/{format}/')
-          .replace(/\/collection\/export\/grimoire-backup(?=\/|$)/, '/collection/export/{format}')}`,
+          .replace(/\/collection\/export\/(?:grimoire-backup|manabox-csv)(?=\/|$)/, '/collection/export/{format}')}`,
     )
     .sort()
 const documented = (document, prefix) =>
@@ -74,18 +74,19 @@ describe('collection stack checks', () => {
       templates(COLLECTION_PUBLIC_PROBES),
       [...documented(publicDocument, '/api/v1/cards'), ...documented(publicDocument, '/api/v1/collection')].sort(),
     )
-    // Each import operation is probed once per registered format.
+    // Each import operation is probed once per registered format, and the browser export once per probed format.
     assert.deepEqual([...new Set(templates(COLLECTION_BROWSER_PROBES))], documented(openApi('grimoire.json'), '/app-api/collection'))
     assert.equal(templates(COLLECTION_PUBLIC_PROBES).length, 7)
-    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 13)
+    assert.equal(templates(COLLECTION_BROWSER_PROBES).length, 14)
   })
 
-  test('the export probes name the registered grimoire-backup format', () => {
+  test('the export probes name the registered export formats', () => {
     const exports = [...COLLECTION_PUBLIC_PROBES, ...COLLECTION_BROWSER_PROBES].filter(([, path]) => path.includes('/collection/export/'))
     assert.deepEqual(exports, [
       ['GET', '/api/v1/collection/export/grimoire-backup'],
       ['GET', '/app-api/collection/export/grimoire-backup'],
       ['GET', '/app-api/collection/export/grimoire-backup/summary'],
+      ['GET', '/app-api/collection/export/manabox-csv'],
     ])
   })
 

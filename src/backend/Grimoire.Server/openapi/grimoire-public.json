@@ -2374,6 +2374,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "manabox-csv",
                 "grimoire-backup"
               ],
               "type": "string"
@@ -2393,6 +2394,12 @@
               }
             },
             "content": {
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/vnd.grimoire.collection-backup+json": {
                 "schema": {
                   "type": "string",

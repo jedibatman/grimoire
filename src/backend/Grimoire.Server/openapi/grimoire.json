@@ -3482,6 +3482,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "manabox-csv",
                 "grimoire-backup"
               ],
               "type": "string"
@@ -3492,6 +3493,12 @@
           "200": {
             "description": "The collection in the format the path names, as an attachment named for the export date. No-store; a failure after the headers aborts the response.",
             "content": {
+              "text/csv; charset=utf-8": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/vnd.grimoire.collection-backup+json": {
                 "schema": {
                   "type": "string",
@@ -3557,6 +3564,7 @@
             "required": true,
             "schema": {
               "enum": [
+                "manabox-csv",
                 "grimoire-backup"
               ],
               "type": "string"

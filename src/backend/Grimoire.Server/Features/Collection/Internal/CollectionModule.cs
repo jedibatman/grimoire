@@ -5,6 +5,7 @@ using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Portability;
+using Grimoire.Server.Features.Collection.Internal.Portability.ManaBoxCsv;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
@@ -56,8 +57,10 @@ internal sealed class CollectionModule : IFeatureModule
         services.Configure<RouteOptions>(static options =>
             options.SetParameterPolicy<CollectionImportFormatRouteConstraint>(CollectionImportFormatRouteConstraint.Name));
 
-        // The export on both transports: one pipeline, a provider per format, and the export
-        // route constraint built from the same registry.
+        // The export on both transports: one pipeline, a provider per format (in the design's
+        // format order, which the OpenAPI enums follow), and the export route constraint built
+        // from the same registry.
+        services.AddSingleton<ICollectionExportProvider, ManaBoxCsvExportProvider>();
         services.AddSingleton<ICollectionExportProvider, GrimoireBackupExportProvider>();
         services.AddSingleton<CollectionExportActivity>();
         services.AddSingleton<ICollectionExportPipeline, CollectionExportPipeline>();

@@ -78,19 +78,26 @@ public sealed class CollectionFormatRegistryTests
         Assert.Contains("manabox-csv", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Both formats are registered for export, in the design's format order, each with its media type, file name, and flush unit.</summary>
     [Fact]
-    public void OnlyGrimoireBackupIsRegisteredForExport()
+    public void BothFormatsAreRegisteredForExport()
     {
         using var host = CollectionTransportTestHost.Create();
         var registry = host.Factory.Services.GetRequiredService<CollectionFormatRegistry>();
+        var lateEvening = new DateTime(2026, 12, 8, 23, 59, 59, DateTimeKind.Utc);
 
-        Assert.Equal(["grimoire-backup"], registry.ExportProviders.Select(static provider => provider.FormatId));
-        Assert.True(registry.TryGetExport("grimoire-backup", out var provider));
-        Assert.Equal("Grimoire backup", provider.DisplayName);
-        Assert.Equal("application/vnd.grimoire.collection-backup+json", provider.MediaType);
-        Assert.Equal("grimoire-2026-12-08.grimoirebackup", provider.FileName(new DateTime(2026, 12, 8, 23, 59, 59, DateTimeKind.Utc)));
-        Assert.Equal(1_000, provider.ItemsPerFlush);
-        Assert.False(registry.TryGetExport("manabox-csv", out _));
+        Assert.Equal(["manabox-csv", "grimoire-backup"], registry.ExportProviders.Select(static provider => provider.FormatId));
+        Assert.True(registry.TryGetExport("grimoire-backup", out var backup));
+        Assert.Equal("Grimoire backup", backup.DisplayName);
+        Assert.Equal("application/vnd.grimoire.collection-backup+json", backup.MediaType);
+        Assert.Equal("grimoire-2026-12-08.grimoirebackup", backup.FileName(lateEvening));
+        Assert.Equal(1_000, backup.ItemsPerFlush);
+        Assert.True(registry.TryGetExport("manabox-csv", out var manaBox));
+        Assert.Equal("ManaBox CSV", manaBox.DisplayName);
+        Assert.Equal("text/csv; charset=utf-8", manaBox.MediaType);
+        Assert.Equal("grimoire-manabox-2026-12-08.csv", manaBox.FileName(lateEvening));
+        Assert.Equal(1_000, manaBox.ItemsPerFlush);
+        Assert.False(registry.TryGetExport("zip", out _));
     }
 
     [Fact]
@@ -148,7 +155,8 @@ public sealed class CollectionFormatRegistryTests
     [InlineData("grimoire-backup", true)]
     [InlineData("Grimoire-Backup", false)]
     [InlineData("GRIMOIRE-BACKUP", false)]
-    [InlineData("manabox-csv", false)]
+    [InlineData("manabox-csv", true)]
+    [InlineData("ManaBox-CSV", false)]
     [InlineData("zip", false)]
     [InlineData("", false)]
     public void TheExportFormatConstraintMatchesOnlyRegisteredIds(string formatId, bool matches)

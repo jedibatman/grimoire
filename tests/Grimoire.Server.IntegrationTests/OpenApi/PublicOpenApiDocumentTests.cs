@@ -289,12 +289,13 @@ public sealed class PublicOpenApiDocumentTests
         Assert.Equal("path", parameter.GetProperty("in").GetString());
         Assert.True(parameter.GetProperty("required").GetBoolean());
         Assert.Equal("string", parameter.GetProperty("schema").GetProperty("type").GetString());
-        Assert.Equal(["grimoire-backup"], parameter.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
+        Assert.Equal(["manabox-csv", "grimoire-backup"], parameter.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(static value => value.GetString()));
 
         var responses = operation.Value.GetProperty("responses");
         Assert.Equal(["200", "401", "403", "404", "503"], responses.EnumerateObject().Select(static response => response.Name));
-        var file = Assert.Single(responses.GetProperty("200").GetProperty("content").EnumerateObject());
-        Assert.Equal("application/vnd.grimoire.collection-backup+json", file.Name);
+        Assert.Equal(
+            ["text/csv; charset=utf-8", "application/vnd.grimoire.collection-backup+json"],
+            responses.GetProperty("200").GetProperty("content").EnumerateObject().Select(static file => file.Name));
         foreach (var failure in new[] { "401", "403", "404", "503" })
         {
             var content = Assert.Single(responses.GetProperty(failure).GetProperty("content").EnumerateObject());

@@ -43,7 +43,7 @@ internal static class ManaBoxCsvWriter
     private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>The stored finishes the export writes, as ManaBox's <c>Foil</c> values.</summary>
-    private static readonly IReadOnlyDictionary<string, string> Foils = new Dictionary<string, string>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> Foils = new(StringComparer.Ordinal)
     {
         [CollectionTokens.Nonfoil] = "normal",
         [CollectionTokens.Foil] = "foil",
@@ -51,7 +51,7 @@ internal static class ManaBoxCsvWriter
     };
 
     /// <summary>The six stored conditions as ManaBox's Cardmarket grades: the import's mapping inverted.</summary>
-    private static readonly IReadOnlyDictionary<string, string> Conditions = new Dictionary<string, string>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> Conditions = new(StringComparer.Ordinal)
     {
         ["mint"] = "mint",
         ["near_mint"] = "near_mint",
@@ -60,12 +60,6 @@ internal static class ManaBoxCsvWriter
         ["heavily_played"] = "light_played",
         ["damaged"] = "played"
     };
-
-    /// <summary>The finishes the export writes.</summary>
-    public static IEnumerable<string> WrittenFinishes => Foils.Keys;
-
-    /// <summary>The conditions the export writes.</summary>
-    public static IEnumerable<string> WrittenConditions => Conditions.Keys;
 
     /// <summary>The whole file for <paramref name="rows"/>, in the order given.</summary>
     public static byte[] Write(IEnumerable<ManaBoxCsvRow> rows)

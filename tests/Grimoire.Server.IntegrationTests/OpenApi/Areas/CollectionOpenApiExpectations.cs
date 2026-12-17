@@ -89,12 +89,12 @@ internal sealed class CollectionOpenApiExpectations : IAppOpenApiAreaExpectation
                     Takes(path, method, operation, "CollectionUndoAddRequest").Concat(Answers(path, method, operation, "CollectionUndoAddResponse")),
                 ("/app-api/collection/export/{format}", "get") =>
                     [
-                        .. FormatParameter(path, method, operation, ["grimoire-backup"]),
-                        .. AnswersFile(path, method, operation, ["application/vnd.grimoire.collection-backup+json"])
+                        .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
+                        .. AnswersFile(path, method, operation, ["text/csv; charset=utf-8", "application/vnd.grimoire.collection-backup+json"])
                     ],
                 ("/app-api/collection/export/{format}/summary", "get") =>
                     [
-                        .. FormatParameter(path, method, operation, ["grimoire-backup"]),
+                        .. FormatParameter(path, method, operation, ["manabox-csv", "grimoire-backup"]),
                         .. Answers(path, method, operation, "CollectionExportSummaryResponse")
                     ],
                 ("/app-api/collection/import/{format}/preview", "post") =>
