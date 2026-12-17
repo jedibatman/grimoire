@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { after, describe, test } from "node:test";
+import { after, describe, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkSymbolImages, RUN_HINT, writeSymbolImages } from "./symbol-images.mjs";
+import { checkSymbolImages, RUN_HINT, sizeSvg, writeSymbolImages } from "./symbol-images.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./symbol-images.mjs", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("./fixtures/symbol-images", import.meta.url));
@@ -36,6 +36,12 @@ const XYZ_PROMOS = "https://svgs.scryfall.io/sets/xyz.svg?100"; // pxyz, first b
 const XYZ = "https://svgs.scryfall.io/sets/xyz.svg?200";
 
 const body = (name) => readFileSync(path.join(FIXTURE_SVG, name));
+// A valid body padded with spaces to exactly `bytes` bytes.
+function paddedBody(bytes) {
+  const head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">';
+  const tail = "</svg>\n";
+  return Buffer.from(head + " ".repeat(bytes - head.length - tail.length) + tail);
+}
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 // The fixture's served bodies by URL; `xyz` answers under either version.
@@ -322,6 +328,7 @@ describe("writeSymbolImages", () => {
 
     test("a URL on another host", () => assertFails({ seed: symbolURL("https://example.com/card-symbols/WU.svg"), named: "https://example.com/card-symbols/WU.svg" }));
     test("an http URL", () => assertFails({ seed: setURL("http://svgs.scryfall.io/sets/m10.svg?1"), named: "http://svgs.scryfall.io/sets/m10.svg?1" }));
+    test("a card symbol URL with a query", () => assertFails({ seed: symbolURL(`${WU}?1`), named: `${WU}?1` }));
     test("a URL on another path", () => assertFails({ seed: symbolURL("https://svgs.scryfall.io/other/WU.svg"), named: "https://svgs.scryfall.io/other/WU.svg" }));
     test("a missing URL", () => assertFails({ seed: symbolURL(null), named: "{W/U}" }));
     test("a redirect", () =>
@@ -355,11 +362,28 @@ describe("writeSymbolImages", () => {
         },
         named: HALF,
       }));
-    test("a body over 65,536 bytes", () =>
-      assertFails({
-        overrides: { [WU]: Buffer.from(`<svg viewBox="0 0 1 1">${" ".repeat(65_536)}</svg>`) },
-        named: "CardSymbols/WU",
-      }));
+    test("a body of 65,537 bytes", () => assertFails({ overrides: { [WU]: paddedBody(65_537) }, named: "CardSymbols/WU" }));
+    test("a body that goes on past 65,536 bytes is not read to its end", async () => {
+      let pulls = 0;
+      let cancelled = false;
+      const chunk = new TextEncoder().encode(`<svg viewBox="0 0 1 1">${" ".repeat(40_000)}`);
+      const endless = () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              pulls += 1;
+              controller.enqueue(chunk);
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200 },
+        );
+      await assertFails({ overrides: { [WU]: endless }, named: "CardSymbols/WU" });
+      assert.ok(cancelled, "the body was not cancelled");
+      assert.ok(pulls <= 3, `read ${pulls} chunks`);
+    });
     for (const name of [
       "not-utf8.svg",
       "not-svg.svg",
@@ -372,11 +396,38 @@ describe("writeSymbolImages", () => {
       "url-http.svg",
       "import.svg",
       "has-width.svg",
+      "has-height.svg",
       "bad-viewbox.svg",
+      "href-space.svg",
+      "feimage.svg",
+      "url-quoted.svg",
+      "url-protocol-relative.svg",
+      "url-entity.svg",
+      "script-entity.svg",
+      "onload-root.svg",
+      "onclick.svg",
     ]) {
       test(`a body that fails: ${name}`, () => assertFails({ overrides: { [WU]: body(name) }, named: "CardSymbols/WU" }));
     }
     test("a failure before the reused images are replaced", () => assertFails({ overrides: { [M10]: body("script.svg") }, named: "SetIcons/m10" }));
+
+    test("a failure after CardSymbols is swapped puts everything back", { skip: process.getuid?.() === 0 }, async () => {
+      const paths = await written();
+      const before = snapshot(paths);
+      const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg"), [M10]: body("xyz.svg") }));
+      // A read-only SetIcons folder cannot be moved to another folder, so the swap fails
+      // at SetIcons after CardSymbols is already in place.
+      const setIcons = path.join(paths.assetDir, "SetIcons");
+      chmodSync(setIcons, 0o555);
+      try {
+        await assert.rejects(writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true }), /SetIcons/);
+      } finally {
+        chmodSync(setIcons, 0o755);
+      }
+      assert.deepEqual(snapshot(paths), before);
+      assert.equal(existsSync(STAGING), false);
+      assert.equal(existsSync(`${paths.lockPath}.partial`), false);
+    });
 
     test("a failure after the new folders are staged leaves the committed folders and lock unchanged", { skip: process.getuid?.() === 0 }, async () => {
       const paths = await written();
@@ -394,6 +445,59 @@ describe("writeSymbolImages", () => {
       assert.deepEqual(snapshot(paths), before);
       assert.equal(existsSync(STAGING), false);
     });
+  });
+
+  test("stages under its own process id and removes only staging folders whose process is gone", async () => {
+    const paths = await written();
+    const gone = path.join(STAGING, "4194305");
+    const running = path.join(STAGING, String(process.ppid));
+    mkdirSync(gone, { recursive: true });
+    mkdirSync(running, { recursive: true });
+    try {
+      const network = fakeNetwork(routes({ [WU]: body("WU-changed.svg") }));
+      await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
+      assert.equal(existsSync(gone), false);
+      assert.equal(existsSync(path.join(STAGING, String(process.pid))), false);
+      assert.deepEqual(readdirSync(STAGING), [String(process.ppid)]);
+    } finally {
+      rmSync(STAGING, { recursive: true, force: true });
+    }
+  });
+
+  test("a body of exactly 65,536 bytes passes", async () => {
+    const paths = await written();
+    const network = fakeNetwork(routes({ [WU]: paddedBody(65_536) }));
+    await writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep, force: true });
+    assert.deepEqual(checkSymbolImages(paths), []);
+  });
+
+  test("a request that has not answered after 30 seconds fails", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const paths = workspace();
+      let signal;
+      const network = fakeNetwork(
+        routes({
+          [MILLION]: (url, init) => {
+            signal = init.signal;
+            return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+          },
+        }),
+      );
+      const run = writeSymbolImages({ ...paths, fetch: network.fetch, sleep: network.sleep });
+      while (!signal) await new Promise((resolve) => setImmediate(resolve));
+      mock.timers.tick(29_999);
+      assert.equal(signal.aborted, false);
+      mock.timers.tick(1);
+      assert.equal(signal.aborted, true);
+      await assert.rejects(run, /CardSymbols\/1000000 .*timed out after 30 seconds/);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  test("local url(#…) references pass the checks", () => {
+    assert.ok(Buffer.isBuffer(sizeSvg(body("url-local.svg"))));
   });
 
   test("a changed body replaces the committed image and its lock entry", async () => {

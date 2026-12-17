@@ -1,15 +1,16 @@
 // `pnpm ios:symbols`: writes the iPhone app's bundled symbol images (design, Decision 2
 // of add-ios-symbol-and-print-images). It reads the seed bundle's symbol and set files,
 // downloads each named SVG from Scryfall's SVG host one at a time, checks it, adds a
-// 32-point natural size to its root element, and replaces the asset catalog's
-// `CardSymbols` and `SetIcons` folders and the lock in one step at the end, so a failed
-// run leaves them as they were. A file whose lock entry has the same source and whose
+// 32-point natural size to its root element, and only then writes anything: it stages
+// the new folders and the lock beside their targets, swaps the asset catalog's
+// `CardSymbols` and `SetIcons` folders in (moving them back on a failure), and renames
+// the lock into place last, so a failed run leaves the images and lock as they were. A file whose lock entry has the same source and whose
 // committed bytes match the lock is reused without a request; `--force` downloads all.
 // `--check` downloads nothing and reports each difference between the seed, the
 // committed images, and the lock. Exit codes: 0 written, up to date, or checked clean;
 // 1 a failed run or a difference; 2 bad arguments.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +27,7 @@ const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DEFAULT_SEED = path.join(REPOSITORY_ROOT, "src/catalog-seed/mtg");
 const DEFAULT_ASSETS = path.join(REPOSITORY_ROOT, "src/ios/Grimoire/Resources/Symbols.xcassets");
 const DEFAULT_LOCK = path.join(REPOSITORY_ROOT, "src/ios/Config/symbol-images.lock.json");
+// Each run stages under its own process id; a folder whose process is gone is left over.
 const STAGING = path.join(REPOSITORY_ROOT, "src/ios/Build/symbol-images-staging");
 
 const SYMBOLOGY_FILE = "symbology_seed.json";
@@ -149,7 +151,26 @@ const svgPath = (asset) => `${imageSetFolder(asset)}/${splitAsset(asset).stem}.s
 
 // ── SVG checks and natural size (design, Global Constraints) ───────────────────────
 
-const FORBIDDEN = ["<script", "<foreignobject", "<image", "<use", "href=", "url(http", "@import"];
+// Matched against the lower-cased body after numeric character references are decoded.
+const FORBIDDEN = [
+  ["<script", /<script/],
+  ["<foreignObject", /<foreignobject/],
+  ["<image", /<image/],
+  ["<feImage", /<feimage/],
+  ["<use", /<use/],
+  ["@import", /@import/],
+  ["an href attribute", /\bhref\s*=/],
+  ["a url( that is not a local #reference", /url\((?!['"]?#)/],
+  ["an on… event attribute", /(?:^|[\s"'/])on[a-z]+\s*=/],
+];
+const CHARACTER_REFERENCE = /&#(?:x([0-9a-f]+)|([0-9]+));/gi;
+
+function decodeCharacterReferences(text) {
+  return text.replace(CHARACTER_REFERENCE, (reference, hex, decimal) => {
+    const code = hex !== undefined ? Number.parseInt(hex, 16) : Number.parseInt(decimal, 10);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : reference;
+  });
+}
 const ROOT_START = /^[ \t\r\n]*(?:<\?xml[\s\S]*?\?>[ \t\r\n]*)?<svg(?=[ \t\r\n/>])/;
 const ATTRIBUTE = /([^\s=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/g;
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -172,9 +193,9 @@ export function sizeSvg(body) {
   }
   const start = ROOT_START.exec(text);
   if (!start) return new Error("does not start with an <svg> element");
-  const lower = text.toLowerCase();
-  const forbidden = FORBIDDEN.find((needle) => lower.includes(needle));
-  if (forbidden) return new Error(`contains ${forbidden}`);
+  const scanned = decodeCharacterReferences(text).toLowerCase();
+  const forbidden = FORBIDDEN.find(([, pattern]) => pattern.test(scanned));
+  if (forbidden) return new Error(`contains ${forbidden[0]}`);
 
   const tagStart = start[0].length;
   let tagEnd = tagStart;
@@ -248,23 +269,38 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function download(image, fetch) {
   const fail = (reason) => new SymbolImageError(`${image.asset} (${image.source}) ${reason}`);
-  let response;
-  let body;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException("The request timed out.", "TimeoutError")), TIMEOUT_MS);
   try {
-    response = await fetch(image.source, {
+    const response = await fetch(image.source, {
       headers: { "User-Agent": USER_AGENT, Accept: "image/svg+xml" },
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: controller.signal,
     });
     if (response.redirected) throw fail("was redirected");
     if (response.status < 200 || response.status > 299) throw fail(`answered HTTP ${response.status}`);
-    body = Buffer.from(await response.arrayBuffer());
+    // Read no further than one byte past the cap.
+    const chunks = [];
+    let total = 0;
+    const reader = response.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw fail(`is over ${MAX_BODY_BYTES} bytes`);
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks);
   } catch (problem) {
     if (problem instanceof SymbolImageError) throw problem;
     const reason = problem?.name === "TimeoutError" ? `timed out after ${TIMEOUT_MS / 1000} seconds` : problem?.message ?? String(problem);
     throw fail(`could not be downloaded: ${reason}`);
+  } finally {
+    clearTimeout(timer);
   }
-  return body;
 }
 
 // Every file the asset folder should hold, by path relative to it, with its bytes.
@@ -310,6 +346,25 @@ function writeFiles(root, files) {
     const file = path.join(root, relative);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, bytes);
+  }
+}
+
+function processIsGone(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
+// Removes the staging folders of runs that were interrupted: those whose process is no
+// longer running. A running run's folder is left alone.
+function removeAbandonedStaging() {
+  if (!existsSync(STAGING)) return;
+  for (const name of readdirSync(STAGING)) {
+    const pid = /^\d+$/.test(name) ? Number(name) : null;
+    if (pid !== null && pid !== process.pid && processIsGone(pid)) rmSync(path.join(STAGING, name), { recursive: true, force: true });
   }
 }
 
@@ -386,24 +441,27 @@ export async function writeSymbolImages({ seedDir, assetDir, lockPath, fetch = g
   };
   if (matchesDisk(assetDir, lockPath, files, lock)) return summary;
 
-  rmSync(STAGING, { recursive: true, force: true });
-  const staged = path.join(STAGING, "new");
-  const retired = path.join(STAGING, "old");
+  removeAbandonedStaging();
+  const staging = path.join(STAGING, String(process.pid));
+  rmSync(staging, { recursive: true, force: true });
+  const staged = path.join(staging, "new");
+  const retired = path.join(staging, "old");
+  const partialLock = `${lockPath}.partial`;
   try {
     mkdirSync(retired, { recursive: true });
     writeFiles(staged, files);
-    replaceFolders(assetDir, staged, retired);
-  } finally {
-    rmSync(STAGING, { recursive: true, force: true });
-  }
-
-  const temporary = `${lockPath}.partial`;
-  try {
     mkdirSync(path.dirname(lockPath), { recursive: true });
-    writeFileSync(temporary, lock);
-    renameSync(temporary, lockPath);
+    writeFileSync(partialLock, lock);
+    replaceFolders(assetDir, staged, retired);
+    renameSync(partialLock, lockPath);
   } finally {
-    rmSync(temporary, { force: true });
+    rmSync(partialLock, { force: true });
+    rmSync(staging, { recursive: true, force: true });
+    try {
+      rmdirSync(STAGING);
+    } catch {
+      // Another run's staging folder is still there.
+    }
   }
   return { ...summary, changed: true };
 }
