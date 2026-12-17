@@ -55,7 +55,7 @@ struct CatalogSearchView: View {
                     }
                 }
                 .sheet(isPresented: $showingFilters) {
-                    SearchFilterSheet(model: model)
+                    SearchFilterSheet(model: model, symbolTable: model.symbolTable)
                 }
                 .task { await model.appear() }
                 .task {
@@ -115,7 +115,7 @@ struct CatalogSearchView: View {
 
     private func link(_ row: CardRow) -> some View {
         NavigationLink(value: CardRoute(oracleID: row.oracleID, representativePrintID: row.representativePrintID, source: .search)) {
-            CardRowView(row: row, symbols: model.symbols, owned: model.ownedText(for: row.oracleID))
+            CardRowView(row: row, symbolTable: model.symbolTable, owned: model.ownedText(for: row.oracleID))
         }
         .listRowBackground(Color.grimoire.surface)
     }
@@ -133,7 +133,7 @@ struct CatalogSearchView: View {
 /// copies once known. At accessibility sizes the print count and the copies stack.
 struct CardRowView: View {
     let row: CardRow
-    let symbols: [String: String]
+    let symbolTable: CatalogSymbolTable
     let owned: String?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -144,7 +144,7 @@ struct CardRowView: View {
                 .font(.typeHeadline)
                 .foregroundStyle(Color.grimoire.textStrong)
             if let manaCost = row.manaCost, !manaCost.trimmingCharacters(in: .whitespaces).isEmpty {
-                ManaSymbolsText(manaCost, symbols: symbols)
+                SymbolText(manaCost, table: symbolTable, textStyle: .subheadline)
                     .font(.typeSmall)
             }
             if let typeLine = row.typeLine, !typeLine.isEmpty {

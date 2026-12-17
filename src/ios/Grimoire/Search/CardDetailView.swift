@@ -96,7 +96,7 @@ struct CardDetailView: View {
                             .foregroundStyle(Color.grimoire.textStrong)
                     }
                     if let manaCost = face.manaCost, !manaCost.trimmingCharacters(in: .whitespaces).isEmpty {
-                        ManaSymbolsText(manaCost, symbols: model.symbols)
+                        SymbolText(manaCost, table: model.symbolTable, textStyle: .body)
                             .font(.typeBody)
                     }
                     if let typeLine = face.typeLine, !typeLine.isEmpty {
@@ -105,7 +105,7 @@ struct CardDetailView: View {
                             .foregroundStyle(Color.grimoire.muted)
                     }
                     if let oracleText = face.oracleText {
-                        ManaSymbolsText(oracleText, symbols: model.symbols)
+                        SymbolText(oracleText, table: model.symbolTable, textStyle: .body)
                             .font(.typeBody)
                             .foregroundStyle(Color.grimoire.text)
                     }

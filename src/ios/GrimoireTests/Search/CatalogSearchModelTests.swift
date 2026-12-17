@@ -217,9 +217,12 @@ struct CatalogSearchModelTests {
         try await views.recordView(oracleID: SearchModelFixture.frostOracle)
         try await views.recordView(oracleID: SearchModelFixture.emberOracle)
 
+        #expect(model.symbolTable == .empty)
         await model.appear()
         #expect(model.phase == .idle)
         #expect(model.recent.map(\.name) == ["Ember Spark", "Frost Shard"])
+        // The symbol table for the rows' mana costs, read once on appear.
+        #expect(model.symbolTable.symbol("{R}")?.english == "one red mana")
         #expect(model.recent.map(\.printCount) == [4, 1])
         // One code point is still idle, and searches nothing.
         model.updateText("e")

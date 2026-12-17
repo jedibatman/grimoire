@@ -71,7 +71,8 @@ struct CardDetailModelTests {
         // With no representative given, the search's: the newest released print that is not special.
         #expect(model.representativePrint?.id == SearchModelFixture.emberNew)
         #expect(model.card?.name == "Ember Spark")
-        #expect(model.symbols["{R}"] == "one red mana")
+        #expect(model.symbolTable.symbol("{R}")?.english == "one red mana")
+        #expect(model.symbolTable.symbol("{U}")?.english == "one blue mana")
     }
 
     @Test func theRepresentativeIsTheOneGivenWhenItIsAPrintOfTheCard() async throws {

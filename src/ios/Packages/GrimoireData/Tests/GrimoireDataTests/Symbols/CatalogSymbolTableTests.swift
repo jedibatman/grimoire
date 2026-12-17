@@ -1,7 +1,7 @@
 // The symbol layer's text rule (change add-ios-symbol-and-print-images, Decision 3): each brace
 // pair whose text, braces included, is a listed symbol becomes that symbol; any other text, an
-// unknown symbol included, stays as written. The first five cases carry over
-// `ManaSymbolsTextTests` from change add-ios-catalog-and-collection.
+// unknown symbol included, stays as written. The first five cases carry over the mana symbol
+// view's tests from change add-ios-catalog-and-collection.
 import Testing
 @testable import GrimoireData
 
@@ -70,6 +70,13 @@ struct CatalogSymbolTableTests {
         #expect(Self.table.setImageName(for: "LeA") == "SetIcons/lea")
         #expect(Self.table.setImageName(for: "zzz") == nil)
         #expect(Self.table.setImageName(for: "") == nil)
+        // U+A7CE: the case table leaves it as is, while Swift's `lowercased()` maps it to U+A7CF,
+        // so only a lookup through `TextCase.lower` finds the key the catalog read wrote.
+        let pharyngeal = "\u{A7CE}x1"
+        #expect(pharyngeal.lowercased() != TextCase.lower(pharyngeal))
+        let table = CatalogSymbolTable(symbols: [], setImageNames: [TextCase.lower(pharyngeal): "SetIcons/x1"])
+        #expect(table.setImageName(for: pharyngeal) == "SetIcons/x1")
+        #expect(table.setImageName(for: "\u{A7CE}X1") == "SetIcons/x1")
     }
 
     @Test func theEmptyTableHoldsNoSymbolOrSet() {

@@ -1,6 +1,8 @@
 // The Search tab's filters (change add-ios-catalog-and-collection, Decision 4 and Global
 // Constraints, "App Strings"): a set, rarities, colour identity letters, and card types, as the
-// web offers them. The sheet edits a draft; Done applies it, Clear Filters empties it.
+// web offers them. The sheet edits a draft; Done applies it, Clear Filters empties it. Each
+// colour shows its mana symbol and is read by its colour name (change
+// add-ios-symbol-and-print-images, Decision 4).
 import GrimoireData
 import SwiftUI
 
@@ -11,12 +13,15 @@ struct SearchFilterSheet: View {
     static let colorNames = ["W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"]
 
     let model: CatalogSearchModel
+    /// The search view's symbol table, for the colour toggles.
+    let symbolTable: CatalogSymbolTable
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: CatalogSearchFilters
 
-    init(model: CatalogSearchModel) {
+    init(model: CatalogSearchModel, symbolTable: CatalogSymbolTable) {
         self.model = model
+        self.symbolTable = symbolTable
         _draft = State(initialValue: model.filters)
     }
 
@@ -39,8 +44,10 @@ struct SearchFilterSheet: View {
                 }
                 Section("Colors") {
                     ForEach(Self.colors, id: \.self) { color in
-                        Toggle(color, isOn: member(color, of: \.colors))
-                            .accessibilityLabel(Self.colorNames[color] ?? color)
+                        Toggle(isOn: member(color, of: \.colors)) {
+                            SymbolImage("{\(color)}", table: symbolTable, textStyle: .body)
+                        }
+                        .accessibilityLabel(Self.colorNames[color] ?? color)
                     }
                 }
                 Section("Card Type") {

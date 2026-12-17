@@ -1,7 +1,7 @@
 // The symbol layer's rule (change add-ios-symbol-and-print-images, Decision 3): the bundled
 // catalog's card symbols, each with its English text and bundled image name, and each set's
-// image name. Text splits into words and symbols as `ManaSymbolsText` split it in change
-// add-ios-catalog-and-collection: a brace pair whose text, braces included, is a listed symbol
+// image name. Text splits into words and symbols as the mana symbol view of change
+// add-ios-catalog-and-collection split it: a brace pair whose text, braces included, is a listed symbol
 // becomes that symbol; anything else, an unknown symbol or an unclosed brace included, stays as
 // written, line breaks too. The app's symbol views draw what this decides.
 
