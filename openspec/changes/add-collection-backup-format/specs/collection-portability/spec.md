@@ -188,7 +188,7 @@ The web SHALL export the `grimoire-backup` format, through the export pipeline, 
 
 #### Scenario: Round trip into another account
 
-- **WHEN** an owner's backup replaces another account's collection while the first owner keeps their copies, and that account exports
+- **WHEN** an owner's backup of copies all in normalized, canonical form replaces another account's collection while the first owner keeps their copies, and that account exports
 - **THEN** the second file holds the same copies as the first, every member equal apart from `id`, each under an id the first file does not hold, and its `account` is that account's marker
 
 ### Requirement: Backup Import Validation And Issue Codes
