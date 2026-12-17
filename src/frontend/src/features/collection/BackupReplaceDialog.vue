@@ -6,7 +6,7 @@ import { useTemplateRef } from 'vue'
  * replace deletes, and the another-account dialog, which names the copies a backup from another
  * account adds as new. The caller passes the one it needs.
  */
-defineProps<{
+const props = defineProps<{
   title: string
   text: string
   confirmLabel: string
@@ -46,6 +46,13 @@ function close(): void {
   restoreFocus()
 }
 
+/** Cancel and Escape: close, unless the confirmed save is still running. */
+function dismiss(): void {
+  if (!props.busy) {
+    close()
+  }
+}
+
 function restoreFocus(): void {
   const target = opener
   opener = null
@@ -69,7 +76,7 @@ defineExpose({ open, close })
     class="backup-dialog"
     aria-labelledby="backup-dialog-title"
     aria-describedby="backup-dialog-text"
-    @cancel.prevent="close"
+    @cancel.prevent="dismiss"
     @close="restoreFocus"
   >
     <h2
@@ -94,7 +101,8 @@ defineExpose({ open, close })
       <button
         type="button"
         class="button button-secondary"
-        @click="close"
+        :aria-disabled="busy ? 'true' : undefined"
+        @click="dismiss"
       >
         Cancel
       </button>

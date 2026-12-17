@@ -92,6 +92,11 @@ const saving = ref(false)
 /** Set once a save commits, so the preview no longer counts as unsaved while the list loads. */
 const saved = ref(false)
 const locked = computed(() => saving.value || saved.value)
+/**
+ * The mode and No-Account choice are held while a preview uploads, as while a save runs, so the
+ * preview on screen always answers the choices shown.
+ */
+const choicesHeld = computed(() => locked.value || uploading.value)
 const fileError = ref<string | null>(null)
 const notice = ref<{ text: string; tone: 'info' | 'error' } | null>(null)
 const page = ref(0)
@@ -189,9 +194,15 @@ async function requestPreview(file: File, moveFocus: boolean): Promise<void> {
   fileError.value = null
   const upload = ++uploads
   uploading.value = true
+  const requested = mode.value
   const ids = noAccountIds.value
-  const outcome = await previewCollectionImport('grimoire-backup', file, file.name, mode.value, ids)
+  const outcome = await previewCollectionImport('grimoire-backup', file, file.name, requested, ids)
   if (upload !== uploads) {
+    return
+  }
+  // The choices are held during the upload; should one change anyway, preview what is now chosen.
+  if (mode.value !== requested || noAccountIds.value !== ids) {
+    await requestPreview(file, moveFocus)
     return
   }
   uploading.value = false
@@ -243,9 +254,16 @@ async function onFile(event: Event): Promise<void> {
 }
 
 /** A new mode or No-Account choice previews the held file again at once. */
-function repreview(): void {
-  if (chosen.value !== null && !locked.value) {
-    void requestPreview(chosen.value, false)
+async function repreview(event: Event): Promise<void> {
+  if (chosen.value === null || locked.value) {
+    return
+  }
+  const radio = event.target instanceof HTMLInputElement ? event.target : null
+  await requestPreview(chosen.value, false)
+  // Holding the choices during the upload takes focus from the radio just chosen; give it back.
+  await nextTick()
+  if (radio?.isConnected && !radio.matches(':disabled') && (document.activeElement ?? document.body) === document.body) {
+    radio.focus({ focusVisible: true })
   }
 }
 
@@ -354,7 +372,7 @@ function turnPage(step: -1 | 1): void {
   <div class="backup-import">
     <fieldset
       class="import-modes"
-      :disabled="locked"
+      :disabled="choicesHeld"
     >
       <legend>How to restore</legend>
       <label
@@ -384,7 +402,7 @@ function turnPage(step: -1 | 1): void {
     <fieldset
       v-if="account === 'none'"
       class="import-modes"
-      :disabled="locked"
+      :disabled="choicesHeld"
     >
       <legend>{{ noAccountChoice.legend }}</legend>
       <label
@@ -417,7 +435,7 @@ function turnPage(step: -1 | 1): void {
         id="collection-backup-file"
         ref="file-input"
         type="file"
-        accept=".grimoirebackup,.json"
+        accept=".grimoirebackup,.json,application/json,application/vnd.grimoire.collection-backup+json"
         :disabled="locked"
         :aria-invalid="fileError ? 'true' : undefined"
         :aria-describedby="fileError ? 'collection-backup-file-hint collection-backup-file-error' : 'collection-backup-file-hint'"
@@ -592,14 +610,14 @@ function turnPage(step: -1 | 1): void {
           </table>
         </div>
 
+        <p class="import-page-text">
+          {{ pageText }}
+        </p>
         <nav
           v-if="pageCount > 1"
           class="import-pages"
           aria-label="Change pages"
         >
-          <p class="import-page-text">
-            {{ pageText }}
-          </p>
           <button
             type="button"
             class="button button-secondary"
@@ -818,8 +836,7 @@ function turnPage(step: -1 | 1): void {
 }
 
 .import-page-text {
-  width: 100%;
-  margin: 0;
+  margin: var(--space-xs) 0 0;
   color: var(--muted);
 }
 </style>

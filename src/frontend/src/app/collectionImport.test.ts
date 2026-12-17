@@ -146,7 +146,7 @@ describe('the import and export page', () => {
       'A backup from Grimoire on the web or the iPhone app. Merges into your collection or replaces it.',
     )
     expect(screen.queryByRole('group', { name: 'How to restore' })).toBeNull()
-    expect(fileInput().getAttribute('accept')).toBe('.csv')
+    expect(fileInput().getAttribute('accept')).toBe('.csv,text/csv')
     expect(screen.getByText('One .csv file of at most 2 MiB, exported from ManaBox. Choosing a file previews it.')).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Export To A File' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Back To Collection' }).getAttribute('href')).toBe('/cards')

@@ -121,6 +121,23 @@ async function choosePreviewed(file: File = backupFile()) {
   return screen.findByRole('heading', { level: 3, name: 'Preview' })
 }
 
+/** Holds every preview answer until the returned function is called. */
+function holdPreviews(): () => void {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.use(
+    http.post(previewUrl, async ({ request }) => {
+      const fields = multipartFields(await request.text())
+      previewed.push(fields)
+      await held
+      return answerPreview(fields)
+    }),
+  )
+  return release
+}
+
 function fileError() {
   return document.getElementById('collection-backup-file-error')?.textContent?.trim() ?? null
 }
@@ -168,7 +185,9 @@ describe('the Grimoire backup import', () => {
     expect(modes().textContent).toContain(
       'make your collection match the backup exactly. Copies not in the backup are deleted.',
     )
-    expect(fileInput().getAttribute('accept')).toBe('.grimoirebackup,.json')
+    expect(fileInput().getAttribute('accept')).toBe(
+      '.grimoirebackup,.json,application/json,application/vnd.grimoire.collection-backup+json',
+    )
     expect(screen.getByText('One .grimoirebackup or .json file of at most 64 MiB. Choosing a file previews it.')).toBeTruthy()
     expect(noAccountChoice()).toBeNull()
   })
@@ -315,25 +334,27 @@ describe('the Grimoire backup import', () => {
     const table = within(result()).getByRole('table', { name: 'Changes' })
     expect(within(table).getAllByRole('row')).toHaveLength(101)
     const pages = within(result()).getByRole('navigation', { name: 'Change pages' })
-    expect(within(pages).getByText('Showing changes 1 to 100 of 250.')).toBeTruthy()
+    expect(within(result()).getByText('Showing changes 1 to 100 of 250.')).toBeTruthy()
     const previous = within(pages).getByRole('button', { name: 'Previous Changes' })
     const next = within(pages).getByRole('button', { name: 'Next Changes' })
     expect(previous.getAttribute('aria-disabled')).toBe('true')
     await fireEvent.click(next)
-    expect(within(pages).getByText('Showing changes 101 to 200 of 250.')).toBeTruthy()
+    expect(within(result()).getByText('Showing changes 101 to 200 of 250.')).toBeTruthy()
     await fireEvent.click(next)
-    expect(within(pages).getByText('Showing changes 201 to 250 of 250.')).toBeTruthy()
+    expect(within(result()).getByText('Showing changes 201 to 250 of 250.')).toBeTruthy()
     expect(within(table).getAllByRole('row')).toHaveLength(51)
     expect(next.getAttribute('aria-disabled')).toBe('true')
     await waitFor(() => expect(announcement()).toBe('Showing changes 201 to 250 of 250.'))
   })
 
-  it('shows no pager for 100 change groups', async () => {
+  it('shows the page line but no pager for 100 change groups', async () => {
     const changes = Array.from({ length: 100 }, (_, index) => backupChange({ name: `Card ${String(index + 1)}` }))
     previewParts = () => ({ section: { changes } })
     await renderBackup()
     await choosePreviewed()
+    expect(within(result()).getByText('Showing changes 1 to 100 of 100.')).toBeTruthy()
     expect(within(result()).queryByRole('navigation', { name: 'Change pages' })).toBeNull()
+    expect(within(result()).queryByRole('button', { name: 'Next Changes' })).toBeNull()
   })
 
   it('saves a merge, says so while it works, and returns to the list with the saved message', async () => {
@@ -406,6 +427,111 @@ describe('the Grimoire backup import', () => {
     await waitFor(() => expect(fileError()).toBe('The file is larger than 64 MiB.'))
   })
 
+  it('holds the mode while the first preview uploads, so the preview matches the chosen mode', async () => {
+    const release = holdPreviews()
+    await renderBackup()
+    await pickMode('Replace')
+    await choose(backupFile())
+    await waitFor(() => expect(previewed).toHaveLength(1))
+    expect((modes() as HTMLFieldSetElement).disabled).toBe(true)
+    // A browser ignores a click inside a disabled fieldset; jsdom does not, so the page must also
+    // answer a mode changed mid-upload with a preview in that mode.
+    await pickMode('Merge')
+    const chosenMode = (within(modes()).getByRole('radio', { name: 'Merge' }) as HTMLInputElement).checked ? 'merge' : 'replace'
+
+    release()
+    await screen.findByRole('heading', { level: 3, name: 'Preview' })
+    await waitFor(() => expect((modes() as HTMLFieldSetElement).disabled).toBe(false))
+    expect(previewed.at(-1)).toEqual({ file: expect.any(String), mode: chosenMode, noAccountIds: 'use' })
+    const saveName = chosenMode === 'merge' ? 'Merge Into Collection' : 'Replace Collection'
+    await fireEvent.click(within(result()).getByRole('button', { name: saveName }))
+    await waitFor(() => expect(applied).toHaveLength(1))
+    expect(applied[0]?.['mode']).toBe(chosenMode)
+  })
+
+  it('holds both choices while a new choice previews the file again', async () => {
+    previewParts = () => ({ account: 'none' })
+    await renderBackup()
+    await choosePreviewed()
+    const release = holdPreviews()
+    await fireEvent.click(within(noAccountChoice() as HTMLElement).getByRole('radio', { name: 'Add every copy as new' }))
+    await waitFor(() => expect(previewed).toHaveLength(2))
+    expect((modes() as HTMLFieldSetElement).disabled).toBe(true)
+    expect((noAccountChoice() as HTMLFieldSetElement).disabled).toBe(true)
+
+    release()
+    await waitFor(() => expect((noAccountChoice() as HTMLFieldSetElement).disabled).toBe(false))
+    expect((modes() as HTMLFieldSetElement).disabled).toBe(false)
+  })
+
+  it('shows the rebuilt preview of an incomplete apply', async () => {
+    applyAnswer = () =>
+      problem(422, {
+        type: 'urn:grimoire:problem:collection-import-incomplete',
+        preview: backupPreview({
+          complete: false,
+          section: {
+            issueCounts: [{ severity: 'error', code: 'invalid_name', count: 1 }],
+            issues: [backupIssue({ severity: 'error', code: 'invalid_name', index: 2, message: 'The name is missing.' })],
+          },
+        }),
+      })
+    await renderBackup()
+    await choosePreviewed()
+    await fireEvent.click(within(result()).getByRole('button', { name: 'Merge Into Collection' }))
+
+    await waitFor(() => expect(announcement()).toBe('The backup needs attention. Nothing has been saved.'))
+    const heading = screen.getByRole('heading', { level: 3, name: 'Preview' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(within(result()).queryByRole('button', { name: 'Merge Into Collection' })).toBeNull()
+    expect(noticeTexts()).toEqual([])
+  })
+
+  it('keeps the preview on a conflict with the retry message', async () => {
+    applyAnswer = () => problem(409, { type: 'urn:grimoire:problem:collection-conflict' })
+    await renderBackup()
+    await choosePreviewed()
+    await fireEvent.click(within(result()).getByRole('button', { name: 'Merge Into Collection' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('backup-notice').textContent?.trim()).toBe(
+        'Someone else changed this collection at the same moment. Try again.',
+      ),
+    )
+    expect(screen.getByRole('heading', { level: 3, name: 'Preview' })).toBeTruthy()
+    expect(hasUnsavedWork()).toBe(true)
+    expect(noticeTexts()).toEqual([])
+  })
+
+  it('replaces the view when a preview finds the collection unavailable, and checks again', async () => {
+    previewAnswer = () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
+    await renderBackup()
+    fileInput().focus()
+    await choose(backupFile())
+
+    await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Import And Export' })),
+    )
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('The import cannot be used right now.')
+    await fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
+    expect(screen.getByLabelText('Grimoire backup file')).toBeTruthy()
+  })
+
+  it('replaces the view when a save finds the collection unavailable', async () => {
+    applyAnswer = () => problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'incompatible' })
+    await renderBackup()
+    await choosePreviewed()
+    const save = within(result()).getByRole('button', { name: 'Merge Into Collection' })
+    save.focus()
+    await fireEvent.click(save)
+
+    await screen.findByRole('heading', { level: 2, name: 'Collection Not Readable' })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Import And Export' })),
+    )
+  })
+
   it('discards the preview on request with focus on the file control', async () => {
     await renderBackup()
     await choosePreviewed()
@@ -448,6 +574,40 @@ describe('the replace dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(save))
     expect(applied).toEqual([])
+  })
+
+  it('ignores Escape and Cancel while the replace is saving', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.post(applyUrl, async ({ request }) => {
+        applied.push(multipartFields(await request.text()))
+        await held
+        return HttpResponse.json(backupApplied({ copiesDeleted: 2 }))
+      }),
+    )
+    previewParts = () => ({ totals: { copiesToDelete: 2 } })
+    const router = await renderBackup()
+    await pickMode('Replace')
+    await choosePreviewed()
+    await fireEvent.click(within(result()).getByRole('button', { name: 'Replace Collection' }))
+    const dialog = screen.getByRole('dialog', { name: 'Replace your collection?' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 2 Copies And Replace' }))
+    await waitFor(() => expect(applied).toHaveLength(1))
+
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+    expect(cancel.getAttribute('aria-disabled')).toBe('true')
+    await escape(dialog)
+    expect(screen.getByRole('dialog', { name: 'Replace your collection?' })).toBeTruthy()
+    await fireEvent.click(cancel)
+    expect(screen.getByRole('dialog', { name: 'Replace your collection?' })).toBeTruthy()
+
+    release()
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(applied).toHaveLength(1)
   })
 
   it('applies only on confirm, and says what the replace did', async () => {

@@ -254,7 +254,7 @@ function turnPage(step: -1 | 1): void {
         id="collection-import-file"
         ref="file-input"
         type="file"
-        accept=".csv"
+        accept=".csv,text/csv"
         :disabled="locked"
         :aria-invalid="fileError ? 'true' : undefined"
         :aria-describedby="fileError ? 'collection-import-file-hint collection-import-file-error' : 'collection-import-file-hint'"

@@ -26,6 +26,18 @@ let groups: CollectionCardSummary[] = []
 /** The headers each change's success carries. */
 let changeHeaders: Record<string, string> = running
 let signedIn = true
+/** Set by a delete whose answer says an export is running, until the list next answers. */
+let warningDue = false
+
+/** Resolves once the export notice is in the stack, or after a second, whichever comes first. */
+async function warningRaised(): Promise<void> {
+  for (let waited = 0; waited < 1000; waited += 10) {
+    if (notices.value.some((notice) => notice.text === collectionExportRunningText)) {
+      return
+    }
+    await delay(10)
+  }
+}
 
 const server = setupServer(
   http.get('/app-api/account/session', () =>
@@ -45,6 +57,12 @@ const server = setupServer(
   http.get(cardsUrl, async () => {
     // The list refetches after a change; it answers after the next frame, as a server would.
     await delay(50)
+    // The list's refetch answers after the export notice is raised, as the deleted notice waits
+    // for the refetch: the warning is shown first however late a busy test run draws a frame.
+    if (warningDue) {
+      warningDue = false
+      await warningRaised()
+    }
     return HttpResponse.json(listResponse(groups))
   }),
   http.post(cardsUrl, () => {
@@ -54,6 +72,7 @@ const server = setupServer(
   }),
   http.delete(cardUrl, ({ params }) => {
     groups = groups.filter((group) => group.id !== params['id'])
+    warningDue = changeHeaders['X-Grimoire-Collection-Export-Running'] === 'true'
     return new HttpResponse(null, { status: 204, headers: changeHeaders })
   }),
   http.get('/app-api/collection/export/:format/summary', ({ params }) =>
@@ -77,6 +96,7 @@ beforeEach(() => {
   groups = [collectionCard()]
   changeHeaders = running
   signedIn = true
+  warningDue = false
 })
 afterEach(() => {
   cleanup()
