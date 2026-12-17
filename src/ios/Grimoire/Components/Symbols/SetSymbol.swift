@@ -33,22 +33,27 @@ struct SetSymbol: View {
             .fill(Color.grimoire.setBadgeBg)
             .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(Color.grimoire.border))
             .overlay {
+                // A decorative image, each piece hidden too: with `Image(_:)` the badge's image
+                // kept its asset name as a label (task 5.5's UI test).
                 if let name = Self.imageName(setCode: setCode, table: table) {
-                    Image(name)
+                    Image(decorative: name)
                         .renderingMode(.template)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: Self.side * Self.imageScale, height: Self.side * Self.imageScale)
+                        .accessibilityHidden(true)
                 } else {
                     Text(TextCase.upper(setCode))
                         .font(.typeMicro)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .padding(Spacing.hair)
+                        .accessibilityHidden(true)
                 }
             }
             .foregroundStyle(Color.grimoire.setBadgeText)
             .frame(width: Self.side, height: Self.side)
+            .accessibilityElement(children: .ignore)
             .accessibilityHidden(true)
     }
 }

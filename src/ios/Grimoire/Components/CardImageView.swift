@@ -3,13 +3,18 @@
 // copyright line always show. A missing image is a normal state, never an error: a placeholder
 // with the card's name, which adds "Image not downloaded." when the phone is offline. Decoded
 // images stay in memory, up to 50 MB, so a list or a return to a card does not decode again.
+// A print thumbnail uses the `.compact` style (change add-ios-symbol-and-print-images,
+// Decision 5): the same card-shaped placeholder with no text, hidden from VoiceOver.
 import GrimoireData
 import SwiftUI
 import UIKit
 
 struct CardImageView: View {
+    enum Style { case full, compact }
+
     let url: URL?
     let placeholderName: String
+    let style: Style
 
     @Environment(AppModel.self) private var appModel
     @State private var image: UIImage?
@@ -18,9 +23,18 @@ struct CardImageView: View {
     static let aspectRatio: CGFloat = 488.0 / 680.0
     static let notDownloaded = "Image not downloaded."
 
-    init(url: URL?, placeholderName: String) {
+    init(url: URL?, placeholderName: String, style: Style = .full) {
         self.url = url
         self.placeholderName = placeholderName
+        self.style = style
+    }
+
+    /// The placeholder's text lines: `.full` the name, plus "Image not downloaded." when offline; `.compact` none.
+    static func placeholderLines(style: Style, offline: Bool, name: String) -> [String] {
+        switch style {
+        case .compact: []
+        case .full: offline ? [name, notDownloaded] : [name]
+        }
     }
 
     var body: some View {
@@ -43,20 +57,21 @@ struct CardImageView: View {
             .fill(Color.grimoire.surfaceSunken)
             .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.grimoire.border))
             .overlay {
-                VStack(spacing: Spacing.sm) {
-                    Text(placeholderName)
-                        .font(.typeHeadline)
-                        .foregroundStyle(Color.grimoire.textStrong)
-                    if offline {
-                        Text(Self.notDownloaded)
-                            .font(.typeSmall)
-                            .foregroundStyle(Color.grimoire.muted)
+                let lines = Self.placeholderLines(style: style, offline: offline, name: placeholderName)
+                if !lines.isEmpty {
+                    VStack(spacing: Spacing.sm) {
+                        ForEach(lines.indices, id: \.self) { index in
+                            Text(lines[index])
+                                .font(index == 0 ? .typeHeadline : .typeSmall)
+                                .foregroundStyle(index == 0 ? Color.grimoire.textStrong : Color.grimoire.muted)
+                        }
                     }
+                    .multilineTextAlignment(.center)
+                    .padding(Padding.panel)
                 }
-                .multilineTextAlignment(.center)
-                .padding(Padding.panel)
             }
             .accessibilityElement(children: .combine)
+            .accessibilityHidden(style == .compact)
     }
 
     /// The image from memory, else the disk cache, else a download when online.

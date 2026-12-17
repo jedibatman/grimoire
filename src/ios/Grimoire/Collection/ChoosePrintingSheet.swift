@@ -3,7 +3,9 @@
 // best-matching cards with their set, release date, and finishes. Choosing a print hands it
 // back, and the sheet closes once the caller answers that it took it: group detail saves at
 // once and answers false when the save fails, keeping the sheet open over the failure's toast;
-// the edit form fills its draft.
+// the edit form fills its draft. Each row is two sibling buttons (change
+// add-ios-symbol-and-print-images, Decision 5): the print's thumbnail, which opens the enlarged
+// viewer, and the rest of the row, its set symbol and text, which chooses the print.
 import GrimoireData
 import SwiftUI
 
@@ -27,6 +29,8 @@ struct ChoosePrintingSheet: View {
     @State private var cards: [CardPrints] = []
     @State private var searched = false
     @State private var saving = false
+    @State private var symbolTable: CatalogSymbolTable = .empty
+    @State private var viewedImage: ViewedImage?
 
     init(appModel: AppModel, name: String, onChoose: @escaping (EffectivePrint) async -> Bool) {
         self.appModel = appModel
@@ -40,12 +44,20 @@ struct ChoosePrintingSheet: View {
                 ForEach(cards) { card in
                     Section(card.name) {
                         ForEach(card.prints) { print in
-                            Button {
-                                choose(print)
-                            } label: {
-                                row(print)
+                            HStack(spacing: Spacing.md) {
+                                PrintThumbnail(print: print, title: CardDetailModel.printTitle(print.base)) {
+                                    viewedImage = ViewedImage(
+                                        url: print.imageURL(.large),
+                                        title: "\(card.name), \(CardDetailModel.printTitle(print.base))")
+                                }
+                                Button {
+                                    choose(print)
+                                } label: {
+                                    row(print)
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(saving)
                             }
-                            .disabled(saving)
                         }
                     }
                 }
@@ -64,6 +76,14 @@ struct ChoosePrintingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                }
+            }
+            .fullScreenCover(item: $viewedImage) { viewed in
+                ImageViewer(url: viewed.url, name: viewed.title)
+            }
+            .task {
+                if let catalogSearch = appModel.catalogSearch {
+                    symbolTable = (try? await catalogSearch.symbolTable()) ?? .empty
                 }
             }
             .task(id: text) {
@@ -87,9 +107,12 @@ struct ChoosePrintingSheet: View {
 
     private func row(_ print: EffectivePrint) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text(print.base.title)
-                .font(.typeHeadline)
-                .foregroundStyle(Color.grimoire.textStrong)
+            HStack(spacing: Spacing.xs) {
+                SetSymbol(setCode: print.base.setCode, table: symbolTable)
+                Text(CardDetailModel.printTitle(print.base))
+                    .font(.typeHeadline)
+                    .foregroundStyle(Color.grimoire.textStrong)
+            }
             Text(print.base.setName)
                 .font(.typeSmall)
                 .foregroundStyle(Color.grimoire.text)
