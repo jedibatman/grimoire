@@ -114,6 +114,13 @@ None.
 
 To be recorded at build: the script tests and `pnpm validate`; after the owner's go-ahead, the landing push's run (the workflow changed, so every job runs), one manual run (`gh workflow run ci.yml --ref main`, every job), and the archive push's run (spec-only, so only `changes`, `openspec-governance`, and `frontend` run). The pull-request path is covered by the script's tests with a stubbed git, not by a live pull request.
 
+### Build (12/18/2026)
+
+- **Script tests:** `node --test scripts/ci/affected-jobs.test.mjs`, 112 tests, all passing; `pnpm test:scripts` passes. Each rule was mutation-checked: breaking it fails at least one test.
+- **`pnpm validate` on `1fac4417`** (the branch tip; 1-minute load 4.88 at start): passed in 9m28s. Rules 1,716 tests (1,710 passed, 6 explicit), integration 5,880 (5,874 passed, 6 explicit), server 461 passed, Playwright 1,005 passed and 13 skipped, the image and Compose gates passed. An earlier run on `1c1e4c79` also passed (10m06s).
+- **A load flake:** a run on `2f89b467` during a 1-minute load of about 75 failed one browser test, `decks-journeys.e2e.ts:355` ("an uploaded deck list waits as a preview until Save Changes"), on a 30-second timeout waiting for the Preview Import button. This change touches nothing under `src/` or `tests/`; the same test passed in both other runs.
+- **`pnpm check:naming`**, **`pnpm check:write-set`**, **`pnpm run check:openspec`**, **`pnpm run check:docs`**, and **`openspec validate skip-unaffected-ci-jobs --strict`** pass.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
