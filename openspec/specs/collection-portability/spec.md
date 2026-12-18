@@ -1,7 +1,7 @@
 # collection-portability Specification
 
 ## Purpose
-Moving an owner's collection in and out of Grimoire: the import and export format registry and its pipeline, the Grimoire backup file (`.grimoirebackup`, format version 1, with its account marker and copy ids) and its merge and replace import, the ManaBox CSV import and export, the shared backup contract fixtures under `src/contracts/collection-backup/v1/` that the web app and the iPhone app both run, and the export-in-progress notice. Created by archiving `add-collection-backup-format`.
+Moving an owner's collection in and out of Grimoire: the import and export format registry and its pipeline, the Grimoire backup file (`.grimoirebackup`, format version 1, with its account marker and copy ids) and its merge and replace import, the ManaBox CSV import and export, the shared backup contract fixtures under `src/contracts/collection-backup/v1/` that the web app runs and the iPhone app will run, and the export-in-progress notice. Created by archiving `add-collection-backup-format`.
 ## Requirements
 ### Requirement: Grimoire Collection Backup Format Version 1
 
