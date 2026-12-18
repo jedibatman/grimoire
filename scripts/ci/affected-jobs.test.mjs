@@ -65,7 +65,7 @@ function run(eventName, event, git) {
   }
 }
 
-const diffing = (paths) => (args) => (args[0] === 'diff' ? `${paths.join('\n')}\n` : '')
+const diffing = (paths) => (args) => (args[0] === 'diff' ? paths.map((path) => `${path}\0`).join('') : '')
 
 describe('main', () => {
   test('a light-only push skips the heavy jobs', () => {
@@ -74,7 +74,7 @@ describe('main', () => {
     assert.equal(result.output, 'heavy=false\n')
     assert.deepEqual(result.calls, [
       ['fetch', '--no-tags', '--depth=1', 'origin', 'before-sha'],
-      ['diff', '--no-renames', '--name-only', 'before-sha', 'head-sha'],
+      ['diff', '-z', '--no-renames', '--name-only', 'before-sha', 'head-sha'],
     ])
   })
 
@@ -85,14 +85,50 @@ describe('main', () => {
   test('a pull request diffs the merge commit against its first parent', () => {
     const result = run('pull_request', { pull_request: { base: { sha: 'stale' } } }, diffing(['docs/a.md']))
     assert.equal(result.output, 'heavy=false\n')
-    assert.deepEqual(result.calls, [['diff', '--no-renames', '--name-only', 'HEAD^1', 'HEAD']])
+    assert.deepEqual(result.calls, [
+      ['rev-parse', '--verify', '--quiet', 'head-sha^2'],
+      ['diff', '-z', '--no-renames', '--name-only', 'head-sha^1', 'head-sha'],
+    ])
+  })
+
+  test('a pull request whose checkout is not a merge commit runs everything', () => {
+    const git = (args) => {
+      if (args[0] === 'rev-parse') throw new Error('unknown revision')
+      return 'docs/a.md\0'
+    }
+    const result = run('pull_request', {}, git)
+    assert.equal(result.output, 'heavy=true\n')
+    assert.match(result.log.at(-1), /not a merge commit/u)
+  })
+
+  test('a path is never trimmed', () => {
+    assert.equal(run('push', { before: 'before-sha' }, diffing(['README.md '])).output, 'heavy=true\n')
+  })
+
+  test('a push event without a before key runs everything', () => {
+    const result = run('push', {}, diffing(['docs/a.md']))
+    assert.equal(result.output, 'heavy=true\n')
+    assert.deepEqual(result.calls, [])
+  })
+
+  test('a failed output write still exits 0 and leaves the output unset', () => {
+    const log = []
+    const code = main({
+      env: { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: 'out' },
+      write: () => {
+        throw new Error('disk full')
+      },
+      print: (line) => log.push(line),
+    })
+    assert.equal(code, 0)
+    assert.match(log.at(-1), /could not write GITHUB_OUTPUT: disk full/u)
   })
 
   test('a rename out of docs lists both paths and runs everything', () => {
     const git = (args) => {
       if (args[0] !== 'diff') return ''
       assert.ok(args.includes('--no-renames'))
-      return 'docs/a.md\nsrc/frontend/a.md\n'
+      return 'docs/a.md\0src/frontend/a.md\0'
     }
     assert.equal(run('push', { before: 'before-sha' }, git).output, 'heavy=true\n')
   })
@@ -106,7 +142,7 @@ describe('main', () => {
   test('a failed fetch runs everything', () => {
     const git = (args) => {
       if (args[0] === 'fetch') throw new Error('not our ref')
-      return 'docs/a.md\n'
+      return 'docs/a.md\0'
     }
     const result = run('push', { before: 'gone' }, git)
     assert.equal(result.output, 'heavy=true\n')
@@ -124,8 +160,9 @@ describe('main', () => {
   })
 
   test('a thrown error runs everything and still exits 0', () => {
-    const result = run('pull_request', {}, () => {
-      throw new Error('boom')
+    const result = run('push', { before: 'before-sha' }, (args) => {
+      if (args[0] === 'diff') throw new Error('boom')
+      return ''
     })
     assert.equal(result.code, 0)
     assert.equal(result.output, 'heavy=true\n')
@@ -141,7 +178,7 @@ describe('main', () => {
       write: (_file, text) => {
         written += text
       },
-      git: () => 'docs/a.md\n',
+      git: () => 'docs/a.md\0',
       print: (line) => log.push(line),
     })
     assert.equal(code, 0)
@@ -162,14 +199,28 @@ describe('the source guard', () => {
     'a relative docs path': "readFileSync('../docs/x.md')",
     'a docs segment': "join(root, 'docs', 'design')",
     'a Markdown file': "readFileSync(join(root, 'README.md'))",
-    'a template string': 'readFileSync(`${root}/docs/x.txt`.replace("x", "y") + `README.md`)',
+    'a template string into docs': 'readFileSync(`${root}/docs/x.txt`)',
+    'a template string naming Markdown': 'readFileSync(`${root}/README.md`)',
+    'an interpolated C# string': 'File.ReadAllText($"{root}/openspec")',
+    'a folder without a slash': "existsSync('../openspec')",
+    'a current-folder docs path': "readdirSync('./docs')",
+    'a climb from a leading slash': "readFileSync(__dirname + '/../../docs/x.md')",
+    'a leading-slash openspec path': 'File.ReadAllText(AppContext.BaseDirectory + "/../../../../openspec/specs/a/spec.md")',
+    'a leading-slash Markdown file': "readFileSync(root + '/README.md')",
+    'a leading-slash climb into docs': "readFileSync(root + '/../../docs/a.json')",
+    'a leading-slash openspec folder': "readdirSync(root + '/openspec/specs')",
     'a bare path in YAML': '      - ./openspec/specs:/specs',
+    'a bare folder mount': '      - ./openspec:/openspec:ro',
+    'a bare docs mount': '      - ./docs:/srv/docs',
+    'a bare Markdown mount': '      - ./README.md:/x',
+    'a private field': "  #spec = readFileSync('openspec/specs/x')",
+    'code after a one-line block comment': "/* setup */ readFileSync('openspec/specs/x')",
   }
   for (const [name, text] of Object.entries(reads)) {
     test(`fails on ${name}`, () => assert.notDeepEqual(findLightReferences(text), []))
   }
 
-  for (const text of ["app.MapGet('/api/docs/{x}')", 'Get("/docs/oauth2-redirect")', 'Get("/docs/guide.md")', "fetch('/openspec/a')", '// readFileSync("openspec/specs")', "const docsUrl = 'https://x/docs'"]) {
+  for (const text of ["app.MapGet('/api/docs/{x}')", 'Get("/docs/oauth2-redirect")', "const docs = load()", "/* openspec/specs */", '#!/usr/bin/env node', '#if DEBUG', '// readFileSync("openspec/specs")', "const docsUrl = 'https://x/docs'"]) {
     test(`passes on ${text}`, () => assert.deepEqual(findLightReferences(text), []))
   }
 
@@ -178,10 +229,18 @@ describe('the source guard', () => {
     assert.deepEqual(dockerignoreLightIncludes('*\n!src/backend\n'), [])
   })
 
-  // Each entry is a hit the guard finds in a heavy input that is not a read of a light path by a heavy job.
+  // Each entry is one hit the guard finds in a heavy input that is not a heavy job reading a light path.
   const ALLOWED = [
-    { file: 'src/frontend/src/app/designSystemGuide.test.ts', reason: 'a Vitest unit test, run by the frontend job, which always runs' },
-    { file: 'tests/Grimoire.Server.IntegrationTests/Http/ApiDocumentationTests.cs', reason: '"docs/index.html" is a fragment of the API docs URL, not a file' },
+    {
+      file: 'src/frontend/src/app/designSystemGuide.test.ts',
+      text: "'docs/design/design-system.md'",
+      reason: 'a Vitest unit test, run only by frontend:check in the frontend job, which always runs',
+    },
+    {
+      file: 'tests/Grimoire.Server.IntegrationTests/Http/ApiDocumentationTests.cs',
+      text: '"docs/index.html"',
+      reason: 'an InlineData URL location under the API docs route, not a file',
+    },
   ]
 
   test('no heavy job source names a light path', () => {
@@ -194,11 +253,11 @@ describe('the source guard', () => {
     for (const file of files) {
       const bytes = readFileSync(join(repositoryRoot, file))
       if (bytes.includes(0)) continue
-      for (const hit of findLightReferences(bytes.toString('utf8'))) hits.push(`${file}:${hit.line} ${hit.text}`)
+      for (const hit of findLightReferences(bytes.toString('utf8'))) hits.push({ file, ...hit })
     }
-    const allowed = new Set(ALLOWED.map((entry) => entry.file))
-    assert.deepEqual(hits.filter((hit) => !allowed.has(hit.slice(0, hit.indexOf(':')))), [])
-    for (const entry of ALLOWED) assert.ok(hits.some((hit) => hit.startsWith(`${entry.file}:`)), `${entry.file} no longer needs its allow-list entry`)
+    const isAllowed = (hit) => ALLOWED.some((entry) => entry.file === hit.file && entry.text === hit.text)
+    assert.deepEqual(hits.filter((hit) => !isAllowed(hit)).map((hit) => `${hit.file}:${hit.line} ${hit.text}`), [])
+    for (const entry of ALLOWED) assert.ok(hits.some((hit) => hit.file === entry.file && hit.text === entry.text), `${entry.file} no longer needs its allow-list entry`)
   })
 
   test('the image build context leaves out every light path', () => {

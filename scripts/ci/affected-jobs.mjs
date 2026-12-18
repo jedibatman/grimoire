@@ -32,11 +32,9 @@ export function classify(paths) {
 
 const ZERO_SHA = /^0+$/u
 
+// `git diff -z` ends each path with a NUL and never quotes or trims it.
 function changedPaths(output) {
-  return output
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
+  return output.split('\0').filter((path) => path.length > 0)
 }
 
 /** Lists the changed paths for the event, or returns a reason to run everything. */
@@ -51,10 +49,16 @@ export function listChanges({ eventName, event, sha }, git) {
     } catch {
       return { reason: `could not fetch the before commit ${before}` }
     }
-    return { base: before, head: sha, paths: changedPaths(git(['diff', '--no-renames', '--name-only', before, sha])) }
+    return { base: before, head: sha, paths: changedPaths(git(['diff', '-z', '--no-renames', '--name-only', before, sha])) }
   }
   if (eventName === 'pull_request') {
-    return { base: 'HEAD^1', head: 'HEAD', paths: changedPaths(git(['diff', '--no-renames', '--name-only', 'HEAD^1', 'HEAD'])) }
+    // GitHub checks out the merge commit; its first parent is the base it merges into.
+    try {
+      git(['rev-parse', '--verify', '--quiet', `${sha}^2`])
+    } catch {
+      return { reason: `${sha} is not a merge commit` }
+    }
+    return { base: `${sha}^1`, head: sha, paths: changedPaths(git(['diff', '-z', '--no-renames', '--name-only', `${sha}^1`, sha])) }
   }
   if (eventName === 'workflow_dispatch') return { reason: 'a manual run runs every job' }
   return { reason: `the ${eventName || 'unknown'} event runs every job` }
@@ -101,6 +105,7 @@ export const HEAVY_INPUTS = [
   'src/frontend/',
   'src/contracts/',
   'scripts/stack/',
+  'scripts/ci/check-integration-shards.mjs',
   'scripts/rules-coverage/data/',
   'scripts/rules-coverage/*.mjs',
   'scripts/postgres-init/',
@@ -116,14 +121,22 @@ export function isScannedSource(path) {
   return !/(^|\/)(node_modules|dist)\//u.test(path)
 }
 
-const COMMENT_LINE = /^\s*(\/\/|#|\*|\/\*|<!--)/u
+// `#` starts a comment only before whitespace, `!`, or the line's end, so `#field = …` is code.
+const COMMENT_LINE = /^\s*(\/\/|#(?=\s|!|$)|\*|<!--)/u
 
 /** Drops XML comment blocks, comment lines, and the `//` tail of a code line (outside a string). */
 export function stripComments(text) {
   return text
     .replace(/<!--[\s\S]*?-->/gu, (comment) => comment.replace(/[^\n]/gu, ''))
     .split('\n')
-    .map((line) => {
+    .map((whole) => {
+      let line = whole
+      // A line that opens with `/*` is a comment up to its `*/`, or to its end.
+      if (/^\s*\/\*/u.test(line)) {
+        const close = line.indexOf('*/')
+        if (close === -1) return ''
+        line = line.slice(close + 2)
+      }
       if (COMMENT_LINE.test(line)) return ''
       let quote = null
       for (let index = 0; index < line.length; index += 1) {
@@ -143,7 +156,20 @@ export function stripComments(text) {
 }
 
 const STRING = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu
-const BARE = /(^|[\s=:,([])(\.{1,2}\/)*(openspec|docs)\//gu
+const OPENSPEC_SEGMENT = /(^|[/\\}.])openspec([/\\]|$)/u
+const DOCS_SEGMENT = /(^|\.\/|\.\.\/|\}\/)docs([/\\]|$)/u
+const PARENT_SEGMENT = /(^|\/)\.\.(\/|$)/u
+// Outside strings (YAML, Dockerfile): `openspec/`, `docs/`, `./openspec`, `../docs:`, `./README.md`.
+const BARE = [
+  /(^|[\s=:,([])(\.{1,2}\/)*(openspec|docs)\//gu,
+  /(^|[\s=:,([])(\.{1,2}\/)+(openspec|docs)(?=:|\s|$)/gu,
+  /(^|[\s=:,([])\.{1,2}\/\S*\.md(?=:|\s|$)/gu,
+]
+
+/** A URL route such as `/api/docs/x`: a string from `/` that climbs no folder and names no light file. */
+function isRoute(value) {
+  return value.startsWith('/') && !PARENT_SEGMENT.test(value) && !OPENSPEC_SEGMENT.test(value) && !value.endsWith('.md')
+}
 
 /** The light-path references left in code once comments are stripped, one per line hit. */
 export function findLightReferences(text) {
@@ -153,13 +179,11 @@ export function findLightReferences(text) {
     .forEach((line, index) => {
       const add = (match) => hits.push({ line: index + 1, text: match })
       const outside = line.replace(STRING, (whole, _quote, value) => {
-        if (value.startsWith('/')) return ' '
-        if (value === 'openspec' || /(^|[^\w-])openspec\//u.test(value)) add(whole)
-        else if (value.endsWith('.md')) add(whole)
-        else if (value === 'docs' || value.startsWith('docs/') || value.includes('../docs')) add(whole)
+        if (isRoute(value)) return ' '
+        if (OPENSPEC_SEGMENT.test(value) || value.endsWith('.md') || DOCS_SEGMENT.test(value)) add(whole)
         return ' '
       })
-      for (const match of outside.matchAll(BARE)) add(match[0].trim())
+      for (const pattern of BARE) for (const match of outside.matchAll(pattern)) add(match[0].trim())
     })
   return hits
 }
