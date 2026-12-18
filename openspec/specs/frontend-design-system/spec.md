@@ -62,7 +62,7 @@ The application's body text SHALL use the reader's system interface font. Its fo
 - **THEN** the frontend check fails and names the family
 
 ### Requirement: Action Notice Placement And Look
-The browser application SHALL show action notices in one stack that the shell renders outside the routed view, fixed to the bottom-right of the viewport from 48rem and to the bottom-centre below it, above the header and menus and below the skip link. While the bottom navigation bar shows, the stack SHALL sit above the bar and MUST NOT cover any part of it. A notice SHALL have one of two tones (success or failure), named by its words and marked by a palette stripe. The stack MUST show at most three timed notices and MUST NOT remove a notice that stays. No control in a notice may be a filled button.
+The browser application SHALL show action notices in one stack that the shell renders outside the routed view, fixed to the bottom-right of the viewport from 48rem and to the bottom-centre below it, above the header and menus and below the skip link. While the bottom navigation bar shows, the stack SHALL sit above the bar and MUST NOT cover any part of it. A notice SHALL have one of three tones (success, warning, or failure), named by its words and marked by a palette stripe: the success color, the warning color, or the danger color. The stack MUST show at most three timed notices and MUST NOT remove a notice that stays. No control in a notice may be a filled button.
 
 #### Scenario: Keep a notice across a redirect
 - **WHEN** a notice is raised and the router then replaces the current route
@@ -80,12 +80,16 @@ The browser application SHALL show action notices in one stack that the shell re
 - **WHEN** a fourth timed notice is raised while three timed notices show
 - **THEN** the oldest timed notice is removed and three timed notices show
 
+#### Scenario: Mark a warning
+- **WHEN** a warning notice is raised
+- **THEN** its stripe is the palette's warning color, its words say what to watch for, and it is not counted among the timed notices
+
 #### Scenario: Never remove a notice that stays
 - **WHEN** four failure notices are raised, and then four success notices
 - **THEN** all four failure notices are still shown, and the stack scrolls inside the viewport instead of covering the page
 
 ### Requirement: Action Notice Timing And Dismissal
-A success notice SHALL leave after 5 seconds, or 10 with a link. A failure, a notice with Undo, and a success marked to stay MUST stay until dismissed, replaced, or withdrawn by a user change or by the action that raised it. Timers MUST stop while the pointer or focus is on the stack, the document is hidden, or a dialog is open, and restart in full after. Every notice MUST have Dismiss, and Escape MUST dismiss the focused one. A repeated or same-keyed notice MUST replace the one showing.
+A success notice SHALL leave after 5 seconds, or 10 with a link. A failure, a warning, a notice with Undo, and a success marked to stay MUST stay until dismissed, replaced, or withdrawn by a user change or by the action that raised it. Timers MUST stop while the pointer or focus is on the stack, the document is hidden, or a dialog is open, and restart in full after. Every notice MUST have Dismiss, and Escape MUST dismiss the focused one. A repeated or same-keyed notice MUST replace the one showing.
 
 #### Scenario: Dismiss a success by itself
 - **WHEN** a success notice with no action has shown for 5 seconds with the pointer and focus elsewhere
@@ -109,6 +113,10 @@ A success notice SHALL leave after 5 seconds, or 10 with a link. A failure, a no
 
 #### Scenario: Keep a failure until dismissed
 - **WHEN** a failure notice has shown for longer than 10 seconds
+- **THEN** it is still shown, and pressing its Dismiss button removes it
+
+#### Scenario: Keep a warning until dismissed
+- **WHEN** a warning notice has shown for longer than 10 seconds
 - **THEN** it is still shown, and pressing its Dismiss button removes it
 
 #### Scenario: Replace a repeated notice
