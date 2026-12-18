@@ -100,23 +100,26 @@ jobs:
   # Lists the files a push or pull request changed and sets `heavy`: `false` only when every
   # changed file is under openspec/ or is Markdown at the root or under docs/, which no heavy job
   # reads. The heavy jobs skip only on an explicit `false`, so a failure here runs everything.
-  # The governance and frontend jobs never wait for it. See scripts/ci/affected-jobs.mjs.
+  # The governance and frontend jobs never wait for it. See scripts/ci/affected-jobs.mjs. Each step
+  # has its own timeout, so a hung step fails the job (every job runs) well before the job's limit.
   changes:
     name: Changed files
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       heavy: ${{ steps.classify.outputs.heavy }}
 
     steps:
       - name: Check out repository
+        timeout-minutes: 2
         uses: actions/checkout@v6.0.2
         with:
-          # A pull request's merge commit and its first parent, the base it merges into; a push
-          # fetches its before commit in the next step.
+          # A pull request's merge commit and its first parent, the base it merges into; for a
+          # push, the classifier fetches the before commit itself.
           fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '1' }}
 
       - name: Set up Node.js
+        timeout-minutes: 2
         uses: actions/setup-node@v6.4.0
         with:
           node-version: "24"
@@ -124,6 +127,7 @@ jobs:
 
       - name: Classify the changed files
         id: classify
+        timeout-minutes: 2
         run: node scripts/ci/affected-jobs.mjs
 
   # These jobs split the single local gate, `pnpm validate`, and deploy nothing. Each runs only

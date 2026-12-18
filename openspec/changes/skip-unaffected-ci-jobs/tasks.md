@@ -10,7 +10,7 @@ Rules:
 - [x] 1.1 Run `pnpm exec openspec validate skip-unaffected-ci-jobs --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record (two rounds, closed 12/18/2026)
 - [x] 1.3 The Repository Owner approves the plan; record the date (approved 12/18/2026)
-- [ ] 1.4 Set `write-set.json` to `building` and claim it on `main` with `pnpm change:claim skip-unaffected-ci-jobs`
+- [x] 1.4 Set `write-set.json` to `building` and claim it on `main` with `pnpm change:claim skip-unaffected-ci-jobs`
 
 ## 2. Classifier (review tier T2)
 

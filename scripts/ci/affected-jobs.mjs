@@ -15,11 +15,18 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** A light path is one no heavy job reads: anything under openspec/, or Markdown at the root or under docs/. */
+/**
+ * The light paths, which no heavy job reads: every file under `folders`, and Markdown files directly
+ * at the root or anywhere under `markdownFolders`. The guard below looks for exactly these names
+ * (`openspec`, `docs`, and `.md`); widening this list means widening the guard with it.
+ */
+export const LIGHT_PATHS = Object.freeze({ folders: Object.freeze(['openspec/']), markdownFolders: Object.freeze(['docs/']) })
+
+/** Whether no heavy job reads the path. */
 export function isLightPath(path) {
-  if (path.startsWith('openspec/')) return true
+  if (LIGHT_PATHS.folders.some((folder) => path.startsWith(folder))) return true
   if (!path.endsWith('.md')) return false
-  return !path.includes('/') || path.startsWith('docs/')
+  return !path.includes('/') || LIGHT_PATHS.markdownFolders.some((folder) => path.startsWith(folder))
 }
 
 /** Classifies a list of changed paths: heavy unless the list is not empty and every path is light. */
@@ -78,13 +85,24 @@ export function main({ env = process.env, git = runGit, read = (file) => readFil
       decision = { heavy: true, reason: changes.reason }
     } else {
       print(`Compared ${changes.base} with ${changes.head}; ${changes.paths.length} changed path(s):`)
-      for (const path of changes.paths) print(`  ${path}`)
-      decision = classify(changes.paths)
+      // JSON-quoted, so a path with a newline or `::` cannot read as a workflow command.
+      for (const path of changes.paths) print(`  ${JSON.stringify(path)}`)
+      decision = { ...classify(changes.paths), base: changes.base }
     }
   } catch (error) {
     decision = { heavy: true, reason: `the classification failed: ${error.message}` }
   }
   print(`heavy=${decision.heavy}: ${decision.reason}`)
+  if (!decision.heavy && env.GITHUB_STEP_SUMMARY) {
+    try {
+      write(
+        env.GITHUB_STEP_SUMMARY,
+        `Heavy jobs skipped: ${decision.reason} since \`${decision.base}\`. That commit's own run is the latest test of the code; if it failed or did not run, start a manual run.\n`,
+      )
+    } catch (error) {
+      print(`could not write GITHUB_STEP_SUMMARY: ${error.message}`)
+    }
+  }
   if (env.GITHUB_OUTPUT) {
     try {
       write(env.GITHUB_OUTPUT, `heavy=${decision.heavy}\n`)
@@ -112,7 +130,13 @@ export const HEAVY_INPUTS = [
   'Dockerfile',
   '.dockerignore',
   'compose.yml',
+  'global.json',
+  '.config/dotnet-tools.json',
+  'package.json',
+  'pnpm-workspace.yaml',
 ]
+
+/** The heavy jobs' own blocks in .github/workflows/ci.yml are scanned too; see `readWorkflow`. */
 
 /** Generated or prose files under the heavy inputs that the guard does not read. */
 export function isScannedSource(path) {
@@ -158,46 +182,89 @@ export function stripComments(text) {
 }
 
 const STRING = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu
-const OPENSPEC_SEGMENT = /(^|[/\\}.])openspec([/\\]|$)/u
-const DOCS_SEGMENT = /(^|\.\/|\.\.\/|\}\/)docs([/\\]|$)/u
-const PARENT_SEGMENT = /(^|\/)\.\.(\/|$)/u
+// Characters that end a path: whitespace, quotes, XML and MSBuild brackets, interpolation braces,
+// and list or expression punctuation. `:` splits a Compose mount or a URL into its parts.
+const TOKEN_BREAK = /[\s'"`<>(){}[\],;|&+=:]/u
 // Markdown, including a bundler import such as `README.md?raw`.
-const MARKDOWN = /\.md([?#]|$)/u
-// Outside strings (YAML, Dockerfile): `openspec/`, `docs/`, `./openspec`, `../docs:`, `./README.md`.
-const BARE = [
-  /(^|[\s=:,([])(\.{1,2}\/)*(openspec|docs)\//gu,
-  /(^|[\s=:,([])(\.{1,2}\/)+(openspec|docs)(?=:|\s|$)/gu,
-  /(^|[\s=:,([])\.{1,2}\/\S*\.md(?=:|\s|$)/gu,
-]
+const MARKDOWN = /\.md([?#].*)?$/u
 
-/** A URL route such as `/api/docs/x`: a string from `/` that climbs no folder and names no light file. */
-function isRoute(value) {
-  return value.startsWith('/') && !PARENT_SEGMENT.test(value) && !OPENSPEC_SEGMENT.test(value) && !MARKDOWN.test(value)
+/**
+ * Whether a path-like token names a light path. `whole` says the token is an entire quoted string,
+ * so `join(root, 'docs')` counts while `check:docs` or "the docs page" does not. `before` is the
+ * character in front of the token, so `{root}/docs` and `$(Root)/docs` count while a URL route such
+ * as `/docs/oauth2-redirect` or `/api/docs` does not. Markdown counts unless its path starts in a
+ * folder below the root other than `docs` (`scripts/rules-coverage/README.md` is not light).
+ */
+function namesLightPath(token, before, whole) {
+  const segments = token.split(/[/\\]+/u)
+  const named = segments.filter((segment) => segment && segment !== '.')
+  if (MARKDOWN.test(token)) {
+    return named.length === 1 || named.includes('..') || named.includes('docs') || named.includes('openspec') || before === '}' || before === ')'
+  }
+  return namesFolder(segments, 'openspec', before, whole) || namesFolder(segments, 'docs', before, whole)
 }
 
-/** The light-path references left in code once comments are stripped, one per line hit. */
+// A folder name counts at the start of a token that goes on (`docs/x`) or is a whole string, after
+// `.` or `..`, or after an interpolated root (`{root}/docs`). `openspec` counts at any depth, since
+// no URL route or package uses it; `docs` deeper in a path (`/api/docs`) is a route.
+function namesFolder(segments, name, before, whole) {
+  const index = segments.indexOf(name)
+  if (index === -1) return false
+  if (index === 0) return whole || segments.length > 1
+  if (name === 'openspec') return true
+  const previous = segments[index - 1]
+  if (previous === '.' || previous === '..') return true
+  return index === 1 && previous === '' && (before === '}' || before === ')')
+}
+
+// `{openspec,docs}/**` names each folder in the braces.
+function expandBraces(text) {
+  return text.replace(/\{([\w.-]+(?:,[\w.-]+)+)\}\//gu, (_match, names) => names.split(',').map((name) => `${name}/`).join(' '))
+}
+
+function tokenHits(raw, quoted) {
+  const text = expandBraces(raw)
+  const hits = []
+  let start = 0
+  for (let index = 0; index <= text.length; index += 1) {
+    if (index === text.length || TOKEN_BREAK.test(text[index])) {
+      const token = text.slice(start, index)
+      const whole = quoted && start === 0 && index === text.length && text === raw
+      if (token && namesLightPath(token, start > 0 ? text[start - 1] : '', whole)) hits.push(token)
+      start = index + 1
+    }
+  }
+  return hits
+}
+
+/** The light-path references left in code once comments are stripped, one per token. */
 export function findLightReferences(text) {
   const hits = []
   stripComments(text)
     .split('\n')
     .forEach((line, index) => {
-      const add = (match) => hits.push({ line: index + 1, text: match })
-      const outside = line.replace(STRING, (whole, _quote, value) => {
-        if (isRoute(value)) return ' '
-        if (OPENSPEC_SEGMENT.test(value) || MARKDOWN.test(value) || DOCS_SEGMENT.test(value)) add(whole)
+      const add = (token) => hits.push({ line: index + 1, text: token })
+      const outside = line.replace(STRING, (_whole, _quote, value) => {
+        tokenHits(value, true).forEach(add)
         return ' '
       })
-      for (const pattern of BARE) for (const match of outside.matchAll(pattern)) add(match[0].trim())
+      tokenHits(outside, false).forEach(add)
     })
   return hits
 }
 
-/** Lines of a .dockerignore that bring a light path back into the build context. */
-export function dockerignoreLightIncludes(text) {
-  return text
+/** Problems with a .dockerignore that could bring a light path into the build context. */
+export function dockerignoreProblems(text) {
+  const rules = text
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.startsWith('!') && (line.includes('openspec') || line.endsWith('.md') || /(^!|\/)docs(\/|$)/u.test(line)))
+    .filter((line) => line && !line.startsWith('#'))
+  const problems = []
+  if (rules[0] !== '*') problems.push('the first rule is not `*`, so the build context is not an allowlist')
+  for (const rule of rules.filter((line) => line.startsWith('!'))) {
+    if (/^!\**(\/\**)*$/u.test(rule) || tokenHits(rule.slice(1), true).length > 0) problems.push(`${rule} brings a light path back`)
+  }
+  return problems
 }
 
 // The workflow's shape. A small indentation reader for .github/workflows/ci.yml, which uses
@@ -225,7 +292,7 @@ function parseNeeds(value, block) {
   return block.filter((line) => /^\s*- /u.test(line)).map((line) => line.replace(/^\s*- /u, '').trim())
 }
 
-/** Reads the triggers, the concurrency group, and each job's `needs` and `if`. */
+/** Reads the triggers, the concurrency group, and each job's `needs`, `if`, first line, and text. */
 export function readWorkflow(text) {
   const lines = text.split('\n')
   const workflow = { triggers: [], concurrencyGroup: null, jobs: {} }
@@ -241,7 +308,9 @@ export function readWorkflow(text) {
         if (!job) return
         const jobIndex = lines.indexOf(jobLine, index)
         const jobBlock = blockUnder(lines, jobIndex, 2)
-        const entry = { needs: [], if: null }
+        let end = jobIndex + 1
+        while (end < lines.length && !(lines[end].trim() && !lines[end].trimStart().startsWith('#') && lines[end].length - lines[end].trimStart().length <= 2)) end += 1
+        const entry = { needs: [], if: null, line: jobIndex + 1, text: lines.slice(jobIndex, end).join('\n') }
         jobBlock.forEach((child, childIndex) => {
           const field = keyLine(child, 4)
           if (field?.key === 'needs') entry.needs = parseNeeds(field.value, blockUnder(jobBlock, childIndex, 4))
@@ -263,7 +332,18 @@ export const CONCURRENCY_GROUP = "validate-${{ github.workflow }}-${{ github.ref
 export function workflowShapeProblems(text) {
   const workflow = readWorkflow(text)
   const problems = []
-  if (!workflow.jobs.changes) problems.push('there is no changes job')
+  const changes = workflow.jobs.changes
+  if (!changes) problems.push('there is no changes job')
+  else {
+    // `heavy` comes only from the classifier, and every step has its own timeout, so a hung step
+    // fails the job (an empty output: every job runs) before the job's own limit cancels it.
+    if (!/\n {4}outputs:\n {6}heavy: \$\{\{ steps\.classify\.outputs\.heavy \}\}\n/u.test(changes.text)) problems.push('changes does not take heavy from steps.classify')
+    if (!/\n {8}id: classify\n(?: {8}[\w-]+:[^\n]*\n)*? {8}run: node scripts\/ci\/affected-jobs\.mjs\n/u.test(`${changes.text}\n`)) problems.push('the classify step does not run node scripts/ci/affected-jobs.mjs')
+    if (changes.text.includes('GITHUB_OUTPUT')) problems.push('a changes step writes GITHUB_OUTPUT itself')
+    const steps = changes.text.match(/\n {6}- name:/gu)?.length ?? 0
+    const stepTimeouts = changes.text.match(/\n {8}timeout-minutes: \d+\n/gu)?.length ?? 0
+    if (steps === 0 || stepTimeouts !== steps) problems.push(`changes has ${steps} steps but ${stepTimeouts} step timeouts`)
+  }
   for (const name of HEAVY_JOBS) {
     const job = workflow.jobs[name]
     if (!job) problems.push(`there is no ${name} job`)
