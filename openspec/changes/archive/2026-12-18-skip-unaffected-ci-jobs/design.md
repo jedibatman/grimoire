@@ -121,6 +121,13 @@ To be recorded at build: the script tests and `pnpm validate`; after the owner's
 - **A load flake:** a run on `2f89b467` during a 1-minute load of about 75 failed one browser test, `decks-journeys.e2e.ts:355` ("an uploaded deck list waits as a preview until Save Changes"), on a 30-second timeout waiting for the Preview Import button. This change touches nothing under `src/` or `tests/`; the same test passed in both other runs.
 - **`pnpm check:naming`**, **`pnpm check:write-set`**, **`pnpm run check:openspec`**, **`pnpm run check:docs`**, and **`openspec validate skip-unaffected-ci-jobs --strict`** pass.
 
+### Landing (12/18/2026)
+
+- **Merged and uploaded:** `main` at `6e920161` (the `--no-ff` merge plus a step in `clone-migrated-test-databases`'s tasks to rebase its "Compact Validation Gate" delta on the synced text before it claims and before it archives).
+- **Landing push run and the first manual run** on `6e920161`: canceled at the owner's request so another session's upload could go first; that session had nothing to upload.
+- **Manual run** ([50394690279](https://github.com/jedibatman/grimoire/actions/runs/50394690279), `workflow_dispatch` on `6e920161`): every job ran, so the manual trigger works and a manual run is heavy. All 15 jobs passed but one: browser shard 3 failed `accessibility-matrix.e2e.ts:1403` ("a delete saved while an export runs shows the export warning") in one of its three color schemes. That test, from `add-collection-backup-format`, waited for the delete's announcement in the shared live region, which the export warning can replace within a frame; the spec fixes no order between them. Fixed forward in `7462911a`, which records every announcement and accepts either order (15 of 15 local runs passed).
+- **Push run on `7462911a`** ([50397736787](https://github.com/jedibatman/grimoire/actions/runs/50397736787)): `changes` printed `heavy=true: "src/frontend/e2e/accessibility-matrix.e2e.ts" is not a light path`, every job ran, and all 15 passed in 9m49s.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |

@@ -205,7 +205,7 @@ The repository `Dockerfile` SHALL build the Vue application and .NET server in s
 - **THEN** it reads the bundle at `/app/catalog-seed/mtg`, whose files are byte-identical to the committed bundle under `src/catalog-seed/mtg`
 
 ### Requirement: Compact Validation Gate
-The repository SHALL provide one documented validation command, `pnpm validate`, that runs .NET formatting, build, unit, integration, and architecture tests; frontend lint, typecheck, unit, component, generated-contract, and bundle-budget checks; release-mode Playwright accessibility and responsive smoke checks; image construction; and a clean-volume start and verification of the Compose stack. The stack step and the restart gates SHALL run in the stack script's `validate` profile: Compose project `grimoire-validate`, volumes `grimoire-validate-pgdata` and `grimoire-validate-catalog-cache`, host ports web `4110` and database `55434`, and image `grimoire-validate:local`, which validation builds instead of `grimoire-app:local`. Validation MUST NOT stop, reset, migrate, or read the day-to-day `grimoire-app` project or its data, and in the `validate` profile the destructive guard MUST refuse any volume whose name begins with `grimoire-app-`. CI SHALL run the same logical gate without requiring a hosted service. CI MAY split a test assembly across parallel jobs, and SHALL then fail unless every test of that assembly runs in exactly one of them.
+The repository SHALL provide one documented validation command, `pnpm validate`, that runs .NET formatting, build, unit, integration, and architecture tests; frontend lint, typecheck, unit, component, generated-contract, and bundle-budget checks; release-mode Playwright accessibility and responsive smoke checks; image construction; and a clean-volume start and verification of the Compose stack. The stack step and the restart gates SHALL run in the stack script's `validate` profile: Compose project `grimoire-validate`, volumes `grimoire-validate-pgdata` and `grimoire-validate-catalog-cache`, host ports web `4110` and database `55434`, and image `grimoire-validate:local`, which validation builds instead of `grimoire-app:local`. Validation MUST NOT stop, reset, migrate, or read the day-to-day `grimoire-app` project or its data, and in the `validate` profile the destructive guard MUST refuse any volume whose name begins with `grimoire-app-`. On every push and pull request that its classification does not mark light, and on every manual run, CI SHALL run the same logical gate without requiring a hosted service; on every push and pull request it SHALL run the governance and frontend checks (CI Runs The Jobs A Change Can Affect). CI MAY split a test assembly across parallel jobs, and SHALL then fail unless every test of that assembly runs in exactly one of them.
 
 The command SHALL print each step's elapsed time and a closing summary of every step's outcome and time, whether the gate passes or fails, and, whenever the .NET test step ran and wrote its reports, SHALL report each test assembly's test, failure, and skip counts and its slowest collections with their times. After a shared prefix that restores tools, checks formatting, builds, and publishes the release the browser tests use, and within which steps that share no build output MAY run concurrently, the command MAY run groups of steps that share no build output, port, or Compose project concurrently. Each concurrent group SHALL write its own log, and the command SHALL fail when any group fails, naming the failed group and its log. Speeding up a test harness MUST NOT remove, skip, or narrow a check: every test that ran before still runs, with the same assertions, and only scheduling (including the order in which test collections start and which collection a test class belongs to), isolation between tests (such as a separate container, a lock, or raised limits on a test server whose limit no test there checks), how tests connect to disposable test databases (such as connection pooling, or replacing a disposable database container that failed to start or did not answer as PostgreSQL), and the durability of disposable test databases may change.
 
@@ -469,3 +469,42 @@ The application SHALL emit collection export and backup import diagnostics in th
 
 - **WHEN** an owner previews and applies a ManaBox CSV through the moved routes
 - **THEN** the application logs the same CSV import events and fields as before the move, and no `1752` to `1754` event
+
+### Requirement: CI Runs The Jobs A Change Can Affect
+The `Validate` workflow SHALL classify each push and pull request by the files it changes before its heavy jobs run. A first job SHALL list the changed paths, a push against its `before` commit and a pull request against the first parent of the merge commit CI checks out, with renames listed under both paths, and SHALL set `heavy` to `false` only when the base was read, the list is not empty, and every path is a light path: a file under `openspec/`, or a Markdown file at the repository root or under `docs/`. In every other case, including a new branch, a base that cannot be read, a manual run, and any error, it SHALL set `heavy` to `true`. The heavy jobs (the .NET build and tests, the integration-test shards and their completeness check, the browser-test shards, and the image check) SHALL be skipped only when `heavy` is explicitly `false`. The OpenSpec governance job and the frontend job SHALL run on every push and pull request without waiting for the classification. A run for a push to `main` MUST NOT be cancelled or replaced by a later push, so each push's own changes are classified and, when heavy, tested in its own run. The workflow SHALL accept a manual run, which runs every job. A test run by `pnpm test:scripts` SHALL fail when a heavy job's sources, including its own steps in the workflow, name a light path outside a comment, unless its allow list names the file, the text, and the reason, and SHALL fail when the workflow's heavy jobs lose their dependency on the classification or their skip condition, or when the classification's output comes from anything but the classifier.
+
+#### Scenario: A spec-only push
+- **WHEN** a push to `main` changes only files under `openspec/` and Markdown files under `docs/`
+- **THEN** the governance and frontend jobs run and the heavy jobs are skipped
+
+#### Scenario: A push with one code file
+- **WHEN** a push changes files under `openspec/` and one file under `src/backend/`
+- **THEN** every job runs
+
+#### Scenario: A path the light list does not name
+- **WHEN** a push changes only a file outside every light path, such as the workflow, a lockfile, a file under `src/ios/`, or a new top-level folder
+- **THEN** every job runs
+
+#### Scenario: A file moved out of a light path
+- **WHEN** a push renames a Markdown file from `docs/` to `src/frontend/`
+- **THEN** every job runs
+
+#### Scenario: A light push follows a code push
+- **WHEN** a push that changes only light paths lands while the run for an earlier push that changed code is still going
+- **THEN** the earlier run is not cancelled and runs every job
+
+#### Scenario: No readable base
+- **WHEN** a push's `before` commit is all zeros or cannot be fetched
+- **THEN** every job runs
+
+#### Scenario: The classification fails
+- **WHEN** the classifying job fails or ends without setting `heavy`
+- **THEN** every heavy job runs
+
+#### Scenario: A manual run
+- **WHEN** the owner starts the workflow by hand
+- **THEN** every job runs
+
+#### Scenario: A heavy job starts reading a light path
+- **WHEN** a file under `tests/` or `src/backend/` names `openspec` as a path or a path segment, or a Markdown file, outside a comment, and the guard's allow list does not name it
+- **THEN** `pnpm test:scripts` fails and names the file and the text

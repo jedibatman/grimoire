@@ -1,4 +1,4 @@
-Status: plan approved 12/18/2026; building.
+Status: built, reviewed, landed 12/18/2026; archived.
 
 Rules:
 - One contributor builds the change on `change/skip-unaffected-ci-jobs/a`, cut from `main` after the claim.
@@ -29,5 +29,5 @@ Rules:
 
 - [x] 4.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass on the branch; record them in the design
 - [x] 4.2 Independent implementation review at the groups' tiers (T2 for group 2; T3, six reviewers, for group 3 and the whole change) until no material findings remain, recorded in the design
-- [ ] 4.3 After the owner's go-ahead: merge into `main` and upload it; record the landing run (every job runs, the workflow changed) and one manual run (`gh workflow run ci.yml --ref main`, every job) in the design
-- [ ] 4.4 Archive with spec sync on `main`, upload it, and record the archive run (only `changes`, `openspec-governance`, and `frontend` run) in the archived design
+- [x] 4.3 After the owner's go-ahead: merge into `main` and upload it; record the landing run (every job runs, the workflow changed) and one manual run (`gh workflow run ci.yml --ref main`, every job) in the design
+- [x] 4.4 Archive with spec sync on `main`, upload it, and record the archive run (only `changes`, `openspec-governance`, and `frontend` run) in the archived design
