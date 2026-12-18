@@ -4,7 +4,7 @@ Every push to `main` and every pull request runs the whole `Validate` workflow: 
 
 Of the last 25 pushes to `main`, 3 changed only specs or docs. They were the record-and-archive pushes that end a change, which the OpenSpec process produces every time a change finishes. The repository is public, so GitHub-hosted runner minutes cost nothing; the gain is time and fewer pointless runs. The Repository Owner asked for this on 12/18/2026 and chose to finish `track-and-shorten-validation`, which held the workflow file, first (archived 12/18/2026).
 
-**Status: drafted 12/18/2026.**
+**Status: drafted 12/18/2026; plan reviewed and approved 12/18/2026; building.**
 
 ## What Changes
 
