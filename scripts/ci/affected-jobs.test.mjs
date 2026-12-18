@@ -104,9 +104,14 @@ describe('main', () => {
     })
     main(options('push', 'before-sha', ['docs/a.md']))
     assert.equal(summaries.length, 1)
-    assert.match(summaries[0], /since `before-sha`/u)
+    assert.match(summaries[0], /compared with `before-sha`\)\. This run tests no code\./u)
     main(options('push', 'before-sha', ['src/backend/X.cs']))
     assert.equal(summaries.length, 1)
+  })
+
+  test('names a heavy path JSON-quoted in the reason', () => {
+    const result = run('push', { before: 'before-sha' }, diffing(['src/x\n::error::injected']))
+    assert.equal(result.log.at(-1), 'heavy=true: "src/x\\n::error::injected" is not a light path')
   })
 
   test('a push with code runs everything', () => {
@@ -262,9 +267,22 @@ describe('the source guard', () => {
     'a brace glob': "glob('{openspec,docs}/**')",
     'a workflow step reading docs': '        run: cat docs/a.md',
     'a workflow step passing openspec': '        run: node scripts/x.mjs openspec/specs',
+    'a Markdown glob': "globSync('**/*.md')",
   }
   for (const [name, text] of Object.entries(reads)) {
     test(`fails on ${name}`, () => assert.notDeepEqual(findLightReferences(text), []))
+  }
+
+  const shellReads = {
+    'a bare folder in a command': '        run: tar czf x.tgz docs openspec',
+    'a working directory': '        working-directory: docs',
+    'a listing': '        run: ls openspec',
+  }
+  for (const [name, text] of Object.entries(shellReads)) {
+    test(`fails on ${name} in a workflow step`, () => {
+      assert.notDeepEqual(findLightReferences(text, { bareWords: true }), [])
+      assert.deepEqual(findLightReferences(text.replace(/docs|openspec/gu, 'src')), [])
+    })
   }
 
   for (const text of ["app.MapGet('/api/docs/{x}')", 'Get("/docs/oauth2-redirect")', "const docs = load()", '"check:docs": "node scripts/check_docs.mjs"', '"check:openspec": "node scripts/check_openspec_governance.mjs"', "check('GET /api/docs serves the docs CSP')", '"Identity:Clients:docs:Type=public"', "readFileSync(join(root, 'scripts/rules-coverage/README.md'))", "/* openspec/specs */", '#!/usr/bin/env node', '#if DEBUG', '// readFileSync("openspec/specs")', "const docsUrl = 'https://x/docs'"]) {
@@ -314,7 +332,7 @@ describe('the source guard', () => {
     // The heavy jobs' own steps.
     const workflow = readWorkflow(readFileSync(join(repositoryRoot, '.github/workflows/ci.yml'), 'utf8'))
     for (const name of HEAVY_JOBS) {
-      for (const hit of findLightReferences(workflow.jobs[name].text)) hits.push({ file: '.github/workflows/ci.yml', ...hit, line: workflow.jobs[name].line + hit.line - 1 })
+      for (const hit of findLightReferences(workflow.jobs[name].text, { bareWords: true })) hits.push({ file: '.github/workflows/ci.yml', ...hit, line: workflow.jobs[name].line + hit.line - 1 })
     }
     const isAllowed = (hit) => ALLOWED.some((entry) => entry.file === hit.file && entry.text === hit.text)
     assert.deepEqual(hits.filter((hit) => !isAllowed(hit)).map((hit) => `${hit.file}:${hit.line} ${hit.text}`), [])
@@ -412,6 +430,11 @@ describe('the workflow shape', () => {
     assert.deepEqual(workflowShapeProblems(hardCoded), ['changes does not take heavy from steps.classify'])
     const echoed = shapedWorkflow().replace('run: node scripts/ci/affected-jobs.mjs', 'run: echo heavy=false >> "$GITHUB_OUTPUT"')
     assert.deepEqual(workflowShapeProblems(echoed), ['the classify step does not run node scripts/ci/affected-jobs.mjs', 'a changes step writes GITHUB_OUTPUT itself'])
+  })
+
+  test('an unnamed changes step without its own timeout fails', () => {
+    const text = shapedWorkflow().replace('        run: node scripts/ci/affected-jobs.mjs', '        run: node scripts/ci/affected-jobs.mjs\n      - run: echo unnamed')
+    assert.deepEqual(workflowShapeProblems(text), ['changes has 3 steps but 2 step timeouts'])
   })
 
   test('a changes step without its own timeout fails', () => {

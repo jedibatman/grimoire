@@ -33,7 +33,7 @@ export function isLightPath(path) {
 export function classify(paths) {
   if (paths.length === 0) return { heavy: true, reason: 'the diff listed no files' }
   const heavyPath = paths.find((path) => !isLightPath(path))
-  if (heavyPath !== undefined) return { heavy: true, reason: `${heavyPath} is not a light path` }
+  if (heavyPath !== undefined) return { heavy: true, reason: `${JSON.stringify(heavyPath)} is not a light path` }
   return { heavy: false, reason: 'only light paths changed' }
 }
 
@@ -97,7 +97,7 @@ export function main({ env = process.env, git = runGit, read = (file) => readFil
     try {
       write(
         env.GITHUB_STEP_SUMMARY,
-        `Heavy jobs skipped: ${decision.reason} since \`${decision.base}\`. That commit's own run is the latest test of the code; if it failed or did not run, start a manual run.\n`,
+        `Heavy jobs skipped: ${decision.reason} (compared with \`${decision.base}\`). This run tests no code. The latest run that ran every job is the latest test of the code; if it failed, was cancelled, or is older than the last code change, start a manual run.\n`,
       )
     } catch (error) {
       print(`could not write GITHUB_STEP_SUMMARY: ${error.message}`)
@@ -199,7 +199,7 @@ function namesLightPath(token, before, whole) {
   const segments = token.split(/[/\\]+/u)
   const named = segments.filter((segment) => segment && segment !== '.')
   if (MARKDOWN.test(token)) {
-    return named.length === 1 || named.includes('..') || named.includes('docs') || named.includes('openspec') || before === '}' || before === ')'
+    return named.length === 1 || named[0].startsWith('*') || named.includes('..') || named.includes('docs') || named.includes('openspec') || before === '}' || before === ')'
   }
   return namesFolder(segments, 'openspec', before, whole) || namesFolder(segments, 'docs', before, whole)
 }
@@ -222,7 +222,7 @@ function expandBraces(text) {
   return text.replace(/\{([\w.-]+(?:,[\w.-]+)+)\}\//gu, (_match, names) => names.split(',').map((name) => `${name}/`).join(' '))
 }
 
-function tokenHits(raw, quoted) {
+function tokenHits(raw, quoted, bareWords = false) {
   const text = expandBraces(raw)
   const hits = []
   let start = 0
@@ -230,15 +230,19 @@ function tokenHits(raw, quoted) {
     if (index === text.length || TOKEN_BREAK.test(text[index])) {
       const token = text.slice(start, index)
       const whole = quoted && start === 0 && index === text.length && text === raw
-      if (token && namesLightPath(token, start > 0 ? text[start - 1] : '', whole)) hits.push(token)
+      if (token && (namesLightPath(token, start > 0 ? text[start - 1] : '', whole) || (bareWords && !quoted && (token === 'docs' || token === 'openspec')))) hits.push(token)
       start = index + 1
     }
   }
   return hits
 }
 
-/** The light-path references left in code once comments are stripped, one per token. */
-export function findLightReferences(text) {
+/**
+ * The light-path references left in code once comments are stripped, one per token. With
+ * `bareWords`, for shell text such as a workflow's steps, a bare `docs` or `openspec` outside quotes
+ * counts too (`tar czf x.tgz docs`, `working-directory: openspec`).
+ */
+export function findLightReferences(text, { bareWords = false } = {}) {
   const hits = []
   stripComments(text)
     .split('\n')
@@ -248,7 +252,7 @@ export function findLightReferences(text) {
         tokenHits(value, true).forEach(add)
         return ' '
       })
-      tokenHits(outside, false).forEach(add)
+      tokenHits(outside, false, bareWords).forEach(add)
     })
   return hits
 }
@@ -340,7 +344,7 @@ export function workflowShapeProblems(text) {
     if (!/\n {4}outputs:\n {6}heavy: \$\{\{ steps\.classify\.outputs\.heavy \}\}\n/u.test(changes.text)) problems.push('changes does not take heavy from steps.classify')
     if (!/\n {8}id: classify\n(?: {8}[\w-]+:[^\n]*\n)*? {8}run: node scripts\/ci\/affected-jobs\.mjs\n/u.test(`${changes.text}\n`)) problems.push('the classify step does not run node scripts/ci/affected-jobs.mjs')
     if (changes.text.includes('GITHUB_OUTPUT')) problems.push('a changes step writes GITHUB_OUTPUT itself')
-    const steps = changes.text.match(/\n {6}- name:/gu)?.length ?? 0
+    const steps = changes.text.match(/\n {6}- /gu)?.length ?? 0
     const stepTimeouts = changes.text.match(/\n {8}timeout-minutes: \d+\n/gu)?.length ?? 0
     if (steps === 0 || stepTimeouts !== steps) problems.push(`changes has ${steps} steps but ${stepTimeouts} step timeouts`)
   }
