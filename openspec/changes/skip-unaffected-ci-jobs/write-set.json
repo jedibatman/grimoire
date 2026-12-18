@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     ".github/workflows/ci.yml",
     "scripts/ci/affected-jobs.mjs",
