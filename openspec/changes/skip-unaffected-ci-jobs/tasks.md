@@ -21,9 +21,9 @@ Rules:
 
 ## 3. Workflow and Docs (review tier T3; human approval of the workflow change on the integration page)
 
-- [ ] 3.1 `.github/workflows/ci.yml`: `workflow_dispatch`; Decision 3's concurrency group; the `changes` job ("Changed files", `ubuntu-24.04`, a 5-minute timeout, checkout at depth 1 for a push and 2 for a pull request, Node 24, the script) with output `heavy`; `needs: changes` and the Decision 1 condition on `backend`, `integration`, `browser`, and `image`; `integration-shards` with `needs: [changes, integration]` and the same condition; `openspec-governance` and `frontend` unchanged; the 2.4 check passes on it
-- [ ] 3.2 `docs/architecture.md` "Delivery Gates": the `changes` job row, the light paths, what always runs, one run per push, the fail-safe, and the manual run; the Xcode paragraph no longer says CI minutes are metered (they are free on this public repository)
-- [ ] 3.3 `AGENTS.md` Docker and CI: "for each change that can affect them" (Decision 7)
+- [x] 3.1 `.github/workflows/ci.yml`: `workflow_dispatch`; Decision 3's concurrency group; the `changes` job ("Changed files", `ubuntu-24.04`, a 5-minute timeout, checkout at depth 1 for a push and 2 for a pull request, Node 24, the script) with output `heavy`; `needs: changes` and the Decision 1 condition on `backend`, `integration`, `browser`, and `image`; `integration-shards` with `needs: [changes, integration]` and the same condition; `openspec-governance` and `frontend` unchanged; the 2.4 check passes on it
+- [x] 3.2 `docs/architecture.md` "Delivery Gates": the `changes` job row, the light paths, what always runs, one run per push, the fail-safe, and the manual run; the Xcode paragraph no longer says CI minutes are metered (they are free on this public repository)
+- [x] 3.3 `AGENTS.md` Docker and CI: "for each change that can affect them" (Decision 7)
 
 ## 4. Evidence and Review
 

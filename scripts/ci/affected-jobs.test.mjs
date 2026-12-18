@@ -326,7 +326,7 @@ describe('the workflow shape', () => {
     assert.equal(workflowShapeProblems(text).length, 2)
   })
 
-  test('.github/workflows/ci.yml is wired as the design says', { todo: 'group 3 edits ci.yml' }, () => {
+  test('.github/workflows/ci.yml is wired as the design says', () => {
     assert.deepEqual(workflowShapeProblems(readFileSync(join(repositoryRoot, '.github/workflows/ci.yml'), 'utf8')), [])
   })
 })
