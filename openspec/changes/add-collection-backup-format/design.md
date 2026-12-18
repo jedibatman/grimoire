@@ -1256,7 +1256,7 @@ On `7b75bbdd`, the build branch with `main` at `22214feb` merged in, after the w
 - `pnpm exec openspec validate --strict --all`: 25 passed, 0 failed. `pnpm run check:openspec` and `pnpm run check:docs`: passed.
 - `pnpm contract:regenerate`, then `git diff --exit-code`: no change to the generated contracts.
 
-Task 12.2 (the round trips in CI) is recorded after `main` is uploaded and CI runs.
+Task 12.2: CI's Validate run on `main` at `a0db7da6`, the merge (https://github.com/jedibatman/grimoire/actions/runs/50316442407), passed every job, and its integration shards ran every test once. The round trips passed there: `CollectionBackupRoundTripPostgreSqlTests` (tasks 6.8 and 6R.8), 4 tests, and `ManaBoxCsvExportPostgreSqlTests` (task 7.2, including its read-back through the ManaBox import), 8 tests, all `Pass` in the shards' xunit results.
 
 ## Owner Approval
 
