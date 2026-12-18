@@ -14,10 +14,10 @@ Rules:
 
 ## 2. Classifier (review tier T2)
 
-- [ ] 2.1 `scripts/ci/affected-jobs.test.mjs`, failing first: `isLightPath` for each light rule and its near misses (`openspec-x/`, `docs/x.txt`, `docs.md` under `src/`, `src/README.md`, and `src/ios/x.md`, all heavy); `classify` for an empty list, an all-light list, and a list with one heavy path (heavy, naming that path); the CLI with a stubbed git runner for a push, a pull request (base `HEAD^1`), a rename out of `docs/` (both paths listed, heavy), a new branch (`before` of forty zeros), a failed fetch, `workflow_dispatch`, and a thrown error, each writing the design's `heavy` value to a temporary `GITHUB_OUTPUT` and exiting 0
-- [ ] 2.2 `scripts/ci/affected-jobs.mjs` per Decisions 2 and 4, with `--no-renames`; the 2.1 tests pass
-- [ ] 2.3 Same test file: the source guard per Decision 5, failing first against temporary fixtures that read `openspec/specs`, `path.join(root, "openspec")`, `'../docs/x.md'`, and `'README.md'` in code lines, passing on a comment and on a `/api/docs` route, and passing on the repository; each allow-list entry names its file and reason
-- [ ] 2.4 Same test file: the workflow-shape check per Decision 5, failing first against a fixture workflow whose `backend` uses `== 'true'` and one whose `frontend` needs `changes`
+- [x] 2.1 `scripts/ci/affected-jobs.test.mjs`, failing first: `isLightPath` for each light rule and its near misses (`openspec-x/`, `docs/x.txt`, `docs.md` under `src/`, `src/README.md`, and `src/ios/x.md`, all heavy); `classify` for an empty list, an all-light list, and a list with one heavy path (heavy, naming that path); the CLI with a stubbed git runner for a push, a pull request (base `HEAD^1`), a rename out of `docs/` (both paths listed, heavy), a new branch (`before` of forty zeros), a failed fetch, `workflow_dispatch`, and a thrown error, each writing the design's `heavy` value to a temporary `GITHUB_OUTPUT` and exiting 0
+- [x] 2.2 `scripts/ci/affected-jobs.mjs` per Decisions 2 and 4, with `--no-renames`; the 2.1 tests pass
+- [x] 2.3 Same test file: the source guard per Decision 5, failing first against temporary fixtures that read `openspec/specs`, `path.join(root, "openspec")`, `'../docs/x.md'`, and `'README.md'` in code lines, passing on a comment and on a `/api/docs` route, and passing on the repository; each allow-list entry names its file and reason
+- [x] 2.4 Same test file: the workflow-shape check per Decision 5, failing first against a fixture workflow whose `backend` uses `== 'true'` and one whose `frontend` needs `changes`
 
 ## 3. Workflow and Docs (review tier T3; human approval of the workflow change on the integration page)
 
