@@ -1420,13 +1420,26 @@ for (const scheme of schemes) {
           })
         },
       )
+      // The delete and the warning share the announcer, and either may replace the other within a
+      // frame: the delete's notice waits on its refetch, so the spec fixes no order between them.
+      // Record every text the announcer holds rather than polling for one that may be gone.
+      await appAnnouncer(page).evaluate((announcer) => {
+        const texts: string[] = []
+        ;(window as unknown as { announced: string[] }).announced = texts
+        new MutationObserver(() => {
+          const text = announcer.textContent?.trim() ?? ''
+          if (text !== '') texts.push(text)
+        }).observe(announcer, { childList: true, characterData: true, subtree: true })
+      })
       await page.getByRole('button', { name: 'Delete Matrix Export' }).focus()
       await page.keyboard.press('Enter')
       const dialog = page.getByRole('dialog', { name: 'Delete 1 copy of Matrix Export?' })
       await dialog.getByRole('button', { name: 'Confirm Delete' }).focus()
       await page.keyboard.press('Enter')
       await expect(dialog).toBeHidden()
-      await expect(appAnnouncer(page)).toHaveText('Deleted 1 copy of Matrix Export.')
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { announced: string[] }).announced))
+        .toEqual(expect.arrayContaining(['Deleted 1 copy of Matrix Export.', exportRunningText]))
       const notice = noticeStack(page).locator('[data-tone="warning"]')
       await expect(notice.locator('.notice-text')).toHaveText(exportRunningText)
       await expectRow(page, { name: 'export running warning', heading: 'Collection', open: async () => undefined }, scheme)
