@@ -5,12 +5,18 @@ on:
     branches:
       - main
   pull_request:
+  # A manual run classifies nothing and runs every job.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Each push to main and each manual run has its own group, so a later push never cancels or
+# replaces an earlier push's run: a push's `changes` job diffs only its own commits, so a
+# cancelled run would leave that push's code untested. A pull request keeps one group and
+# cancels its superseded runs, since each of its runs diffs against the base.
 concurrency:
-  group: validate-${{ github.workflow }}-${{ github.ref }}
+  group: validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'pr' }}
   cancel-in-progress: true
 
 env:
@@ -91,10 +97,46 @@ jobs:
       - name: Check naming
         run: pnpm run check:naming
 
-  # These jobs split the single local gate, `pnpm validate`, and deploy nothing.
+  # Lists the files a push or pull request changed and sets `heavy`: `false` only when every
+  # changed file is under openspec/ or is Markdown at the root or under docs/, which no heavy job
+  # reads. The heavy jobs skip only on an explicit `false`, so a failure here runs everything.
+  # The governance and frontend jobs never wait for it. See scripts/ci/affected-jobs.mjs. Each step
+  # has its own timeout, so a hung step fails the job (every job runs) well before the job's limit.
+  changes:
+    name: Changed files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      heavy: ${{ steps.classify.outputs.heavy }}
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 2
+        uses: actions/checkout@v6.0.2
+        with:
+          # A pull request's merge commit and its first parent, the base it merges into; for a
+          # push, the classifier fetches the before commit itself.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+
+      - name: Set up Node.js
+        timeout-minutes: 2
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Classify the changed files
+        id: classify
+        timeout-minutes: 2
+        run: node scripts/ci/affected-jobs.mjs
+
+  # These jobs split the single local gate, `pnpm validate`, and deploy nothing. Each runs only
+  # when `changes` does not say `heavy=false`.
 
   backend:
     name: Backend
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -173,6 +215,8 @@ jobs:
   # namespace lands there and is never lost; `integration-shards` proves every test ran once.
   integration:
     name: Integration tests (shard ${{ matrix.shard }} of 5)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -256,8 +300,8 @@ jobs:
 
   integration-shards:
     name: Integration shards ran every test once
-    needs: integration
-    if: ${{ !cancelled() }}
+    needs: [changes, integration]
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
@@ -367,6 +411,8 @@ jobs:
   # the accessibility matrix's two groups, about 7 minutes each, fill a shard each.
   browser:
     name: Release browser tests (${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -476,6 +522,8 @@ jobs:
 
   image:
     name: Image and Compose
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 

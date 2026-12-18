@@ -54,10 +54,11 @@ flowchart LR
 
 ## Delivery Gates
 
-GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull requests. No job deploys anything. Every job runs on `ubuntu-24.04`, and its first step prints the runner's cores and memory; every `dotnet test` step sets xUnit's parallelism from those cores (`--max-threads $(nproc)`). The NuGet packages, the pnpm store, and Playwright's browsers are cached, each saved by one job as soon as it is complete.
+GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main`, on pull requests, and on a manual run (`gh workflow run ci.yml --ref main`, or **Run workflow** in the Actions tab). No job deploys anything. Every job runs on `ubuntu-24.04`, and its first step prints the runner's cores and memory; every `dotnet test` step sets xUnit's parallelism from those cores (`--max-threads $(nproc)`). The NuGet packages, the pnpm store, and Playwright's browsers are cached, each saved by one job as soon as it is complete.
 
 | Job | Checks |
 | --- | --- |
+| `changes` | `scripts/ci/affected-jobs.mjs`: lists the changed files (a push against its `before` commit, a pull request against the base it merges into) and sets `heavy=false` only when every one is light: under `openspec/`, or Markdown at the repository root or under `docs/`. A new branch, a base it cannot fetch, a pull-request checkout that is not a merge commit, a manual run, any other event, an empty diff, or any error sets `heavy=true`. On a skip it writes a step summary naming the `before` commit |
 | `backend` | .NET format, Release build with the OpenAPI drift gate, the rules and server test assemblies one after the other (unit and architecture tests), and the EF Core pending-model check |
 | `integration` | The PostgreSQL integration tests in five shards by namespace root: `Playtesting`; `Catalog`; `Accounts` and `Operations`; `Decks`, `Persistence`, and `Http`; and everything else, so a new namespace lands in the last. Each shard builds only the integration tests and what they reference, in Release, and uploads its xUnit report; shard 1 also lists every test |
 | `integration-shards` | `scripts/ci/check-integration-shards.mjs`: fails unless the five reports together ran every listed integration test exactly once |
@@ -66,7 +67,9 @@ GitHub Actions runs `.github/workflows/ci.yml` on pushes to `main` and on pull r
 | `image` | Builds `Dockerfile`, starts the `grimoire-validate` stack, and runs `verify` and the restart gates |
 | `openspec-governance` | OpenSpec governance tests and checks, the documentation checker's tests and checks, and the naming checker's tests and check |
 
-No job runs Xcode, since the runners have no Xcode and CI minutes are metered: the iPhone app's Swift build and tests run only through `pnpm ios:test` on a Mac, which a branch that changes `src/ios` or `scripts/ios` passes before it merges ([iOS Development](development/ios.md#tests)). Its Node tests under `scripts/ios` need no Xcode and run in `pnpm test:scripts`.
+`openspec-governance` and `frontend` run on every push and pull request without waiting for `changes`; some `frontend` tests read specs and docs. `backend`, `integration`, `integration-shards`, `browser`, and `image` wait for `changes` and are skipped only when it says `heavy=false`, so a spec-only or docs-only push runs about 3 job-minutes instead of about 74. Each push to `main` has its own run, which a later push never cancels. A light push trusts the run of the commit before it: if that run failed, was cancelled, or never ran, the light push's green run does not retest the code, so start a manual run. A test in `pnpm test:scripts` fails when a heavy job's sources or steps name a light path, or when the workflow loses this wiring.
+
+No job runs Xcode, since the runners have no Xcode (GitHub-hosted runner minutes are free on this public repository): the iPhone app's Swift build and tests run only through `pnpm ios:test` on a Mac, which a branch that changes `src/ios` or `scripts/ios` passes before it merges ([iOS Development](development/ios.md#tests)). Its Node tests under `scripts/ios` need no Xcode and run in `pnpm test:scripts`.
 
 The local gate is `pnpm validate`; [Development](development/development.md#validation) describes it.
 

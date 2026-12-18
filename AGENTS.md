@@ -47,7 +47,7 @@ TL;DR: Grimoire is a personal trading-card collection manager: one ASP.NET Core 
 
 - `compose.yml` is the stack entry point, driven by `scripts/stack/stack.mjs` through the root `pnpm` scripts.
 - Keep `Dockerfile` and the Compose topology aligned with the app they run.
-- CI runs the governance (OpenSpec, docs, naming), format, build, test, generated-contract, frontend, browser/accessibility, and image checks the main specs require, and deploys nothing.
+- CI runs the governance (OpenSpec, docs, naming), format, build, test, generated-contract, frontend, browser/accessibility, and image checks the main specs require, for each change that can affect them, and deploys nothing.
 
 ## Documentation Expectations
 
