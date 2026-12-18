@@ -127,6 +127,7 @@ To be recorded at build: the script tests and `pnpm validate`; after the owner's
 - **Landing push run and the first manual run** on `6e920161`: canceled at the owner's request so another session's upload could go first; that session had nothing to upload.
 - **Manual run** ([50394690279](https://github.com/jedibatman/grimoire/actions/runs/50394690279), `workflow_dispatch` on `6e920161`): every job ran, so the manual trigger works and a manual run is heavy. All 15 jobs passed but one: browser shard 3 failed `accessibility-matrix.e2e.ts:1403` ("a delete saved while an export runs shows the export warning") in one of its three color schemes. That test, from `add-collection-backup-format`, waited for the delete's announcement in the shared live region, which the export warning can replace within a frame; the spec fixes no order between them. Fixed forward in `7462911a`, which records every announcement and accepts either order (15 of 15 local runs passed).
 - **Push run on `7462911a`** ([50397736787](https://github.com/jedibatman/grimoire/actions/runs/50397736787)): `changes` printed `heavy=true: "src/frontend/e2e/accessibility-matrix.e2e.ts" is not a light path`, every job ran, and all 15 passed in 9m49s.
+- **Archive push run on `1cd25e42`** ([50399581014](https://github.com/jedibatman/grimoire/actions/runs/50399581014)): `changes` printed `heavy=false: only light paths changed`; `changes`, `openspec-governance`, and `frontend` passed and every heavy job was skipped, in 2m59s of wall time.
 
 ## Review Record
 
