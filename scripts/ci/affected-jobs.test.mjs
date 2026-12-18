@@ -268,6 +268,10 @@ describe('the source guard', () => {
     'a workflow step reading docs': '        run: cat docs/a.md',
     'a workflow step passing openspec': '        run: node scripts/x.mjs openspec/specs',
     'a Markdown glob': "globSync('**/*.md')",
+    'an unbraced variable before docs': '      - $PWD/docs:/srv/docs',
+    'a workspace variable before docs': '        run: cat $GITHUB_WORKSPACE/docs/a.html',
+    'a quoted variable before docs': '        run: ls "$GITHUB_WORKSPACE"/docs',
+    'a variable before Markdown': '        run: cat $ROOT/README.md',
   }
   for (const [name, text] of Object.entries(reads)) {
     test(`fails on ${name}`, () => assert.notDeepEqual(findLightReferences(text), []))

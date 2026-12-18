@@ -184,7 +184,11 @@ export function stripComments(text) {
 const STRING = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu
 // Characters that end a path: whitespace, quotes, XML and MSBuild brackets, interpolation braces,
 // and list or expression punctuation. `:` splits a Compose mount or a URL into its parts.
-const TOKEN_BREAK = /[\s'"`<>(){}[\],;|&+=:]/u
+// A quoted string outside which a path goes on (`"$ROOT"/docs`) is replaced by STRING_MARK.
+const STRING_MARK = '\u0001'
+const TOKEN_BREAK = /[\s'"`<>(){}[\],;|&+=:\u0001]/u
+// Characters after which a leading `/` continues a root rather than starting a URL route.
+const ROOT_END = new Set(['}', ')', STRING_MARK])
 // Markdown, including a bundler import such as `README.md?raw`.
 const MARKDOWN = /\.md([?#].*)?$/u
 
@@ -199,7 +203,7 @@ function namesLightPath(token, before, whole) {
   const segments = token.split(/[/\\]+/u)
   const named = segments.filter((segment) => segment && segment !== '.')
   if (MARKDOWN.test(token)) {
-    return named.length === 1 || named[0].startsWith('*') || named.includes('..') || named.includes('docs') || named.includes('openspec') || before === '}' || before === ')'
+    return named.length === 1 || named[0].startsWith('*') || named.includes('..') || named.includes('docs') || named.includes('openspec') || ROOT_END.has(before) || named[0].startsWith('$')
   }
   return namesFolder(segments, 'openspec', before, whole) || namesFolder(segments, 'docs', before, whole)
 }
@@ -214,7 +218,8 @@ function namesFolder(segments, name, before, whole) {
   if (name === 'openspec') return true
   const previous = segments[index - 1]
   if (previous === '.' || previous === '..') return true
-  return index === 1 && previous === '' && (before === '}' || before === ')')
+  if (previous.startsWith('$')) return true
+  return index === 1 && previous === '' && ROOT_END.has(before)
 }
 
 // `{openspec,docs}/**` names each folder in the braces.
@@ -250,7 +255,7 @@ export function findLightReferences(text, { bareWords = false } = {}) {
       const add = (token) => hits.push({ line: index + 1, text: token })
       const outside = line.replace(STRING, (_whole, _quote, value) => {
         tokenHits(value, true).forEach(add)
-        return ' '
+        return STRING_MARK
       })
       tokenHits(outside, false, bareWords).forEach(add)
     })
