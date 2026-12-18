@@ -131,8 +131,10 @@ export function stripComments(text) {
     .split('\n')
     .map((whole) => {
       let line = whole
-      // A line that opens with `/*` is a comment up to its `*/`, or to its end.
-      if (/^\s*\/\*/u.test(line)) {
+      // A line that opens with `/*` is a comment up to its `*/`, or to its end; one that opens
+      // with `*/` closes a comment and is code after it.
+      if (/^\s*\*\//u.test(line)) line = line.slice(line.indexOf('*/') + 2)
+      else if (/^\s*\/\*/u.test(line)) {
         const close = line.indexOf('*/')
         if (close === -1) return ''
         line = line.slice(close + 2)
@@ -159,6 +161,8 @@ const STRING = /(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/gu
 const OPENSPEC_SEGMENT = /(^|[/\\}.])openspec([/\\]|$)/u
 const DOCS_SEGMENT = /(^|\.\/|\.\.\/|\}\/)docs([/\\]|$)/u
 const PARENT_SEGMENT = /(^|\/)\.\.(\/|$)/u
+// Markdown, including a bundler import such as `README.md?raw`.
+const MARKDOWN = /\.md([?#]|$)/u
 // Outside strings (YAML, Dockerfile): `openspec/`, `docs/`, `./openspec`, `../docs:`, `./README.md`.
 const BARE = [
   /(^|[\s=:,([])(\.{1,2}\/)*(openspec|docs)\//gu,
@@ -168,7 +172,7 @@ const BARE = [
 
 /** A URL route such as `/api/docs/x`: a string from `/` that climbs no folder and names no light file. */
 function isRoute(value) {
-  return value.startsWith('/') && !PARENT_SEGMENT.test(value) && !OPENSPEC_SEGMENT.test(value) && !value.endsWith('.md')
+  return value.startsWith('/') && !PARENT_SEGMENT.test(value) && !OPENSPEC_SEGMENT.test(value) && !MARKDOWN.test(value)
 }
 
 /** The light-path references left in code once comments are stripped, one per line hit. */
@@ -180,7 +184,7 @@ export function findLightReferences(text) {
       const add = (match) => hits.push({ line: index + 1, text: match })
       const outside = line.replace(STRING, (whole, _quote, value) => {
         if (isRoute(value)) return ' '
-        if (OPENSPEC_SEGMENT.test(value) || value.endsWith('.md') || DOCS_SEGMENT.test(value)) add(whole)
+        if (OPENSPEC_SEGMENT.test(value) || MARKDOWN.test(value) || DOCS_SEGMENT.test(value)) add(whole)
         return ' '
       })
       for (const pattern of BARE) for (const match of outside.matchAll(pattern)) add(match[0].trim())

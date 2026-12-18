@@ -214,6 +214,9 @@ describe('the source guard', () => {
     'a bare docs mount': '      - ./docs:/srv/docs',
     'a bare Markdown mount': '      - ./README.md:/x',
     'a private field': "  #spec = readFileSync('openspec/specs/x')",
+    'a raw Markdown import': "import readme from '../../../README.md?raw'",
+    'a raw Markdown import from the root': "import readme from '/README.md?raw'",
+    'code after a closing comment': '*/ readFileSync("openspec/x")',
     'code after a one-line block comment': "/* setup */ readFileSync('openspec/specs/x')",
   }
   for (const [name, text] of Object.entries(reads)) {
