@@ -1,0 +1,13 @@
+{
+  "phase": "planned",
+  "owned": [
+    ".github/workflows/ci.yml",
+    "scripts/ci/affected-jobs.mjs",
+    "scripts/ci/affected-jobs.test.mjs"
+  ],
+  "shared": [
+    "AGENTS.md",
+    "docs/architecture.md"
+  ],
+  "exclude": []
+}
