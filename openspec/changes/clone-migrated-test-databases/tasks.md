@@ -11,7 +11,7 @@ Rules:
 - [x] 1.1 Run `pnpm exec openspec validate clone-migrated-test-databases --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design
 - [x] 1.3 The Repository Owner approves the plan through the orchestrator; record the date and any choice. Approved 2026-12-04 through the orchestrator (owner's words: "Approve it"); no further choices
-- [ ] 1.4 After `track-and-shorten-validation` archives, rebase the delta on the synced "Compact Validation Gate" if it differs, then the orchestrator sets `write-set.json` to `building` and claims it with `pnpm change:claim clone-migrated-test-databases` (design Decision 7)
+- [ ] 1.4 After `track-and-shorten-validation` and `skip-unaffected-ci-jobs` archive, rebase the delta on the synced "Compact Validation Gate" if it differs (`skip-unaffected-ci-jobs` changes its CI sentence, which this delta still carries in its old form), then the orchestrator sets `write-set.json` to `building` and claims it with `pnpm change:claim clone-migrated-test-databases` (design Decision 7)
 
 ## 2. Build
 
@@ -25,4 +25,4 @@ Rules:
 - [ ] 3.1 Base: three quiet-machine gates on the build branch's merge base, from the run history where it has them (design Decision 6)
 - [ ] 3.2 After: three quiet-machine gates on the branch, with the base's totals plus the new proof tests, zero failures, and no new skips. Record the medians of the `dotnet` lane and the integration assembly against the base, the collection-seconds sum, the real `migrate` calls left, and template rebuilds per collection. If the median gain is under 30 seconds, report to the owner before merging
 - [ ] 3.3 Independent implementation review until no material findings remain, recorded in the design. Commit, and ask the orchestrator to merge
-- [ ] 3.4 After the merge, the next CI run the owner approves is green with the shard check passing; record each integration shard's duration against the last green run before it. Then archive with spec sync
+- [ ] 3.4 After the merge, the next CI run the owner approves is green with the shard check passing; record each integration shard's duration against the last green run before it. Then, before archiving, check the delta's "Compact Validation Gate" against the synced text once more and rebase it if it differs, so the archive does not restore an older CI sentence; then archive with spec sync
