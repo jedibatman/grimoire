@@ -29,11 +29,14 @@ export const collectionRoutes: RouteRecordRaw[] = [
     meta: { title: 'New Card', navSection: 'collection', requiresSession: true },
   },
   {
-    path: '/cards/import',
-    name: 'collection-import',
-    component: () => import('./CollectionImportView.vue'),
-    meta: { title: 'Import Cards', navSection: 'collection', requiresSession: true },
+    path: '/cards/import-export',
+    name: 'collection-import-export',
+    component: () => import('./CollectionImportExportView.vue'),
+    meta: { title: 'Import And Export', navSection: 'collection', requiresSession: true },
   },
+  // The page's old address; a bookmark or history entry lands on the page. An object redirect keeps
+  // the old query and hash unless it sets its own, so it sets them empty to drop them.
+  { path: '/cards/import', redirect: { name: 'collection-import-export', query: {}, hash: '' } },
   {
     path: '/cards/quick-add',
     name: 'collection-quick-add',

@@ -3,7 +3,7 @@ import type { RouteLocationRaw } from 'vue-router'
 
 import { announce } from '@/shared/announcer'
 
-export type NoticeTone = 'success' | 'failure'
+export type NoticeTone = 'success' | 'warning' | 'failure'
 
 export type NoticeAction =
   | { kind: 'link'; label: string; to: RouteLocationRaw }
@@ -15,7 +15,7 @@ export interface NoticeOptions {
   action?: NoticeAction
   /** Replaces a showing notice with the same key. */
   key?: string
-  /** A success that stays until dismissed. A failure and a notice with Undo always stay. */
+  /** A success that stays until dismissed. A warning, a failure, and a notice with Undo always stay. */
   stays?: boolean
 }
 

@@ -370,8 +370,12 @@ describe('home page states', () => {
 
     const collection = section('Collection')
     expect(within(collection).getByRole('heading', { level: 3, name: 'No Cards Yet' })).toBeTruthy()
-    expect(within(collection).getByText('Your collection is empty. Add cards from the catalog, or import a ManaBox export.')).toBeTruthy()
-    expect(within(collection).getByRole('link', { name: 'Import Cards' }).getAttribute('href')).toBe('/cards/import')
+    expect(
+      within(collection).getByText(
+        'Your collection is empty. Add cards from the catalog, or import a ManaBox export or a Grimoire backup.',
+      ),
+    ).toBeTruthy()
+    expect(within(collection).getByRole('link', { name: 'Import Cards' }).getAttribute('href')).toBe('/cards/import-export')
     expect(collection.querySelectorAll('dt')).toHaveLength(0)
     expect(within(collection).queryByText('Total Copies')).toBeNull()
     expect(filledButtons()).toEqual(['Add Cards'])

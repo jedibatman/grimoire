@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 
 namespace Grimoire.Server.IntegrationTests.Collection;
@@ -515,4 +517,66 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
     private static T Token<T>(string token) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(token))!;
 
     private sealed record Group(Guid Owner, string Game, string Name, int Copies, string Finish, string Condition, string? Notes);
+}
+
+/// <summary>
+/// The export pipeline with no database: each export sends the provider's headers through the
+/// real response and writes one fixed backup file of one copy; each summary answers
+/// <see cref="Summary"/>. It records every call.
+/// </summary>
+internal sealed class RecordingCollectionExportPipeline : ICollectionExportPipeline
+{
+    public static readonly DateTime ExportedAt = new(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+
+    private int calls;
+
+    public int Calls => Volatile.Read(ref calls);
+
+    /// <summary>The format, owner, and transport of every export, in call order.</summary>
+    public ConcurrentQueue<(string Format, Guid Owner, string Transport)> Exports { get; } = new();
+
+    /// <summary>The format and owner of every summary, in call order.</summary>
+    public ConcurrentQueue<(string Format, Guid Owner)> Summaries { get; } = new();
+
+    public CollectionExportSummary Summary { get; set; } = new(3, 3, []);
+
+    /// <summary>The bytes every export writes.</summary>
+    public static byte[] File { get; } = CollectionBackupExportWriter.Write(
+        ExportedAt,
+        null,
+        [
+            new CollectionBackupCopy(
+                CollectionSamples.CardId,
+                "mtg",
+                "Sample Card",
+                "ABC",
+                "12a",
+                CollectionSamples.PrintId,
+                "foil",
+                "light_played",
+                "binder",
+                ExportedAt.AddDays(-1),
+                ExportedAt.AddDays(-1))
+        ]);
+
+    public async Task ExportAsync(
+        ICollectionExportProvider provider,
+        Guid ownerId,
+        string transport,
+        ICollectionExportResponse response,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Exports.Enqueue((provider.FormatId, ownerId, transport));
+        await response.StartAsync(provider.MediaType, provider.FileName(ExportedAt), cancellationToken);
+        await response.Body.WriteAsync(File, cancellationToken);
+        await response.Body.FlushAsync(cancellationToken);
+    }
+
+    public Task<CollectionExportSummary> SummarizeAsync(ICollectionExportProvider provider, Guid ownerId, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        Summaries.Enqueue((provider.FormatId, ownerId));
+        return Task.FromResult(Summary);
+    }
 }

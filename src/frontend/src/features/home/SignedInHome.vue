@@ -194,10 +194,10 @@ function retryDecks(): void {
         class="home-state"
       >
         <h3>No Cards Yet</h3>
-        <p>Your collection is empty. Add cards from the catalog, or import a ManaBox export.</p>
+        <p>Your collection is empty. Add cards from the catalog, or import a ManaBox export or a Grimoire backup.</p>
         <RouterLink
           class="text-link"
-          :to="{ name: 'collection-import' }"
+          :to="{ name: 'collection-import-export' }"
         >
           Import Cards
         </RouterLink>

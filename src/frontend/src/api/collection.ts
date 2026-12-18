@@ -1,5 +1,6 @@
 import { transport } from './client'
-import type { components } from './generated/schema'
+import { isCollectionImportEnvelope, type CollectionImportPreviewEnvelope } from './collectionProblem'
+import type { components, operations, paths } from './generated/schema'
 import { settle, type RequestOptions } from './outcome'
 import { unreadableSuccessProblem, type ApiOutcome } from './problem'
 
@@ -31,12 +32,45 @@ export type CollectionGame = Schemas['CollectionGame']
 export type CollectionFinish = Schemas['CollectionFinish']
 export type CollectionCondition = Schemas['CollectionCondition']
 export type CollectionSortOrder = Schemas['CollectionSort']
-export type CollectionImportPreview = Schemas['CollectionImportPreviewResponse']
+/** A registered import format, the `{format}` segment of the import routes. */
+export type CollectionImportFormat = operations['PreviewCollectionImport']['parameters']['path']['format']
+/** A registered export format, the `{format}` segment of the export routes. */
+export type CollectionExportFormat = operations['ExportCollection']['parameters']['path']['format']
+/**
+ * How a Grimoire backup that names no account is imported: `use` its copy ids (the default) or
+ * add every copy as `new`.
+ */
+export type CollectionNoAccountIds = NonNullable<
+  operations['PreviewCollectionImport']['requestBody']['content']['multipart/form-data']['noAccountIds']
+>
+/** What an export of a format writes and leaves out, counted in copies. */
+export type CollectionExportSummary = Schemas['CollectionExportSummaryResponse']
+export type CollectionExportLeftOut = Schemas['CollectionExportLeftOutResponse']
+/**
+ * The preview envelope: the format, mode, completeness, fingerprint, source hash, and one section
+ * per format, of which only the format's own is an object.
+ */
+export type CollectionImportPreview = CollectionImportPreviewEnvelope
+/** The `manaBoxCsv` section of a preview: totals, rows, and issues. */
+export type CollectionManaBoxCsvPreview = Schemas['CollectionManaBoxCsvPreviewResponse']
 export type CollectionImportRow = Schemas['CollectionImportRowResponse']
 export type CollectionImportIssue = Schemas['CollectionImportIssueResponse']
 export type CollectionImportTotals = Schemas['CollectionImportTotalsResponse']
-export type CollectionImportApply = Schemas['CollectionImportApplyRequestBody']
-export type CollectionImportApplyResult = Schemas['CollectionImportApplyResponse']
+/** The `grimoireBackup` section of a preview: the document, totals, issues, and change groups. */
+export type CollectionGrimoireBackupPreview = Schemas['CollectionBackupPreviewResponse']
+export type CollectionBackupDocument = Schemas['CollectionBackupDocumentResponse']
+export type CollectionBackupTotals = Schemas['CollectionBackupTotalsResponse']
+export type CollectionBackupIssue = Schemas['CollectionBackupIssueResponse']
+export type CollectionBackupChange = Schemas['CollectionBackupChangeResponse']
+/** The `manaBoxCsv` section of an applied import: copies added, groups touched, and rows skipped. */
+export type CollectionManaBoxCsvApplied = Schemas['CollectionManaBoxCsvAppliedResponse']
+/** The `grimoireBackup` section of an applied import: the six counts. */
+export type CollectionGrimoireBackupApplied = Schemas['CollectionBackupAppliedResponse']
+type AppliedBase = Omit<Schemas['CollectionImportApplyResponse'], 'format' | 'manaBoxCsv' | 'grimoireBackup'>
+/** The applied envelope: the format and one section per format, of which only the format's own is an object. */
+export type CollectionImportApplied =
+  | (AppliedBase & { format: 'manabox-csv'; manaBoxCsv: CollectionManaBoxCsvApplied; grimoireBackup: null })
+  | (AppliedBase & { format: 'grimoire-backup'; manaBoxCsv: null; grimoireBackup: CollectionGrimoireBackupApplied })
 
 /**
  * The `card` member of a browser write. Every member is optional: an update merges what it is
@@ -82,14 +116,78 @@ const isUndone = (body: unknown) =>
   typeof body['removed_copies'] === 'number' &&
   typeof body['changed_copies'] === 'number' &&
   typeof body['missing_copies'] === 'number'
-const isImportPreview = (body: unknown) =>
+const isManaBoxCsvApplied = (section: unknown) =>
+  isObject(section) &&
+  typeof section['copiesAdded'] === 'number' &&
+  typeof section['groupsTouched'] === 'number' &&
+  typeof section['rowsSkipped'] === 'number'
+const isGrimoireBackupApplied = (section: unknown) =>
+  isObject(section) &&
+  ['copiesCreated', 'copiesUpdated', 'copiesDeleted', 'copiesUnchanged', 'copiesKeptNewer', 'copiesSkipped'].every(
+    (member) => typeof section[member] === 'number',
+  )
+/** The applied envelope names a format whose section holds its counts, and has no other section. */
+const isImportApplied = (body: unknown): body is CollectionImportApplied =>
   isObject(body) &&
-  typeof body['complete'] === 'boolean' &&
-  typeof body['previewFingerprint'] === 'string' &&
-  isObject(body['totals']) &&
-  Array.isArray(body['rows']) &&
-  Array.isArray(body['issues'])
-const isImportApplied = (body: unknown) => isObject(body) && typeof body['copiesAdded'] === 'number'
+  ((body['format'] === 'manabox-csv' && isManaBoxCsvApplied(body['manaBoxCsv']) && body['grimoireBackup'] === null) ||
+    (body['format'] === 'grimoire-backup' && isGrimoireBackupApplied(body['grimoireBackup']) && body['manaBoxCsv'] === null))
+const isLeftOut = (entry: unknown) => isObject(entry) && typeof entry['reason'] === 'string' && typeof entry['copies'] === 'number'
+const isExportSummary = (body: unknown) =>
+  isObject(body) &&
+  typeof body['format'] === 'string' &&
+  typeof body['copies'] === 'number' &&
+  typeof body['copiesIncluded'] === 'number' &&
+  Array.isArray(body['leftOut']) &&
+  body['leftOut'].every(isLeftOut)
+
+/** A JSON success body the guard narrows to `U`, else an unreadable success. */
+async function narrowed<T, U extends T>(pending: Promise<ApiOutcome<T>>, isShape: (body: T) => body is U): Promise<ApiOutcome<U>> {
+  const outcome = await pending
+  if (!outcome.ok) {
+    return outcome
+  }
+  return isShape(outcome.data) ? { ok: true, data: outcome.data } : { ok: false, problem: unreadableSuccessProblem(200) }
+}
+
+/**
+ * The response header a browser change answer carries, with the value `true`, when an export of the
+ * owner's collection was running when the change was saved: the change is not in that export.
+ */
+export const collectionExportRunningHeader = 'X-Grimoire-Collection-Export-Running'
+
+const exportRunningListeners = new Set<() => void>()
+
+/**
+ * Calls `listener` once for each collection change whose answer says an export of the owner's
+ * collection was running when it was saved. Returns the function that unsubscribes it.
+ */
+export function onCollectionExportRunning(listener: () => void): () => void {
+  exportRunningListeners.add(listener)
+  return () => {
+    exportRunningListeners.delete(listener)
+  }
+}
+
+/**
+ * Wraps a change call: a `2xx` answer whose export-running header is exactly `true` calls every
+ * listener once, before the outcome resolves. A listener that throws is ignored, as the client
+ * ignores its own signal listeners, so the outcome stays what the answer says.
+ */
+function watchExportRunning<T extends { response: Response }>(call: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    const result = await call()
+    if (result.response.ok && result.response.headers.get(collectionExportRunningHeader) === 'true') {
+      for (const listener of [...exportRunningListeners]) {
+        try {
+          listener()
+        } catch {
+          // A listener failure must not change the change's outcome.
+        }
+      }
+    }
+    return result
+  }
+}
 
 /**
  * Lists the signed-in owner's collection groups, by name or by highest value, and only those whose
@@ -135,7 +233,10 @@ export function undoCollectionAdd(
 ): Promise<ApiOutcome<CollectionUndoAddResult>> {
   const body = { copy_ids: [...copyIds] }
   return shaped(
-    settle(() => transport.POST('/app-api/collection/undo-add', { body, ...options }), options.signal),
+    settle(
+      watchExportRunning(() => transport.POST('/app-api/collection/undo-add', { body, ...options })),
+      options.signal,
+    ),
     isUndone,
   )
 }
@@ -156,7 +257,13 @@ export function createCollectionCard(
   // The create schema requires `quantity` and `finish`; the server answers its own field errors
   // when they are missing, so the browser sends what it has.
   const body = { card } as Schemas['CollectionCardCreateRequest']
-  return shaped(settle(() => transport.POST('/app-api/collection/cards', { body, ...options }), options.signal), isCreated)
+  return shaped(
+    settle(
+      watchExportRunning(() => transport.POST('/app-api/collection/cards', { body, ...options })),
+      options.signal,
+    ),
+    isCreated,
+  )
 }
 
 /** Updates the group the addressed copy belongs to and answers it under that copy's id. */
@@ -167,7 +274,9 @@ export function updateCollectionCard(
 ): Promise<ApiOutcome<CollectionCardSummary>> {
   return shaped(
     settle(
-      () => transport.PATCH('/app-api/collection/cards/{id}', { params: { path: { id } }, body: { card }, ...options }),
+      watchExportRunning(() =>
+        transport.PATCH('/app-api/collection/cards/{id}', { params: { path: { id } }, body: { card }, ...options }),
+      ),
       options.signal,
     ),
     isSummary,
@@ -177,51 +286,115 @@ export function updateCollectionCard(
 /** Deletes every copy of the addressed group. */
 export function deleteCollectionCard(id: string, options: RequestOptions = {}): Promise<ApiOutcome<void>> {
   return settle(
-    () => transport.DELETE('/app-api/collection/cards/{id}', { params: { path: { id } }, ...options }),
+    watchExportRunning(() => transport.DELETE('/app-api/collection/cards/{id}', { params: { path: { id } }, ...options })),
     options.signal,
     { expectBody: false },
   )
 }
 
+/** A multipart import body: the file, then each field in order. */
+function importForm(file: Blob, fileName: string, fields: readonly (readonly [string, string])[]): FormData {
+  const form = new FormData()
+  form.append('file', file, fileName)
+  for (const [name, value] of fields) {
+    form.append(name, value)
+  }
+  return form
+}
+
+/** The `noAccountIds` part a request of `format` carries: one for a Grimoire backup, none otherwise. */
+function noAccountIdsFields(
+  format: CollectionImportFormat,
+  noAccountIds: CollectionNoAccountIds,
+): (readonly [string, string])[] {
+  return format === 'grimoire-backup' ? [['noAccountIds', noAccountIds]] : []
+}
+
 /**
- * Previews one ManaBox CSV export without changing the collection. The server parses the file's
- * raw bytes and answers a preview, complete or not, which the browser holds until Save.
+ * Previews one file of `format` in `mode` without changing the collection. The server reads the
+ * file's raw bytes and answers a preview envelope, complete or not; the browser holds the chosen
+ * file until Save sends it again. A Grimoire backup's preview also sends `noAccountIds`, which
+ * decides how a backup that names no account is planned; no other format sends it.
  */
 export function previewCollectionImport(
+  format: CollectionImportFormat,
   file: Blob,
   fileName: string,
-  options: RequestOptions = {},
+  mode: string,
+  noAccountIds: CollectionNoAccountIds = 'use',
 ): Promise<ApiOutcome<CollectionImportPreview>> {
-  return shaped(
+  const fields = [['mode', mode] as const, ...noAccountIdsFields(format, noAccountIds)]
+  return narrowed(
     settle(
       () =>
-        transport.POST('/app-api/collection/import/preview', {
+        transport.POST('/app-api/collection/import/{format}/preview', {
+          params: { path: { format } },
           // The document types the binary part as a string; the serializer sends the file itself.
-          body: { file: '' },
-          bodySerializer: () => {
-            const form = new FormData()
-            form.append('file', file, fileName)
-            return form
-          },
-          ...options,
+          body: { file: '', mode },
+          bodySerializer: () => importForm(file, fileName, fields),
         }),
-      options.signal,
+      undefined,
     ),
-    isImportPreview,
+    isCollectionImportEnvelope,
   )
 }
 
 /**
- * Applies a held preview: the server rebuilds it from the source text and compares fingerprints.
- * A changed catalog or a forged fingerprint answers `collection-import-stale`; an incomplete
- * rebuild answers `collection-import-incomplete` with that preview.
+ * Applies a held preview: the browser sends the same file again with the preview's fingerprint,
+ * and the server rebuilds the preview from it and compares. An out-of-date preview answers
+ * `collection-import-stale`; an incomplete rebuild answers `collection-import-incomplete` with
+ * that envelope.
  */
 export function applyCollectionImport(
-  request: CollectionImportApply,
-  options: RequestOptions = {},
-): Promise<ApiOutcome<CollectionImportApplyResult>> {
-  return shaped(
-    settle(() => transport.POST('/app-api/collection/import/apply', { body: request, ...options }), options.signal),
+  format: CollectionImportFormat,
+  file: Blob,
+  fileName: string,
+  mode: string,
+  previewFingerprint: string,
+  noAccountIds: CollectionNoAccountIds = 'use',
+): Promise<ApiOutcome<CollectionImportApplied>> {
+  const fields = [
+    ['mode', mode] as const,
+    ['previewFingerprint', previewFingerprint] as const,
+    ...noAccountIdsFields(format, noAccountIds),
+  ]
+  return narrowed(
+    settle(
+      watchExportRunning(() =>
+        transport.POST('/app-api/collection/import/{format}/apply', {
+          params: { path: { format } },
+          body: { file: '', mode, previewFingerprint },
+          bodySerializer: () => importForm(file, fileName, fields),
+        }),
+      ),
+      undefined,
+    ),
     isImportApplied,
+  )
+}
+
+/** The browser export route's path key in the generated schema. */
+const exportPathKey = '/app-api/collection/export/{format}' satisfies keyof paths
+
+/**
+ * The address of the browser export of `format`: the schema's path key with the format filled in.
+ * A page renders it as the `href` of a plain download link, so the browser's own request, with the
+ * session cookie, saves the file the server names and the page never holds it.
+ */
+export function collectionExportPath(format: CollectionExportFormat): string {
+  return exportPathKey.replace('{format}', encodeURIComponent(format))
+}
+
+/** Counts the copies an export of `format` writes and leaves out, with the reasons. */
+export function getCollectionExportSummary(
+  format: CollectionExportFormat,
+  options: RequestOptions = {},
+): Promise<ApiOutcome<CollectionExportSummary>> {
+  return shaped(
+    settle(
+      () => transport.GET('/app-api/collection/export/{format}/summary', { params: { path: { format } }, ...options }),
+      options.signal,
+    ),
+    isExportSummary,
   )
 }

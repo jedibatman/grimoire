@@ -1,8 +1,11 @@
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Http;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
+using Grimoire.Server.Features.Collection.Internal.Portability.ManaBoxCsv;
 using Grimoire.Server.Features.Collection.Internal.Reading;
 using Grimoire.Server.Features.Contracts;
 using Grimoire.Server.Infrastructure.Persistence;
@@ -43,15 +46,32 @@ internal sealed class CollectionModule : IFeatureModule
         services.AddSingleton<ICollectionAddUndo, CollectionMutationService>();
         services.AddSingleton<CollectionMutationNotifier>();
 
-        // The browser-only import.
+        // The browser-only import: one pipeline, a provider per format, the registry that lists
+        // them, and the route constraint built from it (design Decisions 14 and 16).
         services.AddSingleton<CollectionImportResolver>();
         services.AddSingleton<CollectionImportPreviewBuilder>();
-        services.AddSingleton<CollectionImportService>();
+        services.AddSingleton<ICollectionImportProvider, ManaBoxCsvImportProvider>();
+        services.AddSingleton<ICollectionImportProvider, GrimoireBackupImportProvider>();
+        services.AddSingleton<CollectionFormatRegistry>();
+        services.AddSingleton<CollectionImportPipeline>();
+        services.Configure<RouteOptions>(static options =>
+            options.SetParameterPolicy<CollectionImportFormatRouteConstraint>(CollectionImportFormatRouteConstraint.Name));
+
+        // The export on both transports: one pipeline, a provider per format (in the design's
+        // format order, which the OpenAPI enums follow), and the export route constraint built
+        // from the same registry.
+        services.AddSingleton<ICollectionExportProvider, ManaBoxCsvExportProvider>();
+        services.AddSingleton<ICollectionExportProvider, GrimoireBackupExportProvider>();
+        services.AddSingleton<CollectionExportActivity>();
+        services.AddSingleton<ICollectionExportPipeline, CollectionExportPipeline>();
+        services.Configure<RouteOptions>(static options =>
+            options.SetParameterPolicy<CollectionExportFormatRouteConstraint>(CollectionExportFormatRouteConstraint.Name));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         CollectionEndpoints.Map(endpoints);
         CollectionImportEndpoints.Map(endpoints);
+        CollectionExportEndpoints.Map(endpoints);
     }
 }

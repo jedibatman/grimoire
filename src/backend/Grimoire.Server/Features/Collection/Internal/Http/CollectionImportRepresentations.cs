@@ -1,30 +1,58 @@
 using System.Text.Json.Serialization;
+using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Import;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 
 namespace Grimoire.Server.Features.Collection.Internal.Http;
 
-// The browser wire shapes of /app-api/collection/import/**. No public resource mirrors them,
-// so every member is camelCase (the web serializer's default) and every enumerated value is
-// its lowercase snake_case token. Issue detail keys are data tokens and stay as written.
+// The browser wire shapes of /app-api/collection/import/{format}/**. No public resource mirrors
+// them, so every member is camelCase (the web serializer's default) and every enumerated value
+// is its lowercase snake_case token. Issue detail keys are data tokens and stay as written.
 
 /// <summary>
-/// An import preview, which the browser holds until it applies or discards it.
-/// <see cref="SourceText"/> is null when the upload is not valid UTF-8.
+/// The preview envelope every format answers (design, Preview Body): the format, the mode, the
+/// completeness, the preview fingerprint, the format's source hash, and one section per format,
+/// of which exactly the one <see cref="Format"/> names is an object. The browser keeps the file
+/// it chose and sends it again on apply; no source text comes back.
 /// </summary>
 internal sealed record CollectionImportPreviewResponse(
-    string? SourceText,
-    string SourceHash,
-    string PreviewFingerprint,
+    string Format,
+    string Mode,
     bool Complete,
+    string PreviewFingerprint,
+    string SourceHash,
+    CollectionManaBoxCsvPreviewResponse? ManaBoxCsv,
+    CollectionBackupPreviewResponse? GrimoireBackup)
+{
+    public static CollectionImportPreviewResponse From(string format, string mode, CollectionImportPlan plan) => plan switch
+    {
+        ManaBoxCsvImportPlan csv => new(
+            format,
+            mode,
+            plan.Complete,
+            plan.PreviewFingerprint,
+            plan.SourceHash,
+            CollectionManaBoxCsvPreviewResponse.From(csv.Preview),
+            null),
+        GrimoireBackupImportPlan backup => new(
+            format,
+            mode,
+            plan.Complete,
+            plan.PreviewFingerprint,
+            plan.SourceHash,
+            null,
+            CollectionBackupPreviewResponse.From(backup.Backup)),
+        _ => throw new InvalidOperationException("Unknown collection import plan.")
+    };
+}
+
+/// <summary>The <c>manaBoxCsv</c> section: the totals, every data record, and every issue.</summary>
+internal sealed record CollectionManaBoxCsvPreviewResponse(
     CollectionImportTotalsResponse Totals,
     IReadOnlyList<CollectionImportRowResponse> Rows,
     IReadOnlyList<CollectionImportIssueResponse> Issues)
 {
-    public static CollectionImportPreviewResponse From(CollectionImportPreview preview) => new(
-        preview.SourceText,
-        preview.SourceHash,
-        preview.Fingerprint,
-        preview.Complete,
+    public static CollectionManaBoxCsvPreviewResponse From(CollectionImportPreview preview) => new(
         CollectionImportTotalsResponse.From(preview.Totals),
         [.. preview.Rows.Select(CollectionImportRowResponse.From)],
         [.. preview.Issues.Select(CollectionImportIssueResponse.From)]);
@@ -101,15 +129,33 @@ internal sealed record CollectionImportIssueResponse(
         new SortedDictionary<string, string>(issue.Details.ToDictionary(), StringComparer.Ordinal));
 }
 
-/// <summary>A committed import: the copies added, the groups they joined or formed, and the rows skipped.</summary>
-internal sealed record CollectionImportApplyResponse(int CopiesAdded, int GroupsTouched, int RowsSkipped);
+/// <summary>
+/// The applied envelope: the format and one section per format, of which exactly the one
+/// <see cref="Format"/> names holds that format's applied counts.
+/// </summary>
+internal sealed record CollectionImportApplyResponse(
+    string Format,
+    CollectionManaBoxCsvAppliedResponse? ManaBoxCsv,
+    CollectionBackupAppliedResponse? GrimoireBackup)
+{
+    public static CollectionImportApplyResponse From(string format, CollectionImportApplied applied) => applied switch
+    {
+        ManaBoxCsvImportApplied csv => new(
+            format,
+            new CollectionManaBoxCsvAppliedResponse(csv.CopiesAdded, csv.GroupsTouched, csv.RowsSkipped),
+            null),
+        GrimoireBackupImportApplied backup => new(format, null, CollectionBackupAppliedResponse.From(backup)),
+        _ => throw new InvalidOperationException("Unknown collection import result.")
+    };
+}
 
-/// <summary>Documents the apply body in the application document; the handler reads it by hand.</summary>
-internal sealed record CollectionImportApplyRequestBody(string SourceText, string PreviewFingerprint);
+/// <summary>A committed ManaBox CSV import: the copies added, the groups they joined or formed, and the rows skipped.</summary>
+internal sealed record CollectionManaBoxCsvAppliedResponse(int CopiesAdded, int GroupsTouched, int RowsSkipped);
 
 /// <summary>
-/// Documents the incomplete-import <c>422</c> body in the application document. The runtime
-/// body is written by the shared Problem Details service with the same members.
+/// Documents the incomplete-import <c>422</c> body in the application document: the rebuilt
+/// preview envelope as <c>preview</c>. The runtime body is written by the shared Problem Details
+/// service with the same members.
 /// </summary>
 internal sealed record CollectionImportIncompleteProblem(
     string Type,

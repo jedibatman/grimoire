@@ -210,6 +210,7 @@ internal static class CollectionEndpoints
             .WithSummary("Add copies to the signed-in user's collection")
             .DescribesJsonBody<CollectionCardCreateRequest>()
             .Produces<CollectionBrowserCreateResponse>(StatusCodes.Status201Created)
+            .DeclaresExportRunningHeader(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
@@ -236,6 +237,7 @@ internal static class CollectionEndpoints
             .WithSummary("Update one collection group")
             .DescribesJsonBody<CollectionCardUpdateRequest>()
             .Produces<CollectionCardSummary>(StatusCodes.Status200OK)
+            .DeclaresExportRunningHeader(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
@@ -251,6 +253,7 @@ internal static class CollectionEndpoints
             .WithName("DeleteCollectionCard")
             .WithSummary("Delete one collection group")
             .Produces(StatusCodes.Status204NoContent)
+            .DeclaresExportRunningHeader(StatusCodes.Status204NoContent)
             .ProducesUnsafeBrowserFailures(validation: false)
             .ProducesProblem(StatusCodes.Status404NotFound, ProblemContentType)
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
@@ -306,6 +309,7 @@ internal static class CollectionEndpoints
             .WithBodyLimit(MaxUndoBodyBytes)
             .DescribesJsonBody<CollectionUndoAddRequest>()
             .Produces<CollectionUndoAddResponse>(StatusCodes.Status200OK)
+            .DeclaresExportRunningHeader(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesUnsafeBrowserFailures()
             .ProducesProblem(StatusCodes.Status409Conflict, ProblemContentType)
@@ -405,6 +409,11 @@ internal static class CollectionEndpoints
             OwnerId(context),
             ids,
             cancellationToken);
+        if (outcome is CollectionUndoOutcome.Undone { Removed: > 0 })
+        {
+            CollectionExportEndpoints.MarkChange(context, OwnerId(context));
+        }
+
         return outcome switch
         {
             CollectionUndoOutcome.Undone undone => TypedResults.Ok(
@@ -558,6 +567,12 @@ internal static class CollectionEndpoints
         CollectionMutationOutcome outcome,
         bool created)
     {
+        if (transport == CollectionTransport.Browser &&
+            outcome is CollectionMutationOutcome.Succeeded or CollectionMutationOutcome.Deleted)
+        {
+            CollectionExportEndpoints.MarkChange(context, OwnerId(context));
+        }
+
         return outcome switch
         {
             CollectionMutationOutcome.Succeeded { Card: var card } succeeded when created => transport == CollectionTransport.Public
@@ -748,7 +763,7 @@ internal static class CollectionEndpoints
     private static ILogger Logger(HttpContext context) =>
         context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CollectionEndpoints).FullName!);
 
-    private static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
+    internal static RouteHandlerBuilder WithPublicOperationId(this RouteHandlerBuilder builder, string operationId)
     {
         // The public operation identifiers. WithName would also set an endpoint name, which
         // must be unique across both transports.
@@ -760,7 +775,7 @@ internal static class CollectionEndpoints
     }
 
     /// <summary>The documented <c>errors</c> envelope for each status, plus the bearer <c>401</c> and <c>403</c>.</summary>
-    private static RouteHandlerBuilder ProducesPublicFailures(this RouteHandlerBuilder builder, params int[] statuses)
+    internal static RouteHandlerBuilder ProducesPublicFailures(this RouteHandlerBuilder builder, params int[] statuses)
     {
         foreach (var status in statuses.Append(StatusCodes.Status401Unauthorized).Append(StatusCodes.Status403Forbidden).Order())
         {

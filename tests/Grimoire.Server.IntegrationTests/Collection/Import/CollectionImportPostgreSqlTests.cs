@@ -6,6 +6,7 @@ using Grimoire.Server.Features.Collection.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
+using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,12 +15,13 @@ using static Grimoire.Server.IntegrationTests.Collection.CollectionTestDatabase;
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
 /// <summary>
-/// The collection import service against PostgreSQL 16 (design Decisions 6 and 13): a preview
-/// writes nothing; an apply adds one row per copy that joins matching groups, notifies
-/// observers once, and logs 1731; a forged or outdated preview, a catalog replacement or
-/// rename, and a print removed before the hold answer stale before anything is written; an
-/// incomplete rebuild answers incomplete; a deadlock retries once; and the copies insert in
-/// batches of 1,000.
+/// The ManaBox CSV import through the import pipeline against PostgreSQL 16 (design Decisions 14
+/// and 15), with today's outcomes: a preview writes nothing; an apply of the re-uploaded file
+/// adds one row per copy that joins matching groups and leaves every held copy as it was, notifies observers once with the create
+/// kind, and logs 1731; a forged or outdated preview, a catalog replacement or rename, and a
+/// print removed before the hold answer stale before anything is written; an incomplete rebuild
+/// answers incomplete; a deadlock retries once under the kind token <c>import</c>; and the copies
+/// insert in batches of 1,000.
 /// </summary>
 [Collection(CollectionDomainPostgreSqlTestGroup.Name)]
 public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
@@ -40,12 +42,13 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         await database.InsertCopiesAsync(owner, 2, Cancellation);
         var before = await database.CopiesAsync(Cancellation, owner);
 
-        var preview = await Imports(database).PreviewAsync(
+        var preview = await PreviewAsync(
+            database,
+            owner,
             File(
                 Line("Lightning Bolt", "LDG", "161", "normal", 2, P1.ToString()),
                 Line("Lightning Bolt", "ldg", "#162", "normal", 1),
-                Line("Lightning Bolt", "LDG", "162", "foil", 1)),
-            Cancellation);
+                Line("Lightning Bolt", "LDG", "162", "foil", 1)));
 
         Assert.True(preview.Complete);
         Assert.Equal(new CollectionImportTotals(3, 2, 1, 3, 2), preview.Totals);
@@ -78,7 +81,7 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
 
         var outcome = await ApplyAsync(database, owner, file);
 
-        Assert.Equal(new CollectionImportApplyOutcome.Applied(4, 2, 1), outcome);
+        Assert.Equal(new CollectionImportApplyOutcome.Applied(new ManaBoxCsvImportApplied(4, 2, 1)), outcome);
         var copies = await database.CopiesAsync(Cancellation, owner);
         Assert.Equal(6, copies.Count);
         Assert.All(copies, static copy => Assert.Equal(
@@ -93,6 +96,41 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal([(owner, CollectionMutationKind.Create)], observer.Calls);
         Assert.Equal(1, database.EventCount(1731));
         Assert.Equal(1, database.EventCount(1710));
+    }
+
+    /// <summary>
+    /// A record that matches a held copy's print, finish, and condition while the held copy has
+    /// other notes adds the record's copies and leaves the held copy exactly as it was, every
+    /// column and both timestamps included.
+    /// </summary>
+    [Fact]
+    public async Task AnApplyLeavesAMatchingHeldCopyWithOtherNotesExactlyAsItWas()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var held = Assert.Single(await database.InsertCopiesAsync(
+            owner,
+            1,
+            Cancellation,
+            printId: P1,
+            notes: "binder page 3",
+            insertedAt: new DateTime(2026, 3, 1, 8, 15, 30)));
+        await database.Catalog.ExecuteAsync(
+            $"UPDATE public.cards SET updated_at = TIMESTAMP '2026-04-02 09:45:12' WHERE id = '{held}'",
+            Cancellation);
+        var before = await RowTextAsync(database, held);
+
+        var outcome = await ApplyAsync(database, owner, File(Line("Lightning Bolt", "LDG", "161", "normal", 2, P1.ToString())));
+
+        Assert.Equal(new CollectionImportApplyOutcome.Applied(new ManaBoxCsvImportApplied(2, 1, 0)), outcome);
+        Assert.Equal(before, await RowTextAsync(database, held));
+        var copies = await database.CopiesAsync(Cancellation, owner);
+        Assert.Equal(3, copies.Count);
+        Assert.All(
+            copies.Where(copy => copy.Id != held),
+            static copy => Assert.Equal(
+                ("mtg", "Lightning Bolt", "LDG", "161", 1, "nonfoil", "near_mint", (string?)null, (Guid?)P1),
+                (copy.Game, copy.Name, copy.SetCode, copy.CollectorNumber, copy.Quantity, copy.Finish, copy.Condition, copy.Notes, copy.CatalogPrintId)));
     }
 
     [Fact]
@@ -113,9 +151,9 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
-        var text = Text(Line("Lightning Bolt", "LDG", "162", "normal", 2));
+        var file = File(Line("Lightning Bolt", "LDG", "162", "normal", 2));
 
-        var outcome = await Imports(database).ApplyAsync(owner, text, new string('0', 64), Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, file, new string('0', 64));
 
         Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
         Assert.Empty(await database.CopiesAsync(Cancellation, owner));
@@ -129,13 +167,14 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var file = File(Line("Nothing", "ZZZ", "1", "normal", 1));
-        var preview = await Imports(database).PreviewAsync(file, Cancellation);
+        var preview = await PreviewAsync(database, owner, file);
 
-        var outcome = await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, file, preview.Fingerprint);
 
         var incomplete = Assert.IsType<CollectionImportApplyOutcome.Incomplete>(outcome);
-        Assert.Equal(preview.Fingerprint, incomplete.Preview.Fingerprint);
-        Assert.Equal(CollectionImportIssues.NoImportableRows, incomplete.Preview.Issues[0].Code);
+        var rebuilt = Assert.IsType<ManaBoxCsvImportPlan>(incomplete.Plan).Preview;
+        Assert.Equal(preview.Fingerprint, rebuilt.Fingerprint);
+        Assert.Equal(CollectionImportIssues.NoImportableRows, rebuilt.Issues[0].Code);
         Assert.Empty(await database.CopiesAsync(Cancellation, owner));
         Assert.Equal(1, database.EventCount(1732));
     }
@@ -146,7 +185,7 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
 
-        var outcome = await Imports(database).ApplyAsync(owner, "Not,A,ManaBox\nheader,only,here\n", new string('0', 64), Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, Encoding.UTF8.GetBytes("Not,A,ManaBox\nheader,only,here\n"), new string('0', 64));
 
         Assert.IsType<CollectionImportApplyOutcome.Stale>(outcome);
     }
@@ -156,10 +195,11 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
-        var preview = await Imports(database).PreviewAsync(File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString())), Cancellation);
+        var file = File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString()));
+        var preview = await PreviewAsync(database, owner, file);
 
         await database.ReplaceCatalogAsync(Cancellation, PrintA2, PrintB3);
-        var outcome = await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, file, preview.Fingerprint);
 
         Assert.IsType<CollectionImportApplyOutcome.Stale>(outcome);
         Assert.Empty(await database.CopiesAsync(Cancellation, owner));
@@ -170,12 +210,13 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
-        var preview = await Imports(database).PreviewAsync(File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString())), Cancellation);
+        var file = File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString()));
+        var preview = await PreviewAsync(database, owner, file);
 
         var renamed = PrintA1;
         renamed["name"] = "Lightning Bolt (Renamed)";
         await database.ReplaceCatalogAsync(Cancellation, renamed, PrintA2, PrintB3);
-        var outcome = await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, file, preview.Fingerprint);
 
         Assert.Equal(new CollectionImportApplyOutcome.Stale("preview_fingerprint"), outcome);
         Assert.Empty(await database.CopiesAsync(Cancellation, owner));
@@ -186,10 +227,11 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
     {
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
-        var preview = await Imports(database).PreviewAsync(File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString())), Cancellation);
+        var file = File(Line("Lightning Bolt", "LDG", "161", "normal", 1, P1.ToString()));
+        var preview = await PreviewAsync(database, owner, file);
         var gate = database.Faults.Hold(CollectionFaultPoint.AfterPrintResolved);
 
-        var apply = Background(() => Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation));
+        var apply = Background(() => ApplyAsync(database, owner, file, preview.Fingerprint));
         await gate.WaitReachedAsync(Cancellation);
         await database.ReplaceCatalogAsync(Cancellation, PrintA2, PrintB3);
         gate.Open();
@@ -220,7 +262,7 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
 
         var outcome = await ApplyAsync(database, owner, File(Line("Lightning Bolt", "LDG", "162", "normal", 2)));
 
-        Assert.Equal(new CollectionImportApplyOutcome.Applied(2, 1, 0), outcome);
+        Assert.Equal(new CollectionImportApplyOutcome.Applied(new ManaBoxCsvImportApplied(2, 1, 0)), outcome);
         Assert.Equal(2, (await database.CopiesAsync(Cancellation, owner)).Count);
         var retried = Assert.Single(database.Catalog.Logs.Entries, static entry => entry.EventId.Id == 1713);
         Assert.Contains("kind=import attempt=1 reason=deadlock", retried.Message, StringComparison.Ordinal);
@@ -260,17 +302,17 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         var file = File(lines);
 
         var previewTimer = Stopwatch.StartNew();
-        var preview = await Imports(database).PreviewAsync(file, Cancellation);
+        var preview = await PreviewAsync(database, owner, file);
         previewTimer.Stop();
         Assert.True(preview.Complete);
         Assert.Equal(25_000, preview.Totals.CopiesToAdd);
 
         database.ClearStatements();
         var applyTimer = Stopwatch.StartNew();
-        var outcome = await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        var outcome = await ApplyAsync(database, owner, file, preview.Fingerprint);
         applyTimer.Stop();
 
-        Assert.Equal(new CollectionImportApplyOutcome.Applied(25_000, 3, 0), outcome);
+        Assert.Equal(new CollectionImportApplyOutcome.Applied(new ManaBoxCsvImportApplied(25_000, 3, 0)), outcome);
         Assert.Equal(25_000, (await database.CopiesAsync(Cancellation, owner)).Count);
         // The collection statements: the owner lock and 25 inserts. The catalog's two lookups and
         // one hold run on the same transaction outside the recorder; slice A bounds them.
@@ -287,9 +329,9 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         await using var database = await CreateAsync(fixture, Cancellation);
         var owner = await database.AddOwnerAsync(Cancellation);
         var file = File(Line("Lightning Bolt", "LDG", "161", "normal", 2, P1.ToString()), Line("Counterspell", "ZZZ", "9", "normal", 1));
-        var preview = await Imports(database).PreviewAsync(file, Cancellation);
-        await Imports(database).ApplyAsync(owner, preview.SourceText!, new string('0', 64), Transport, Cancellation);
-        await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        var preview = await PreviewAsync(database, owner, file);
+        await ApplyAsync(database, owner, file, new string('0', 64));
+        await ApplyAsync(database, owner, file, preview.Fingerprint);
 
         var events = database.Catalog.Logs.Entries.Where(static entry => entry.EventId.Id is >= 1730 and <= 1739).ToList();
         Assert.Equal([1730, 1732, 1731], events.Select(static entry => entry.EventId.Id));
@@ -297,35 +339,58 @@ public sealed class CollectionImportPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.All(events, entry => Assert.DoesNotContain(
             sentinels,
             sentinel => entry.SearchableText.Contains(sentinel, StringComparison.OrdinalIgnoreCase)));
+        Assert.All(events, static entry => Assert.Contains("route=collection_import ", entry.Message, StringComparison.Ordinal));
+        Assert.Contains("outcome=complete rowsRead=2 importableRows=1 skippedRows=1", events[0].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=stale reason=preview_fingerprint", events[1].Message, StringComparison.Ordinal);
+        Assert.Contains("outcome=committed", events[2].Message, StringComparison.Ordinal);
         Assert.Contains("skippedCodes=print_not_found:1", events[0].Message, StringComparison.Ordinal);
         Assert.Contains("copiesAdded=2", events[2].Message, StringComparison.Ordinal);
     }
 
-    private static CollectionImportService Imports(CollectionTestDatabase database)
-    {
-        var resolver = new CollectionImportResolver(database.Prints);
-        return new CollectionImportService(
+    /// <summary>The pipeline and the registered ManaBox CSV provider, over the database's catalog and collection.</summary>
+    private static (CollectionImportPipeline Pipeline, ManaBoxCsvImportProvider Provider) Imports(CollectionTestDatabase database) =>
+    (
+        new CollectionImportPipeline(
             database.Contexts,
-            new CollectionImportPreviewBuilder(resolver),
             database.Catalog.Services.GetRequiredService<ICatalogImportResolver>(),
             database.Probe,
             new CollectionMutationNotifier(database.Observers, database.Logger<CollectionMutationNotifier>()),
             database.Faults,
             database.Catalog.Clock,
-            database.Logger<CollectionImportService>());
+            database.Logger<CollectionImportPipeline>()),
+        new ManaBoxCsvImportProvider(
+            new CollectionImportPreviewBuilder(new CollectionImportResolver(database.Prints)),
+            database.Logger<ManaBoxCsvImportProvider>()));
+
+    private static async Task<CollectionImportPreview> PreviewAsync(CollectionTestDatabase database, Guid owner, byte[] file)
+    {
+        var (pipeline, provider) = Imports(database);
+        var plan = await pipeline.PreviewAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, owner, Cancellation);
+        return Assert.IsType<ManaBoxCsvImportPlan>(plan).Preview;
+    }
+
+    /// <summary>Applies <paramref name="file"/> again with <paramref name="previewFingerprint"/>, as the apply route does.</summary>
+    private static Task<CollectionImportApplyOutcome> ApplyAsync(CollectionTestDatabase database, Guid owner, byte[] file, string previewFingerprint)
+    {
+        var (pipeline, provider) = Imports(database);
+        return pipeline.ApplyAsync(provider, file, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, previewFingerprint, owner, Transport, Cancellation);
     }
 
     /// <summary>Previews <paramref name="file"/>, then applies it with its own fingerprint.</summary>
-    private static async Task<CollectionImportApplyOutcome> ApplyAsync(CollectionTestDatabase database, Guid owner, byte[] file)
+    private static async Task<CollectionImportApplyOutcome> ApplyAsync(CollectionTestDatabase database, Guid owner, byte[] file) =>
+        await ApplyAsync(database, owner, file, (await PreviewAsync(database, owner, file)).Fingerprint);
+
+    /// <summary>The whole <c>cards</c> row of <paramref name="id"/> as PostgreSQL writes it as text, every column included.</summary>
+    private static async Task<string> RowTextAsync(CollectionTestDatabase database, Guid id)
     {
-        var preview = await Imports(database).PreviewAsync(file, Cancellation);
-        return await Imports(database).ApplyAsync(owner, preview.SourceText!, preview.Fingerprint, Transport, Cancellation);
+        await using var connection = await database.Catalog.OpenAdminAsync(Cancellation);
+        await using var command = new Npgsql.NpgsqlCommand("SELECT c::text FROM public.cards c WHERE c.id = @id", connection);
+        command.Parameters.AddWithValue("id", id);
+        return Assert.IsType<string>(await command.ExecuteScalarAsync(Cancellation));
     }
 
     private static string Line(string name, string setCode, string number, string foil, int quantity, string scryfallId = "", string condition = "near_mint") =>
         $"{name},{setCode},Ledger,{number},{foil},rare,{quantity},1,{scryfallId},1.00,false,false,false,{condition},en,false,USD,2026-11-30T18:00:00Z";
 
-    private static string Text(params string[] lines) => string.Join('\n', [Header, .. lines]) + "\n";
-
-    private static byte[] File(params string[] lines) => Encoding.UTF8.GetBytes(Text(lines));
+    private static byte[] File(params string[] lines) => Encoding.UTF8.GetBytes(string.Join('\n', [Header, .. lines]) + "\n");
 }

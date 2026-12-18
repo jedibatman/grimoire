@@ -218,44 +218,13 @@ public sealed class CollectionImportParserTests
     }
 
     [Fact]
-    public void ReparsingTheSourceTextGivesTheSameParse()
-    {
-        var first = CollectionImportParser.Parse(Fixture("collection-export.csv"));
-        var again = CollectionImportParser.Parse(first.SourceText!);
-
-        Assert.Equal(first.SourceHash, again.SourceHash);
-        Assert.Equal(first.SourceText, again.SourceText);
-        Assert.Equal(first.Rows.Select(static row => row.LineNumber), again.Rows.Select(static row => row.LineNumber));
-    }
-
-    [Fact]
-    public void AFileStartingWithAByteOrderMarkIsReadAndRoundTrips()
+    public void AFileStartingWithAByteOrderMarkIsRead()
     {
         var first = CollectionImportParser.Parse([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"{Header}\r\n{Row()}\r\n")]);
-        var again = CollectionImportParser.Parse(first.SourceText!);
 
         Assert.Null(first.FileProblem);
         Assert.Equal(2, Assert.Single(first.Rows).LineNumber);
         Assert.StartsWith("﻿", first.SourceText, StringComparison.Ordinal);
-        Assert.Equal(first.SourceHash, again.SourceHash);
-        Assert.Equal(first.SourceText, again.SourceText);
-    }
-
-    [Fact]
-    public void SourceTextOverTheLimitWithALoneSurrogateIsTooLarge()
-    {
-        var parse = CollectionImportParser.Parse(new string('a', CollectionImportParser.MaximumFileBytes) + "\uD800");
-
-        Assert.Equal(CollectionImportIssues.FileTooLarge, parse.FileProblem!.Code);
-    }
-
-    [Fact]
-    public void SourceTextWithALoneSurrogateIsInvalidEncoding()
-    {
-        var parse = CollectionImportParser.Parse($"{Header}\n\uD800\n");
-
-        Assert.Equal(CollectionImportIssues.InvalidEncoding, parse.FileProblem!.Code);
-        Assert.Null(parse.SourceText);
     }
 
     // Field mapping

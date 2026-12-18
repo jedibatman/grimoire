@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Grimoire collection backup, format version 1",
+  "description": "Informative. The collection-portability spec governs: trimming, upper-casing, lengths after normalization, the lexical integer version, Timestamp calendar checks, unique ids ignoring case, duplicate member names, nesting depth, and the order of issues are not expressible here. Readers ignore members not listed.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "grimoire-collection-backup"
+    },
+    "version": {
+      "description": "An integer token (-?[0-9]+); 1 for this version.",
+      "type": "integer",
+      "const": 1
+    },
+    "exported_at": {
+      "description": "The export instant; informational only.",
+      "$ref": "#/$defs/timestamp"
+    },
+    "source": {
+      "description": "The writer: web or ios from Grimoire's writers.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "account": {
+      "description": "The account marker: a UUID version 5 of the exporting web account, not trimmed, not the nil UUID, read as lowercase. Null or absent means the file names no account. An import into that account uses the file's copy ids; an import into another account creates every copy under a new id.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "copies": {
+      "description": "Writers sort copies by id in ascending lowercase text order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/copy"
+      },
+      "maxItems": 100000
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "exported_at",
+    "source",
+    "copies"
+  ],
+  "$defs": {
+    "uuid": {
+      "description": "A hyphenated UUID in either letter case, read as lowercase.",
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+    },
+    "timestamp": {
+      "description": "YYYY-MM-DDTHH:MM:SSZ, year 0001 to 9999, a day that exists in the proleptic Gregorian calendar, hour 00 to 23, minute and second 00 to 59.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "copy": {
+      "description": "One physical copy. There is no quantity member.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Not trimmed; not the nil UUID; unique in the file ignoring case.",
+          "$ref": "#/$defs/uuid"
+        },
+        "game": {
+          "enum": [
+            "mtg",
+            "pokemon",
+            "lorcana",
+            "yugioh",
+            "other"
+          ]
+        },
+        "name": {
+          "description": "Trimmed, then 1 to 255 code points.",
+          "type": "string",
+          "maxLength": 255
+        },
+        "set_code": {
+          "description": "Trimmed, blank means null, then upper-cased; at most 255 code points after that.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255
+        },
+        "collector_number": {
+          "description": "Trimmed, blank means null; at most 255 code points after trimming.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255
+        },
+        "catalog_print_id": {
+          "description": "Trimmed, blank means null, else a hyphenated UUID read as lowercase; non-null only when game is mtg.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finish": {
+          "description": "unknown is the stored-only value.",
+          "enum": [
+            "nonfoil",
+            "foil",
+            "etched",
+            "unknown"
+          ]
+        },
+        "condition": {
+          "enum": [
+            "mint",
+            "near_mint",
+            "light_played",
+            "moderately_played",
+            "heavily_played",
+            "damaged"
+          ]
+        },
+        "notes": {
+          "description": "Trimmed, blank means null; at most 255 code points after trimming; inner line breaks kept.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255
+        },
+        "inserted_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "description": "Not earlier than inserted_at.",
+          "$ref": "#/$defs/timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "game",
+        "name",
+        "finish",
+        "condition",
+        "inserted_at",
+        "updated_at"
+      ]
+    }
+  }
+}

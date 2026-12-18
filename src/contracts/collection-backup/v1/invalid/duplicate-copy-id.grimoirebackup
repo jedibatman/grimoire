@@ -1,0 +1,4 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-01T09:30:00Z","source":"ios","copies":[
+{"id":"0d0d00aa-0000-4000-8000-0000000000aa","game":"other","name":"First","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"},
+{"id":"0D0D00AA-0000-4000-8000-0000000000AA","game":"other","name":"Second","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}

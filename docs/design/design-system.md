@@ -339,7 +339,7 @@ The app has no shared component library. The global classes below live in `src/f
 - It is labelled by its heading through `aria-labelledby`, and focus moves into it when it opens.
 - When it closes, focus returns to the control that opened it, with the focus ring showing.
 - A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, or Go Back in the admin dialog).
-- Six dialogs exist, each with its own shell styles.
+- Eight dialogs exist: the catalog's image viewer and filters, the collection's add-print dialog and delete confirmation, the backup import's replace and another-account confirmations, the deck confirmation, and the admin confirmation. Each component carries its own shell styles; the two backup import confirmations share one component, `BackupReplaceDialog.vue`.
 
 ### State Panels
 
@@ -354,8 +354,8 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 
 - **When to use `notify()`.** Use it for the outcome of an action when nothing on the page the reader ends up on says it: a save or delete that leaves the view, a failure with no place of its own, a redirect the reader did not ask for. `notify()` also speaks the text once through the live region, so a view never calls both.
 - **When to use `announce()`.** Use it when the page already shows the message and only assistive technology needs telling: a status line, a panel notice that takes focus, a preview that opens, progress such as Signing out. Those messages get no notice, because the reader would see them twice.
-- **Two tones.** `success` has a stripe in the success colour and `failure` one in the danger colour. There is no neutral tone: a message that is neither belongs in the view.
-- **What stays.** A success leaves by itself after five seconds, or ten when it carries a link. A failure, a success with Undo, and a success raised with `stays` remain until dismissed or replaced. At most three timed notices show; a fourth pushes out the oldest. Timers wait while the pointer is over the stack, while focus is inside it, while the window is hidden, and while a dialog is open.
+- **Three tones.** `success` has a stripe in the success color, `warning` one in the warning color, and `failure` one in the danger color. A warning always stays until dismissed or replaced. There is still no neutral tone: a message that is none of these belongs in the view.
+- **What stays.** A success leaves by itself after five seconds, or ten when it carries a link. A warning, a failure, a success with Undo, and a success raised with `stays` remain until dismissed or replaced. At most three timed notices show; a fourth pushes out the oldest. Timers wait while the pointer is over the stack, while focus is inside it, while the window is hidden, and while a dialog is open.
 - **Replacing.** A notice raised with a `key` replaces the one showing under that key. A notice with no key replaces one with the same tone and text, so a repeated failure shows once.
 - **One action.** A notice carries at most one action: a link to the thing it names (View Card, View In Collection) or Undo. Undo is offered only where one call reverses the change exactly, which is a deck removal, a deck copies change, and an Add One. Undo keeps its label while it works; its answer replaces the notice.
 - **Dismiss.** Every notice has a Dismiss button, and Escape dismisses the notice that holds focus. When the notice holding keyboard focus leaves, focus moves to the next notice, then the previous one, then back to where it came from, then to the view's heading. After a pointer press it goes straight back where it came from, without scrolling the page.
@@ -380,7 +380,7 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 - **Skip link.** The first element on every page is a Skip To Main Content link, hidden until focused, that jumps to `main`.
 - **URL as state.** Search text, filters, sort order, and page number live in the route's query, so a view can be reloaded, shared, and stepped through with Back. Views read their state from the route and write changes with the router.
 - **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and engine coverage detail views put the loaded item's name first.
-- **Preview before commit.** An import shows a preview of what it would add and saves only when the reader confirms; the server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first.
+- **Preview before commit.** An import shows a preview of what it would change and saves only when the reader confirms: a ManaBox CSV import's preview shows what it would add, and a backup import's preview also shows what it would update and delete. The server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first, and so do a backup replace that deletes copies and adding the copies of another account's backup.
 - **Reduced motion.** A transition either sits inside `prefers-reduced-motion: no-preference` or is switched off under `prefers-reduced-motion: reduce`.
 - **Announcements.** There are two paths to the shell's polite live region. `announce()` in `src/frontend/src/shared/announcer.ts` speaks a message the page already shows, or that only assistive technology needs; views may also announce in their own `role="status"` region. `notify()` in `src/frontend/src/shared/notices.ts` shows a visible action notice and speaks it once through the same region. A message that must outlive the view, such as the outcome of a save that redirects, goes through `notify()` ([Action Notices](#action-notices)).
 - **Entry text size.** Entry controls never set a font size below 16 pixels, because a smaller one makes iOS zoom the page on focus. The `frontend-design-system` spec governs this.
@@ -420,7 +420,7 @@ Each item is something the app does not do today.
 **Components**
 
 - There is no shared problem panel. Ten components carry their own copy of the panel styles, and the copies behave in two ways.
-- There is no shared dialog shell or confirm dialog. The six dialogs use two different backgrounds, three of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
+- There is no shared dialog shell or confirm dialog. The eight dialogs use two different backgrounds, four of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
 - There is no shared segmented control. The five copies differ in markup and size.
 - There is no shared badge. About fourteen badge, chip, and tag styles exist.
 - There is no shared card image, page header, pagination, data table, fact list, stat tile, panel surface, empty state, or status line. Each exists as copies.

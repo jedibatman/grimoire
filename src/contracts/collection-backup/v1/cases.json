@@ -1,0 +1,3511 @@
+{
+  "fixtures": "grimoire-collection-backup-cases",
+  "version": 1,
+  "owner": "00000000-0000-4000-8000-0000000000a1",
+  "otherOwner": "00000000-0000-4000-8000-0000000000b2",
+  "now": "2026-12-08T12:00:00Z",
+  "accountMarkers": {
+    "owner": "34c20e5a-40f3-57e0-a0e4-35661196b308",
+    "otherOwner": "3b1d2b13-2bd2-5ff1-a617-f0965d150e2c"
+  },
+  "cases": [
+    {
+      "name": "merge-into-empty",
+      "description": "One copy into an empty collection.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "byte-order-mark",
+      "description": "A leading byte-order mark is ignored.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/bom.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "every-finish-and-condition",
+      "description": "Each finish token, including the stored-only unknown, and each condition token.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/finishes-and-conditions.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0f1c0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0f1c0002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "0f1c0003-0000-4000-8000-000000000003",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "create",
+            "restoredCopyId": "0f1c0004-0000-4000-8000-000000000004",
+            "issues": []
+          },
+          {
+            "index": 4,
+            "action": "create",
+            "restoredCopyId": "0f1c0005-0000-4000-8000-000000000005",
+            "issues": []
+          },
+          {
+            "index": 5,
+            "action": "create",
+            "restoredCopyId": "0f1c0006-0000-4000-8000-000000000006",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 6,
+          "copiesToCreate": 6,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/finishes-and-conditions.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "null-print-and-other-games",
+      "description": "An MTG copy with no print and one copy of each other game.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/null-print-and-other-games.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0a110001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0a110002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "0a110003-0000-4000-8000-000000000003",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "create",
+            "restoredCopyId": "0a110004-0000-4000-8000-000000000004",
+            "issues": []
+          },
+          {
+            "index": 4,
+            "action": "create",
+            "restoredCopyId": "0a110005-0000-4000-8000-000000000005",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 5,
+          "copiesToCreate": 5,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/null-print-and-other-games.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "notes-255",
+      "description": "Notes of 255 code points holding a line feed, a quote, a backslash, and an astral character.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/notes-255.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "02550001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/notes-255.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "unknown-finish",
+      "description": "The stored-only unknown finish is restored and never warns finish_not_offered.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/unknown-finish.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0f000001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/unknown-finish.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "empty-merge",
+      "description": "A backup with no copies has nothing to merge.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/empty.grimoirebackup",
+      "mode": "merge",
+      "before": "states/minimal.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "no_importable_copies",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "empty-replace",
+      "description": "Replace with an empty backup deletes every copy of the owner.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/empty.grimoirebackup",
+      "mode": "replace",
+      "before": "states/null-print-and-other-games.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 5
+        },
+        "after": "states/empty.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "unbound"
+        }
+      }
+    },
+    {
+      "name": "unknown-members",
+      "description": "Unknown members at the top level and in a copy (quantity included) are ignored; a 32-character source is accepted.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/unknown-members.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0e170001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/unknown-members.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "absent-nullable-members",
+      "description": "Absent set_code, collector_number, catalog_print_id, and notes read as null.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/absent-nullable-members.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0ab50001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0ab50002-0000-4000-8000-000000000002",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/absent-nullable-members.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "uppercase-ids",
+      "description": "Copy and print ids in upper or mixed case read as lowercase; the print id is trimmed.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/uppercase-ids.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "abcdef01-2345-4678-9abc-def012345678",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/uppercase-ids.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "print-not-in-catalog",
+      "description": "A print the catalog lacks: the web stores no print and keeps the file's identity; the phone keeps the id.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/print-not-in-catalog.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0bad0001-0000-4000-8000-000000000001",
+            "issues": [
+              "print_not_in_catalog"
+            ]
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/print-not-in-catalog.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "after": "states/print-not-in-catalog.ios.grimoirebackup"
+        }
+      }
+    },
+    {
+      "name": "print-not-in-catalog-over-linked",
+      "description": "A newer row naming a print the catalog lacks, over a stored linked copy: the web clears the link and warns; the phone keeps the row's id.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/print-not-in-catalog-over-linked.grimoirebackup",
+      "mode": "merge",
+      "before": "states/linked-copy.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "update",
+            "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
+            "issues": [
+              "print_not_in_catalog",
+              "print_link_removed"
+            ],
+            "details": {
+              "print_link_removed": {
+                "storedPrintId": "b14fae63-2e82-49c1-8e62-d84a65f27479"
+              }
+            }
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 1,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/linked-copy-unlinked.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "rows": [
+            {
+              "index": 0,
+              "action": "update",
+              "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
+              "issues": [
+                "print_not_in_catalog"
+              ]
+            }
+          ],
+          "after": "states/print-not-in-catalog-over-linked.ios.grimoirebackup"
+        }
+      }
+    },
+    {
+      "name": "print-link-removed",
+      "description": "A newer row with no print over a stored linked copy updates it and warns print_link_removed.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/print-link-removed.grimoirebackup",
+      "mode": "merge",
+      "before": "states/linked-copy.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "update",
+            "restoredCopyId": "011c0001-0000-4000-8000-000000000001",
+            "issues": [
+              "print_link_removed"
+            ],
+            "details": {
+              "print_link_removed": {
+                "storedPrintId": "b14fae63-2e82-49c1-8e62-d84a65f27479"
+              }
+            }
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 1,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/linked-copy-unlinked.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "identity-from-catalog",
+      "description": "A resolved print's canonical name, set code, and collector number replace the row's, compared after normalization.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/identity-from-catalog.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "01de0001-0000-4000-8000-000000000001",
+            "issues": [
+              "identity_from_catalog"
+            ],
+            "details": {
+              "identity_from_catalog": {
+                "fields": "name,set_code,collector_number"
+              }
+            }
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "01de0002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "01de0003-0000-4000-8000-000000000003",
+            "issues": [
+              "identity_from_catalog"
+            ],
+            "details": {
+              "identity_from_catalog": {
+                "fields": "name"
+              }
+            }
+          },
+          {
+            "index": 3,
+            "action": "create",
+            "restoredCopyId": "01de0004-0000-4000-8000-000000000004",
+            "issues": [
+              "identity_from_catalog"
+            ],
+            "details": {
+              "identity_from_catalog": {
+                "fields": "set_code,collector_number"
+              }
+            }
+          }
+        ],
+        "totals": {
+          "copiesRead": 4,
+          "copiesToCreate": 4,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/identity-from-catalog.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "finish-not-offered",
+      "description": "finish_not_offered only when the print advertises at least one finish and not the row's; the copy keeps its finish.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/finish-not-offered.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0f100001-0000-4000-8000-000000000001",
+            "issues": [
+              "finish_not_offered"
+            ]
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0f100002-0000-4000-8000-000000000002",
+            "issues": [
+              "finish_not_offered"
+            ]
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "0f100003-0000-4000-8000-000000000003",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "create",
+            "restoredCopyId": "0f100004-0000-4000-8000-000000000004",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 4,
+          "copiesToCreate": 4,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/finish-not-offered.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "future-timestamp",
+      "description": "future_timestamp when updated_at is more than 24 hours after now, not at exactly 24 hours.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/future-timestamp.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0f7e0001-0000-4000-8000-000000000001",
+            "issues": [
+              "future_timestamp"
+            ]
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0f7e0002-0000-4000-8000-000000000002",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/future-timestamp.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "row-errors-merge",
+      "description": "Every row error, in order, one per row; merge skips them and imports the valid row.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/row-errors.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 1,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 2,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 3,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 4,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 5,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 6,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 7,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 8,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 9,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 10,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 11,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 12,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 13,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 14,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 15,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 16,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_set_code"
+            ]
+          },
+          {
+            "index": 17,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_set_code"
+            ]
+          },
+          {
+            "index": 18,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_collector_number"
+            ]
+          },
+          {
+            "index": 19,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_collector_number"
+            ]
+          },
+          {
+            "index": 20,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_print_id"
+            ]
+          },
+          {
+            "index": 21,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "print_game_mismatch"
+            ]
+          },
+          {
+            "index": 22,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_finish"
+            ]
+          },
+          {
+            "index": 23,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_finish"
+            ]
+          },
+          {
+            "index": 24,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_condition"
+            ]
+          },
+          {
+            "index": 25,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_notes"
+            ]
+          },
+          {
+            "index": 26,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_notes"
+            ]
+          },
+          {
+            "index": 27,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 28,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 29,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 30,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 31,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 32,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 33,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 34,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 35,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 36,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_print_id"
+            ]
+          },
+          {
+            "index": 37,
+            "action": "create",
+            "restoredCopyId": "0e440025-0000-4000-8000-000000000025",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 38,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 37,
+          "copiesToDelete": 0
+        },
+        "after": "states/row-errors-valid-row.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "row-errors-replace",
+      "description": "Replace refuses a file with any row error: it counts every row's action and deletes nothing, though the owner holds a copy no row restores.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/row-errors.grimoirebackup",
+      "mode": "replace",
+      "before": "states/minimal.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "row_errors_block_replace",
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 1,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 2,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_copy"
+            ]
+          },
+          {
+            "index": 3,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 4,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 5,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 6,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 7,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_id"
+            ]
+          },
+          {
+            "index": 8,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 9,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 10,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 11,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 12,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 13,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 14,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 15,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_name"
+            ]
+          },
+          {
+            "index": 16,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_set_code"
+            ]
+          },
+          {
+            "index": 17,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_set_code"
+            ]
+          },
+          {
+            "index": 18,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_collector_number"
+            ]
+          },
+          {
+            "index": 19,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_collector_number"
+            ]
+          },
+          {
+            "index": 20,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_print_id"
+            ]
+          },
+          {
+            "index": 21,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "print_game_mismatch"
+            ]
+          },
+          {
+            "index": 22,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_finish"
+            ]
+          },
+          {
+            "index": 23,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_finish"
+            ]
+          },
+          {
+            "index": 24,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_condition"
+            ]
+          },
+          {
+            "index": 25,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_notes"
+            ]
+          },
+          {
+            "index": 26,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_notes"
+            ]
+          },
+          {
+            "index": 27,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 28,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 29,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 30,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 31,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 32,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 33,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 34,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_timestamp"
+            ]
+          },
+          {
+            "index": 35,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_game"
+            ]
+          },
+          {
+            "index": 36,
+            "action": "skipped",
+            "restoredCopyId": null,
+            "issues": [
+              "invalid_print_id"
+            ]
+          },
+          {
+            "index": 37,
+            "action": "create",
+            "restoredCopyId": "0e440025-0000-4000-8000-000000000025",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 38,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 37,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "merge-actions",
+      "description": "Merge: a newer row updates, an equal one is unchanged, an older one is kept_newer, an equal time with other differences warns same_time_differs, a new id is created, and nothing is deleted.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/merge-actions.grimoirebackup",
+      "mode": "merge",
+      "before": "states/merge-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "update",
+            "restoredCopyId": "0e7e0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "unchanged",
+            "restoredCopyId": "0e7e0002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "kept_newer",
+            "restoredCopyId": "0e7e0003-0000-4000-8000-000000000003",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "unchanged",
+            "restoredCopyId": "0e7e0004-0000-4000-8000-000000000004",
+            "issues": [
+              "same_time_differs"
+            ]
+          },
+          {
+            "index": 4,
+            "action": "create",
+            "restoredCopyId": "0e7e0006-0000-4000-8000-000000000006",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 5,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 1,
+          "copiesUnchanged": 2,
+          "copiesKeptNewer": 1,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/merge-after.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "replace-actions",
+      "description": "Replace: a changed row updates, an equal one is unchanged, a new one is created, an older updated_at still updates, and copies outside the file are deleted.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/replace-actions.grimoirebackup",
+      "mode": "replace",
+      "before": "states/replace-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "update",
+            "restoredCopyId": "0e9a0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "unchanged",
+            "restoredCopyId": "0e9a0002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "0e9a0004-0000-4000-8000-000000000004",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "update",
+            "restoredCopyId": "0e9a0006-0000-4000-8000-000000000006",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 4,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 2,
+          "copiesUnchanged": 1,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 2
+        },
+        "after": "states/replace-after.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "replace-twice",
+      "description": "Replacing again with the same file is all unchanged and deletes nothing.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/replace-actions.grimoirebackup",
+      "mode": "replace",
+      "before": "states/replace-after.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "unchanged",
+            "restoredCopyId": "0e9a0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "unchanged",
+            "restoredCopyId": "0e9a0002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "unchanged",
+            "restoredCopyId": "0e9a0004-0000-4000-8000-000000000004",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "unchanged",
+            "restoredCopyId": "0e9a0006-0000-4000-8000-000000000006",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 4,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 4,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/replace-after.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "conflicting-id",
+      "description": "A file naming no account whose row id another account holds: the preview shows create under the row id; the apply writes the copy under a fresh id and leaves the other account's copy alone.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/conflicting-id.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/conflicting-id-after.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "conflicting-id-repeat-merge",
+      "description": "Merging that file again: the owner's copy is under its fresh id, not the row id, so the row is created again under another fresh id.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/conflicting-id.grimoirebackup",
+      "mode": "merge",
+      "before": "states/conflicting-id-reassigned.grimoirebackup",
+      "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/conflicting-id-twice.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "same-account-conflicting-id",
+      "description": "A file naming the owner's own account whose row id another account holds: as with no account, the copy is written under a fresh id.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/conflicting-id-same-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": "states/other-owner-holds.grimoirebackup",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "11111111-1111-4111-8111-111111111111",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/conflicting-id-after.grimoirebackup",
+        "otherOwnerAfter": "states/other-owner-holds.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "account-uppercase",
+      "description": "The owner's account marker in upper case is the owner's own account: the file's ids are used.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/account-uppercase.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-other-merge",
+      "description": "Merge another account's backup: every row is created under a fresh id, even one whose id the owner holds, and the owner's copies are untouched.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/other-account-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/other-account-merged.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true,
+        "ios": {
+          "boundAfter": "owner"
+        }
+      }
+    },
+    {
+      "name": "account-other-replace",
+      "description": "Replace with another account's backup: every copy of the owner is deleted and every row is created under a fresh id; the phone replaces by id and moves to that account.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "replace",
+      "before": "states/other-account-before.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 2
+        },
+        "after": "states/other-account-replaced.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true,
+        "ios": {
+          "rows": [
+            {
+              "index": 0,
+              "action": "update",
+              "restoredCopyId": "0a7e0001-0000-4000-8000-000000000001",
+              "issues": []
+            },
+            {
+              "index": 1,
+              "action": "create",
+              "restoredCopyId": "0a7e0001-0000-4000-8000-000000000002",
+              "issues": []
+            }
+          ],
+          "totals": {
+            "copiesRead": 2,
+            "copiesToCreate": 1,
+            "copiesToUpdate": 1,
+            "copiesUnchanged": 0,
+            "copiesKeptNewer": 0,
+            "copiesSkipped": 0,
+            "copiesToDelete": 1
+          },
+          "freshIds": false,
+          "boundAfter": "otherOwner"
+        }
+      }
+    },
+    {
+      "name": "ios-unbound-merge-binds",
+      "description": "A phone that follows no account merges a marked backup: its ids are used, and the phone binds to that account.",
+      "platforms": [
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/other-account.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "iosBoundBefore": "unbound",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0a7e0001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0a7e0001-0000-4000-8000-000000000002",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/other-account-replaced.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "otherOwner"
+        }
+      }
+    },
+    {
+      "name": "ios-replace-no-account-unbinds",
+      "description": "A phone bound to an account replaces with a backup naming no account: the copies are restored by id and the phone unbinds.",
+      "platforms": [
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "replace",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "iosBoundBefore": "owner",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "5c0a1b2c-3d4e-4f50-8a61-7b8c9d0e1f20",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal.grimoirebackup",
+        "otherOwnerAfter": null,
+        "ios": {
+          "boundAfter": "unbound"
+        }
+      }
+    },
+    {
+      "name": "cross-account-round-trip",
+      "description": "Replace with another account's export while it keeps its copies: every copy is created under a fresh id and the owner's other copy is deleted.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "states/cross-account-export.grimoirebackup",
+      "mode": "replace",
+      "before": "states/cross-account-owner-before.grimoirebackup",
+      "otherOwnerBefore": "states/cross-account-export.grimoirebackup",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 3,
+          "copiesToCreate": 3,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 1
+        },
+        "after": "states/cross-account-export.grimoirebackup",
+        "otherOwnerAfter": "states/cross-account-export.grimoirebackup",
+        "freshIds": true
+      }
+    },
+    {
+      "name": "no-account-as-new",
+      "description": "Merge a backup that names no account with every copy added as new: the copy the owner already holds is created again under a fresh id.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "merge",
+      "before": "states/minimal.grimoirebackup",
+      "otherOwnerBefore": null,
+      "noAccountIds": "new",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": null,
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/minimal-added-as-new.grimoirebackup",
+        "otherOwnerAfter": null,
+        "freshIds": true
+      }
+    },
+    {
+      "name": "catalog-not-synced",
+      "description": "No catalog import has completed: no row is evaluated.",
+      "platforms": [
+        "web"
+      ],
+      "catalog": "none",
+      "file": "valid/minimal.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "catalog_not_synced",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "name-and-capital-name",
+      "description": "\"name\" and \"Name\" are different members; \"Name\" is unknown and ignored.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/name-and-capital-name.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0aaa0001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/name-and-capital-name.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "depth-64",
+      "description": "Nesting of exactly 64, inside an unknown member, is accepted.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/depth-64.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0de60001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/depth-64.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "id-order",
+      "description": "Writers sort by the lowercase id text, not by Guid byte order.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/id-order.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "01000000-0000-4000-8000-000000000000",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "00000001-0000-4000-8000-000000000000",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 2,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/id-order.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "text-rules",
+      "description": "Trimming (the 25 White_Space code points only), upper-casing (SpecialCasing), blank to null, lengths after normalization, and the Timestamp range.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "valid/text-rules.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0e700001-0000-4000-8000-000000000001",
+            "issues": []
+          },
+          {
+            "index": 1,
+            "action": "create",
+            "restoredCopyId": "0e700002-0000-4000-8000-000000000002",
+            "issues": []
+          },
+          {
+            "index": 2,
+            "action": "create",
+            "restoredCopyId": "0e700003-0000-4000-8000-000000000003",
+            "issues": []
+          },
+          {
+            "index": 3,
+            "action": "create",
+            "restoredCopyId": "0e700004-0000-4000-8000-000000000004",
+            "issues": []
+          },
+          {
+            "index": 4,
+            "action": "create",
+            "restoredCopyId": "0e700005-0000-4000-8000-000000000005",
+            "issues": []
+          },
+          {
+            "index": 5,
+            "action": "create",
+            "restoredCopyId": "0e700006-0000-4000-8000-000000000006",
+            "issues": []
+          },
+          {
+            "index": 6,
+            "action": "create",
+            "restoredCopyId": "0e700007-0000-4000-8000-000000000007",
+            "issues": []
+          },
+          {
+            "index": 7,
+            "action": "create",
+            "restoredCopyId": "0e700008-0000-4000-8000-000000000008",
+            "issues": []
+          },
+          {
+            "index": 8,
+            "action": "create",
+            "restoredCopyId": "0e700009-0000-4000-8000-000000000009",
+            "issues": []
+          },
+          {
+            "index": 9,
+            "action": "create",
+            "restoredCopyId": "0e70000a-0000-4000-8000-00000000000a",
+            "issues": []
+          },
+          {
+            "index": 10,
+            "action": "create",
+            "restoredCopyId": "0e70000b-0000-4000-8000-00000000000b",
+            "issues": []
+          },
+          {
+            "index": 11,
+            "action": "create",
+            "restoredCopyId": "0e70000c-0000-4000-8000-00000000000c",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 12,
+          "copiesToCreate": 12,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/text-rules.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "escapes",
+      "description": "Restores the web golden that pins every escape class the writer handles.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "states/escapes.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "fileIssueDetails": null,
+        "rows": [
+          {
+            "index": 0,
+            "action": "create",
+            "restoredCopyId": "0e5c0001-0000-4000-8000-000000000001",
+            "issues": []
+          }
+        ],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 1,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": "states/escapes.grimoirebackup",
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "file-too-large",
+      "description": "67,108,865 bytes: the minimal file followed by spaces.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": {
+        "generate": "file-too-large"
+      },
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "file_too_large",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "invalid-encoding",
+      "description": "The bytes 0xC3 0x28 are not UTF-8.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/invalid-utf8.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_encoding",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "byte-order-mark-then-invalid-encoding",
+      "description": "A valid leading byte-order mark followed by bytes that are not UTF-8 is invalid_encoding.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/bom-then-invalid-utf8.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_encoding",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-trailing-content",
+      "description": "A second value after the document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-trailing-content.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-truncated",
+      "description": "A web export cut off before its closing ]}.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-truncated.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-empty",
+      "description": "No JSON value at all.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-empty.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-duplicate-member",
+      "description": "A copy with the member name twice.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-duplicate-member.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-escaped-duplicate-member",
+      "description": "A copy with \"name\" and \"n\\u0061me\", equal after unescaping.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-escaped-duplicate-member.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-duplicate-top-level-member",
+      "description": "The version member twice at the top level.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-duplicate-top-level-member.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-depth-65",
+      "description": "Depth 65 inside a copy's unknown member.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/malformed-depth-65.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "malformed-surrogate-member-name",
+      "description": "An unpaired surrogate escape in the name of a copy's unknown member makes the file malformed.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/surrogate-member-name.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_json",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "unsupported-format-array",
+      "description": "The top-level value is an array.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/unsupported-format-array.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "unsupported-format-other",
+      "description": "format other and version 2: only the first issue, unsupported_format, is reported.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/unsupported-format-other.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "unsupported-format-absent",
+      "description": "No format member.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/unsupported-format-absent.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "unsupported-format-case",
+      "description": "The format token is compared exactly.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/unsupported-format-case.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_format",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-2",
+      "description": "version 2, with one readable copy.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-2.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "newer_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-huge",
+      "description": "An integer far beyond any 64-bit type is still a newer version.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-huge.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "newer_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-2-point-0",
+      "description": "2.0 is not an integer token.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-2-point-0.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-1e1",
+      "description": "1e1 is not an integer token.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-1e1.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-1-point-0",
+      "description": "1.0 is not an integer token.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-1-point-0.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-string",
+      "description": "The string \"1\".",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-string.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-zero",
+      "description": "version 0.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-zero.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-negative",
+      "description": "version -1.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-negative.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "version-absent",
+      "description": "No version member.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/version-absent.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_version",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "exported-at-invalid",
+      "description": "exported_at with a fraction, with one readable copy.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/exported-at-invalid.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "exported-at-impossible-date",
+      "description": "exported_at on 2025-02-29.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/exported-at-impossible-date.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "exported-at-absent",
+      "description": "No exported_at member.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/exported-at-absent.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "source-uppercase",
+      "description": "source characters are a-z, 0-9, and -.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/source-uppercase.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "source-too-long",
+      "description": "source of 33 characters.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/source-too-long.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "source-empty",
+      "description": "An empty source.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/source-empty.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "copies-absent",
+      "description": "No copies member.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/copies-absent.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "copies-not-array",
+      "description": "copies is an object.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/copies-not-array.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 0,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-not-uuid",
+      "description": "An account that is not a hyphenated UUID is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-not-uuid.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-nil",
+      "description": "An account that is the nil UUID is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-nil.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "account-number",
+      "description": "An account that is a number is invalid_document.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/account-number.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_document",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 1,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "too-many-copies",
+      "description": "100,001 copies.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": {
+        "generate": "too-many-copies"
+      },
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "too_many_copies",
+        "fileIssueDetails": null,
+        "rows": [],
+        "totals": {
+          "copiesRead": 100001,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "duplicate-copy-id",
+      "description": "Two copy ids equal ignoring case.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/duplicate-copy-id.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "duplicate_copy_id",
+        "fileIssueDetails": {
+          "copyId": "0d0d00aa-0000-4000-8000-0000000000aa"
+        },
+        "rows": [],
+        "totals": {
+          "copiesRead": 2,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    },
+    {
+      "name": "duplicate-copy-id-two-pairs",
+      "description": "Two pairs of ids equal ignoring case, in file order A, B, b, a: the detail names A, the first row with any duplicate.",
+      "platforms": [
+        "web",
+        "ios"
+      ],
+      "catalog": "catalog.json",
+      "file": "invalid/duplicate-copy-id-two-pairs.grimoirebackup",
+      "mode": "merge",
+      "before": "states/empty.grimoirebackup",
+      "otherOwnerBefore": null,
+      "expect": {
+        "complete": false,
+        "fileIssue": "duplicate_copy_id",
+        "fileIssueDetails": {
+          "copyId": "0d0d00ff-0000-4000-8000-0000000000ff"
+        },
+        "rows": [],
+        "totals": {
+          "copiesRead": 4,
+          "copiesToCreate": 0,
+          "copiesToUpdate": 0,
+          "copiesUnchanged": 0,
+          "copiesKeptNewer": 0,
+          "copiesSkipped": 0,
+          "copiesToDelete": 0
+        },
+        "after": null,
+        "otherOwnerAfter": null
+      }
+    }
+  ]
+}

@@ -11,9 +11,9 @@ using HintKey = Grimoire.Server.Features.Catalog.Internal.DeckSupport.CatalogImp
 namespace Grimoire.Server.Features.Catalog.Internal.Reading;
 
 /// <summary>
-/// <see cref="ICatalogPrintLookup"/> over the catalog tables. The reference lookup and the
-/// import resolution run on the caller's transaction as raw SQL, so the reference lookup's row
-/// lock belongs to that transaction; the valuation read is a no-tracking
+/// <see cref="ICatalogPrintLookup"/> over the catalog tables. The reference lookup, the
+/// import resolution, and the export labels run on the caller's transaction as raw SQL, so the
+/// reference lookup's row lock belongs to that transaction; the valuation read is a no-tracking
 /// <see cref="CatalogDbContext"/> query.
 /// </summary>
 internal sealed class CatalogPrintLookup(
@@ -49,6 +49,15 @@ internal sealed class CatalogPrintLookup(
           ON c.id = p.oracle_card_id
          AND c.game = 'mtg'
          AND c.provider = 'scryfall'
+        """;
+
+    /// <summary>Every requested MTG print's set name and rarity by id, without locks.</summary>
+    internal const string ExportLabelsSql = """
+        SELECT p.id, p.set_name, p.rarity
+        FROM public.catalog_prints AS p
+        WHERE p.id = ANY(@ids)
+          AND p.game = 'mtg'
+          AND p.provider = 'scryfall'
         """;
 
     /// <summary>One MTG print by id, under a key-share lock.</summary>
@@ -163,6 +172,34 @@ internal sealed class CatalogPrintLookup(
                 print.OracleCardId,
                 print.SetName))
             .ToDictionaryAsync(static inputs => inputs.Id, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, CatalogPrintExportLabels>> GetExportLabelsAsync(
+        IReadOnlyCollection<Guid> printIds,
+        DbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(printIds);
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        var labels = new Dictionary<Guid, CatalogPrintExportLabels>();
+        var ids = printIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return labels;
+        }
+
+        await using var command = CreateCommand(transaction, ExportLabelsSql);
+        command.Parameters.Add(new NpgsqlParameter("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = ids });
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var id = reader.GetGuid(0);
+            labels[id] = new CatalogPrintExportLabels(id, reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+        }
+
+        return labels;
     }
 
     private static async Task<IReadOnlyDictionary<Guid, CatalogPrintReference>> ReadImportByIdAsync(

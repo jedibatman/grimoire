@@ -1,0 +1,4 @@
+{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","account":"34c20e5a-40f3-57e0-a0e4-35661196b308","copies":[
+{"id":"0a7e0001-0000-4000-8000-000000000001","game":"other","name":"Account Card A","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"near_mint","notes":"the owner's own note","inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-07-01T10:00:00Z"},
+{"id":"0a7e0001-0000-4000-8000-000000000003","game":"other","name":"Account Card C","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}
+]}

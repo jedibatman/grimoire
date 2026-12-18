@@ -61,7 +61,6 @@ internal sealed class CollectionImportPreviewBuilder(CollectionImportResolver re
             importable.Sum(static row => row.Copies!.Value),
             importable.Select(static row => (row.Print!.Id, row.Finish, row.Condition)).Distinct().Count());
         return new CollectionImportPreview(
-            parse.SourceText,
             parse.SourceHash,
             rows,
             issues,

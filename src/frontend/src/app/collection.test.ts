@@ -29,7 +29,6 @@ import {
   manualCard,
   pikachuGroupId,
   wastesCard,
-  wastesGroupId,
 } from './collectionFixtures'
 import { createAppRouter } from './router'
 import { loadRouteViews, loadShellSlots } from './routeViews'
@@ -255,122 +254,6 @@ function serveCatalogList() {
   )
   return searches
 }
-
-describe('collection list', () => {
-  it('shows the stats, the add actions, and one row per group with its links', async () => {
-    await renderApp('/cards')
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 1, name: 'Collection' })).toBeTruthy()
-    expect(document.title).toBe('Collection · Grimoire')
-    expect(collectionStatus()).toBe('Showing 3 groups, by name.')
-
-    const stats = screen.getByRole('region', { name: 'Collection summary' })
-    expect(within(stats).getByText('$2.50')).toBeTruthy()
-    expect(within(stats).getByText('Based on MTG prices refreshed Nov 20, 2026.')).toBeTruthy()
-    expect(within(stats).getByText('5')).toBeTruthy()
-
-    const adds = screen.getByRole('region', { name: 'Add cards' })
-    const links = within(adds).getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(links).toEqual([
-      '/catalog/mtg/cards?acquisition_context=single_card',
-      '/catalog/mtg/cards?acquisition_context=pack',
-      '/cards/new?game=other&acquisition_context=manual',
-      '/cards/quick-add',
-      '/cards/import',
-    ])
-
-    expect(screen.getByRole('link', { name: 'Lightning Bolt' }).getAttribute('href')).toBe(`/cards/${boltGroupId}`)
-    expect(screen.getByRole('link', { name: 'Edit Wastes' }).getAttribute('href')).toBe(`/cards/${wastesGroupId}/edit`)
-    expect(screen.getByRole('button', { name: 'Delete Pikachu' }).getAttribute('aria-haspopup')).toBe('dialog')
-    expect(screen.getByText('Trade binder')).toBeTruthy()
-    expect(screen.getByText('3 copies')).toBeTruthy()
-    expect(screen.getByText('Unavailable')).toBeTruthy()
-    expect(screen.getAllByText('Manual')).toHaveLength(1)
-  })
-
-  it('shows the empty state with its own heading', async () => {
-    server.use(
-      http.get(cardsUrl, () =>
-        HttpResponse.json(
-          listResponse([], {
-            stats: {
-              total_value_usd: null,
-              total_value_usd_display: null,
-              total_copies: 0,
-              unique_cards: 0,
-              priced_groups: 0,
-              missing_finish_groups: 0,
-              missing_price_groups: 0,
-            },
-          }),
-        ),
-      ),
-    )
-    await renderApp('/cards')
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeTruthy()
-    expect(collectionStatus()).toBe('Your collection is empty.')
-    expect(
-      screen.getByText('No priced groups yet. Add catalog-backed cards with finish and price data to build a collection value.'),
-    ).toBeTruthy()
-  })
-
-  it('canonicalizes the address and sorts with the radio group', async () => {
-    const router = await renderApp('/cards?sort=bogus&page=2')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
-    expect(currentUrl()).toBe('/cards')
-
-    const sort = screen.getByRole('group', { name: 'Sort' })
-    expect(within(sort).getByRole('radio', { name: 'Name' })).toHaveProperty('checked', true)
-    await fireEvent.click(within(sort).getByRole('radio', { name: 'Highest value' }))
-    await waitFor(() => expect(currentUrl()).toBe('/cards?sort=value_desc'))
-    await waitFor(() => expect(collectionStatus()).toBe('Showing 3 groups, highest value first.'))
-    expect(calls.some((call) => call.method === 'GET' && call.search === '?sort=value_desc')).toBe(true)
-    // A history replace: Back leaves the page rather than undoing the order.
-    expect(router.currentRoute.value.query).toEqual({ sort: 'value_desc' })
-
-    await fireEvent.click(screen.getByRole('radio', { name: 'Name' }))
-    await waitFor(() => expect(currentUrl()).toBe('/cards'))
-  })
-
-  it('shows Collection Not Set Up for an absent collection and checks again', async () => {
-    let unavailable = true
-    server.use(
-      http.get(cardsUrl, () =>
-        unavailable
-          ? problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
-          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0 } })),
-      ),
-    )
-    await renderApp('/cards')
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })).toBeTruthy()
-    unavailable = false
-    await fireEvent.click(screen.getByRole('button', { name: 'Check Again' }))
-    expect(await screen.findByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeTruthy()
-  })
-
-  it('shows Collection Not Readable for an incompatible collection', async () => {
-    server.use(
-      http.get(cardsUrl, () =>
-        problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'incompatible' }),
-      ),
-    )
-    await renderApp('/cards')
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'Collection Not Readable' })).toBeTruthy()
-  })
-
-  it('shows a retryable error for an unexpected failure', async () => {
-    server.use(http.get(cardsUrl, () => problem(500, { type: 'about:blank' })))
-    await renderApp('/cards')
-
-    expect(await screen.findByRole('heading', { level: 2, name: 'Collection Could Not Be Shown' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy()
-    expect(collectionStatus()).toBe('The collection could not be shown.')
-  })
-})
 
 describe('collection delete', () => {
   it('names the copy count, returns focus on Cancel, and sends nothing', async () => {

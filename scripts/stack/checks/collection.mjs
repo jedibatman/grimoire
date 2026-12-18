@@ -16,8 +16,13 @@ export const COLLECTION_BROWSER_PROBES = [
   ['GET', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['PATCH', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
   ['DELETE', `/app-api/collection/cards/${COLLECTION_PROBE_ID}`],
-  ['POST', '/app-api/collection/import/preview'],
-  ['POST', '/app-api/collection/import/apply'],
+  ['GET', '/app-api/collection/export/grimoire-backup'],
+  ['GET', '/app-api/collection/export/grimoire-backup/summary'],
+  ['GET', '/app-api/collection/export/manabox-csv'],
+  ['POST', '/app-api/collection/import/manabox-csv/preview'],
+  ['POST', '/app-api/collection/import/manabox-csv/apply'],
+  ['POST', '/app-api/collection/import/grimoire-backup/preview'],
+  ['POST', '/app-api/collection/import/grimoire-backup/apply'],
   ['GET', '/app-api/collection/owned-counts'],
   ['POST', '/app-api/collection/undo-add'],
 ]
@@ -29,6 +34,7 @@ export const COLLECTION_PUBLIC_PROBES = [
   ['PATCH', `/api/v1/cards/${COLLECTION_PROBE_ID}`],
   ['PUT', `/api/v1/cards/${COLLECTION_PROBE_ID}`],
   ['DELETE', `/api/v1/cards/${COLLECTION_PROBE_ID}`],
+  ['GET', '/api/v1/collection/export/grimoire-backup'],
 ]
 
 /** A well-formed write body for the anonymous collection probes; none is ever read. */

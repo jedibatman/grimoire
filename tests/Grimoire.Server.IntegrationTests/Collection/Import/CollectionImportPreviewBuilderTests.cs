@@ -225,15 +225,13 @@ public sealed class CollectionImportPreviewBuilderTests
         var first = await PreviewAsync(text);
         var again = await PreviewAsync(text);
         var crlf = await PreviewAsync(text.Replace("\n", "\r\n", StringComparison.Ordinal));
-        var fromSource = await PreviewAsync(Encoding.UTF8.GetBytes(first.SourceText!));
 
         Assert.Matches("^[0-9a-f]{64}$", first.Fingerprint);
         Assert.Equal(first.Fingerprint, again.Fingerprint);
         Assert.Equal(first.Fingerprint, crlf.Fingerprint);
-        Assert.Equal(first.Fingerprint, fromSource.Fingerprint);
 
         var withMark = await PreviewAsync([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)]);
-        var withMarkAgain = await PreviewAsync(Encoding.UTF8.GetBytes(withMark.SourceText!));
+        var withMarkAgain = await PreviewAsync([0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)]);
         Assert.True(withMark.Complete);
         Assert.Equal(withMark.Fingerprint, withMarkAgain.Fingerprint);
     }
@@ -331,6 +329,12 @@ public sealed class CollectionImportPreviewBuilderTests
 
         public Task<IReadOnlyDictionary<Guid, CatalogPrintValuationInputs>> GetValuationInputsAsync(
             IReadOnlyCollection<Guid> printIds,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<Guid, CatalogPrintExportLabels>> GetExportLabelsAsync(
+            IReadOnlyCollection<Guid> printIds,
+            DbTransaction transaction,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

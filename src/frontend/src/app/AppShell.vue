@@ -20,6 +20,7 @@ import {
   catalogResultExtrasSlotKey,
   catalogUrlContextKey,
 } from '@/shared/catalogExtensions'
+import { watchCollectionExportRunning } from '@/shared/collectionExportNotice'
 import { collectionCardActionsSlotKey } from '@/shared/collectionExtensions'
 import { collectionUrlContext } from '@/shared/collectionUrlContext'
 import type { FeatureNavVisibility } from '@/shared/featureManifest'
@@ -136,6 +137,17 @@ watch(
 // Public routes skip the guard; the header and account views still need to know who is here.
 onMounted(() => {
   void ensureSession()
+})
+
+// A collection change saved while an export of the owner's collection runs is not in that export:
+// the notice stack says so, on whichever page made the change.
+let stopExportRunningNotice: (() => void) | undefined
+onMounted(() => {
+  stopExportRunningNotice = watchCollectionExportRunning()
+})
+onBeforeUnmount(() => {
+  stopExportRunningNotice?.()
+  stopExportRunningNotice = undefined
 })
 
 const header = ref<HTMLElement | null>(null)

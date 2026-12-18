@@ -601,7 +601,41 @@ export interface paths {
         patch: operations["UpdateCollectionCard"];
         trace?: never;
     };
-    "/app-api/collection/import/apply": {
+    "/app-api/collection/export/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the signed-in user's collection as one file of a registered format */
+        get: operations["ExportCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/collection/export/{format}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the copies an export of a registered format writes and leaves out */
+        get: operations["GetCollectionExportSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-api/collection/import/{format}/apply": {
         parameters: {
             query?: never;
             header?: never;
@@ -610,7 +644,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a held preview's copies after rebuilding and verifying it */
+        /** Apply a re-uploaded file after rebuilding and verifying its preview */
         post: operations["ApplyCollectionImport"];
         delete?: never;
         options?: never;
@@ -618,7 +652,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/app-api/collection/import/preview": {
+    "/app-api/collection/import/{format}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -627,7 +661,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview one ManaBox CSV export without changing the collection */
+        /** Preview one file of a registered format without changing the collection */
         post: operations["PreviewCollectionImport"];
         delete?: never;
         options?: never;
@@ -2037,6 +2071,90 @@ export interface components {
         };
         /** @enum {string} */
         CatalogUnavailableStateToken: "absent" | "incompatible" | "not_ready";
+        /** @enum {unknown} */
+        CollectionBackupAccountToken: "same" | "none" | "other" | null;
+        CollectionBackupAppliedResponse: {
+            /** Format: int32 */
+            copiesCreated: number;
+            /** Format: int32 */
+            copiesUpdated: number;
+            /** Format: int32 */
+            copiesDeleted: number;
+            /** Format: int32 */
+            copiesUnchanged: number;
+            /** Format: int32 */
+            copiesKeptNewer: number;
+            /** Format: int32 */
+            copiesSkipped: number;
+        };
+        /** @enum {string} */
+        CollectionBackupChangeActionToken: "create" | "update" | "delete";
+        CollectionBackupChangeResponse: {
+            action: components["schemas"]["CollectionBackupChangeActionToken"];
+            game: string;
+            name: string;
+            setCode: null | string;
+            collectorNumber: null | string;
+            /** Format: uuid */
+            catalogPrintId: null | string;
+            finish: string;
+            condition: string;
+            notes: null | string;
+            /** Format: int32 */
+            copies: number;
+        };
+        CollectionBackupDocumentResponse: {
+            /** Format: int32 */
+            version: null | number;
+            exportedAt: null | string;
+            source: null | string;
+            account: null | components["schemas"]["CollectionBackupAccountToken"];
+            /** Format: int32 */
+            copies: null | number;
+        };
+        CollectionBackupIssueCountResponse: {
+            severity: components["schemas"]["CollectionImportIssueSeverityToken"];
+            code: string;
+            /** Format: int32 */
+            count: number;
+        };
+        CollectionBackupIssueResponse: {
+            severity: components["schemas"]["CollectionImportIssueSeverityToken"];
+            code: string;
+            /** Format: int32 */
+            index: null | number;
+            /** Format: uuid */
+            copyId: null | string;
+            message: string;
+            details: {
+                [key: string]: string;
+            };
+        };
+        CollectionBackupPreviewResponse: {
+            document: null | components["schemas"]["CollectionBackupDocumentResponse"];
+            totals: components["schemas"]["CollectionBackupTotalsResponse"];
+            issueCounts: components["schemas"]["CollectionBackupIssueCountResponse"][];
+            issues: components["schemas"]["CollectionBackupIssueResponse"][];
+            issuesTruncated: boolean;
+            changes: components["schemas"]["CollectionBackupChangeResponse"][];
+            changesTruncated: boolean;
+        };
+        CollectionBackupTotalsResponse: {
+            /** Format: int32 */
+            copiesRead: number;
+            /** Format: int32 */
+            copiesToCreate: number;
+            /** Format: int32 */
+            copiesToUpdate: number;
+            /** Format: int32 */
+            copiesUnchanged: number;
+            /** Format: int32 */
+            copiesKeptNewer: number;
+            /** Format: int32 */
+            copiesSkipped: number;
+            /** Format: int32 */
+            copiesToDelete: number;
+        };
         CollectionBrowserCreateResponse: {
             data: components["schemas"]["CollectionCardSummary"];
             added_copy_ids: string[];
@@ -2113,21 +2231,27 @@ export interface components {
         };
         /** @enum {string} */
         CollectionCondition: "mint" | "near_mint" | "light_played" | "moderately_played" | "heavily_played" | "damaged";
+        CollectionExportLeftOutResponse: {
+            reason: string;
+            /** Format: int32 */
+            copies: number;
+        };
+        CollectionExportSummaryResponse: {
+            format: string;
+            /** Format: int32 */
+            copies: number;
+            /** Format: int32 */
+            copiesIncluded: number;
+            leftOut: components["schemas"]["CollectionExportLeftOutResponse"][];
+        };
         /** @enum {string} */
         CollectionFinish: "unknown" | "nonfoil" | "foil" | "etched";
         /** @enum {string} */
         CollectionGame: "mtg" | "pokemon" | "lorcana" | "yugioh" | "other";
-        CollectionImportApplyRequestBody: {
-            sourceText: string;
-            previewFingerprint: string;
-        };
         CollectionImportApplyResponse: {
-            /** Format: int32 */
-            copiesAdded: number;
-            /** Format: int32 */
-            groupsTouched: number;
-            /** Format: int32 */
-            rowsSkipped: number;
+            format: string;
+            manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvAppliedResponse"];
+            grimoireBackup: null | components["schemas"]["CollectionBackupAppliedResponse"];
         };
         CollectionImportIncompleteProblem: {
             type: string;
@@ -2151,13 +2275,13 @@ export interface components {
         /** @enum {string} */
         CollectionImportIssueSeverityToken: "error" | "warning";
         CollectionImportPreviewResponse: {
-            sourceText: null | string;
-            sourceHash: string;
-            previewFingerprint: string;
+            format: string;
+            mode: string;
             complete: boolean;
-            totals: components["schemas"]["CollectionImportTotalsResponse"];
-            rows: components["schemas"]["CollectionImportRowResponse"][];
-            issues: components["schemas"]["CollectionImportIssueResponse"][];
+            previewFingerprint: string;
+            sourceHash: string;
+            manaBoxCsv: null | components["schemas"]["CollectionManaBoxCsvPreviewResponse"];
+            grimoireBackup: null | components["schemas"]["CollectionBackupPreviewResponse"];
         };
         CollectionImportPrintResponse: {
             /** Format: uuid */
@@ -2197,6 +2321,19 @@ export interface components {
             sort: components["schemas"]["CollectionSort"];
             stats: components["schemas"]["CollectionStatsRepresentation"];
             pricing: components["schemas"]["CollectionPricingRepresentation"];
+        };
+        CollectionManaBoxCsvAppliedResponse: {
+            /** Format: int32 */
+            copiesAdded: number;
+            /** Format: int32 */
+            groupsTouched: number;
+            /** Format: int32 */
+            rowsSkipped: number;
+        };
+        CollectionManaBoxCsvPreviewResponse: {
+            totals: components["schemas"]["CollectionImportTotalsResponse"];
+            rows: components["schemas"]["CollectionImportRowResponse"][];
+            issues: components["schemas"]["CollectionImportIssueResponse"][];
         };
         CollectionOwnedCountEntry: {
             /** Format: uuid */
@@ -5193,6 +5330,8 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5311,6 +5450,8 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5381,6 +5522,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5434,22 +5577,140 @@ export interface operations {
             };
         };
     };
+    ExportCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format: "manabox-csv" | "grimoire-backup";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collection in the format the path names, as an attachment named for the export date. No-store; a failure after the headers aborts the response. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv; charset=utf-8": string;
+                    "application/vnd.grimoire.collection-backup+json": string;
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
+    GetCollectionExportSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                format: "manabox-csv" | "grimoire-backup";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionExportSummaryResponse"];
+                };
+            };
+            /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable. Problem types: urn:grimoire:problem:collection-unavailable, urn:grimoire:problem:identity-unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CollectionUnavailableProblem"];
+                };
+            };
+        };
+    };
     ApplyCollectionImport: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                format: "manabox-csv" | "grimoire-backup";
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionImportApplyRequestBody"];
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description One file of the format named by the path; its raw bytes are read.
+                     */
+                    file: string;
+                    /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
+                    mode: string;
+                    /**
+                     * @description Only for grimoire-backup, at most once: for a backup that names no account, use its copy ids (use, the default when absent) or add every copy as new (new). Any noAccountIds part on another format is invalid.
+                     * @enum {string}
+                     */
+                    noAccountIds?: "use" | "new";
+                    /** @description The preview's fingerprint: 64 lowercase hex characters. */
+                    previewFingerprint: string;
+                };
             };
         };
         responses: {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5467,6 +5728,15 @@ export interface operations {
             };
             /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5516,7 +5786,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                format: "manabox-csv" | "grimoire-backup";
+            };
             cookie?: never;
         };
         requestBody: {
@@ -5524,9 +5796,16 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description One ManaBox CSV export of at most 2 MiB; its raw bytes are parsed.
+                     * @description One file of the format named by the path; its raw bytes are read.
                      */
                     file: string;
+                    /** @description One of the format's import modes: add for manabox-csv; merge or replace for grimoire-backup. */
+                    mode: string;
+                    /**
+                     * @description Only for grimoire-backup, at most once: for a backup that names no account, use its copy ids (use, the default when absent) or add every copy as new (new). Any noAccountIds part on another format is invalid.
+                     * @enum {string}
+                     */
+                    noAccountIds?: "use" | "new";
                 };
             };
         };
@@ -5551,6 +5830,15 @@ export interface operations {
             };
             /** @description Unauthorized. Problem types: urn:grimoire:problem:unauthenticated. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found. Problem types: https://www.rfc-editor.org/rfc/rfc9110#section-15.5.5. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5653,6 +5941,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present, with the value true, when an export of the signed-in user's collection was running when this change was saved. The change is not in that export. */
+                    "X-Grimoire-Collection-Export-Running"?: "true";
                     [name: string]: unknown;
                 };
                 content: {

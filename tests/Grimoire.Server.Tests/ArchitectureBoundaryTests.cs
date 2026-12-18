@@ -78,7 +78,7 @@ public sealed class ArchitectureBoundaryTests
         ["Update", "UpdateRange", "Remove", "RemoveRange", "Attach", "AttachRange", "Entry"];
 
     /// <summary>The Collection internal areas.</summary>
-    private static readonly string[] CollectionInternalAreas = ["Http", "Import", "Mutation", "Persistence", "Reading", "Rules"];
+    private static readonly string[] CollectionInternalAreas = ["Backup", "Http", "Import", "Mutation", "Persistence", "Portability", "Reading", "Rules"];
 
     /// <summary>
     /// The named Catalog internal areas, including the catalog operations areas and the

@@ -1,5 +1,19 @@
 ## MODIFIED Requirements
 
+### Requirement: Owner-Scoped Collection Boundary
+
+The system SHALL associate every physical collection copy with exactly one canonical owner. Collection reads and mutations MUST be scoped to the authenticated owner and MUST NOT reveal or mutate another owner's copies. The one exception is a backup import's insert whose copy id another owner already holds: the importing owner's later exports MAY show the fresh id written instead, and a later preview of the same file MAY plan that row `create` again, as the `collection-portability` requirement "Backup Account Marker And Copy Ids" allows; the import never changes the other owner's copy.
+
+#### Scenario: List an owner's collection
+
+- **WHEN** an authenticated owner requests their collection
+- **THEN** the system returns only groups formed from that owner's physical copies
+
+#### Scenario: Address another owner's copy
+
+- **WHEN** an owner attempts to read, update, or delete a physical-copy identifier owned by someone else
+- **THEN** the system returns no collection group for that identifier and leaves the other owner's copies unchanged
+
 ### Requirement: Catalog-Backed MTG Identity
 
 The system SHALL require a valid catalog print reference for newly created or updated MTG collection identity. A valid catalog print reference MUST determine the stored game, card name, set code, and collector number, regardless of conflicting caller-supplied identity values. The one exception is a copy written by the backup import of the `collection-portability` capability, which restores a copy as its backup holds it: an MTG copy whose backup names no print, or a print the catalog does not hold, is restored with no catalog print and its own name, set code, and collector number, as a catalog replacement leaves such a copy. When a restored copy's print resolves, the print still determines its stored identity.
@@ -99,9 +113,9 @@ For a catalog-backed MTG entry whose print declares at least one available finis
 
 ### Requirement: Client-Held Collection Import Preview And Verified Apply
 
-The server SHALL hold no import preview between requests. A preview MUST run in one read-only `REPEATABLE READ` transaction and MUST NOT change the collection. A preview response MUST carry the decoded source text (null when the file is not valid UTF-8), the lowercase SHA-256 hex of the newline-normalized source bytes, every data record's line number, its row status (`importable` or `skipped`), resolved print with its canonical name, set code, and collector number, mapped finish, mapped condition, and copies, every issue with its severity, code, line number, and message, the totals (rows read, importable rows, skipped rows, copies to add, and distinct import groups by print, finish, and condition), a preview fingerprint, and completeness. A preview SHALL be complete only when it has no file-level problem and at least one importable record; skipped records alone MUST NOT block completion. The preview fingerprint SHALL be a SHA-256 over a canonical text of the source hash, completeness, every record's line number, status, resolved print, the print's canonical name, set code, and collector number, finish, condition, and copies, and every issue's severity, code, and line number.
+The server SHALL hold no import preview between requests. A preview MUST run in one read-only `REPEATABLE READ` transaction and MUST NOT change the collection. A preview response MUST be the collection import pipeline's envelope (`collection-portability` "Collection Import And Export Pipeline") for format `manabox-csv` and mode `add`, carrying as `sourceHash` the lowercase SHA-256 hex of the newline-normalized source bytes, and, in its `manaBoxCsv` section, every data record's line number, its row status (`importable` or `skipped`), resolved print with its canonical name, set code, and collector number, mapped finish, mapped condition, and copies, every issue with its severity, code, line number, and message, the totals (rows read, importable rows, skipped rows, copies to add, and distinct import groups by print, finish, and condition); the envelope carries the preview fingerprint and completeness. A preview MUST NOT return the source text; the client keeps the file it chose. A preview SHALL be complete only when it has no file-level problem and at least one importable record; skipped records alone MUST NOT block completion. The preview fingerprint SHALL be a SHA-256 over a canonical text of the source hash, completeness, every record's line number, status, resolved print, the print's canonical name, set code, and collector number, finish, condition, and copies, and every issue's severity, code, and line number.
 
-An apply request MUST carry the source text and the preview fingerprint, and MUST NOT be trusted for any print identifier. The apply SHALL run as one collection mutation serialized with every other mutation of the same owner. Inside its transaction, after taking the owner's serialization, the system SHALL re-parse and re-resolve the source text against the current catalog, rebuild the preview, hold every resolved print against concurrent removal in ascending identifier order before it touches any collection row, and compare the rebuilt preview's fingerprint, all before any write. A fingerprint mismatch, or a resolved print the hold no longer finds, MUST answer stale; otherwise a rebuilt preview that is incomplete MUST answer incomplete; each writes nothing. The system SHALL then insert, for every importable record, one physical-copy record per copy with quantity one, the resolved print's identity, the mapped finish and condition, and no notes, so that the copies group with existing matching copies by the normal grouping rule. The ManaBox CSV import SHALL only add copies: it never updates or deletes a copy, and applying the same file twice adds its copies twice. Updating and deleting copies from a file belong only to the backup import of the `collection-portability` capability. A catalog print removed after resolution SHALL roll the apply back and answer stale. A deadlock SHALL be retried once, and a second deadlock SHALL answer the collection conflict outcome and write nothing. A committed apply SHALL answer the copies added, the groups touched, and the rows skipped, and SHALL notify mutation observers once with the create kind.
+An apply request MUST carry the same file again, the mode `add`, and the preview fingerprint, and MUST NOT be trusted for any print identifier. The apply SHALL run as one collection mutation serialized with every other mutation of the same owner. Inside its transaction, after taking the owner's serialization, the system SHALL re-parse and re-resolve the re-uploaded file against the current catalog, rebuild the preview, hold every resolved print against concurrent removal in ascending identifier order before it touches any collection row, and compare the rebuilt preview's fingerprint, all before any write. A fingerprint mismatch, or a resolved print the hold no longer finds, MUST answer stale; otherwise a rebuilt preview that is incomplete MUST answer incomplete; each writes nothing. The system SHALL then insert, for every importable record, one physical-copy record per copy with quantity one, the resolved print's identity, the mapped finish and condition, and no notes, so that the copies group with existing matching copies by the normal grouping rule. The ManaBox CSV import SHALL only add copies: it never updates or deletes a copy, and applying the same file twice adds its copies twice. Updating and deleting copies from a file belong only to the backup import of the `collection-portability` capability. A catalog print removed after resolution SHALL roll the apply back and answer stale. A deadlock SHALL be retried once, and a second deadlock SHALL answer the collection conflict outcome and write nothing. A committed apply SHALL answer the copies added, the groups touched, and the rows skipped, and SHALL notify mutation observers once with the create kind.
 
 #### Scenario: Preview leaves the collection unchanged
 
@@ -125,7 +139,7 @@ An apply request MUST carry the source text and the preview fingerprint, and MUS
 
 #### Scenario: Forged apply
 
-- **WHEN** an apply request carries a preview fingerprint that does not match the preview rebuilt from its source text
+- **WHEN** an apply request carries a preview fingerprint that does not match the preview rebuilt from its file
 - **THEN** the apply answers stale and the collection is unchanged
 
 #### Scenario: Apply the same file twice
@@ -135,7 +149,7 @@ An apply request MUST carry the source text and the preview fingerprint, and MUS
 
 #### Scenario: Apply an incomplete preview
 
-- **WHEN** an apply request carries the source text of a file with a file-level problem
+- **WHEN** an apply request carries a file with a file-level problem and the fingerprint of that file's preview
 - **THEN** the apply answers incomplete and writes nothing
 
 #### Scenario: Collection unavailable during import
@@ -147,6 +161,48 @@ An apply request MUST carry the source text and the preview fingerprint, and MUS
 
 - **WHEN** an owner imports a ManaBox CSV whose record matches a print, finish, and condition they already hold with other notes
 - **THEN** the import adds new copies and leaves every existing copy unchanged
+
+#### Scenario: The preview omits the source text
+
+- **WHEN** an owner previews a supported export
+- **THEN** the envelope carries `sourceHash`, `previewFingerprint`, `complete`, and the `manaBoxCsv` section, and no `sourceText` member
+
+### Requirement: Collection Import Browser Transport
+
+The import SHALL be the `manabox-csv` format of the collection import pipeline of the `collection-portability` capability, served only through `POST /app-api/collection/import/manabox-csv/preview` and `POST /app-api/collection/import/manabox-csv/apply`, each of which takes a `multipart/form-data` body with exactly one `file` part and one `mode` part whose value is `add`, the apply also one `previewFingerprint` part, both under the authenticated-user policy, the application request protection on unsafe methods, and Problem Details failures. `POST /app-api/collection/import/preview` and `POST /app-api/collection/import/apply` SHALL NOT be served. Because no public `/api/v1` resource mirrors them, every request member, response member, Problem extension member, and validation field key MUST be camelCase; enumerated values stay lowercase snake_case tokens.
+
+- A preview MUST answer `200` with the preview envelope, complete or not, including when the file has a file-level problem.
+- A committed apply MUST answer `200` with the applied envelope whose `manaBoxCsv` section holds `copiesAdded`, `groupsTouched`, and `rowsSkipped`.
+- A stale apply MUST answer `409` with `urn:grimoire:problem:collection-import-stale`. Staleness is judged before completeness.
+- An incomplete apply MUST answer `422` with `urn:grimoire:problem:collection-import-incomplete`, carrying the rebuilt preview envelope as the `preview` extension member.
+- A missing or malformed request member, such as no `file` part, more than one `file` part, a `mode` other than `add`, or a blank `previewFingerprint`, MUST answer `400` with `urn:grimoire:problem:validation` and camelCase field keys.
+- A preview or apply body over 2,162,688 bytes MUST answer `413` with `urn:grimoire:problem:payload-too-large`. A file over the 2,097,152-byte import limit but within the body limit MUST instead produce a preview with `file_too_large`.
+- The collection-unavailable and collection-conflict outcomes MUST answer as they do for other collection mutations.
+
+#### Scenario: Call the import with a bearer token
+
+- **WHEN** a caller with a valid bearer token and no browser session calls either import route
+- **THEN** the application answers `401` Problem Details without reading or writing collection data
+
+#### Scenario: Apply a forged and incomplete request
+
+- **WHEN** an apply carries a file with a file-level problem and a fingerprint that matches no preview
+- **THEN** the application answers `409` `collection-import-stale` and writes nothing
+
+#### Scenario: Upload an oversized file within the body limit
+
+- **WHEN** the owner uploads a 2,100,000-byte file for preview
+- **THEN** the application answers `200` with a preview that reports `file_too_large` instead of `413`
+
+#### Scenario: Call the moved routes' old addresses
+
+- **WHEN** a signed-in owner sends `POST /app-api/collection/import/preview` or `POST /app-api/collection/import/apply`
+- **THEN** the application answers the `/app-api` fallback's `404` and reads no collection data
+
+#### Scenario: Send a JSON apply
+
+- **WHEN** an apply request is JSON with `sourceText` and `previewFingerprint`
+- **THEN** the application answers `400` validation keyed by `file` and writes nothing
 
 ### Requirement: Exact Add Undo
 

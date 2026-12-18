@@ -1,0 +1,45 @@
+{
+  "prints": [
+    {
+      "id": "b14fae63-2e82-49c1-8e62-d84a65f27479",
+      "oracle_card_id": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "set_code": "STA",
+      "collector_number": "105",
+      "finishes": [
+        "nonfoil",
+        "foil",
+        "etched"
+      ]
+    },
+    {
+      "id": "3a8c2e5d-9f41-4b7a-a2c6-5e0d1f7b8c93",
+      "oracle_card_id": "8f1c3b2a-6d5e-4f70-9a1b-2c3d4e5f6a7b",
+      "name": "Counterspell",
+      "set_code": "MH2",
+      "collector_number": "267",
+      "finishes": [
+        "nonfoil"
+      ]
+    },
+    {
+      "id": "6f2b9d14-0c3e-4a85-b7d1-92e4a6c0f358",
+      "oracle_card_id": "1e2d3c4b-5a69-4788-9a6b-5c4d3e2f1a0b",
+      "name": "Black Lotus",
+      "set_code": "LEA",
+      "collector_number": "232",
+      "finishes": []
+    },
+    {
+      "id": "9d3e7a21-4b6c-4f08-8e15-c2a9b7d0e463",
+      "oracle_card_id": "5b6c7d8e-9fa0-41b2-83c4-d5e6f7a8b9c0",
+      "name": "Delver of Secrets // Insectile Aberration",
+      "set_code": "ISD",
+      "collector_number": "51",
+      "finishes": [
+        "nonfoil",
+        "foil"
+      ]
+    }
+  ]
+}
