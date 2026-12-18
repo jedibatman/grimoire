@@ -132,6 +132,7 @@ From the lane results other worktrees left behind (`.tmp/validate/*.json`; prefi
 | Frontend unit-test timeouts under load | Vitest | before the first iteration moved `frontend:check` into the prefix | Mitigated; none seen since |
 | `analytics-*.e2e.ts` across UTC midnight | Playwright | 2026-12-02 | Fixed in its own session (`fix-analytics-e2e-tests`); not this change's |
 | `WebReadinessPostgreSqlTests.RefusalFoundAfterStartupExitsTheWebProcessNonZero` | `persistence-postgresql` | 2026-11 and 2026-12-01 | Fixed by `2d0bee43`, which is on `main` |
+| `AccountsPostgreSqlTests.WebStartedBeforeMigrateUsesCitextOnceTheGateOpensWithoutARestart` (`Pending`, expected `Open`) | `accounts-postgresql` | once, the acceptance runs on `32044542` (2026-12-18); passed on the next run of the same commit | Likely a release race: `migrate` holds its advisory lock on a dedicated, non-pooled connection and releases it only by closing that connection, which the server finishes asynchronously, so the test's single readiness check right after `MigrateAsync` can still see the lock (`migration_running`). Production's monitor polls again, so only this test's single check is exposed. Not this change's: an explicit `pg_advisory_unlock` before the close, or a retrying check in the test, goes to the next change that touches migrate or that test |
 
 ## Goals / Non-Goals
 
@@ -697,3 +698,20 @@ Builds and caches (task 6.8): each job builds only what it runs.
 Browser shards (task 6.9): 5m24s, 4m53s, 5m59s, and 6m12s, with 219, 218 plus 1 skipped, 218, and 218 tests: 874 in all, the whole listing. Their Playwright steps took 4m41s to 5m33s. The accessibility-matrix shards no longer set the run's length, which is now set by integration shard 1.
 
 What CI inherits from slices A to D (task 7.2): the longest-first collection order, through the integration assembly's attribute, and the Playwright JSON report, written by `playwright.config.ts`. Nothing else changes: the history file, the warning, and the gate's lanes are local only.
+
+### Acceptance (2026-12-18)
+
+Task 7.1, on `main` at `32044542`, each run holding the validate-profile lock after waiting for a 1-minute load under 3 (4-minute cap), and counted only when it started at or under the normal-load line of 4.9 (Decision 2):
+
+| Run | Start load | Wall time | `dotnet` lane | `frontend` lane | `stack` lane | Counted |
+| --- | --- | --- | --- | --- | --- | --- |
+| 15:12Z | 2.49 | 9m42s | 8m46s | 6m24s | 2m51s | Passed, then the next run failed, so the count restarted |
+| 15:25Z | 2.88 | 9m31s | failed | | | Failed: `WebStartedBeforeMigrateUsesCitextOnceTheGateOpensWithoutARestart` (Recent Flakes) |
+| 15:39Z | 4.46 | 10m10s | 9m32s | 6m44s | 3m03s | 1 |
+| 15:53Z | 5.18 | 9m56s | passed | 6m36s | 2m59s | Not normal load; repeated |
+| 16:07Z | 3.82 | 9m59s | 9m21s | 6m36s | 3m01s | 2 |
+| 16:21Z | 4.50 | 9m07s | 8m32s | 6m11s | 2m41s | 3 |
+
+Each counted run had `main`'s totals: 1,716 rules tests, 5,880 integration tests, and 461 server tests (8,045 passed, 12 explicit not run, 0 failed, 0 skipped), and the frontend and stack lanes passed. `pnpm validate:history` after the third: "Latest run (2026-12-18 16:21Z grimoire 32044542 passed): no regressions against the baseline." It lists the readiness test above as flaky (failed, then passed on the same clean commit).
+
+Estimated saving (Goals): slice B's median gain of 24 seconds (Slice B) plus slice C's about 15 seconds (Slice C), about 39 seconds on the critical path. The gate now runs about 9m07s to 10m10s on a suite of 5,880 integration tests, against 9m36s on 2026-12-03 with 4,999.

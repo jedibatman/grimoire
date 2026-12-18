@@ -61,7 +61,7 @@ Rules for every slice:
 
 ## 7. Closeout
 
-- [ ] 7.1 Acceptance: three consecutive quiet-machine gate runs on `main`, each classified as normal load, with that `main`'s totals, zero failures, and no new skips; `pnpm validate:history` shows no regression. Record the history lines, and slices B and C's measured gains and their sum as the estimated saving, in the design
+- [x] 7.1 Acceptance: three consecutive quiet-machine gate runs on `main`, each classified as normal load, with that `main`'s totals, zero failures, and no new skips; `pnpm validate:history` shows no regression. Record the history lines, and slices B and C's measured gains and their sum as the estimated saving, in the design. Done 2026-12-18 on `32044542` (design, Acceptance)
 - [x] 7.2 Record the CI evidence from task 6.5, and list what CI inherits from slices A to D (the collection order and the Playwright JSON report)
 - [ ] 7.3 Independent implementation and evidence review of the whole change until no material findings remain; record it
 - [ ] 7.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together
