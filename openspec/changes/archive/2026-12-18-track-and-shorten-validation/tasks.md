@@ -1,4 +1,4 @@
-Status: plan approved 2026-12-03; slices A to E done (design, Implementation Review and Slice E CI Evidence). Next: the acceptance gate runs on `main` (task 7.1), the whole-change review (7.3), and the archive (7.4).
+Status: plan approved 2026-12-03; slices A to E done (design, Implementation Review and Slice E CI Evidence). Acceptance passed on `main` 2026-12-18 (design, Acceptance), the whole-change review closed 2026-12-18 (design, Implementation Review, Whole Change), and the change is archived.
 
 Rules for every slice:
 - Write sets are in design Decision 10 and `write-set.json` (phase `planned`).
@@ -63,5 +63,5 @@ Rules for every slice:
 
 - [x] 7.1 Acceptance: three consecutive quiet-machine gate runs on `main`, each classified as normal load, with that `main`'s totals, zero failures, and no new skips; `pnpm validate:history` shows no regression. Record the history lines, and slices B and C's measured gains and their sum as the estimated saving, in the design. Done 2026-12-18 on `32044542` (design, Acceptance)
 - [x] 7.2 Record the CI evidence from task 6.5, and list what CI inherits from slices A to D (the collection order and the Playwright JSON report)
-- [ ] 7.3 Independent implementation and evidence review of the whole change until no material findings remain; record it
-- [ ] 7.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together
+- [x] 7.3 Independent implementation and evidence review of the whole change until no material findings remain; record it
+- [x] 7.4 Archive with normal spec sync after strict validation; commit the archive move and the main-spec change together
