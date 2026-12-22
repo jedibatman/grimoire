@@ -22,6 +22,6 @@ Review tier: T1 for the whole change (one view and its tests).
 
 ## 3. Review And Acceptance
 
-- [ ] 3.1 Independent review of the implementation and evidence at T1 until no material findings remain, recorded in the Review Record
-- [ ] 3.2 `pnpm ios:test`, `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate keep-add-cards-list-in-place --strict`, and `git diff --check` pass; record each in the Build Record
+- [x] 3.1 Independent review of the implementation and evidence at T1 until no material findings remain, recorded in the Review Record
+- [x] 3.2 `pnpm ios:test`, `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate keep-add-cards-list-in-place --strict`, and `git diff --check` pass; record each in the Build Record
 - [ ] 3.3 With the owner's OK, merge into `main` and archive with spec sync

@@ -143,3 +143,13 @@ The same temporary build with the removal switched off, to compare with today: t
 | --- | --- | --- |
 | Option row | list stays | list stays |
 | Refused foil Add in Other Prints | back to the field (116) | moves about 50 points; the field stays out of view |
+
+**Acceptance (3.2)**
+
+| Check | Result |
+| --- | --- |
+| `pnpm ios:test` on the final code | passes, 614 tests |
+| `pnpm ios:test` after merging `main` with the image viewer | passes, 633 tests |
+| `AddCardsScrollTests` and `QuickAddTests` after that merge, keyboard hidden | 1 of 1 run passes |
+| `pnpm validate` on the final code, before that merge, which brought only iPhone code and documents | passes |
+| `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate keep-add-cards-list-in-place --strict`, `git diff --check` | pass |
