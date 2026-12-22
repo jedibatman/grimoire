@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/Grimoire/Search/ImageViewer.swift",
     "src/ios/Grimoire/Search/ImageZoom.swift",
