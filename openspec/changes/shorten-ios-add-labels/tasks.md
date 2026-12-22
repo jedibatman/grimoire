@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); build waits for the owner's go-ahead.
+Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/22/2026.
 
 Rules for every group:
 - Every string, name, and layout is in the design's Decisions, Global Constraints, and Interfaces. A builder who needs one the design does not give, or finds the code differs from Interfaces Consumed, stops and reports it.
@@ -15,8 +15,8 @@ Review tiers: group 2 T1 (views and copy); group 3 T1 (one toolbar item and a UI
 - [x] 1.1 Run `pnpm exec openspec validate shorten-ios-add-labels --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the labels against the owner's decisions, the spec delta against `openspec/specs/ios-application/spec.md` (each MODIFIED requirement equal to the main text apart from the label edits, the toolbar sentence, and the new scenarios), the toolbar plan against `Collection/CollectionView.swift` and `add-ios-collection-portability`'s Decision 12, and the write set against every path these tasks name
 - [x] 1.3 The Repository Owner approves the plan; record the date in the design's Owner Approval
-- [ ] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim shorten-ios-add-labels`, and cut `change/shorten-ios-add-labels/a` in its own worktree
-- [ ] 1.5 On `main`, add a short Coordination note to `openspec/changes/add-ios-collection-portability/design.md` (design, Coordination): the Collection toolbar's trailing side stays Filters and Add, each its own button; Import And Export goes in the leading menu, in its own section below the Sort picker, never as a trailing item; and that change shows the leading menu whenever the collection is loaded, empty included, with the Sort picker only when there are copies. Also add a row to that design's Review Record saying the note came from `shorten-ios-add-labels` and the date the owner approved this plan (task 1.3). Run `pnpm exec openspec validate add-ios-collection-portability --strict` and `pnpm run check:openspec`
+- [x] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim shorten-ios-add-labels`, and cut `change/shorten-ios-add-labels/a` in its own worktree
+- [x] 1.5 On `main`, add a short Coordination note to `openspec/changes/add-ios-collection-portability/design.md` (design, Coordination): the Collection toolbar's trailing side stays Filters and Add, each its own button; Import And Export goes in the leading menu, in its own section below the Sort picker, never as a trailing item; and that change shows the leading menu whenever the collection is loaded, empty included, with the Sort picker only when there are copies. Also add a row to that design's Review Record saying the note came from `shorten-ios-add-labels` and the date the owner approved this plan (task 1.3). Run `pnpm exec openspec validate add-ios-collection-portability --strict` and `pnpm run check:openspec`
 
 ## 2. Labels
 
