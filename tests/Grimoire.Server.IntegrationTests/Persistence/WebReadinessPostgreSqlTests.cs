@@ -223,6 +223,32 @@ public sealed class WebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
         await WaitUntilAsync(() => factory.Services.GetRequiredService<IReadinessGate>().IsOpen, cancellationToken);
     }
 
+    /// <summary>
+    /// <c>migrate</c> gives its lock back before it returns, so a readiness pass right after
+    /// it opens the gate. Closing the lock connection is not enough: PostgreSQL ends that
+    /// session on its own time. The extra step leaves the session temporary tables to drop,
+    /// which it does before it would release the lock, so that wait is long enough to see.
+    /// </summary>
+    [Fact]
+    public async Task MigrateReleasesItsLockBeforeItReturns()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await fixture.ResetAsync(cancellationToken);
+        await using var web = ServerServices.Create(RuntimeMode.Web, fixture.ServerSettings());
+        var monitor = web.GetRequiredService<ReadinessMonitor>();
+        Assert.Equal(ReadinessState.Pending, (await monitor.CheckNowAsync(cancellationToken)).State);
+
+        await using var migrate = ServerServices.Create(
+            RuntimeMode.Migrate,
+            fixture.ServerSettings(),
+            afterProduction: static services => services.AddSingleton<IMigrationStep, SlowSessionEndStep>());
+        await migrate
+            .GetRequiredService<IPlatformMigrationRunner>()
+            .RunAsync(MigrationArguments.None, cancellationToken);
+
+        Assert.Equal(ReadinessSnapshot.Open, await monitor.CheckNowAsync(cancellationToken));
+    }
+
     [Fact]
     public async Task MissingCredentialStartsNotReadyAndOpensOnceMigrateProvisionsIt()
     {
@@ -529,5 +555,33 @@ public sealed class WebReadinessPostgreSqlTests(PostgreSqlFixture fixture)
             counter.Increment();
             return Task.FromResult(AuthenticateResult.NoResult());
         }
+    }
+
+    /// <summary>A last step that makes the lock connection's session slow to end.</summary>
+    private sealed class SlowSessionEndStep : IMigrationStep
+    {
+        public int Order => int.MaxValue;
+
+        public IReadOnlyList<PrivilegeFact> PrivilegeFacts => [];
+
+        public Task PreflightAsync(MigrationRun run, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public async Task RunAsync(MigrationRun run, CancellationToken cancellationToken)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                DO $$
+                BEGIN
+                    FOR number IN 1..1000 LOOP
+                        EXECUTE format('CREATE TEMPORARY TABLE slow_session_end_%s (id integer)', number);
+                    END LOOP;
+                END
+                $$;
+                """,
+                run.LockConnection);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public IReadOnlyList<string> GrantStatements(string quotedWebRole) => [];
     }
 }

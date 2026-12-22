@@ -13,7 +13,8 @@ namespace Grimoire.Server.Infrastructure.Persistence;
 /// <c>migrate</c>. Before step 1 it requires the migration connection
 /// and then the web role. It opens one dedicated, non-pooled migration-role connection,
 /// takes the session advisory lock on it, and keeps it open for the whole run, so
-/// concurrent runs serialize. On that connection it runs, in order:
+/// concurrent runs serialize. A run that succeeds releases the lock before it returns.
+/// On that connection it runs, in order:
 /// <list type="number">
 /// <item>the database guard, plus the re-stamp session check, then each step's
 /// read-only <see cref="IMigrationStep.PreflightAsync"/>;</item>
@@ -153,6 +154,17 @@ public sealed partial class PlatformMigrationRunner(
             logger,
             webRole,
             stopwatch.Elapsed.TotalMilliseconds);
+
+        // Closing the connection also releases the lock, but only once the server has ended
+        // the session, which can be after this method returns: a readiness pass right after a
+        // finished run would still report migration_running. A failed run leaves it to the close.
+        // The run is already committed, so a late cancellation must not fail it here.
+        await ExecuteAsync(
+            lockConnection,
+            null,
+            "SELECT pg_advisory_unlock(@key)",
+            static command => command.Parameters.AddWithValue("key", MigrationLockKey),
+            CancellationToken.None);
     }
 
     /// <summary>
