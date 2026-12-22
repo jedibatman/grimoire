@@ -1,7 +1,10 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
-    "src/ios/Packages/GrimoireRecognition/**",
+    "src/ios/Packages/GrimoireRecognition/Package.swift",
+    "src/ios/Packages/GrimoireRecognition/Sources/GrimoireRecognition/Capture/**",
+    "src/ios/Packages/GrimoireRecognition/Tests/GrimoireRecognitionTests/Capture/**",
+    "src/ios/Packages/GrimoireRecognition/Tests/GrimoireRecognitionTests/Support/**",
     "src/ios/Packages/GrimoireData/Sources/GrimoireData/Scans/**",
     "src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/Migration0030ScanList.swift",
     "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Scans/**",
