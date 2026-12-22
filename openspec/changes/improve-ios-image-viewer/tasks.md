@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); build waits for the owner's go-ahead.
+Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/22/2026.
 
 Rules for every group:
 - Every path, name, value, string, and signature is in the design's Global Constraints and Interfaces. A builder who needs one the design does not give, or finds the code differs from Interfaces Consumed, stops and reports it.
@@ -15,14 +15,14 @@ Review tiers: group 2 T1 (a pure value type); group 3 T2 (a modal presentation u
 - [x] 1.1 Run `pnpm exec openspec validate improve-ios-image-viewer --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the decisions against the owner's words, the spec delta against `openspec/specs/ios-application/spec.md` and the sibling changes' deltas (no requirement modified, no name collision), the presentation against the three openers and `SearchTests.testTheImageViewerKeepsTheUndoToast`, the zoom formulas, and the write set against every path these tasks name
 - [x] 1.3 The Repository Owner approves the plan; record the date in the design's Owner Approval
-- [ ] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim improve-ios-image-viewer`, and cut `change/improve-ios-image-viewer/a` in its own worktree
+- [x] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim improve-ios-image-viewer`, and cut `change/improve-ios-image-viewer/a` in its own worktree
 
 ## 2. Zoom Geometry
 
 Review tier: T1. Produces `ImageZoom`.
 
-- [ ] 2.1 `GrimoireTests/Search/ImageZoomTests.swift` (Swift Testing), failing first, for a 300 × 420 frame: `startsUnzoomedWithNoAccessibilityValue` (scale 1, offset zero, `isZoomed` false, value nil); `magnifyingClampsBetweenOneAndFour` (by 0.5 gives scale 1, by 10 gives 4); `magnifyingAroundTheCenterKeepsNoOffset` (by 2 around (150, 210) gives offset zero); `magnifyingAroundAPointKeepsThatPointStill` (by 2 around (75, 105) gives offset (75, 105)); `zoomingOutPullsTheOffsetBackInside` (from scale 4, offset (450, 630), by 0.5 around (150, 210) gives scale 2, offset (150, 210)); `panningIsClampedToTheZoomedImagesEdges` (at scale 2, by (500, −500) gives (150, −210)); `panningUnzoomedDoesNothing`; `doubleTapZoomsTo250PercentAroundTheTapAndBack` (at (75, 105) gives scale 2.5, offset (112.5, 157.5); toggled again gives `ImageZoom()`); `aNearlyUnzoomedPinchSettlesToNone` (1.005 settles to `ImageZoom()`, 1.5 is unchanged); `theAccessibilityValueNamesTheZoom` (2.5 gives "Zoomed to 250%", 1.333 gives "Zoomed to 133%")
-- [ ] 2.2 `Grimoire/Search/ImageZoom.swift` per the design's Zoom Values and Interfaces Produced; the tests pass
+- [x] 2.1 `GrimoireTests/Search/ImageZoomTests.swift` (Swift Testing), failing first, for a 300 × 420 frame: `startsUnzoomedWithNoAccessibilityValue` (scale 1, offset zero, `isZoomed` false, value nil); `magnifyingClampsBetweenOneAndFour` (by 0.5 gives scale 1, by 10 gives 4); `magnifyingAroundTheCenterKeepsNoOffset` (by 2 around (150, 210) gives offset zero); `magnifyingAroundAPointKeepsThatPointStill` (by 2 around (75, 105) gives offset (75, 105)); `zoomingOutPullsTheOffsetBackInside` (from scale 4, offset (450, 630), by 0.5 around (150, 210) gives scale 2, offset (150, 210)); `panningIsClampedToTheZoomedImagesEdges` (at scale 2, by (500, −500) gives (150, −210)); `panningUnzoomedDoesNothing`; `doubleTapZoomsTo250PercentAroundTheTapAndBack` (at (75, 105) gives scale 2.5, offset (112.5, 157.5); toggled again gives `ImageZoom()`); `aNearlyUnzoomedPinchSettlesToNone` (1.005 settles to `ImageZoom()`, 1.5 is unchanged); `theAccessibilityValueNamesTheZoom` (2.5 gives "Zoomed to 250%", 1.333 gives "Zoomed to 133%")
+- [x] 2.2 `Grimoire/Search/ImageZoom.swift` per the design's Zoom Values and Interfaces Produced; the tests pass
 - [ ] 2.3 Evidence: `pnpm ios:test` passes; record the counts in the Build Record
 
 ## 3. Viewer, Openers, And UI Tests

@@ -207,4 +207,6 @@ The owner answered the plan approval page on 12/17/2026: the recommended design 
 
 ## Build Record
 
-The builder records here: each group's test counts, any risk above that came true, and the acceptance results.
+Built from 12/22/2026 on iOS 27.2 simulators.
+
+**Group 2, zoom geometry.** `ImageZoomTests` failed first ("cannot find 'ImageZoom' in scope"); with `ImageZoom.swift` its 10 tests pass.
