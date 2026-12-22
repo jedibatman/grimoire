@@ -1,9 +1,12 @@
 // Card detail's model (change add-ios-catalog-and-collection, Decisions 5, 8, 15, 16, and 19,
 // and the spec's "Card Detail On The Phone"): the card's text, every print with its effective
 // prices and the owner's copies of it, one price date with a warning past 7 days, and the full
-// Add To Collection form. Opening the card queues its prints for a `view` refresh, records it
-// in recently viewed, and records one card_viewed. Without the user database every print
-// shows its bundled values and the screen offers no count and nothing to add.
+// Add To Collection form. The top of the screen shows one print: the representative print until
+// the reader taps another's row (change improve-ios-card-detail, Decision 1). The card's legality
+// is the web's 13 formats, or why it is not shown (Decision 2). Opening the card queues its
+// prints for a `view` refresh, records it in recently viewed, and records one card_viewed.
+// Without the user database every print shows its bundled values and the screen offers no count
+// and nothing to add.
 import Foundation
 import GrimoireCollection
 import GrimoireData
@@ -25,6 +28,16 @@ final class CardDetailModel {
         let oracleText: String?
     }
 
+    /// What the Legality section shows under its heading.
+    enum LegalitySection: Equatable {
+        /// `asOf` is "Catalog data as of {date}."; nil when the date is unknown.
+        case list(rows: [LegalityRow], asOf: String?)
+        /// Why the list is not shown.
+        case pending(String)
+    }
+
+    static let legalityHeading = "Legality"
+    static let shownTag = "Shown"
     static let noPrice = "No Price"
     static let outOfDate = "Prices may be out of date."
     static let notListed = "Scryfall no longer lists this printing."
@@ -38,6 +51,10 @@ final class CardDetailModel {
     private(set) var card: CatalogCard?
     private(set) var prints: [EffectivePrint] = []
     private(set) var symbolTable: CatalogSymbolTable = .empty
+    /// The Legality section; nil hides it: no gameplay print is released, or it could not be read.
+    private(set) var legality: LegalitySection?
+    /// The print the reader last tapped; nil until then.
+    private(set) var shownPrintID: UUID?
     /// The owner's copies of each print, once the owned count index has answered; nil until
     /// then, and always without a collection.
     private(set) var ownedByPrint: [UUID: Int]?
@@ -49,8 +66,9 @@ final class CardDetailModel {
     @ObservationIgnored private(set) var refreshWork: Task<Void, Never>?
     @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let representativePrintID: UUID?
-    /// The search's representative print for this card, read when none was given.
-    @ObservationIgnored private var searchRepresentativeID: UUID?
+    /// The search's representative print for this card, read when none was given. Observed: it can
+    /// arrive after the screen has drawn, and change the print shown.
+    private var searchRepresentativeID: UUID?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private var opened = false
@@ -123,6 +141,15 @@ final class CardDetailModel {
             if representativePrintID == nil, let card {
                 searchRepresentativeID = await Self.searchRepresentative(of: card, in: catalogSearch)
             }
+            if let card {
+                let firstRelease = try? await catalogSearch.firstGameplayRelease(
+                    oracleID: oracleID, today: Self.dayText(now()))
+                let dataAsOf = catalog.manifest.seed.sourceUpdatedAt
+                legality = Self.legalitySection(
+                    rows: CardLegality.rows(card.legalities),
+                    state: CardLegality.state(firstRelease: firstRelease, catalogDataAsOf: dataAsOf),
+                    catalogDataAsOf: dataAsOf)
+            }
         }
         await loadOwnedCounts()
         loaded = true
@@ -164,12 +191,12 @@ final class CardDetailModel {
 
     // MARK: Presentation
 
-    /// Whether the screen offers Add One and Add To Collection: only with a collection and a catalog.
+    /// Whether the screen offers Add and Add To Collection: only with a collection and a catalog.
     var canAdd: Bool {
         appModel.collection != nil && appModel.effectiveCatalog?.isCatalogAvailable == true
     }
 
-    /// The print the filled Add To Collection adds and the image shows: the one given, else the
+    /// The print the top of the screen shows until another is tapped: the one given, else the
     /// search's (Decision 3: no special print, released first, newest first), else the newest
     /// released print, else the newest.
     var representativePrint: EffectivePrint? {
@@ -178,6 +205,43 @@ final class CardDetailModel {
         }
         let today = Self.dayText(now())
         return prints.first { ($0.base.releasedAt ?? "~") <= today } ?? prints.first
+    }
+
+    /// The print the top image, the artist, and the filled Add To Collection are for: the one last
+    /// tapped while the card lists it, else the representative print.
+    var shownPrint: EffectivePrint? {
+        prints.first { $0.id == shownPrintID } ?? representativePrint
+    }
+
+    /// Shows `print` at the top of the screen. It records no usage event: the card was opened once.
+    func show(_ print: EffectivePrint) {
+        shownPrintID = print.id
+    }
+
+    func isShown(_ print: EffectivePrint) -> Bool { shownPrint?.id == print.id }
+
+    /// "Showing {SET} #{number}.", what VoiceOver says after a print's row is tapped.
+    static func showingAnnouncement(_ print: CatalogPrint) -> String { "Showing \(printTitle(print))." }
+
+    /// The Legality section for `state`; nil hides it.
+    static func legalitySection(rows: [LegalityRow], state: LegalityState, catalogDataAsOf: String?) -> LegalitySection? {
+        let dataDate = catalogDataAsOf.flatMap(Timestamp.date(from:)).map { $0.formatted(utcDateStyle) }
+        switch state {
+        case .releasePending:
+            return nil
+        case .current:
+            return .list(rows: rows, asOf: dataDate.map { "Catalog data as of \($0)." })
+        case .refreshPending(let firstRelease):
+            guard let dataDate, let releaseDate = releaseDateText(day: firstRelease) else { return nil }
+            return .pending(
+                "Legality isn't shown because the catalog data, from \(dataDate), may predate this card's release on "
+                    + "\(releaseDate). An app update with newer catalog data will show it.")
+        }
+    }
+
+    /// "{Format}, {Status}", as VoiceOver reads a legality row.
+    static func legalityAccessibilityLabel(_ row: LegalityRow) -> String {
+        "\(row.format.label), \(row.status.displayText)"
     }
 
     /// The faces in order, or the card itself when it has none.
@@ -220,9 +284,15 @@ final class CardDetailModel {
 
     /// The release date in the medium style of en-US (`Jul 16, 2010`); nil without one.
     func releaseDateText(_ print: CatalogPrint) -> String? {
-        guard let text = print.releasedAt, let date = try? Date("\(text)T00:00:00Z", strategy: .iso8601) else { return nil }
-        return date.formatted(Self.dateStyle(timeZone: TimeZone(identifier: "UTC")!))
+        print.releasedAt.flatMap(Self.releaseDateText(day:))
     }
+
+    /// A `YYYY-MM-DD` day in the medium style of en-US; nil when it names no day.
+    private static func releaseDateText(day: String) -> String? {
+        (try? Date("\(day)T00:00:00Z", strategy: .iso8601))?.formatted(utcDateStyle)
+    }
+
+    private static var utcDateStyle: Date.FormatStyle { dateStyle(timeZone: TimeZone(identifier: "UTC")!) }
 
     private var dateStyle: Date.FormatStyle { Self.dateStyle(timeZone: timeZone) }
 

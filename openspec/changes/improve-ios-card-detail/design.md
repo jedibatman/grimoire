@@ -314,6 +314,14 @@ All runs on iOS 27.2 simulators at 3x.
 - **3.3:** `pnpm ios:test` on the iPhone 17 simulator: 660 passed, none failed, 259 of them in `GrimoireDataTests`. One test was renamed after that run, and its file rerun.
 - **An independent check by the group's reviewer:** the web's special-print and is-released rules, written again from the C# source and run over the committed seed's 120,276 prints, give the same first release and the same 13 statuses for every card.
 
+### Group 4: Card Detail Model (12/22/2026)
+
+- **4.1 and 4.2, failing first:** the new cases in `CardDetailModelTests` did not compile without the code ("value of type 'CardDetailModel' has no member 'legality'", "has no member 'isShown'"). With it, all 24 tests of the file pass.
+- `legalitySection` hides the section when a pending release has no readable date to name; the catalog build writes none such.
+- **4.3:** `canAdd`'s comment names Add.
+- **4.4:** `pnpm ios:test` on the iPhone 17 simulator, after the review's fixes: 668 passed, none failed.
+- **A flaw found by the group review and fixed:** the search's representative print was not observed, though it can arrive after the screen has drawn, so a card opened without a representative whose newest print is special (about 281 cards) could keep that print at the top while another counted as shown.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -326,3 +334,4 @@ All runs on iOS 27.2 simulators at 3x.
 | Group 2, round 1 (12/22/2026) | Independent subagent, T2, with macOS runs of the old and new `FlowLayout` | Two material, four minor. Material: (1) the overlap has a cause, a rounding difference between two sums of a row's width, and the test's nesting hid it; (2) the ink check could not see an extra row at the four largest text sizes. Minor: an undrawn strip passed; the late-symbols run did not prove the symbols arrived; an offset a point off; spelling | All applied: the test rebuilt and seen failing on the unchanged layout, Decision 3 amended, the fix and its arithmetic test added, the Build Record corrected |
 | Group 2, round 2 (12/22/2026) | Same reviewer, confirmation, with 100,000 random layouts through the statics | None. Minor (4): the scan's sample unstated; a run time; task 5.3 would undo the test's nesting; task 2.3's numbers | All applied. **Closed: no further material findings** |
 | Group 3 (12/22/2026) | Independent subagent, T2, with its own run of the web's rules over the seed | None. Minor (3): a test's name claimed more than it proves; undated prints untested; the quoted failure is 3.2's alone | All applied (the test renamed, the two notes added). **Closed: no further material findings** |
+| Group 4 (12/22/2026) | Independent subagent, T1 | None. Minor (3): the search's representative print unobserved; the pending test could not catch swapped dates; the data date's UTC day barely tested | All applied. **Closed: no further material findings** |

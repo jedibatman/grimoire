@@ -3,8 +3,8 @@
 // price date, the oldest among the prints shown, with a warning past 7 days; the note for a
 // print Scryfall no longer lists; opening the card queues its prints for refresh, records the
 // view, and records one card_viewed; owned counts show nothing until known; and without the
-// user database the screen offers nothing to add; a failed add raises "Couldn't add …". The
-// clock is fixed.
+// user database the screen offers nothing to add; a failed add raises "Couldn't add …"; the
+// print shown at the top; and the Legality section. The clock is fixed.
 import Foundation
 import GRDB
 import GrimoireCollection
@@ -80,6 +80,108 @@ struct CardDetailModelTests {
         await model.open()
         #expect(model.representativePrint?.id == SearchModelFixture.emberEUR)
     }
+
+    // MARK: The shown print (change improve-ios-card-detail, Decision 1)
+
+    @Test func theRepresentativeIsShownUntilAnotherPrintIsTapped() async throws {
+        let model = model(try fixture.appModel())
+        await model.open()
+        #expect(model.shownPrintID == nil)
+        #expect(model.shownPrint?.id == SearchModelFixture.emberNew)
+        #expect(model.prints.filter(model.isShown).map(\.id) == [SearchModelFixture.emberNew])
+
+        model.show(try print(model, SearchModelFixture.emberEUR))
+        #expect(model.shownPrint?.id == SearchModelFixture.emberEUR)
+        #expect(model.prints.filter(model.isShown).map(\.id) == [SearchModelFixture.emberEUR])
+        #expect(model.representativePrint?.id == SearchModelFixture.emberNew)
+
+        // A reread gives the shown print its new prices and keeps it shown.
+        try await fixture.addPresentOverlay(SearchModelFixture.emberEUR, fetchedAt: "2026-11-30T12:00:00Z")
+        await model.collectionChanged()
+        #expect(model.shownPrint?.id == SearchModelFixture.emberEUR)
+        #expect(model.shownPrint?.prices.usd == 1)
+    }
+
+    @Test func showingPrintsRecordsNoEvent() async throws {
+        let model = model(try fixture.appModel())
+        await model.open()
+        let opened = try await Fixture.events(fixture.log).map(\.name)
+        for id in [SearchModelFixture.emberEUR, SearchModelFixture.emberSpecial, SearchModelFixture.emberNew] {
+            model.show(try print(model, id))
+        }
+        let after = try await Fixture.events(fixture.log).map(\.name)
+        #expect(after == opened)
+        #expect(after.filter { $0 == "card_viewed" }.count == 1)
+    }
+
+    @Test func showingAPrintIsAnnouncedByItsTitle() async throws {
+        let model = model(try fixture.appModel())
+        await model.open()
+        #expect(CardDetailModel.showingAnnouncement(try print(model, SearchModelFixture.emberNew).base) == "Showing TSB #7.")
+    }
+
+    // MARK: Legality (change improve-ios-card-detail, Decision 2)
+
+    @Test func theCardsLegalityListsEveryFormatAndTheDataDate() async throws {
+        let model = model(try fixture.appModel())
+        #expect(model.legality == nil)
+        await model.open()
+        guard case .list(let rows, let asOf) = model.legality else {
+            Issue.record("No legality list: \(String(describing: model.legality))")
+            return
+        }
+        #expect(rows.map(\.format) == CardLegality.formats)
+        #expect(rows.filter { $0.status == .legal }.map(\.id) == ["modern", "commander"])
+        #expect(rows.filter { $0.status == .notLegal }.count == 11)
+        #expect(asOf == "Catalog data as of Nov 27, 2026.")
+    }
+
+    @Test func aCardNotYetReleasedShowsNoLegality() async throws {
+        clock.set("2009-01-01T12:00:00Z")
+        let model = model(try fixture.appModel())
+        await model.open()
+        #expect(model.card != nil)
+        #expect(model.legality == nil)
+    }
+
+    @Test func withoutTheCatalogThereIsNoLegality() async throws {
+        let model = model(try Fixture.appModel(
+            catalog: { throw Fixture.Failure() }, userDatabase: { try .inMemory() }, eventLog: { try Fixture.eventLog() }))
+        await model.open()
+        #expect(model.failed)
+        #expect(model.legality == nil)
+    }
+
+    @Test func eachLegalityStateHasItsSection() {
+        let rows = CardLegality.rows([:])
+        let data = SearchModelFixture.sourceUpdatedAt
+        #expect(CardDetailModel.legalitySection(
+            rows: rows, state: .refreshPending(firstRelease: "2026-11-27"), catalogDataAsOf: data)
+            == .pending("Legality isn't shown because the catalog data, from Nov 27, 2026, may predate this card's release on "
+                + "Nov 27, 2026. An app update with newer catalog data will show it."))
+        #expect(CardDetailModel.legalitySection(
+            rows: rows, state: .refreshPending(firstRelease: "2026-11-28"), catalogDataAsOf: data)
+            == .pending("Legality isn't shown because the catalog data, from Nov 27, 2026, may predate this card's release on "
+                + "Nov 28, 2026. An app update with newer catalog data will show it."))
+        #expect(CardDetailModel.legalitySection(rows: rows, state: .releasePending, catalogDataAsOf: data) == nil)
+        #expect(CardDetailModel.legalitySection(rows: rows, state: .current, catalogDataAsOf: data)
+            == .list(rows: rows, asOf: "Catalog data as of Nov 27, 2026."))
+        // The date is the data's UTC day, which is still the 26th in America.
+        #expect(CardDetailModel.legalitySection(rows: rows, state: .current, catalogDataAsOf: "2026-11-27T00:30:00Z")
+            == .list(rows: rows, asOf: "Catalog data as of Nov 27, 2026."))
+        for unknown in [nil, "2026-11-27"] {
+            #expect(CardDetailModel.legalitySection(rows: rows, state: .current, catalogDataAsOf: unknown)
+                == .list(rows: rows, asOf: nil))
+        }
+    }
+
+    @Test func voiceOverReadsALegalityRowAsItsFormatAndStatus() {
+        let rows = CardLegality.rows(["modern": .legal])
+        #expect(rows.filter { ["modern", "standard"].contains($0.id) }.map(CardDetailModel.legalityAccessibilityLabel)
+            == ["Standard, Not legal", "Modern, Legal"])
+    }
+
+    // MARK: Prices
 
     @Test func thePriceDateIsTheOldestAmongThePrintsShown() async throws {
         let model = model(try fixture.appModel())
