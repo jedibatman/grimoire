@@ -42,7 +42,8 @@ final class CollectionToolbarTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: timeout))
 
-        // An empty collection has Add alone.
+        // An empty collection, once loaded, has Add alone.
+        XCTAssertTrue(app.staticTexts["No Cards Yet"].waitForExistence(timeout: timeout))
         let add = barButton(app, "Add")
         let filters = barButton(app, "Filters")
         XCTAssertTrue(add.waitForExistence(timeout: timeout), "No Add in the Collection bar")
@@ -52,6 +53,8 @@ final class CollectionToolbarTests: XCTestCase {
         add.tap()
         let field = app.textFields["Card Name"]
         XCTAssertTrue(field.waitForExistence(timeout: timeout))
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == YES"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: timeout), .completed, "Card Name has no focus")
         field.typeText("bolt\n")
         let owned = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Owned: 1")).firstMatch
         XCTAssertTrue(owned.waitForExistence(timeout: timeout), "Nothing was added")

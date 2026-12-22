@@ -85,8 +85,9 @@ final class QuickAddTests: XCTestCase {
         let undo = element(app.buttons, "label BEGINSWITH %@", "Undo \(bolt) ")
         XCTAssertTrue(undo.exists)
         undo.tap()
-        // With no keyboard on screen, as when a hardware keyboard is connected, Undo returns the
-        // list to its top, so the row is scrolled to again.
+        // A known defect, older than this test's scroll: with no keyboard on screen, as when a
+        // hardware keyboard is connected, Undo returns the list to its top. Until that is fixed,
+        // the row is scrolled to again.
         let removed = app.staticTexts["Removed"]
         if !removed.waitForExistence(timeout: 5) {
             for _ in 0..<6 where !removed.exists {
