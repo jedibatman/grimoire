@@ -35,6 +35,17 @@ final class SearchTests: XCTestCase {
         query.matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch
     }
 
+    /// Taps the enlarged image viewer's shade, halfway between the bottom of `image`, its
+    /// image's frame, and the bottom of the screen.
+    @MainActor
+    private func tapBackdrop(_ app: XCUIApplication, below image: CGRect) {
+        let bottom = app.frame.maxY
+        XCTAssertGreaterThan(bottom - image.maxY, 88, "Too little shade below \(image)")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: image.midX, dy: (image.maxY + bottom) / 2))
+            .tap()
+    }
+
     @MainActor
     func testSearchOpenAddOneAndUndo() throws {
         let app = launchOnSearch()
@@ -91,10 +102,12 @@ final class SearchTests: XCTestCase {
             app.swipeDown()
         }
         image.tap()
-        let done = app.navigationBars["Lightning Bolt"].buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: timeout))
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
+        let close = app.buttons["Close Enlarged Image"]
+        XCTAssertTrue(close.waitForExistence(timeout: timeout))
+        let enlarged = app.descendants(matching: .any).matching(identifier: "enlarged image").firstMatch
+        XCTAssertTrue(enlarged.waitForExistence(timeout: timeout))
+        tapBackdrop(app, below: enlarged.frame)
+        XCTAssertTrue(close.waitForNonExistence(timeout: timeout))
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 2), "The Undo toast went away")
     }
 

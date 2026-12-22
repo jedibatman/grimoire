@@ -65,9 +65,7 @@ struct CardDetailView: View {
         .sheet(item: $addingPrint) { print in
             AddToCollectionSheet(model: model, print: print, toasts: appModel.toasts)
         }
-        .fullScreenCover(item: $viewedImage) { viewed in
-            ImageViewer(url: viewed.url, name: viewed.title)
-        }
+        .imageViewer(item: $viewedImage)
     }
 
     private func image(_ card: CatalogCard) -> some View {

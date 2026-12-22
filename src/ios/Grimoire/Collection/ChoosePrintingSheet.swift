@@ -68,9 +68,7 @@ struct ChoosePrintingSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .fullScreenCover(item: $viewedImage) { viewed in
-                ImageViewer(url: viewed.url, name: viewed.title)
-            }
+            .imageViewer(item: $viewedImage)
             .task {
                 if let catalogSearch = appModel.catalogSearch {
                     symbolTable = (try? await catalogSearch.symbolTable()) ?? .empty
