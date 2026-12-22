@@ -105,7 +105,7 @@ The Repository Owner approved the plan on 12/22/2026: put it on `main`, claim it
 | Plan 2 (12/22/2026) | Same reviewer | 1: the "hidden" run behind "those add no observer" had the keyboard showing, and it skipped the menus, the Set picker, and Other Prints. Minor (3): the jump also happens with the keyboard shown, on tapping Finish; no task rechecks Return, dragging, or the Set picker; `.serialized` does not keep other suites from taking the key window | Rerun with the keyboard's state logged. Other Prints' Add does bring the observer back, so Decision 1 now removes it on each scroll; every flow was measured again. Context, spec sentence, Non-Goals, Decision 2, and task 2.4 corrected |
 | Plan 3 (12/22/2026) | Same reviewer | 1: "any other tap that adds nothing" is broader than the fix, because an option row and a refused foil Add put focus back in the field. Minor (3): the scroll removal alone leaves a gap when the field regains focus partway through a scroll; a UI test cannot post to the app's notification center; Decision 2 did not say how the test scrolls | Spec sentence narrowed to Undo; Goals, Non-Goals, and proposal to taps that do not put focus back in the field. Decision 1 also removes the observer when the field begins editing. Decision 2 and task 2.4 corrected |
 | Plan 4 (12/22/2026) | Same reviewer | No further material findings. Minor (2): task 2.4 could fail on a correct result; the mid-scroll gap leaves the field fully out of view | Both corrected |
-| Implementation (12/22/2026) | A second independent general-purpose subagent, T1 | No further material findings. Minor (2): the stated reason for the second removal missed a refused foil Add with the keyboard shown; the unit test did not take the key window back just before posting. Not measured: a letter typed with the field scrolled away | Both corrected; the refused Add and the typed letter measured (Build Record) |
+| Implementation (12/22/2026) | A second independent general-purpose subagent, T1 | No further material findings. Minor (2): the stated reason for the second removal missed a refused foil Add with the keyboard shown; the unit test did not take the key window back just before posting. Not measured: a letter typed with the field scrolled away | Both corrected; the refused Add and the typed letter measured (Build Record). The confirmation pass: no further material findings; its two wording points in the Build Record are corrected |
 
 ## Build Record
 
@@ -132,8 +132,10 @@ The probe beside the hidden UI run saw Undo move the field from -365 to 144.
 | Return with the field scrolled away | -278 to 132 | -488 to 132 |
 | Upward drags starting on the field that scroll the list | 6 of 6 | 6 of 6 |
 | A letter typed with the field scrolled away | -278 to 193 | -500 to 193 |
-| Notification posted right after a refused foil Add, with no scroll between | does not jump to 132 | stays at -540; without the fix, jumps to 132 |
+| Notification posted right after a refused foil Add, with no scroll between | no evidence: the Add itself brings the list back to the field (116) | stays at -540; without the fix, jumps to 132 |
 | Posted notification after a scroll, an Other Prints Add, and the Set picker | stays away from the field in all 3 | stays away from the field in all 3 |
+
+After the review's corrections, the final code passed the same 4 of 4 runs each way. Its hidden runs used the same copies, without the probe beside them.
 
 The same temporary build with the removal switched off, to compare with today: the posted notification brought the field back to 132 both ways, and Return, a typed letter, and drags gave the same results. The two taps that put focus back in the field did the same with and without the fix:
 
