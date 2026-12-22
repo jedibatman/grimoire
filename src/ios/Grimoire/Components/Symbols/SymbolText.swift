@@ -44,8 +44,10 @@ struct SymbolText: View {
         if segments.isEmpty {
             Text(" ")
         } else {
-            FlowLayout(spacing: Spacing.hair) {
-                ForEach(Array(Self.pieces(segments).enumerated()), id: \.offset) { _, piece in
+            let pieces = Self.pieces(segments)
+            // The gaps are indexed by subview, so each piece must make exactly one.
+            FlowLayout(gaps: Self.gaps(pieces), lineSpacing: Spacing.hair) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
                     switch piece {
                     case .text(let word):
                         Text(word)
@@ -72,6 +74,15 @@ struct SymbolText: View {
             }
             if !word.isEmpty { words.append(.text(word)) }
             return words
+        }
+    }
+
+    /// The space between each piece and the next: a hair where either is a symbol, and none
+    /// between two words, which keep their own spaces.
+    static func gaps(_ pieces: [SymbolSegment]) -> [CGFloat] {
+        zip(pieces, pieces.dropFirst()).map { piece, next in
+            if case .text = piece, case .text = next { return 0 }
+            return Spacing.hair
         }
     }
 }
