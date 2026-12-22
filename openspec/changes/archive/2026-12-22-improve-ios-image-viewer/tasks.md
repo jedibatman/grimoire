@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/22/2026.
+Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/22/2026; archived; the owner's phone check (task 5.3) is open.
 
 Rules for every group:
 - Every path, name, value, string, and signature is in the design's Global Constraints and Interfaces. A builder who needs one the design does not give, or finds the code differs from Interfaces Consumed, stops and reports it.
