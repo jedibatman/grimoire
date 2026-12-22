@@ -22,7 +22,8 @@
     "src/ios/GrimoireUITests/SearchTests.swift",
     "README.md",
     "docs/architecture.md",
-    "docs/development/ios.md"
+    "docs/development/ios.md",
+    "scripts/naming/terms.json"
   ],
   "exclude": []
 }
