@@ -5,9 +5,12 @@
 // one active; Added This Visit, newest first, with Undo per row; and the Finish, Condition,
 // and Set settings, last, so the field and its options stay above the keyboard while the
 // reader adds card after card. A successful add raises no toast. Full Form opens the Add To
-// Collection form for the print, whose own toast shows here.
+// Collection form for the print, whose own toast shows here. The list keeps its place when iOS
+// announces its keyboard again, as on the first tap after typing on a hardware keyboard (change
+// keep-add-cards-list-in-place, Decision 1).
 import GrimoireData
 import SwiftUI
+import UIKit
 
 struct QuickAddSheet: View {
     /// The Add To Collection form Full Form opens.
@@ -17,7 +20,24 @@ struct QuickAddSheet: View {
         let print: EffectivePrint
     }
 
+    /// The Card Name field as UIKit draws it, so it can stop observing the keyboard. A class,
+    /// so that storing the field does not redraw the view.
+    private final class CardNameField {
+        weak var field: UITextField?
+
+        /// A focused UITextField answers UIKit's "keyboard did show" by scrolling its list back
+        /// to itself, and does nothing else with it. UIKit posts it when a tap follows typing on
+        /// a hardware keyboard, so a tap on Undo would lose the reader's place. Removing an
+        /// observer that is not there does nothing.
+        func stopObservingKeyboard() {
+            guard let field else { return }
+            NotificationCenter.default.removeObserver(
+                field, name: UIResponder.keyboardDidShowNotification, object: nil)
+        }
+    }
+
     private let appModel: AppModel
+    @State private var cardNameField = CardNameField()
     @State private var model: QuickAddModel
     @State private var selection: TextSelection?
     @State private var fullForm: FullForm?
@@ -83,6 +103,23 @@ struct QuickAddSheet: View {
                 let text = model.text
                 selection = TextSelection(range: text.startIndex..<text.endIndex)
                 fieldFocused = true
+            }
+            // UIKit adds the observer each time the field becomes first responder. It is removed
+            // at two moments, because neither is enough alone:
+            // - When the field begins editing. UIKit adds the observer just after this
+            //   notification, in the same call, so the removal waits for a task. This covers a
+            //   field that regains focus partway through a scroll, as after the Set picker.
+            // - When the list scrolls. An Other Prints Add makes the focused field first
+            //   responder again without "did begin editing", but then UIKit also scrolls the
+            //   list to the field, so the list must scroll again to leave it.
+            // The placeholder check leaves the Full Form's fields alone.
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                guard let field = note.object as? UITextField, field.placeholder == QuickAddModel.fieldLabel else { return }
+                cardNameField.field = field
+                Task { cardNameField.stopObservingKeyboard() }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, _ in
+                cardNameField.stopObservingKeyboard()
             }
             .task { await model.loadSetOptions() }
             .task { await model.observeChanges() }

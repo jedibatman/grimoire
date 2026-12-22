@@ -19,7 +19,7 @@ Each time the field becomes first responder, then, UIKit adds the observer. Most
 
 **Goals:** Undo, and any tap that does not put focus back in the field, keeps the list's place with the keyboard hidden and shown; focus, text selection, Return, and dragging stay as they are; a test that catches a return of the defect on any simulator.
 
-**Non-Goals:** changing how the screen looks; taps whose code puts focus back in the field (an option row, and an Other Prints row's Add, refused or not), which can bring the list back to the field, as today; the same UIKit behavior in other screens' forms, whose fields do not keep focus while the reader works lower down; where the status line shows. With the list scrolled down, a failed Undo's message is off screen under the field. With the on-screen keyboard shown that is already so; with it hidden, today's jump can happen to reveal it, and no longer will.
+**Non-Goals:** changing how the screen looks; taps whose code puts focus back in the field (an option row, and an Other Prints row's Add, refused or not), which do what they do today: an Add can bring the list back to the field (Build Record); the same UIKit behavior in other screens' forms, whose fields do not keep focus while the reader works lower down; where the status line shows. With the list scrolled down, a failed Undo's message is off screen under the field. With the on-screen keyboard shown that is already so; with it hidden, today's jump can happen to reveal it, and no longer will.
 
 ## Decisions
 
@@ -108,4 +108,33 @@ The Repository Owner approved the plan on 12/22/2026: put it on `main`, claim it
 
 ## Build Record
 
-Pending.
+All runs on 12/22/2026, iPhone 17 simulators, iOS 27.2.
+
+**Hiding the keyboard needs one more step while Xcode's Device Hub is open.** A simulator starts with a hardware keyboard attached, which is what keeps the on-screen one hidden. Device Hub was opened during the build, and from then on that keyboard was detached about a second after each boot, so the on-screen keyboard showed although `AutomaticMinimizationEnabled` was set. The first two "hidden" runs of the new UI test passed on the old code for that reason and are not counted. Hidden runs since then use the copies Xcode makes for parallel testing (`-parallel-testing-enabled YES -parallel-testing-worker-count 2`, with at least two test classes), where the keyboard stays attached. A probe test beside them read the keyboard's top edge: 918, below the 874-point screen, when hidden, and 590 when shown.
+
+**Before the fix (2.1, 2.2)**
+
+| Test | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| `theAddCardsListStaysPut`, once and again | not run | fails, moved -29 points in both cases |
+| `aPlainFormJumpsToItsField` (control) | not run | passes |
+| `testAddTwoCardsWithReturnAndUndoTheNewest` | fails: "Removed" is out of view | passes |
+
+The probe beside the hidden UI run saw Undo move the field from -365 to 144.
+
+**With the fix (2.3, 2.4)**
+
+| Check | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| `AddCardsScrollTests` and `QuickAddTests` | 4 of 4 runs pass | 4 of 4 runs pass |
+| Undo, field position | -365 to -352 | -488 to -488 |
+| Return with the field scrolled away | -278 to 132 | -488 to 132 |
+| Upward drags starting on the field that scroll the list | 6 of 6 | 6 of 6 |
+| Posted notification after a scroll, an Other Prints Add, and the Set picker | stays away from the field in all 3 | stays away from the field in all 3 |
+
+The same temporary build with the removal switched off, to compare with today: the posted notification brought the field back to 132 both ways, and Return and drags gave the same results. The two taps that put focus back in the field did the same with and without the fix:
+
+| Tap, field scrolled away | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| Option row | list stays | list stays |
+| Refused foil Add in Other Prints | back to the field (116) | moves about 50 points; the field stays out of view |
