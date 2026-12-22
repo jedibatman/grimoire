@@ -9,7 +9,7 @@ Today `src/ios/Grimoire/Search/ImageViewer.swift` is a full-screen sheet that sl
 ## What Changes
 
 - **The card alone over a shaded backdrop.** The viewer fades in over `Color.grimoire.backdrop`, with the screen that opened it showing through. The card image is centered on the shade, as large as fits with a margin and with rounded corners, loaded and placeheld as today. There is no panel or title bar and no caption names the card (the owner's answer of 12/17/2026: "the card is why the user is tapping"); VoiceOver reads the image by its title. A small Close button sits in a top corner.
-- **Tap outside to close.** A tap anywhere outside the card image closes the viewer, zoomed or not. A tap on the image does not.
+- **Tap outside to close.** A tap anywhere outside the card image closes the viewer, zoomed or not, except in the status bar, whose touches iOS keeps. A tap on the image does not.
 - **Zoom.** Pinch zooms the image from 100% to 400% around the fingers; a zoomed image pans by dragging; a double tap zooms to 250% around the tapped point, or back to 100%. The zoomed image stays inside its frame, so the backdrop is always there to tap.
 - **Accessible closing.** The Close button (read "Close Enlarged Image", the web's name), the VoiceOver escape gesture, and a hardware keyboard's Escape key close it. VoiceOver starts on the image and reads the zoom when zoomed. Zoom changes that are not the reader's own pinch or pan jump instead of animating under Reduce Motion.
 - **One presenter.** A `.imageViewer(item:)` modifier replaces the three `.fullScreenCover` call sites; group detail moves from a flag to a `ViewedImage`.

@@ -83,7 +83,11 @@ struct ImageViewer: View {
                 pinched = false
                 rest(at: zoom.settled())
             }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                frameSize = size
+                // A smaller frame allows a smaller offset.
+                zoom = .panned(zoom, by: .zero, in: size)
+            }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isImage)
             .accessibilityIdentifier(Self.imageIdentifier)
