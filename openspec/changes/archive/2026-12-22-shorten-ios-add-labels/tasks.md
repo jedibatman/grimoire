@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/22/2026.
+Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/22/2026; archived; the owner's phone check (task 5.4) is open.
 
 Rules for every group:
 - Every string, name, and layout is in the design's Decisions, Global Constraints, and Interfaces. A builder who needs one the design does not give, or finds the code differs from Interfaces Consumed, stops and reports it.
@@ -51,5 +51,5 @@ Review tier: T1.
 
 - [x] 5.1 Whole-branch review at T1 by a fresh reviewer, including `openspec-verify-change` and a check that `improve-ios-card-detail` task 4.3 changes the `canAdd` comment in `src/ios/Grimoire/Search/CardDetailModel.swift` to "Add" (that change's file; design, Coordination); fix and rereview until no material findings remain; record it in the Review Record
 - [x] 5.2 Acceptance: `pnpm ios:test`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate shorten-ios-add-labels --strict`, and `git diff --check` pass; record each in the Build Record
-- [ ] 5.3 Merge into `main` (merging by hand any shared file a sibling changed first, per the design's Coordination) and archive with spec sync
+- [x] 5.3 Merge into `main` (merging by hand any shared file a sibling changed first, per the design's Coordination) and archive with spec sync
 - [ ] 5.4 Ask the owner to install from a `main` build and check the row and screen labels, the Add Cards title, and that Filters and Add look like two buttons; record the result

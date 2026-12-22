@@ -4,7 +4,7 @@ The Repository Owner checked the iPhone app on 12/17/2026 and sent feedback on i
 
 The owner's decisions page (12/17/2026) split the phone feedback into four changes. This one is the add buttons: "Add" on rows, a "+" icon in the Collection toolbar that VoiceOver reads as "Add", and an Add Cards title for the Quick Add screen. "Add To Collection" and "Add One More" stay as they are, and the web keeps "Add One" and "Quick Add".
 
-**Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/22/2026.**
+**Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/22/2026; archived; the owner's phone check (task 5.4) is open.**
 
 ## What Changes
 
