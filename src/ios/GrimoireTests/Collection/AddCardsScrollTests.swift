@@ -73,6 +73,8 @@ struct AddCardsScrollTests {
         let scrolled = try await settledOffset(of: list)
         try #require(abs(scrolled - top - Self.scrollDistance) < 1, "The list did not scroll: \(top) to \(scrolled)")
 
+        window.makeKey()
+        try #require(window.isKeyWindow && field.isFirstResponder, "The field cannot scroll the list")
         NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
         try await Task.sleep(for: .milliseconds(800))
         try #require(field.isFirstResponder, "The field lost focus, so it could not have scrolled the list")

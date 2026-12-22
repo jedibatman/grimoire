@@ -110,8 +110,8 @@ struct QuickAddSheet: View {
             //   notification, in the same call, so the removal waits for a task. This covers a
             //   field that regains focus partway through a scroll, as after the Set picker.
             // - When the list scrolls. An Other Prints Add makes the focused field first
-            //   responder again without "did begin editing", but then UIKit also scrolls the
-            //   list to the field, so the list must scroll again to leave it.
+            //   responder again without "did begin editing". The list's offset then changes again:
+            //   UIKit scrolls it to the field, or a new status line moves it.
             // The placeholder check leaves the Full Form's fields alone.
             .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
                 guard let field = note.object as? UITextField, field.placeholder == QuickAddModel.fieldLabel else { return }
