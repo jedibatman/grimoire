@@ -306,6 +306,13 @@ All runs on iOS 27.2 simulators at 3x.
 - **2.4 and 2.5.** Failing first: "This creature deals 1 damage to any" was 286.3 points against 273.3 as plain `Text`, "Invented: deal 3 damage to any target." 305.3 against 292.3 (allowed: 2.3), and `gaps` gave a hair between words. After the fix they measure 274.3 and 293.3. `{2}{R}` is its symbols plus a hair before and after.
 - **2.6:** `pnpm ios:test` on the iPhone 17 simulator: 646 passed, none failed.
 
+### Group 3: Legality In `GrimoireData` (12/22/2026)
+
+- **3.1 and 3.2, failing first:** the tests did not compile without the code; the build stopped at 3.2's file ("value of type 'CatalogSearch' has no member 'firstGameplayRelease'"), so no error of 3.1's was seen. With it, `CardLegalityTests` (8 tests) and `FirstGameplayReleaseTests` (6 tests) pass. `sparkToken` (a blank token) joins the cards with only special prints.
+- **The bundled catalog, read with the same rule on 12/22/2026:** of 39,412 cards, 2,884 have no released gameplay print (the section is hidden) and 9 were first released on or after the catalog data date (the pending sentence). The query finds the card by its unique id and its prints by the `prints_by_oracle` index. A print with no release date is left out because SQL's `NULL <= today` is not true; no test covers it, since no fixture or bundled print lacks a date.
+- **3.3:** `pnpm ios:test` on the iPhone 17 simulator: 660 passed, none failed, 259 of them in `GrimoireDataTests`. One test was renamed after that run, and its file rerun.
+- **An independent check by the group's reviewer:** the web's special-print and is-released rules, written again from the C# source and run over the committed seed's 120,276 prints, give the same first release and the same 13 statuses for every card.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -317,3 +324,4 @@ All runs on iOS 27.2 simulators at 3x.
 | Plan 4 (12/17/2026) | Same reviewer, confirmation of the no-scroll revision | None. Minor (2): at accessibility text sizes moving another row's Shown tag can change that row's height, so `testTappingAPrintRowShowsThatPrint` stays at the default text size; the list's dividers sit against the shown row's accent border | Builder notes: keep the stay-put test at the default text size and say so in the test; hide the divider on either side of the shown row so its border stands alone. No further material findings |
 | Group 2, round 1 (12/22/2026) | Independent subagent, T2, with macOS runs of the old and new `FlowLayout` | Two material, four minor. Material: (1) the overlap has a cause, a rounding difference between two sums of a row's width, and the test's nesting hid it; (2) the ink check could not see an extra row at the four largest text sizes. Minor: an undrawn strip passed; the late-symbols run did not prove the symbols arrived; an offset a point off; spelling | All applied: the test rebuilt and seen failing on the unchanged layout, Decision 3 amended, the fix and its arithmetic test added, the Build Record corrected |
 | Group 2, round 2 (12/22/2026) | Same reviewer, confirmation, with 100,000 random layouts through the statics | None. Minor (4): the scan's sample unstated; a run time; task 5.3 would undo the test's nesting; task 2.3's numbers | All applied. **Closed: no further material findings** |
+| Group 3 (12/22/2026) | Independent subagent, T2, with its own run of the web's rules over the seed | None. Minor (3): a test's name claimed more than it proves; undated prints untested; the quoted failure is 3.2's alone | All applied (the test renamed, the two notes added). **Closed: no further material findings** |
