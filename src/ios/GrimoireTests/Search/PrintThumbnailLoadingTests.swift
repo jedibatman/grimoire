@@ -1,8 +1,8 @@
 // Print thumbnails load only as their rows near the screen (change
 // add-ios-symbol-and-print-images, Decision 5, task 5.6): card detail for Lightning Bolt, hosted
 // in a phone-sized window with the network available, asks the image cache for the top image's
-// `normal` image and the `small` images of the rows it builds, not all 79; scrolling to the end
-// asks for more. No request goes to the symbol host.
+// `normal` image and the `small` images of the rows it builds, not all 79; scrolling halfway
+// down asks for more. No request goes to the symbol host.
 import Foundation
 import GrimoireData
 import SwiftUI
@@ -116,8 +116,10 @@ struct PrintThumbnailLoadingTests {
         #expect(notSmall.allSatisfy { $0.path().contains("/normal/") }, "\(notSmall)")
 
         let scrollView = try #require(Self.scrollView(in: controller.view))
-        let end = max(0, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
-        scrollView.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+        // Halfway, not the end: the lazy stack guesses its height from the few rows it has built, and
+        // the guess can be more than a screen too tall. A jump to that end shows no row, so nothing
+        // loads and the guess is never corrected.
+        scrollView.setContentOffset(CGPoint(x: 0, y: scrollView.contentSize.height / 2), animated: false)
         scrollView.layoutIfNeeded()
         let scrolled = try await Self.settledCount(transport, above: first)
         #expect(scrolled > first)

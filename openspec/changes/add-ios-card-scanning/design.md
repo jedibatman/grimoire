@@ -5,7 +5,14 @@ On 12/8/2026 the Repository Owner decided how the iPhone app scans cards (agent-
 - **Offline.** The card is named fully offline on the phone. The printing is decided online by fetching a few card scans from Scryfall's image servers; offline, the owner picks it from a short list.
 - **Learning loop.** Each scan keeps its frames, the answer and any fix, exportable for the lab, under a user-clearable storage cap. The lab's guard decides what's learned.
 - **Usage insight.** Named local events, nothing leaves the phone.
-- **Standing scan rules.** No confirmation prompt on a confident answer; every answer is visible with a one-tap fix; the answer panel stays after the card leaves; answers scoring under 0.9 are never shown; auto-capture with a live box that shows progress; ManaBox is the reference (capture first, a continuous scan list); unsleeved cards only.
+- **Standing scan rules.** Every answer is visible with a one-tap fix; answers scoring under 0.9 are never shown; auto-capture with a live box that shows progress; ManaBox is the reference (capture first, a continuous scan list); unsleeved cards only.
+
+On 12/22/2026 the owner changed how answers are asked about, held and learned from (agent-office page `ios-scanning-ask-and-learn`, version 4; Owner Approval). Where the two differ, these win:
+
+- **Ask when unsure.** The scanner asks "Which printing?" with pictures of whole cards. The regular printing goes first; a promo takes a tap.
+- **A bin, then the collection.** Scans wait in the scan list until the owner adds them. Until then they're not in the collection or its value.
+- **Picks are trusted.** One pick or fix is the truth, with no second check, and it trains the recognizer. An answer added unchanged counts for less, and a later fix throws it out.
+- **Track from the first scan.** The app remembers which cards it has seen, from which angles, and whether a card is for training or for the quiz that new models must pass.
 
 What this change builds on:
 
@@ -14,7 +21,7 @@ What this change builds on:
 | Change 1 `add-ios-app-foundation` | The empty `GrimoireRecognition` package (system frameworks only); `GrimoireData` (`CatalogStore`, `UserDatabase`, `UserMigration`, `Copy`, `Finish`, `Condition`, `Timestamp`); `GrimoireEvents` (`UsageEvent`, `EventPayload`, `EventToken`, `EventLog`, `ExportDone` with kind `scan_records`); the Scan tab placeholder; `GRIMOIRE_RECOGNITION_ASSETS_DIR` in `Local.xcconfig`, empty by default; migration block `0030`–`0039`; `pnpm ios:test`; the event contract test |
 | Change 3 `add-ios-catalog-and-collection` | `CollectionService` (`add` with `CopySource.scan`, `updateCopy`, `deleteCopy`, `undoAdd`, `group(containing:)`), `EffectiveCatalog`, `CatalogSearch`, `CatalogRefresher.refresh(printIDs:trigger:)`, `CardImageCache`, `NetworkStatus`, `ToastCenter`, `CardImageView`, `USDFormat`; the events `copy_added`, `copy_edited`, `copy_deleted`, `undo` and `card_viewed`, each already listing source `scan`; `CollectionEmptyState.swift` yielded to this change |
 | Change 4 `add-ios-collection-portability` | The Import And Export screen; `src/ios/Grimoire/Portability/LabExportRows.swift`, shared so this change adds its Export Scan Records row. Change 4 leaves the scan-record export to this change |
-| The recognition lab's phone recognizer plan (revision 8, final: its plan review closed after round 7; the owner's approval is pending at its G-plan) | Milestones M1 measure first, M2 a phone variant only if needed, M3 the handoff contract, M4 on-device agreement, M5 the learning-loop intake. Contracts C7 the recognizer pack (with its `stream` settings group, `card_score_map`, and the camera colour conversion), C8 the golden set (with the `stream`, `stream_trace`, `offline` and `orb_check` sets), C9 the phone's results (`agreement-<pack version>-<app build>.json`), C10 the phone's scan records (with route-labelled fixtures, compared by strict semantic equality). Gates G-measure, G-contract, G-pack, G-device (which writes `lock-entry.json`) and G-intake-format. Open questions Q1a (ORB data for the card step, about 3.6 GB) and Q1b (the template lists for the printing step, at measured bytes), Q3 OpenCV, Q4 an ONNX runtime |
+| The recognition lab's phone recognizer plan (revision 9: revision 8, approved 12/8/2026, amended 12/22/2026 for the scan records, the quiz and the import) | Milestones M1 measure first, M2 a phone variant only if needed, M3 the handoff contract, M4 on-device agreement, M5 the learning-loop intake. Contracts C7 the recognizer pack (with its `stream` settings group, `card_score_map`, and the camera colour conversion), C8 the golden set (with the `stream`, `stream_trace`, `offline` and `orb_check` sets), C9 the phone's results (`agreement-<pack version>-<app build>.json`), C10 the phone's scan records (Decision 14; with route-labelled fixtures, compared by strict semantic equality). Gates G-measure, G-contract, G-pack, G-device (which writes `lock-entry.json`) and G-intake-format. Open questions Q1a (ORB data for the card step, about 3.6 GB) and Q1b (the template lists for the printing step, at measured bytes), Q3 OpenCV, Q4 an ONNX runtime |
 | The lab's capture app | Swift to copy: `app/CaptureCore/Sources/CaptureCore/TryIt.swift` (`FramePacer`, `PreviewMapping`, the C5 answer types), `app/CaptureApp/Sources/Camera.swift` (`Camera`, `FrameSink`, `CameraPreview`), `TryItModel.swift` (panel lifetime, the generation counter, Not it? pausing frames), `TryItStream.swift` (`FrameStreamer`, `JPEGEncoder`), `TryItViews.swift` (panel and Not it? sheet), `CardImages.swift` (request rules), and the `TextRead` rules in `Suggest.swift`. `TriggerMeasure.swift` arrives with the lab's M1.S0.T2 |
 | The lab's try-it server, `lab/tryit.py` | `Core`, the segment state machine that moves onto the phone. Its values reach the phone through C7's `stream` group (gap 0.150 s, re-arm after 5, count 3, fallback 2.0 s, frame interval 0.100 s, the cap `round(fallback × 10) + 5`), with `CARD_MIN` 0.9 holding an answer back and `FLAG` 0.9 marking printing unsure |
 
@@ -33,9 +40,9 @@ So most of the recognizer's shape is fixed only at the lab's G-measure: whether 
 **Goals:**
 
 - Scanning on the phone with production's answers, held to the lab's phone-ready bar (at least 99.5% card and 99% printing agreement with the golden outputs), and with no Grimoire-side tuning.
-- The Scan tab of the UX design: auto-add, the panel, the scan list, the fixes, the markers, repeats, feedback.
+- The Scan tab: a full-screen camera, the "Which printing?" question, the bin, the scan list where cards wait, the editor, repeats, feedback.
 - Card naming with no network; printing online from a small, cached scan fetch; an offline pick list.
-- Scan records in the lab's format, capped, clearable and exportable.
+- Scan records in the lab's format, with every pick and later fix, capped, clearable and exportable.
 - UI and camera work that can start before the lab hands over a pack, with nothing fake ever reaching the owner's collection.
 
 **Non-Goals:**
@@ -43,7 +50,9 @@ So most of the recognizer's shape is fixed only at the lab's G-measure: whether 
 - Changing the recognizer. Any change goes through the lab's guard as a new pack.
 - Sleeves, several cards per frame, LiDAR, landscape, iPad.
 - Rechecking offline printings later from kept frames (UX open question 3).
-- Importing scan records into the lab, which is the lab's M5.S2 after the MVP.
+- Importing scan records into the lab. That is the lab's M5.S2, which ships beside this change's first release, in the lab's repository.
+- Guided scans (the app asking for missing angles) and a Card Training screen. They're the next change, once the lab has tested whether extra angles help. This change only records what they need (Decision 22).
+- A confidence bar that lets a promo go first. It waits for picks that show where the bar belongs (Decision 23).
 - iOS in CI, TestFlight, a pack download, an in-app pack update.
 - A recognition pack in any Git repository.
 
@@ -63,8 +72,9 @@ The phone runs what the lab's pack says production is: its models, fingerprints,
 | --- | --- | --- |
 | Pacer, preview mapping, segment rules, the recognizer seam (`CardRecognizer`), answer types | `GrimoireRecognition/Capture/` | Pure, testable in the package, needed before any pack exists |
 | Pack reading and checks, image operations, detection and trigger, embedding, search, card and printing stages, text check, scan fetch and cache, the agreement runner | `GrimoireRecognition/{Pack,Image,Detect,Embed,Search,Card,Printing,Text,Recognizer,Agreement}/` | Camera-independent: frames in, answers out. System frameworks only (Core ML, Vision, Accelerate, CoreVideo, SQLite3, Foundation) |
-| The scan list table, the scan records database, frame files, the C10 document types and the C10 builder | `GrimoireData/Scans/` and migration `0030` | The list lives in `user.sqlite` and the records in `scans.sqlite` (Decision 14); `GrimoireRecognition` has no GRDB |
+| The scan list and scanned cards tables, the scan records database, frame files, the C10 document types and the C10 builder | `GrimoireData/Scans/` and migration `0030` | The list lives in `user.sqlite` and the records in `scans.sqlite` (Decision 14); `GrimoireRecognition` has no GRDB |
 | C10 zip writer and export | `GrimoirePortability/ScanRecords/` | The brief's home for the scan-record export writer. Change 4 owns only its own `GrimoirePortability` folders and leaves `ScanRecords/` to this change, so these paths are in part a's claim. This change edits neither the package's `Package.swift` nor its shell file: the package already depends on `GrimoireData`. Group 15 still waits for change 4's archive, because it edits change 4's `LabExportRows.swift` (Decision 21) |
+| Adding the list to the collection in one transaction | `GrimoireCollection`'s `AddPath.swift` and `Undo.swift` gain one optional closure each (shared; Decision 12) | The copies and the list must commit together |
 | Scan events | `GrimoireEvents/ScanEvents.swift` | Change 1's rule: one file per change |
 | Camera, scan model, views, saving, feedback, record writing | App target `Scan/` | Views, AVFoundation, and event recording stay in the app (change 1: only the app target records events) |
 | Bench screen (hook builds only, Decision 2) | App target `Bench/` | Runs the agreement runner on the phone |
@@ -227,7 +237,7 @@ It's written in Swift over the planes, with Accelerate where the arithmetic matc
   - the fallback answers when `t` minus the segment's first `t` reaches `fallbackSeconds` (less 1e-9, as `Core` compares), or at the cap;
   - an answer whose mapped card score is under `cardMin` is held: not shown, saved or announced, with no scan record, and no new segment until `rearmAfter` no-card frames in a row. A score equal to `cardMin` is shown.
 - **`t`** is a `Double`, parsed from decimal text with `Double(_:)` wherever a trace supplies text, which rounds as Python's `float()` does, so the gap test agrees on C8's exactly-0.150 s case.
-- **The owner's re-arm** is used only by Not It?, when frames resume after the sheet closes. There is no Again button: a card leaving the frame re-arms by itself.
+- **The owner's re-arm** is used only when frames resume after the editor or the scan list closes. There is no Again button: a card leaving the frame re-arms by itself.
 - **`forceAnswer()`** answers the open segment with the fallback selection, as `Core.force_answer` does; the agreement runner uses it for the lab's end-of-stream pass.
 
 `SegmentRules` is built from the pack's `stream` group and `CARD_MIN` (`SegmentRules(stream:cardMin:)`); a pack without a complete `stream` group is refused. It carries `gapSeconds`, `rearmAfter`, `answerFrames` (`count`), `fallbackSeconds`, `frameInterval`, `cardMin`, and three switches the lab's passes use: `fire` (false: the trigger never fires), `autoRearm` (false: no-card frames inside a segment never end it; after an answer, `Core` still re-arms on them) and `capOverride` (nil: the cap rule `round(fallbackSeconds × 10) + 5`, rounding half to even as Python's `round` does, or none when the fallback is infinite). `fallbackSeconds` may be infinite. The app always uses the pack's values with both switches on and no override; only the agreement runner sets them, to replay C8's `stream` passes. The trigger's `ready`, `fire`, `select` and `fired_selection` sit behind `FrameTrigger`, so the session is tested with scripted measures before any pack exists.
@@ -255,14 +265,14 @@ When the network is available at answer time, stage 9 asks a `ScanSource` for th
 
 **Why not change 3's `ScryfallTransport`.** `GrimoireRecognition` can't import `GrimoireData`, where the transport lives; the requests go to the image servers, not `api.scryfall.com`, whose rate etiquette the transport carries; and they need 3 s and 4 s limits, not its 30 s. The fetcher still honours change 3's offline switches: it's asked for scans only when `appModel.networkStatus` (change 3's, `FixedNetworkStatus(available: false)` under UI tests) reports the network available, and under `uiTesting` the Scan tab never opens a pack (Decision 2), so no fetcher is built at all.
 
-At most 40 scans are fetched for one answer. A plan that needs more, a timeout, or any failure gives the answer the offline printing (Decision 10a) and records the outcome. One phase: the copy is saved once, with the final printing.
+At most 40 scans are fetched for one answer. A plan that needs more, a timeout, or any failure gives the answer the offline printing (Decision 10a) and records the outcome. One phase: the scan enters the list once, with the final printing.
 
 **Decision 10a: offline printing.** With no network, the card stages run as usual, then exactly C7's offline run path: production with the refit off, `printing_parts` `reader` (no refit, no templates, no number read) and `printing_calibration` null, the orientation (`turn`) taken from retrieval's best, then the text check (`a5_text`). No part that needs scans runs, and the offline path never calls the printing calibration.
 - **Not a decision cluster:** the cluster is one printing, so the answer is complete and carries no marker.
-- **A decision cluster:** the answer takes the top of the offline pick list, and `printing` is `offline_pick`. The pick list is the cluster's `candidates`, ranked first by whether the text check read their printed set and number (`printed_set` and `printed_number`, as `lab/textread.py` matches them), then by the attribute reader's printing score (`candidate_term`, as `reader.json` describes it), then by A4's order, cut to 6, as front faces. `printingConfidence` and `printingUnsure` are nil, so no Printing Unsure badge shows offline. This is C7's offline rule (the lab took it from this design), and C8's `offline` set checks it exactly.
+- **A decision cluster:** the answer takes the top of the offline pick list, and `printing` is `offline_pick`. The pick list is the cluster's `candidates`, ranked first by whether the text check read their printed set and number (`printed_set` and `printed_number`, as `lab/textread.py` matches them), then by the attribute reader's printing score (`candidate_term`, as `reader.json` describes it), then by A4's order, cut to 6, as front faces. `printingConfidence` and `printingUnsure` are nil, so the question comes from the offline rule, not from a confidence (Decision 23). This is C7's offline rule (the lab took it from this design), and C8's `offline` set checks it exactly.
 
 **Alternatives considered.**
-- *Two phases:* save with the offline guess, then update the copy when the scans arrive. Faster to show, but it rewrites a copy the owner may already be fixing. It's revisited only if the time-to-answer gate fails.
+- *Two phases:* list the offline guess, then update the line when the scans arrive. Faster to show, but it rewrites a line the owner may already be fixing. It's revisited only if the time-to-answer gate fails.
 - *Live `api.scryfall.com` image URLs:* the image may have changed since the lab pinned it.
 - *The capture app's one request per 100 ms:* up to 4 s for 40 scans, with no rate limit to respect.
 
@@ -280,92 +290,159 @@ The capture app's `TextReader` sets `minimumTextHeight` 0.004 because it reads w
 
 **Alternative considered.** The Swift `RecognizeTextRequest` API: newer, but the lab measured `VNRecognizeTextRequest`, and the lab's M1.S5 compares that one across macOS and iOS.
 
-### Decision 12: Every shown answer saves one copy at once
+### Decision 12: Scans wait in the list, and one tap adds them to the collection
 
 When an answer at or above `cardMin` arrives, the app:
 
-1. maps the answer's top entry (`entries[0]`, `<print id>:0`) to the effective catalog print;
-2. calls `CollectionService.add(AddCopiesRequest(identity: .print(id), finish:, condition:, notes:, count: 1, source: .scan))`. The finish is `.printDefault` for Print Default, else `.preferred(.foil)` or `.preferred(.etched)`. The condition and notes are the Scan Defaults;
-3. appends a scan list row (Decision 13) and writes the scan record (Decision 14);
-4. plays the feedback (Decision 16) and posts the VoiceOver announcement;
-5. records `copy_added` (source `scan`) and `answer_shown` through `AppModel.record(_:)`;
-6. when online, asks change 3's refresher for the print (`refresh(printIDs:trigger: .view)`).
+1. maps the answer's top entry (`entries[0]`, `<print id>:0`) to the effective catalog print, puts the regular printing first where Decision 23 says so, and decides whether to ask;
+2. adds a line to the scan list (Decision 13) with the first choice, the Scan Defaults' condition and notes, and a finish: the print's default for Print Default, else foil or etched when the print offers it and the print's default when it doesn't;
+3. writes the scan record (Decision 14);
+4. shows the question strip, or, when it doesn't ask, moves the card into the bin;
+5. plays the feedback (Decision 16) and posts the VoiceOver announcement;
+6. records `answer_shown` through `AppModel.record(_:)`;
+7. when online, asks change 3's refresher for the print (`refresh(printIDs:trigger: .view)`).
 
-- **When the add reports `finishFellBack`,** the row says "No foil finish. Saved as {Finish}." or "No etched finish. Saved as {Finish}."
-- **A print missing from the effective catalog:** a gallery print the bundled catalog lacks gets no copy. The panel shows the gallery row's name with "Print not in this catalog" and Not It?, so the owner can pick a catalog print, which then saves. `answer_failed` records reason `not_in_catalog`; `answer_shown` is not recorded for this answer. The chosen frames' JPEGs are held in memory with the pending answer. If the owner picks a print, the copy saves (`copy_added`, source `scan`), a list row is added, and the scan record is written with `owner.action` `fixed`, `via` the route used, `changed` true and the picked `print_id` (`answer_fixed` is recorded too). If the next answer shows first, the pending answer and its JPEGs are dropped and no record is kept.
-- **The copy and the list row are two writes:** `CollectionService.add` commits on its own. If the list or record write then fails, the copy stays and the panel still shows it.
+Nothing enters the collection here.
 
-**Alternatives considered.** Waiting for the owner on an offline scan (UX open question 1): the owner's rule says assume right. Suppressing a re-read of the same print within 2 s (UX open question 2): the UX default saves it and shows `×2`.
+**Add To Collection.** The list's button adds every **ready** line: one whose question is closed and whose print is in the catalog. Lines still marked "Which printing?" or "Print not in this catalog" stay in the list, and the button's caption counts them. The app calls `CollectionService.addBatch` with one `AddCopiesRequest` per ready line (`identity: .print(id)`, `finish: .preferred(line's finish)`, its condition, notes and count, `source: .scan`).
 
-### Decision 13: The scan list is a table that joins the copies
+**The copies and the list commit together.** Two separate writes could leave the copies added and the lines still waiting, so a second tap would add them twice. Change 3's service therefore gains an optional closure that runs inside its own transaction:
+- `addBatch(_:alongside:)` calls it with the database and the results, after the inserts;
+- `undoAdd(copyIDs:alongside:)` calls it with the database and the ids it removed.
 
-`scan_list_entries` (`0030_scan_list`, in `user.sqlite`) keeps one row per saved scan, newest first:
-- the copy id and the scan record id;
-- a snapshot of the copy's identity, finish and condition at add time;
-- the markers: printing unsure, pick pending, look-alike count, repeat, and the finish note;
-- the last Undo's result.
+Both default to nil, so every other caller is unchanged. A throw in the closure rolls the whole transaction back. `ScanStore.settleAdd` runs in the first: it reads each line again and throws `listChanged` when one is missing or differs in print, finish, condition, notes, count, question or scans from what was sent, so a scan that arrives during the add, or a second add, can't lose a card or add one twice. Then it links each scan to its line's new copies and deletes the lines. `ScanStore.restoreAdd` runs in the second: it brings the lines back, with their scans.
 
-- **Display** reads the copy's current values when the copy exists. When it doesn't (removed by Undo, Remove Copy, the Collection tab, or change 4's replace import), the row shows its snapshot and the right state.
-- **Merging** is computed at read time: consecutive rows with the same print, finish and condition merge into one row with `×n`, and each stays its own copy. Totals are the copies' count and the sum of their change 3 valuations.
-- **Start New List** deletes the rows only; copies and records stay.
-- **Clearing scan records** sets every row's `scan_id` to null (a second write, in `user.sqlite`). A row whose record was deleted another way (the 20,000 cap) keeps its `scan_id`; a lookup that finds no record treats it as none.
+**Undo.** After an add, a toast reads "Added {n} Cards" with Undo while it shows. Undo removes exactly those copies by change 3's exact undo, and each line returns with as many cards as were removed; a line none of whose copies was removed doesn't return. A line all of whose copies were removed takes back every scan. One that returns with fewer cards than scans takes back its oldest; the others stay added, with their whole `copy_ids`, so they never teach by guesswork. When a kept copy's print had changed, the scans that return are marked as not teaching, since any of them may be the misread one. `copy_added` is recorded once per line, `scan_list_added` once, and `undo` when Undo is used, all with source `scan`.
 
-- **Undo** (panel, or a row's swipe) calls `CollectionService.undoAdd(copyIDs: [the row's newest copy])`. It shows "Removed", "Kept: changed since it was added", or "Already removed", and records change 3's `undo` with source `scan`. After an Undo, the panel shows the next newest scan.
-- **Not It? and Edit Scan** change the copy through `CollectionService.updateCopy`. Remove Copy uses `deleteCopy`. Change 3's events `copy_edited` and `copy_deleted` are recorded with source `scan`.
+- **When a wanted finish isn't offered,** the line says "No foil finish. Listed as {Finish}." or "No etched finish. Listed as {Finish}." until its printing or finish changes.
+- **A print missing from the effective catalog** still gets a line, named from the gallery row, with "Print not in this catalog" and no finish. It can't be added until the owner picks a catalog print in the editor. Whether a listed print is in the catalog is worked out each time the list shows, and never stored: a line whose print this build's catalog lacks shows the marker and isn't ready, and keeps its print, finish and question for a build that has it. When the catalog can't open (`isCatalogAvailable` false), nothing is marked and the add is disabled, and the Scan tab shows the app's catalog problem in place of the scanner, as it does when `scans` is nil, so no scan is stored without its print. `answer_failed` records reason `not_in_catalog`, and `answer_shown` isn't recorded.
+- **An add that fails** adds nothing, keeps every line, and shows "The cards couldn't be added." with Details.
+
+**Alternatives considered.**
+- *Add each answer to the collection at once* (this design until 12/22/2026). A wrong printing changed the collection's value until it was noticed. The owner chose the list.
+- *Add unanswered lines with their first choice.* It would put the printings the app is least sure of into the collection unseen.
+- *Mark the lines "adding" and repair after a crash.* More states and a repair path, to avoid one optional parameter.
+
+### Decision 13: The scan list owns its cards until they're added
+
+`0030_scan_list` creates two tables in `user.sqlite`:
+- `scan_list_lines`, one row per line in the list: the card's identity, print, finish, condition, notes and count, its open question (the reasons, and the printings that lead the strip), and the finish note;
+- `scanned_cards`, one row per scan: its card and print, the angles seen (Decision 22), what the owner chose, and the line it waits in or the copies that line became.
+
+It also creates `scan_source`, one row with a random id that marks this phone's exports (Decision 15).
+
+The list survives closing the app and is part of the phone's own backup. Change 4's collection backup doesn't include it, because its cards aren't in the collection yet.
+
+- **Merging.** When a new line's printing settles (it wasn't asked about, or the owner picks in the strip) and the line below has the same print, finish, condition and notes and no open question, the two become one with their counts added and both scans kept. Editing never merges lines. A line holds at most 99 cards; the next scan starts a new line.
+- **Count.** The editor's stepper sets 1 to 99. When the count falls below the line's number of scans that teach, the newest of those leave the line, because the app can't tell which card was dropped; they teach nothing. A line can hold more cards than scans.
+- **Editing.** The pencil opens the editor (Decision 24). A new printing applies to the whole line and is recorded on every scan in it. When the line holds two or more cards and two or more scans that teach, the editor first asks **"Which card?"** with the scans' own photos in a row, then **All {n}**, and nothing chosen yet; the printings wait for that tap. A photo takes one card and that scan out into a line of their own at the top of the list; All changes the whole line. When any of the photos is gone (trimmed, cleared, or records unavailable), **One Card** stands in for them, and it also follows them when the line has more cards than scans that teach: it splits off one card with no scan, and the scans left in the line are marked as not teaching, because the app can't tell which one was misread. A line none of whose scans teach isn't asked about: a new printing changes the whole line. Otherwise one misread card among three would teach a wrong printing.
+- **Remove.** The trash takes the line out at once, with a toast "Removed {name}" and Undo. When the toast ends (the list watches `toasts.current?.id`, since `ToastCenter` has no callback), the scans' records and frames are deleted. If the app closes first, the next `refreshFromCollection` deletes every record whose scan has no `scanned_cards` row, except those behind a toast that still shows. Removed cards therefore never teach.
+- **By hand.** The plus icon opens a search of the catalog (Name, or Set And Number). Picking a print adds a line with the Scan Defaults and no scan.
+- **Total.** The header sums change 3's `Valuation.value` for each line's print, finish, condition and count, so it matches what the collection will show. Prices on tiles, rows and the bin are one card's price in its finish, with no condition applied; a tile uses the finish a pick would get. A line with no price adds nothing. `Valuation.value` and `basePrice` become public for this.
+- **The same card while a question is open.** Reaching for the strip can move the card and start a new segment. An answer for the same Oracle card as the open question adds no line and no record, but it isn't silent: a hint says "Same card. Pick its printing first." with one light impact, so a second copy isn't lost unnoticed. An answer for any other card closes the strip and leaves the first line marked "Which printing?".
+
+**Alternatives considered.**
+- *One row per scan, merged when read.* A count the owner sets, or a card added by hand, has no scan to stand for it.
+- *Rows that join copies* (this design until 12/22/2026). There are no copies to join until the add.
 
 ### Decision 14: Scan records keep the lab's C10 document, in their own database file
 
-Scan records live in their own folder, `Application Support/Grimoire/ScanRecords/`, beside change 1's `user.sqlite` and `events.sqlite` (the catalog stays in the app bundle). The folder holds `scans.sqlite` (with its `-wal` and `-shm`) and `Frames/`, and is marked `isExcludedFromBackup`, which covers everything in it: they're lab material, not the collection. A separate file keeps the owner's `user.sqlite`, and so every backup of it, small: 20,000 records of measures for 25 frames each would otherwise add hundreds of megabytes to it. `ScanRecordsFolder.open()` (in `GrimoireData/Scans/`) creates and marks the folder, then opens `scans.sqlite` as a GRDB `DatabaseQueue` in WAL mode with its own migrator (`0001_scan_records`, Global Constraints), and Clear can compact it without touching the collection. The scan list (Decision 13) stays in `user.sqlite`, since it joins the copies.
+Scan records live in their own folder, `Application Support/Grimoire/ScanRecords/`, beside change 1's `user.sqlite` and `events.sqlite` (the catalog stays in the app bundle). The folder holds `scans.sqlite` (with its `-wal` and `-shm`) and `Frames/`, and is marked `isExcludedFromBackup`, which covers everything in it: they're lab material, not the collection. A separate file keeps the owner's `user.sqlite`, and so every backup of it, small: 20,000 records of measures for 25 frames each would otherwise add hundreds of megabytes to it. `ScanRecordsFolder.open()` (in `GrimoireData/Scans/`) creates and marks the folder, then opens `scans.sqlite` as a GRDB `DatabaseQueue` in WAL mode with its own migrator (`0001_scan_records`, Global Constraints), and Clear can compact it without touching the collection. The scan list (Decision 13) stays in `user.sqlite`, where it can commit together with the copies.
 
 **A records file this build can't open is refused, never erased,** as change 1 does for `user.sqlite`. When the migrator `hasBeenSuperseded` (a newer build wrote the file), `open()` throws `ScanRecordsDatabaseError.newerSchema`; when creating the folder, opening or migrating throws, it throws `.unreadable`. Nothing is deleted. Scanning doesn't depend on the records:
-- `ScanStore` reports `recordsState` `.unavailable`, and the scanner, saving, the scan list, Undo and fixes keep working;
-- no record or frame file is written, and new list rows keep a null `scan_id`;
-- Settings' Scan Records section shows "Scan records unavailable" with Details and **Reset Scan Records**, which confirms, then deletes only the `ScanRecords/` folder, nulls the scan list's `scan_id`s, and opens a new folder; the collection and the list's rows don't change;
+- `ScanStore` reports `recordsState` `.unavailable`, and the scanner, the question, the list, adding, Undo and fixes keep working;
+- no record or frame file is written. `scanned_cards` still gets its row, and a lookup that finds no record treats it as none;
+- Settings' Scan Records section shows "Scan records unavailable" with Details and **Reset Scan Records**, which confirms, then deletes only the `ScanRecords/` folder and opens a new one; the collection, the list and `scanned_cards` don't change;
 - Export Scan Records is disabled.
 
-Per saved scan, `scan_records` keeps:
+Per scan, `scan_records` keeps:
 - the id;
-- `captured_at`, the pack version and the copy id;
-- the owner's action;
+- `captured_at` and the pack version;
+- whether the owner picked or fixed it (`owner_acted`, which the storage limit reads);
 - the kept frames' bytes and the record's own bytes;
 - `record_json`, the C10 `scan.json` document (sorted keys, no whitespace).
 
 The document is stored whole, so a C10 revision changes the encoder, not the table. Kept frames are files at `ScanRecords/Frames/<scan id>/<seq>.jpg`: only the answered frames (up to 3), JPEG quality 0.9, upright, orientation 1, with no EXIF or location data, written off the main actor after the answer shows.
 
-**The builder.** `ScanRecordBuilder` (in `GrimoireData/Scans/`) makes the document from the answer and the segment's frames, and applies each owner action to it. The app's `ScanRecordWriter` and `ScanStore.recordOwnerAction` call it; the package tests drive the same builder from the lab's C10 fixtures (task 4.5), so the encoder is tested against the format, not against itself. The comparison is the lab's strict semantic equality, not bytes: the same keys at every level, null distinct from an absent key, the same JSON types, numbers equal as doubles, and strings byte-equal. `JSONSemanticEquality` (test support in `GrimoireDataTests/Scans/`) implements it over `JSONSerialization` output, keeping integers and doubles comparable as doubles and never treating a missing key as null. The encoder is Foundation's `JSONEncoder` with sorted keys; no canonical-JSON encoder is written. Synthesized `Codable` drops nil optionals, so `ScanRecordDocument`'s `encode(to:)` writes C10's nullable keys with an explicit `encodeNil` (`printing_confidence`, `printing_unsure`, `fire_frame`, and the owner block's `entry`, `via`, `rank` and `at`), and leaves `card_score_raw` absent under the identity map, as C10 asks.
+**The builder.** `ScanRecordBuilder` (in `GrimoireData/Scans/`) makes the document from the answer, what was shown and the segment's frames, and applies each owner action and each collection reading to it. The app's `ScanRecordWriter` and `ScanStore` call it; the package tests drive the same builder from the lab's C10 fixtures (task 4.5), so the encoder is tested against the format, not against itself. The comparison is the lab's strict semantic equality, not bytes: the same keys at every level, null distinct from an absent key, the same JSON types, numbers equal as doubles, and strings byte-equal. `JSONSemanticEquality` (test support in `GrimoireDataTests/Scans/`) implements it over `JSONSerialization` output, keeping integers and doubles comparable as doubles and never treating a missing key as null. The encoder is Foundation's `JSONEncoder` with sorted keys; no canonical-JSON encoder is written. Synthesized `Codable` drops nil optionals, so `ScanRecordDocument`'s `encode(to:)` writes C10's nullable keys with an explicit `encodeNil` (`printing_confidence`, `printing_unsure`, `fire_frame`, `shown.first`, the owner block's `print_id`, `entry`, `via`, `rank` and `at`, `added` itself and its `now`, and the card block's `oracle_id` and `side`), and leaves `card_score_raw` absent under the identity map, as C10 asks.
 
-**Which scans are kept:** only shown answers whose copy was saved, plus a "Print not in this catalog" answer once the owner picks a print (Decision 12). Held and failed answers keep no record, since their frames may show whatever wasn't a card; events count them instead. This is the coordinator's decision and the lab's rule (Defaults For Owner To Confirm).
+**Which scans are kept:** every answer that enters the scan list, including one whose print isn't in the catalog. Held and failed answers keep no record, since their frames may show whatever wasn't a card; events count them instead. An answer for a card whose question is already open (Decision 13) keeps none either.
 
-**The owner block** (C10, by purpose):
-- `action` `none`: the owner did nothing.
-- `action` `fixed`: the owner corrected a decided answer through Not It? or Edit Scan, `via` `other_printings` (a pick from the card's printings: Not It?'s Other Printings or look-alike list, or Edit Scan's full printing list, which C10 names as the full list of the card's printings) or `search`. Choosing a different card on an `offline_pick` scan is also `fixed`.
-- `action` `picked`: the owner resolved an `offline_pick` scan's printing with a print of the same card, `via` `offline_list` (Edit Scan's "Pick From These"), `other_printings` or `search`. Choosing the answer's own printing counts.
-- `changed`: true when the final print differs from the answer's. `fixed` or `picked` with `changed` false is allowed.
-- `print_id`: the chosen print's Scryfall id, required whenever `action` isn't `none`.
-- `entry`: the chosen print's front-face gallery entry (`<print id>:0`), or null when the gallery lacks the print (the catalog holds prints the gallery doesn't).
-- `rank`: for `via` `other_printings`, the chosen print's 0-based position in the full list of the card's printings (Edit Scan's list order); -1 for `search` and `offline_list`; null for action `none`. `candidates` in the answer block holds the up to 3 Not It? shows.
+**The answer block** is the recognizer's own answer, untouched by the app's order: `entry` (front face; offline, the top of the pick list), `cluster`, `card_score` (mapped), `card_score_raw` (rounded to 6 decimals, only where the map isn't the identity), `printing_confidence` and `printing_unsure` (null offline), `printing` (`online`, `offline_pick`, or `none` for a single-printing cluster), `candidates` (the recognizer's other printings, up to 3; offline, the pick list) and `text_read`.
+
+**The shown block** is what the app did with it:
+- `asked`: whether "Which printing?" was asked;
+- `reasons`: why, in this order, any of `offline`, `look_alikes`, `promo`, `unsure`; empty when not asked;
+- `first`: the print id put first, or null when the catalog lacks the print;
+- `order`: the strip's print ids in order, at most the first 20; empty when not asked;
+- `count`: how many printings the strip offered; 0 when not asked.
+
+**The owner block** (C10, by purpose) holds what the owner did in the scan list. The last change holds:
+- `action` `none`: the owner chose nothing.
+- `action` `picked`: the owner answered an open question with a printing of the same card, wherever they answered it. Tapping the first choice counts.
+- `action` `fixed`: the owner changed a printing that had no open question, or chose a different card.
+- `changed`: true when the chosen print differs from the recognizer's own first choice, `answer.entry`; false for `none`. After regular-first moved a promo back, tapping the regular printing gives `changed` true and `rank` 0.
+- `print_id`: the chosen print's Scryfall id; null only for `none`.
+- `entry`: the chosen print's front-face gallery entry (`<print id>:0`, from `CardRecognizer.galleryEntry(printID:)`), or null when the gallery lacks the print (the catalog holds prints the gallery doesn't).
+- `via`: `strip` (the question on the scanner), `editor` (the editor's printing strip) or `search`; null for `none`.
+- `rank`: the chosen print's 0-based position in the strip it was picked from; -1 for `search`; null for `none`.
 - `at`: when the action happened, or null.
 
-When the owner changes a scan more than once, the record holds the last change. Undo and Remove Copy leave the owner block unchanged (C10 has no field for them; Open Questions). The app has no check mark, so no other action exists.
+**The added block** says what became of the card in the collection. It's null until the card is added. Then it holds `at`, `print_id` (as added), `state` and `now`:
+- `kept`: the copy still has that print;
+- `changed`: the copy's print was changed since; `now` is the new print's id;
+- `gone`: no copy is left;
+- `unclear`: the app can't tell what the scan showed.
 
-**The answer block:** `entry` (front face; offline, the top of the pick list), `cluster`, `card_score` (mapped), `card_score_raw` (rounded to 6 decimals, only where the map isn't the identity), `printing_confidence` and `printing_unsure` (null offline), `printing` (`online`, `offline_pick`, or `none` for a single-printing cluster), `candidates` (what was offered, in order; offline, the pick list) and `text_read`.
+`now` is null until `state` is `changed`, and stays after the copies go.
 
-**The storage limit** counts the kept frames' bytes plus each record's `record_json` bytes: Scan Record Limit 1, 2 or 5 GB (decimal), default 2. After each record, while the total is over the limit, the oldest records lose their frames first: the files are deleted, the record's `file` fields are removed, and `frames_bytes` becomes 0. If the total is still over with no frames left, the oldest records are deleted. Records past 20,000 are deleted oldest first.
+Identical copies can't be told apart, so a scan is linked to all the copies its line became (`copy_ids`), and that list never shrinks. Each reading takes the first rule that holds:
+1. No copy is left: `gone`, or still `unclear` if it was.
+2. Every linked copy is there, and all have one print other than the added one: `changed`, and `now` is that print.
+3. It was `changed`, and every copy left still shares one print other than the added one: `changed`, and `now` is that print.
+4. It wasn't `unclear`, `now` is null, and every copy left has the added print: `kept`.
+5. Anything else, a copy with no print included: `unclear`. `now` stays as it was.
 
-**Clear Scan Records** confirms, then deletes every record and frame file, runs `VACUUM` on `scans.sqlite`, nulls the scan list's `scan_id`s, and records `scan_records_cleared`.
+So one of three fixed is `unclear` whatever happens to the others later, and so is a changed copy set back to its first print, by hand or by restoring an older backup. An `unclear` line whose copies all come to share one new print reads `changed` by rule 2.
+
+**The card block** holds `oracle_id` (the card as it stands after any pick or fix), `side` and `views` (Decision 22; the names in the order `straight`, `up`, `down`, `left`, `right`).
+
+**What a scan teaches** is worked out from its `scanned_cards` row, never from the record, and exported as its label (Decision 15). The row commits with the list and the copies, and it outlives Clear and trimming. First match wins:
+1. Not added, `unclear`, or marked as not teaching (One Card, Decision 13, or a partial Undo after a copy's print changed, Decision 12): nothing.
+2. `now` is set: that print, in full (`changed`).
+3. The owner picked or fixed it: the added print, in full (`picked` or `fixed`).
+4. `kept`, and no linked copy is missing: the added print, for less than a pick (`kept`).
+5. Anything else: nothing.
+
+A scan with no Oracle card gets no label.
+
+The record's owner block is written when the owner chooses, and can lag behind the row when records couldn't be written at that moment. The label wins.
+
+**The collection is read, not hooked.** `ScanStore.refreshFromCollection` compares each added scan with its copies (`scanned_cards.copy_ids`), updates the row, and rewrites the record's `added` and `card` blocks. It runs when the Scan tab opens, when the app goes to the background, before the storage limit deletes anything, and before an export. A printing changed and its copy deleted between two readings is seen only as deleted. `AppModel`'s lookup throws when `isCatalogAvailable` is false: stored Oracle ids stay, no row changes, `append` skips trimming without failing, and the export, which checks for itself, is refused rather than written with labels missing. A print is looked up unless the row already has its Oracle id, so one a later catalog adds gets its label then. The refresh rewrites a record's `added` and `card` blocks whenever they differ from the row. `AppModel` starts the background run, inside a UIKit background task, whether or not the Scan tab was ever opened. The catalog lookup is awaited outside the transaction, so each row is updated only while its `copy_ids` and line are what was read, and record ids are read before `scanned_cards` ids, so a scan added meanwhile is never swept away. So every way a copy can change is covered (one copy, a group, or an import) without touching change 3's edit code. A backup restore keeps copy ids (change 4), so the scans stay linked and are read again.
+
+**The storage limit** counts the kept frames' bytes plus each record's `record_json` bytes: Scan Record Limit 1, 2 or 5 GB (decimal), default 2. After each record, while the total is over the limit, records lose their frames, oldest first: **those the owner never picked or fixed go first,** then the rest. A record whose `now` is set counts as fixed. The files are deleted, the record's `file` fields are removed, and `frames_bytes` becomes 0. If the total is still over with no frames left, records are deleted in the same order. Records past 20,000 are deleted in that order too.
+
+**Clear Scan Records** confirms, then deletes every record and frame file, runs `VACUUM` on `scans.sqlite`, and records `scan_records_cleared`. The list, the collection and `scanned_cards` don't change.
 
 **Alternatives considered.**
 - *One column per C10 field:* a migration for every C10 revision.
-- *Records in `user.sqlite`:* simpler joins, but the owner's collection file and its backups grow with lab material, and Clear would need a `VACUUM` of the collection itself.
-- *Keeping records for held answers:* privacy and storage for little lab value; the lab's M5 takes only owner-acted records into its store.
+- *Records in `user.sqlite`:* one migrator and one file, but every device backup of the collection would carry the lab's material, and compacting it would mean `VACUUM` on the owner's data.
+- *Trimming whole records first:* loses the owner's answers, which are worth more to the lab than frames.
+- *Keeping records for held answers:* privacy and storage for little lab value.
 - *Erasing an unreadable records file at launch:* simpler, but an older build installed over a newer one would silently lose lab material. The owner decides, through Reset Scan Records.
+- *Updating the record from every collection edit:* a hook in each of change 3's and change 4's write paths, and a silent gap wherever one is missed.
+- *Overwriting the owner block when the collection changes:* it would lose what the owner picked at the time.
+- *Linking each scan to one copy:* a later fix to one of three identical copies would then land on a scan picked at random.
 
 ### Decision 15: The export is the lab's zip, offered with `ShareLink`
 
 `ScanRecordExport.write` builds `grimoire-scans-<YYYYMMDD-HHMMSS>.zip` in the temporary folder:
 - `export.json` (`schema` 1, `app_build`, `pack_version`, `device` as the model identifier, `ios_build`, `exported_at`, `count`);
+- `labels.json`: `schema` 1, `source` (this phone's `scan_source` id) and `labels`, sorted by scan id, one entry for **every** scan that teaches something today, whether or not its record still exists: `scan`, `print_id`, `oracle_id`, `side` and `from` (`changed`, `picked`, `fixed` or `kept`);
 - `scans/<uuid>/scan.json`, the stored `record_json` bytes as they are;
 - `scans/<uuid>/frames/<seq>.jpg`.
+
+**`labels.json` is the whole truth each time.** A scan missing from it teaches nothing any more, so the lab learns about cards removed, and fixes made, after an earlier export or after Clear Scan Records. An export is refused as empty only when there are no records and no `scanned_cards` rows.
 
 `ZipWriter` stores entries uncompressed (JPEGs don't shrink), writes the CRC-32, and adds ZIP64 records only when an offset or size passes `0xFFFFFFFF` or entries pass 65,535. Its threshold can be lowered in tests. Before writing, the export checks `volumeAvailableCapacityForImportantUsage` against the records' size plus 50 MB. With **Include Usage Log** on (the default), it also writes change 1's usage log export and offers both files through one `ShareLink`. The zip stays exactly C10.
 
@@ -377,9 +454,11 @@ The **Export Scan Records** row ("{n} scans, {size}") appears in Settings, Scan 
 
 | Event | Haptic | Sound |
 | --- | --- | --- |
-| New card added | `.success` | `scan-added.wav` |
-| Same print as the previous saved scan | two `.impact(weight: .light)`, 80 ms apart | `scan-repeat.wav` |
-| Undo or Remove Copy | `.impact(flexibility: .soft)` | none |
+| A card enters the list | `.success` | `scan-added.wav` |
+| Same print as the previous scan | two `.impact(weight: .light)`, 80 ms apart | `scan-repeat.wav` |
+| "Same card. Pick its printing first." | one `.impact(weight: .light)` | none |
+| The trash, or an Undo | `.impact(flexibility: .soft)` | none |
+| Add To Collection succeeds | `.success` | none |
 
 - **Sounds** play through `AVAudioPlayer` under an `.ambient` audio session, so the ring/silent switch mutes them and other audio keeps playing.
 - **The two sounds** are 120 ms sine chimes at 880 Hz and 1,320 Hz with a 10 ms fade in and a 60 ms fade out, 44.1 kHz 16-bit mono. `scripts/ios/make-chimes.mjs` writes them deterministically, and they're committed under `src/ios/Grimoire/Resources/Sounds/`.
@@ -445,9 +524,9 @@ Neither path runs in CI, and no golden file is ever committed.
 
 ### Decision 19: Events
 
-The app target records the events of "Scanning Usage Events" (Global Constraints, Event Table) through `ScanEvents.swift`, and change 3's `copy_added`, `copy_edited`, `copy_deleted`, `undo` and `card_viewed` with source `scan`, all through `AppModel.record(_:)` (change 1: app code never calls `EventLog.record` directly). Payloads hold no name, set code, number, id, note or score text, only numbers, booleans and tokens. `card_score` is the mapped score, a number.
+The app target records the events of "Scanning Usage Events" (Global Constraints, Event Table) through `ScanEvents.swift`, and change 3's `copy_added`, `undo` and `card_viewed` with source `scan`, all through `AppModel.record(_:)` (change 1: app code never calls `EventLog.record` directly). Payloads hold no name, set code, number, id, note or score text, only numbers, booleans and tokens. `card_score` is the mapped score, a number.
 
-`card_viewed` with source `scan` is recorded when the owner opens change 3's card detail from the scanner: by tapping the panel's thumbnail or a scan list row's thumbnail. It's not recorded when an answer is shown, and tapping the panel elsewhere opens Edit Scan, which records nothing by itself.
+`card_viewed` with source `scan` is recorded when the owner opens change 3's card detail by tapping a line's thumbnail in the scan list. It's not recorded when an answer is shown. Change 3's `copy_edited` and `copy_deleted` are no longer recorded by scanning, because the scanner changes only the list; their `scan` source stays in change 3's table, unused.
 
 ### Decision 20: The Scan tab in the shell
 
@@ -459,16 +538,65 @@ Selecting the Scan tab records an event (`scan_started`, or `scan_unavailable` i
 
 | Part | Branch | Groups | Claim | Starts After |
 | --- | --- | --- | --- | --- |
-| a | `change/add-ios-card-scanning/a` | 2–8: capture copies, segment rules, scan data, events, the Scan tab against the stub, saving and fixing, feedback and Settings | First claim: part a's paths | Plan approval; change 1 archived; change 3 merged into `main` |
+| a | `change/add-ios-card-scanning/a` | 2–8: capture copies, segment rules, scan data, events, the Scan tab against the stub, the question, the list and adding, feedback and Settings | First claim: part a's paths | Plan approval; change 1 archived; change 3 merged into `main` |
 | b | `change/add-ios-card-scanning/b`, cut from a | 9–14: pack checks and staging, image and detection stages, embedding and search, card stages, printing and text, the production recognizer | Widened to part b's paths | The lab's G-pack for a named pack version, and Decision 17's gate |
 | c | on a or b | 15: the C10 export | Part a's claim (it holds the `ScanRecords/` paths; change 4 owns only its own `GrimoirePortability` folders) | The lab's G-intake-format, task 4.5 passing, and change 4 archived (group 15 edits change 4's `LabExportRows.swift`) |
 | d | on b | 16: the agreement runner and Bench | Part b's claim | Group 14 |
 
 The whole change merges into `main` once, after the lab's G-device and the acceptance (group 18), so `main` never holds a scan tab without its recognizer. The write set's `owned` is the union; each claim narrows it to the part being built.
 
+### Decision 22: What the app tracks for training
+
+Every scan writes one `scanned_cards` row from the first release on, with its Oracle card, its print and the angles seen. The row survives trimming and Clear Scan Records, so a later Card Training screen can say which cards are done. Only the trash, or a count lowered below the line's scans, deletes it.
+
+- **Angles.** Each answered frame's corners give one of five views, by which side of the card looks longer in the frame. With `v = ln(top / bottom)` and `h = ln(left / right)` of the edge lengths, a frame whose larger of `|v|` and `|h|` is under 0.10 is `straight`; otherwise that larger one names it: `up` (the top edge is longer), `down`, `left` (the left edge is longer) or `right`. At 15 cm, 0.10 is a tilt of about 10° up or down and 14° sideways. Views are named as the frame shows them, not as the card reads. A scan's `views` is the set over its answered frames. The 0.10 is a starting guess; the records keep every frame's corners, so the lab can recount.
+- **Training or quiz.** One card in five is kept for the quiz that new models must pass, and is never trained on. A card's side comes from its Oracle id alone: the first 8 bytes of SHA-256 over the ASCII text `grimoire-quiz-v1:<oracle id, lower case>`, read as a big-endian unsigned integer; a remainder of 0 after dividing by 5 is `quiz`, anything else `training`. All printings of a card share a side, no phone or lab can disagree, and it never changes. The lab computes the same rule and refuses a record whose `side` differs.
+- **Nothing shows it yet.** The Card Training screen and guided scans are the next change.
+
+**Alternatives considered.** A random draw stored at the first scan: a reinstall or a second phone could draw the other side, and a quiz card would leak into training. A split by scan or by printing: the same card would sit on both sides.
+
+### Decision 23: The regular printing goes first, and the app asks when unsure
+
+This runs in the app, after the recognizer. C7, C8, C9 and the agreement with the lab see only the recognizer's own answer.
+
+**Paper only.** Digital printings (`digital` in the catalog; 9,169 in the 12/2026 seed) are left out of everything below, of the count of a card's printings, and of the editor's and the plus icon's search: the owner can't be holding one.
+
+**Regular first.** When the recognizer's first choice is a promo and the card has a printing that isn't, a regular printing goes first and the promo second. The regular printing is, in this order:
+1. its twin: the same Oracle card, not a promo, whose set code is the promo's without its leading `p` (for a set code of 4 or more characters starting with `p`) and whose collector number is the promo's without a trailing `p` or `s`;
+2. the first of the recognizer's other candidates that isn't a promo;
+3. the card's newest printing that isn't a promo.
+
+In the 12/2026 seed, 6,658 paper promos have a twin (all 6,493 stamped promos that have one, and 165 others) and 2,298 more have only some other regular printing. No confidence lets a promo stay first for now, so a promo always takes a tap. A card printed only as promos keeps the recognizer's order.
+
+**When the app asks.** "Which printing?" is asked when any of these holds:
+- `offline`: the printing was decided offline for a card with several (`offline_pick`);
+- `look_alikes`: the answer names a group the recognizer can't tell apart (more than one entry);
+- `promo`: the recognizer's first choice is a promo, and regular-first moved it back;
+- `unsure`: printing confidence is under the pack's `FLAG` (0.9), with the pack's calibration as it is.
+
+Otherwise the card goes straight to the bin. An answer whose card has one paper print in the catalog is never asked about, and neither is one whose print the catalog lacks (the editor handles it). A printing named by its art alone, with no look-alike to choose from (`none`), isn't "decided offline", so it's asked about only for another reason.
+
+**The strip's order:** the first choice; the promo it displaced; the rest of a look-alike group; the recognizer's other candidates (offline, the pick list); then every other print of the card, newest first. No print appears twice. The line keeps the reasons and the leading prints (all but the last group) until its question is answered, so the editor can show the same order after a relaunch. A line with no open question lists the card's prints newest first, with its own marked.
+
+**Alternatives considered.** Reordering inside the recognizer: it would change the golden answers and the lab's bar for a rule about what the owner is likely to hold. Asking only when offline (the plan until 12/22/2026): most uncertain answers would have taught nothing.
+
+### Decision 24: The scanner is the camera; everything else floats on it
+
+- **Layout.** The preview fills the screen. Scan Defaults (sliders) and Flashlight are icons at the top, with the Offline chip between them when there's no network. The bin floats at the bottom. There's no answer panel, chip row or list handle.
+- **The question strip** floats above the bin: "Which printing?" and "{n} printings", then a row of whole-card pictures that scrolls sideways through every printing. Each tile shows the picture, `{SET} #{number}` and the price; the first is outlined. A promo's tile has a round magnifier over its stamp or date. The tiles carry no card name. One tap picks.
+- **Long rows.** The strip holds every printing, and loads pictures only as they scroll into view. Only a basic land's row (type line starting with `Basic`), which can run to hundreds, ends after 60 with a Search tile that opens the editor's search for that card by set and number.
+- **Pictures** come through change 3's `CardImageCache`. Offline, a printing whose picture isn't cached shows its set, number and price on a plain card shape.
+- **The bin** shows the newest cards' pictures as a small pile with the count, the last card's name, `{SET} #{number} · {price}`, and a pencil that opens that card's editor. Tapping the pile opens the scan list. Before any scan it reads "Scanned cards wait here."
+- **Motion.** A picked or sure card shrinks into the bin. Under Reduce Motion it crossfades.
+- **The scan list** has compact rows: thumbnail, name with `×n`, `{SET} #{number} · {Finish}` or "Which printing?", price, a pencil and a trash. The plus icon is in the toolbar. The header reads "{n} Cards · {total}" with "Not in your collection yet", and the filled button "Add {n} Cards to Collection" counts the ready cards.
+- **The editor** opens from a pencil: the card's name, a trash, the printing strip (the same view as the question's, with the line's printing marked), Search, a count stepper, Finish, Condition, Notes, and Done. Changes apply as they're made. On a line of two or more scans, "Which card?" sits above the printings, with the scans' photos and All {n} (Decision 13). While a line's question is open, tapping any printing here answers it, the first choice included. Search finds a different card, by Name or by Set And Number, up to 40 results.
+- **Frames pause** while the list, the editor or Scan Defaults is open, and scanning resumes from a fresh start. The question strip doesn't pause them: scanning the next card is how the owner skips a question.
+
+**Alternatives considered** (all shown to the owner as pictures). The question inside an answer panel, with three pictures and a More button: smaller pictures and a second screen. Controls on every row of the list: fewer cards on screen, and a count is easy to change by accident.
+
 ### Plan Approval
 
-Pending. The owner approves the plan and answers the Defaults For Owner To Confirm and the owner Open Questions (task 1.4).
+Approved 12/8/2026, and amended by the owner on 12/22/2026 (Owner Approval).
 
 ## Global Constraints
 
@@ -491,7 +619,7 @@ Pending. The owner approves the plan and answers the Defaults For Owner To Confi
 | Card score | Mapped through `card_score_map` (identity today, `[[0, 0], [1e9, 1e9]]`), then rounded to 6 decimals; the held test compares that value; the raw value, rounded the same way, travels as `card_score_raw` only when the map isn't the identity | C7 `card_score_map` |
 | Card cut-off | `CARD_MIN` 0.9 on the mapped score: an answer under it is never shown; equal to it is shown | pack settings; C7 `stream` held rule |
 | Printing unsure | `printing_confidence` under `FLAG` 0.9 | pack settings; `lab/printconf.py` |
-| Not It? candidates | Up to 3 by `printing_scores`, descending, ties in candidate order, front faces (back faces mapped to `:0`), skipping every entry already shown (all of `entries`) | C5 `candidates` (`c5_answer`); C7 other-printings rule |
+| Other candidates | Up to 3 by `printing_scores`, descending, ties in candidate order, front faces (back faces mapped to `:0`), skipping every entry already shown (all of `entries`) | C5 `candidates` (`c5_answer`); C7 other-printings rule |
 | Corner threshold | 0.8982 | pack settings |
 | Trigger measure | Warp to 488 × 680, Gaussian sigma 1, `INTER_AREA` to 244 × 340, 3 × 3 Laplacian variance | `lab/select.py` `trigger_sharpness` |
 | Embedding | DINOv2-small at 224 × 308 (`pillow_bilinear_antialias`), 2 orientations per frame, head to 256 | `lab/embed.py`, `lab/head.py`; C7 |
@@ -516,9 +644,13 @@ When the lab's M1 readout or a later pack changes any value above, it reaches th
 | Scan fetch | 4 at once; 3 s per request; 4 s per answer; at most 40 scans per answer |
 | Scan cache | `Caches/Grimoire/RecognitionScans/`, 200 MB, least-recently-used |
 | Offline pick list | Up to 6 |
-| Not It? search | Up to 40 results; Name or Set And Number |
+| Search (editor, and adding by hand) | Up to 40 results; Name or Set And Number |
+| Question strip | Every printing; a basic land's stops at 60 with a Search tile. The record keeps the first 20 of the order |
+| Cards in one line | 1 to 99 |
+| Angle views | `straight` under 0.10 (natural log of opposite edges' lengths), else `up`, `down`, `left` or `right` |
+| Quiz cards | One Oracle card in five, by SHA-256 (Decision 22) |
 | Scan Record Limit | 1, 2 or 5 GB (10^9 bytes); default 2 GB; counts frame files plus `record_json` bytes |
-| Scan records kept | Up to 20,000 (oldest deleted first); frames up to the limit |
+| Scan records kept | Up to 20,000; frames up to the limit. Records with no pick or fix go first, oldest first |
 | Kept frames | Answered frames only, up to 3, JPEG quality 0.9, orientation 1, no EXIF |
 | Export free space | Records' size plus 50 MB |
 | Distance hints | "Move back a little" when the box's height passes 85% of the frame's or a corner is clipped; "Move closer" under 30%; hidden once a frame is ready. The lab's M1 may revise them |
@@ -555,13 +687,13 @@ When the lab's M1 readout or a later pack changes any value above, it reaches th
 | `src/ios/Packages/GrimoireRecognition/Sources/GrimoireRecognition/` | `Capture/`, `Pack/`, `Image/`, `Detect/`, `Embed/`, `Search/`, `Card/`, `Printing/`, `Text/`, `Recognizer/`, `Agreement/` | Yes |
 | `src/ios/Packages/GrimoireRecognition/Tests/GrimoireRecognitionTests/` | The package tests, `Support/` (stub, synthetic pack builder), `Fixtures/` (lab-computed values on synthetic arrays, as Swift constants) | Yes |
 | `src/ios/Packages/GrimoireRecognition/Tests/GrimoireRecognitionAgreementTests/` | The simulator agreement check | Yes |
-| `src/ios/Packages/GrimoireData/Sources/GrimoireData/Scans/` | `ScanStore`, `ScanRecordsDatabase` (with its own migrator), `ScanListRow`, `ScanRecordRow`, `ScanRecordDocument` (C10), `ScanRecordBuilder`, `ScanRecordsFolder` | Yes |
+| `src/ios/Packages/GrimoireData/Sources/GrimoireData/Scans/` | `ScanStore`, `ScanRecordsDatabase` (with its own migrator), `ScanListLine`, `ScannedCard`, `ScanRecordRow`, `ScanTraining` (side and views), `PrintingOrder`, `ScanLabels`, `ScanRecordDocument` (C10), `ScanRecordBuilder`, `ScanRecordsFolder` | Yes |
 | `src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Scans/Fixtures/` | The lab's C10 fixtures (synthetic, route-labelled `scenario.json` and `scan.json`), copied with a provenance note | Yes |
 | `src/ios/Packages/GrimoireData/Sources/GrimoireData/Migrations/` | `Migration0030ScanList.swift` (`user.sqlite`) | Yes |
 | `Application Support/Grimoire/ScanRecords/` (phone) | `scans.sqlite` (with `-wal` and `-shm`) and `Frames/`; the folder is excluded from device backup | No |
 | `src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/ScanRecords/` | `ZipWriter`, `ScanRecordExport` | Yes |
 | `src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/ScanEvents.swift` | The scanning events | Yes |
-| `src/ios/Grimoire/Scan/` | `ScanTab`, `ScanModel`, `ScanPipeline`, `Camera/`, views, `ScanSaver`, `ScanRecordWriter`, `ScanFeedback`, `ScanStrings`, `Records/ExportScanRecordsRow.swift`, `Hooks/` (the UI tests' `ScriptedRecognizer` and `ScanScripts`, whole files inside `#if GRIMOIRE_TEST_HOOKS`) | Yes |
+| `src/ios/Grimoire/Scan/` | `ScanTab`, `ScanModel`, `ScanPipeline`, `Camera/`, views, `ScanLister`, `ScanListAdder`, `ScanRecordWriter`, `ScanFeedback`, `ScanStrings`, `Records/ExportScanRecordsRow.swift`, `Hooks/` (the UI tests' `ScriptedRecognizer` and `ScanScripts`, whole files inside `#if GRIMOIRE_TEST_HOOKS`) | Yes |
 | `src/ios/Grimoire/Bench/` | `BenchView`, `BenchModel` (whole files inside `#if GRIMOIRE_TEST_HOOKS`) | Yes |
 | `src/ios/Grimoire/Settings/ScanningSection.swift`, `ScanRecordsSection.swift` | Settings sections | Yes |
 | `src/ios/Grimoire/Resources/Sounds/` | `scan-added.wav`, `scan-repeat.wav` | Yes |
@@ -600,33 +732,61 @@ File sharing (`UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`) and t
 ### `user.sqlite`, Migration `0030_scan_list`
 
 ```sql
-CREATE TABLE scan_list_entries (
+CREATE TABLE scan_list_lines (
   seq              INTEGER PRIMARY KEY AUTOINCREMENT,
   id               TEXT NOT NULL UNIQUE CHECK (length(id) = 36 AND id = lower(id)),
-  copy_id          TEXT NOT NULL CHECK (length(copy_id) = 36 AND copy_id = lower(copy_id)),
-  scan_id          TEXT CHECK (scan_id IS NULL OR (length(scan_id) = 36 AND scan_id = lower(scan_id))),
-  added_at         TEXT NOT NULL
-                   CHECK (added_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
+  listed_at        TEXT NOT NULL
+                   CHECK (listed_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
   name             TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 255),
   set_code         TEXT,
   collector_number TEXT,
-  catalog_print_id TEXT CHECK (catalog_print_id IS NULL OR length(catalog_print_id) = 36),
-  finish           TEXT NOT NULL CHECK (finish IN ('nonfoil', 'foil', 'etched', 'unknown')),
+  oracle_id        TEXT CHECK (oracle_id IS NULL OR (length(oracle_id) = 36 AND oracle_id = lower(oracle_id))),
+  print_id         TEXT CHECK (print_id IS NULL OR (length(print_id) = 36 AND print_id = lower(print_id))),
+  finish           TEXT CHECK (finish IS NULL OR finish IN ('nonfoil', 'foil', 'etched')),
   condition        TEXT NOT NULL
                    CHECK (condition IN ('mint', 'near_mint', 'light_played', 'moderately_played', 'heavily_played', 'damaged')),
-  printing         TEXT NOT NULL CHECK (printing IN ('online', 'offline', 'single', 'manual')),
-  printing_unsure  INTEGER NOT NULL CHECK (printing_unsure IN (0, 1)),
-  pick_pending     INTEGER NOT NULL CHECK (pick_pending IN (0, 1)),
-  look_alikes      INTEGER NOT NULL DEFAULT 1 CHECK (look_alikes >= 1),
-  is_repeat        INTEGER NOT NULL CHECK (is_repeat IN (0, 1)),
+  notes            TEXT CHECK (notes IS NULL OR length(notes) BETWEEN 1 AND 255),
+  count            INTEGER NOT NULL DEFAULT 1 CHECK (count BETWEEN 1 AND 99),
+  question_json    TEXT CHECK (question_json IS NULL OR (json_valid(question_json) AND json_type(question_json) = 'object')),
   finish_note      TEXT CHECK (finish_note IS NULL OR finish_note IN ('no_foil', 'no_etched')),
-  undo_result      TEXT CHECK (undo_result IS NULL OR undo_result IN ('removed', 'kept_changed', 'missing'))
+  CHECK ((print_id IS NULL) = (oracle_id IS NULL)),
+  CHECK ((print_id IS NULL) = (finish IS NULL)),
+  CHECK (print_id IS NOT NULL OR question_json IS NULL)
 ) STRICT;
 
-CREATE INDEX scan_list_entries_copy_id ON scan_list_entries (copy_id);
+CREATE TABLE scanned_cards (
+  scan_id        TEXT PRIMARY KEY NOT NULL CHECK (length(scan_id) = 36 AND scan_id = lower(scan_id)),
+  scanned_at     TEXT NOT NULL
+                 CHECK (scanned_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
+  oracle_id      TEXT CHECK (oracle_id IS NULL OR (length(oracle_id) = 36 AND oracle_id = lower(oracle_id))),
+  print_id       TEXT CHECK (print_id IS NULL OR (length(print_id) = 36 AND print_id = lower(print_id))),
+  views          INTEGER NOT NULL DEFAULT 0 CHECK (views BETWEEN 0 AND 31),
+  teaches        INTEGER NOT NULL DEFAULT 1 CHECK (teaches IN (0, 1)),
+  line_id        TEXT REFERENCES scan_list_lines (id) ON DELETE CASCADE,
+  owner_action   TEXT NOT NULL DEFAULT 'none' CHECK (owner_action IN ('none', 'picked', 'fixed')),
+  copy_ids       TEXT CHECK (copy_ids IS NULL OR (json_valid(copy_ids) AND json_type(copy_ids) = 'array' AND json_array_length(copy_ids) >= 1)),
+  added_at       TEXT CHECK (added_at IS NULL OR added_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z'),
+  added_print_id TEXT CHECK (added_print_id IS NULL OR (length(added_print_id) = 36 AND added_print_id = lower(added_print_id))),
+  state          TEXT CHECK (state IS NULL OR state IN ('kept', 'changed', 'gone', 'unclear')),
+  now_print_id   TEXT CHECK (now_print_id IS NULL OR (length(now_print_id) = 36 AND now_print_id = lower(now_print_id))),
+  CHECK ((line_id IS NULL) <> (copy_ids IS NULL)),
+  CHECK ((copy_ids IS NULL) = (added_at IS NULL)),
+  CHECK ((copy_ids IS NULL) = (added_print_id IS NULL)),
+  CHECK ((copy_ids IS NULL) = (state IS NULL)),
+  CHECK (now_print_id IS NULL OR copy_ids IS NOT NULL),
+  CHECK (state IS NOT 'changed' OR now_print_id IS NOT NULL)
+) STRICT;
+
+CREATE TABLE scan_source (
+  one INTEGER PRIMARY KEY CHECK (one = 1),
+  id  TEXT NOT NULL CHECK (length(id) = 36 AND id = lower(id))
+) STRICT;
+
+CREATE INDEX scanned_cards_line_id ON scanned_cards (line_id);
+CREATE INDEX scanned_cards_oracle_id ON scanned_cards (oracle_id);
 ```
 
-`scan_id` names a record in `scans.sqlite`, so it has no foreign key. `printing` `manual` marks a scan saved through Not It? after a "Print not in this catalog" answer. The block's other numbers (`0031`–`0039`) stay free.
+A line with a null `print_id` is "Print not in this catalog". `views` holds one bit per view: straight 1, up 2, down 4, left 8, right 16. `scan_id` names a record in `scans.sqlite`, and `copy_ids` (a JSON array of every copy the scan's line became) outlives its copies, so neither has a foreign key. `question_json` is null once the question is closed; while it's open it holds `reasons` and `lead`, the print ids at the front of the strip. `print_id` and `oracle_id` are the card as it stands after any pick, fix or later change. The migration writes `scan_source`'s row with a random id. Adding a line first moves its scans from `line_id` to `copy_ids`, with state `kept`, then deletes the line, so the cascade takes only the scans of a line that's removed. The block's other numbers (`0031`–`0039`) stay free.
 
 ### `scans.sqlite`, Migration `0001_scan_records`
 
@@ -639,19 +799,16 @@ CREATE TABLE scan_records (
   captured_at  TEXT NOT NULL
                CHECK (captured_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
   pack_version TEXT NOT NULL CHECK (length(pack_version) BETWEEN 1 AND 64),
-  copy_id      TEXT CHECK (copy_id IS NULL OR (length(copy_id) = 36 AND copy_id = lower(copy_id))),
-  owner_action TEXT NOT NULL DEFAULT 'none'
-               CHECK (owner_action IN ('none', 'fixed', 'picked')),
+  owner_acted  INTEGER NOT NULL DEFAULT 0 CHECK (owner_acted IN (0, 1)),
   frames_bytes INTEGER NOT NULL DEFAULT 0 CHECK (frames_bytes >= 0),
   record_bytes INTEGER NOT NULL CHECK (record_bytes = length(CAST(record_json AS BLOB))),
   record_json  TEXT NOT NULL CHECK (json_valid(record_json) AND json_type(record_json) = 'object')
 ) STRICT;
 
-CREATE INDEX scan_records_captured_at ON scan_records (captured_at);
-CREATE INDEX scan_records_copy_id ON scan_records (copy_id);
+CREATE INDEX scan_records_trim_order ON scan_records (owner_acted, captured_at);
 ```
 
-`copy_id` has no foreign key: a record outlives its copy, and `copies` is in another file. The owner block's `changed`, `print_id`, `entry`, `via` and `at` live in `record_json` only.
+`owner_acted` is 1 when the owner block's action is `picked` or `fixed`, or `added.now` is set. What a scan teaches comes from `scanned_cards`, not from this file.
 
 ### Event Table
 
@@ -661,53 +818,51 @@ The authority is the `ios-card-scanning` requirement "Scanning Usage Events"; re
 | --- | --- | --- |
 | `scan_started` | The scanner starts reading frames | `online` bool; `flashlight` bool |
 | `scan_unavailable` | The Scan tab shows a problem instead of the scanner | `reason` token: `pack_missing`, `pack_refused`, `camera_denied`, `camera_failed` |
-| `answer_shown` | An answer at or above the cut-off is shown and its copy saved | `ms_to_answer` int; `card_score` number; `fired` bool; `printing` token: `online`, `offline`, `single`; `printing_unsure` bool; `look_alikes` int; `repeat` bool |
+| `answer_shown` | An answer at or above the cut-off is shown and enters the scan list | `ms_to_answer` int; `card_score` number; `fired` bool; `printing` token: `online`, `offline`, `single`; `question` token: `none`, `offline`, `look_alikes`, `promo`, `unsure`; `look_alikes` int; `repeat` bool |
 | `answer_held_low_score` | An answer under the cut-off is held back | `ms_to_answer` int; `card_score` number; `fired` bool |
 | `answer_failed` | The recognizer fails, or names a print this catalog lacks | `reason` token: `recognizer_error`, `not_in_catalog`; `fired` bool |
 | `printing_fetch_done` | An online printing step's scan fetch ends | `outcome` token: `complete`, `timeout`, `offline`, `too_many`, `error`; `requested` int; `fetched` int; `cache_hits` int; `scan_mismatches` int; `duration_ms` int |
-| `answer_fixed` | The owner replaces a scan's printing or card through Not It? or Edit Scan | `via` token: `other_printings`, `search`, `edit_scan`; `same_card` bool |
-| `printing_picked_offline` | The owner picks the printing of an offline scan | `from_short_list` bool; `rank` int; `list_size` int |
-| `scan_list_cleared` | The owner starts a new list | `row_count` int |
+| `printing_picked` | The owner answers an open "Which printing?" question | `via` token: `strip`, `editor`, `search`; `rank` int; `list_size` int; `offline` bool |
+| `answer_fixed` | The owner changes the printing of a scan with no open question, or chooses a different card | `via` token: `editor`, `search`; `same_card` bool |
+| `scan_card_removed` | The owner takes a line out of the scan list | `count` int |
+| `scan_card_added_by_hand` | The owner adds a card to the scan list without scanning it | `count` int |
+| `scan_list_added` | The owner adds the ready cards to the collection | `lines` int; `cards` int; `waiting` int |
 | `scan_defaults_changed` | Scan Defaults closes with a change | `finish` token: `print_default`, `foil`, `etched`; `condition` token: `mint`, `near_mint`, `light_played`, `moderately_played`, `heavily_played`, `damaged`; `has_notes` bool |
 | `scan_records_cleared` | The owner clears scan records | `removed_count` int; `removed_mb` int |
 | `scan_frames_trimmed` | The storage limit deletes old frames | `scans_trimmed` int; `removed_mb` int |
 
-`rank` is the 0-based position in the short list, or -1 for a pick from the full list. `answer_fixed`'s `via` names the route the owner took: `other_printings` for a pick from Not It?'s Other Printings or look-alike list, `search` for a pick from Not It?'s search, and `edit_scan` for a pick from Edit Scan's printing list, which the scan record's owner block still names `other_printings`. Change 1's `export_done` (kind `scan_records`) and change 3's `copy_added`, `copy_edited`, `copy_deleted`, `undo` and `card_viewed` (source `scan`) are recorded as their tables say.
+`question` is the first of the shown block's reasons, or `none`. `rank` is the 0-based position in the strip, or -1 for a search. `list_size` is the number of printings offered. `waiting` counts the lines left in the list. Change 1's `export_done` (kind `scan_records`) and change 3's `copy_added`, `undo` and `card_viewed` (source `scan`) are recorded as their tables say.
 
 ### App Strings
 
 | Where | String |
 | --- | --- |
-| Defaults chips | `{Finish Default} · {Condition} · {Notes or "No Notes"}`; Finish Default is "Print Default", "Foil" or "Etched" |
+| Top icons | Accessibility labels "Scan Defaults" (its value reads the defaults) and "Flashlight" (value "On" or "Off") |
 | Offline chip | "Offline" |
-| Flashlight | accessibility label "Flashlight", value "On" or "Off" |
 | Starting | "Starting the camera" |
 | Searching hint | "Hold one card flat, about 15 cm away." |
 | Distance hints | "Move back a little", "Move closer" |
+| Same card while its question is open | "Same card. Pick its printing first." |
 | Reading pill | "Reading" |
 | Failed pill | "Couldn't read that card" |
 | Camera denied | Title "Camera Access Is Off", body "Grimoire needs the camera to scan cards.", filled action "Open Settings" |
 | Camera failed | Title "Camera Unavailable", body "The camera couldn't start. Leave this tab and come back.", action "Details" |
 | Pack missing | Title "Scanning Unavailable", body "This build of Grimoire has no card recognizer. Rebuild it with the recognition pack.", action "Details" |
 | Pack refused | Title "Scanning Unavailable", body "The card recognizer in this build doesn't match the app. Rebuild it with the recognition pack.", action "Details" |
-| Panel before any scan | "Scanned cards appear here." |
-| Panel line 2 | `{SET} #{number} · {Finish} · {Condition}` |
-| Panel price | `USDFormat` value, or "No Price" |
-| Badges | "Printing Unsure", "Pick Printing", "One Of {n} Look-Alikes", "Print not in this catalog" |
-| Finish note | "No foil finish. Saved as {Finish}.", "No etched finish. Saved as {Finish}." |
-| Panel actions | "Not It?", "Undo" |
-| Scan list handle | `Scan List · {n} Cards · {total}` |
-| Scan list totals | `{n} Cards · {total}` |
-| Scan list empty | Title "No Scans Yet", body "Hold a card up to the camera. Each card you scan is added to your collection." |
-| Row swipe actions | "Undo", "Not It?" (accessible names add the card name) |
-| Row Undo results | "Removed", "Kept: changed since it was added", "Already removed" |
-| Merged row | `×{n}`; VoiceOver "{n} copies" |
-| Toolbar | "Start New List" |
-| Not It? sections | "Other Printings", "The Others That Look Alike", "Search" |
-| Not It? search modes | "Name", "Set And Number" |
-| Not It? bottom | "Remove Copy" |
-| Edit Scan | Title "Edit Scan"; sections "Pick From These" (offline only), "Printing", "Finish", "Condition", "Notes"; actions "Save" (filled), "Remove Copy", "Cancel" |
-| Remove confirm | Title "Remove This Copy?", buttons "Remove" (destructive) and "Cancel" |
+| Question strip | "Which printing?", "{n} printings", Search tile "Search" |
+| Tile | `{SET} #{number}` and the `USDFormat` price, or "No Price" |
+| Bin before any scan | "Scanned cards wait here." |
+| Bin | the last card's name, `{SET} #{number} · {price}`; the count on the pile |
+| Line markers | "Which printing?", "Print not in this catalog" |
+| Finish note | "No foil finish. Listed as {Finish}.", "No etched finish. Listed as {Finish}." |
+| Scan list | Title "Scan List"; header "{n} Cards · {total}" and "Not in your collection yet"; toolbar "Add Card" (plus icon) and "Done" |
+| Scan list button | "Add {n} Cards to Collection" ("Add 1 Card to Collection"); caption when lines stay behind: "{m} still need a printing." ("1 still needs a printing.") |
+| Scan list row | name with `×{n}` when n is over 1; `{SET} #{number} · {Finish}`, or a line marker; price; icons "Edit {name}" and "Remove {name}" |
+| Scan list empty | Title "No Scans Yet", body "Hold a card up to the camera. Cards wait here until you add them to your collection." |
+| Toasts | "Added {n} Cards" ("Added 1 Card") with "Undo"; "Removed {name}" with "Undo"; after an Undo that kept some, "{k} kept: changed since they were added" |
+| Add failed | "The cards couldn't be added.", action "Details" |
+| Editor | Title the card's name; on a line of several scans "Which card?", "All {n}", and "One Card" when photos are gone or the line has more cards than scans that teach; rows "Printing", "Count", "Finish", "Condition", "Notes"; icon "Remove {name}"; buttons "Search" and "Done" |
+| Search modes | "Name", "Set And Number" |
 | Scan Defaults | Title "Scan Defaults"; rows "Finish", "Condition", "Notes"; "Done" |
 | Settings section | "Scanning": "Scan Defaults", "Scan Sound", "Scan Haptics" |
 | Settings section | "Scan Records": "{n} scans, {size} of {limit}", "Scan Record Limit" (1 GB, 2 GB, 5 GB), "Clear Scan Records" (destructive) |
@@ -715,10 +870,11 @@ The authority is the `ios-card-scanning` requirement "Scanning Usage Events"; re
 | Reset confirm | Title "Reset Scan Records?", body "Grimoire can't open its scan records. Resetting deletes them and their frames. Your collection doesn't change.", buttons "Reset Scan Records" (destructive) and "Cancel" |
 | Clear confirm | Title "Clear All Scan Records?", body "Frames and answers kept for the recognition lab will be deleted. Your collection doesn't change.", buttons "Clear Scan Records" (destructive) and "Cancel" |
 | Export row | "Export Scan Records", caption "{n} scans, {size}", toggle "Include Usage Log" |
-| Export failures | "There are no scans to export.", "Not enough free space to export {size} of scan records.", "The scan records could not be exported." |
+| Export failures | "There are no scans to export.", "The card catalog can't be opened, so scans can't be exported.", "Not enough free space to export {size} of scan records.", "The scan records could not be exported." |
 | Collection empty action | "Scan Cards" |
-| VoiceOver answer | "Added {name}, {set name}, number {number}, {Finish}, {Condition}. {n} owned." |
-| VoiceOver panel | "{name}, {set name}, number {number}, {Finish}, {Condition}, {price}{, printing unsure}{, pick printing}" with actions Undo, Not It?, Edit |
+| VoiceOver answer | "{name}, {set name}, number {number}, {Finish}. In your scan list. {n} owned."; when it asks, "{name}. Which printing? {n} printings." |
+| VoiceOver tile | "{set name}, number {number}, {price}{, promo}{, first choice}" |
+| VoiceOver bin | "Scan list, {n} cards. Last, {name}, {set name}, number {number}, {price}", with the actions Edit and Open List |
 | VoiceOver states | "Card found", "Reading", "Couldn't read that card"; the preview element is "Camera" with the state as its value |
 
 Copy follows decision record 0008: Title Case labels, sentence-case messages, one filled action per screen (the scanner has none), no ellipses on buttons, and operator detail only behind **Details**.
@@ -739,9 +895,9 @@ Used exactly as its design gives them:
 ### Change 3 (`add-ios-catalog-and-collection`)
 
 Used exactly as its design's Interfaces Produced give them:
-- `GrimoireCollection`: `CollectionService` (`add`, `updateCopy`, `deleteCopy`, `undoAdd`, `group(containing:)`, `printCount(printID:)`, `changes()`), `AddCopiesRequest`, `AddCopiesResult` (`addedCopyIDs`, `finish`, `finishFellBack`, `printCopyCount`, `group.valuation`), `CopyIdentity.print`, `FinishChoice` (`.printDefault`, `.preferred`), `CopySource.scan`, `CopyChanges`, `UndoOutcome`, `CollectionError.printNotFound`, `USDFormat`.
-- `GrimoireData`: `EffectiveCatalog` (`print(id:)`, `prints(oracleID:)`), `EffectivePrint` (`availableFinishes`, `defaultFinish`, `offers`, prices), `CatalogSearch` (`search(text:filters:limit:offset:)`, `printsBySetAndNumber`), `CatalogRefresher.refresh(printIDs:trigger:)`, `CardImageCache`, and `NetworkStatus`. Not `TextCase`: `GrimoireRecognition` stays system frameworks only and cases text with its own `LabCase` (Decision 7).
-- `GrimoireEvents`: `CopyAdded`, `CopyEdited`, `CopyDeleted`, `Undo`, `CardViewed`, each with source `scan`.
+- `GrimoireCollection`: `CollectionService` (`addBatch` and `undoAdd`, each with this change's closure, and `printCount(printID:)`), `AddCopiesRequest`, `AddCopiesResult` (`addedCopyIDs`, `finish`, `finishFellBack`, `printCopyCount`, `group.valuation`), `CopyIdentity.print`, `FinishChoice.preferred`, `CopySource.scan`, `UndoOutcome`, `CollectionError`, `USDFormat`, and `Valuation` (`value` and `basePrice`, made public by this change).
+- `GrimoireData`: `EffectiveCatalog` (`print(id:)`, `prints(ids:)`, `prints(oracleID:)`), `EffectivePrint` (`availableFinishes`, `defaultFinish`, `offers`, prices, and on its `base`: `promo`, `digital`, `setCode`, `collectorNumber`, `oracleID`), `CatalogStore`'s card (its type line, to know a basic land), `CatalogSearch` (`search(text:filters:limit:offset:)`, `printsBySetAndNumber`), `CatalogRefresher.refresh(printIDs:trigger:)`, `CardImageCache`, and `NetworkStatus`. Not `TextCase`: `GrimoireRecognition` stays system frameworks only and cases text with its own `LabCase` (Decision 7).
+- `GrimoireEvents`: `CopyAdded`, `Undo`, `CardViewed`, each with source `scan`.
 - The app target: `ToastCenter`, `CardImageView`, card detail, `AppModel`'s `effectiveCatalog`, `collection`, `catalogSearch`, `refresher`, `images`, `toasts` and `networkStatus` (`any NetworkStatus`); `CollectionEmptyState.swift` (yielded); change 3's extensions of the UI testing switch.
 
 ### Change 4 (`add-ios-collection-portability`)
@@ -857,6 +1013,7 @@ public protocol CardRecognizer: Sendable {
     var packVersion: String { get }
     func measure(_ frame: FrameImage) async throws -> FrameMeasure
     func answer(_ request: AnswerRequest) async throws -> RecognitionAnswer
+    func galleryEntry(printID: UUID) -> String?              // "<print id>:0", nil when the gallery lacks the print (C10 owner.entry)
 }
 
 // Pack/ (part b)
@@ -934,14 +1091,42 @@ public struct AgreementResults: Codable, Sendable { /* C9's fields */
 
 ```swift
 public enum ScanOwnerAction: String, Codable, Sendable { case none, fixed, picked }
-public enum ScanOwnerVia: String, Codable, Sendable { case search, otherPrintings = "other_printings", offlineList = "offline_list" }
+public enum ScanOwnerVia: String, Codable, Sendable { case strip, editor, search }
+public enum ScanQuestion: String, Codable, Sendable, CaseIterable { case offline, lookAlikes = "look_alikes", promo, unsure }   // in reason order
+public enum ScanTrainingSide: String, Codable, Sendable {
+    case training, quiz
+    public static func of(oracleID: UUID) -> ScanTrainingSide       // Decision 22's SHA-256 rule
+}
+public struct ScanViews: OptionSet, Sendable, Hashable {            // the views bits; C10 names straight, up, down, left, right
+    public let rawValue: Int
+    public static func of(corners: [CGPoint]) -> ScanViews          // one view; empty unless 4 corners
+}
+public struct ScanShown: Codable, Sendable, Equatable {             // C10 shown
+    public let asked: Bool, reasons: [ScanQuestion], first: UUID?, order: [UUID], count: Int
+}
+public struct ScanAdded: Codable, Sendable, Equatable {             // C10 added
+    public enum State: String, Codable, Sendable { case kept, changed, gone, unclear }
+    public let at: Date, printID: UUID, state: State, now: UUID?
+}
+public struct ScanLabels: Codable, Sendable, Equatable {            // C10 labels.json
+    public enum From: String, Codable, Sendable { case changed, picked, fixed, kept }
+    public struct Label: Codable, Sendable, Equatable { public let scan: UUID, printID: UUID, oracleID: UUID, side: ScanTrainingSide, from: From }
+    public let schema: Int, source: UUID, labels: [Label]           // sorted by scan
+}
+public struct ScanOpenQuestion: Codable, Sendable, Equatable { public let reasons: [ScanQuestion], lead: [UUID] }
+public struct PrintingOrder: Sendable, Equatable {                  // Decision 23, pure
+    public let first: UUID, lead: [UUID], all: [UUID], reasons: [ScanQuestion]   // reasons empty: don't ask
+    public static func make(entries: [UUID], candidates: [UUID], printing: String, unsure: Bool, prints: [EffectivePrint]) -> PrintingOrder
+    public static func reopened(_ question: ScanOpenQuestion?, prints: [EffectivePrint]) -> [UUID]   // the editor's row
+}
 public struct ScanRecordDocument: Codable, Sendable, Equatable { /* C10 scan.json */ }
 public struct ScanRecordBuilder: Sendable {                         // the C10 encoder the fixtures test
     public static func document(scanID: UUID, capturedAt: Date, packVersion: String,
                                 frames: [ScanFrameInput], selection: ScanSelectionInput,
-                                answer: ScanAnswerInput) -> ScanRecordDocument      // owner block: action none
-    public static func applying(_ action: ScanOwnerAction, via: ScanOwnerVia, printID: UUID, entry: String?,
-                                rank: Int, changed: Bool, at: Date, to document: ScanRecordDocument) -> ScanRecordDocument   // rank -1 off the full list; none leaves it null
+                                answer: ScanAnswerInput, shown: ScanShown, oracleID: UUID?) -> ScanRecordDocument   // owner action none, added null
+    public static func applying(_ action: ScanOwnerAction, via: ScanOwnerVia, printID: UUID, entry: String?, rank: Int,
+                                oracleID: UUID, at: Date, to document: ScanRecordDocument) -> ScanRecordDocument    // works out changed; rank -1 for search
+    public static func reading(_ added: ScanAdded?, oracleID: UUID?, into document: ScanRecordDocument) -> ScanRecordDocument
 }
 public enum ScanRecordsDatabaseError: Error, Sendable, Equatable {
     case newerSchema                                                // DatabaseMigrator.hasBeenSuperseded: a migration this build does not know
@@ -960,28 +1145,55 @@ public final class ScanRecordsDatabase: Sendable {               // scans.sqlite
 }
 public enum ScanRecordsState: Sendable, Equatable { case ready, unavailable(ScanRecordsDatabaseError) }
 public struct ScanExportHeader: Codable, Sendable, Equatable { /* C10 export.json */ }
+public struct ScanListLine: Sendable, Equatable, Identifiable {
+    public let id: UUID, seq: Int64?, listedAt: Date                  // seq is nil until stored; it orders the list
+    public var name: String, setCode: String?, collectorNumber: String?
+    public var oracleID: UUID?, printID: UUID?, finish: Finish?       // nil together: not in this catalog
+    public var condition: Condition, notes: String?, count: Int
+    public var question: ScanOpenQuestion?, finishNote: String?
+    public let scanIDs: [UUID]                                        // newest first; empty when added by hand
+    public func isReady(inCatalog: Set<UUID>) -> Bool                 // its print is in the open catalog, and no open question
+}
 public struct NewScan: Sendable {
-    public let scanID: UUID, copy: Copy, capturedAt: Date, document: ScanRecordDocument
-    public let frames: [(seq: Int, jpeg: Data)]
-    public let printing: String, printingUnsure: Bool, pickPending: Bool, lookAlikes: Int, isRepeat: Bool
-    public let finishNote: String?
+    public let scanID: UUID, capturedAt: Date, line: ScanListLine, views: ScanViews
+    public let document: ScanRecordDocument, frames: [(seq: Int, jpeg: Data)]
 }
-public struct ScanListGroup: Sendable, Equatable, Identifiable {     // consecutive rows merged
-    public let id: UUID; public let rows: [ScanListRow]; public var count: Int { get }
+public struct ScanChoice: Sendable {                                 // one pick or fix
+    public let action: ScanOwnerAction, via: ScanOwnerVia, printID: UUID, oracleID: UUID, name: String
+    public let setCode: String?, collectorNumber: String?, finish: Finish, finishNote: String?
+    public let entry: String?, rank: Int, at: Date
+    public let target: Target
+    public enum Target: Sendable, Equatable { case line, scan(UUID), oneCard }   // scan and oneCard split a card off first; oneCard marks the line's scans as not teaching
 }
+public struct ScannedCard: Sendable, Equatable { /* one scanned_cards row */ }
+public struct RemovedLine: Sendable { public let line: ScanListLine, scans: [ScannedCard] }   // for Undo
+public struct AddedLines: Sendable {                                     // what settleAdd did, for Undo
+    public let lines: [ScanListLine], copyIDs: [[UUID]]              // per line
+}
+public enum ScanListError: Error, Sendable, Equatable { case listChanged }
 public struct ScanRecordsUsage: Sendable, Equatable { public let scans: Int, frameBytes: Int64, recordBytes: Int64; public var totalBytes: Int64 { get } }
 public final class ScanStore: Sendable {
-    public init(user: UserDatabase, folder: ScanRecordsFolder, now: @escaping @Sendable () -> Date = { Date() })   // opens the folder; a throw leaves recordsState .unavailable
+    public init(user: UserDatabase, folder: ScanRecordsFolder,
+                oracleIDs: @escaping @Sendable (Set<UUID>) async throws -> [UUID: UUID],   // print id to Oracle id, from EffectiveCatalog.prints(ids:)
+                now: @escaping @Sendable () -> Date = { Date() })   // opens the folder; a throw leaves recordsState .unavailable
     public var recordsState: ScanRecordsState { get }
-    public func resetRecords() async throws                            // folder.remove(), null the list's scan_ids, open a new folder
-    public func append(_ scan: NewScan, limitBytes: Int64) async throws -> (row: ScanListRow, trimmed: Int, removedBytes: Int64)   // records unavailable: the list row only, scan_id null
-    public func list() async throws -> [ScanListGroup]                  // newest first
-    public func latest() async throws -> ScanListRow?
-    public func setUndoResult(rowID: UUID, _ result: String) async throws
-    public func recordOwnerAction(scanID: UUID, action: ScanOwnerAction, via: ScanOwnerVia, printID: UUID,
-                                  entry: String?, rank: Int, changed: Bool, at: Date) async throws   // rewrites record_json; the last change holds
-    public func clearPickPending(rowID: UUID) async throws
-    public func startNewList() async throws -> Int
+    public func resetRecords() async throws                            // folder.remove(), then opens a new folder
+    // The list
+    public func list() async throws -> [ScanListLine]                   // newest first
+    public func append(_ scan: NewScan, limitBytes: Int64) async throws -> (trimmed: Int, removedBytes: Int64)   // line, scanned card, record, frames; merges a settled line
+    public func appendByHand(_ line: ScanListLine) async throws
+    public func choose(_ choice: ScanChoice, lineID: UUID) async throws // closes the question; updates the line, its scans and their records; .strip merges
+    public func update(lineID: UUID, count: Int, finish: Finish, condition: Condition, notes: String?) async throws   // a lower count drops the newest scans
+    public func photos(lineID: UUID) async throws -> [UUID: URL]        // one kept frame per scan, where it still exists
+    public func remove(lineID: UUID) async throws -> RemovedLine        // records stay until finishRemoval
+    public func restore(_ removed: RemovedLine) async throws
+    public func finishRemoval(_ removed: RemovedLine) async throws      // deletes the scans' records and frames
+    // Adding, inside CollectionService's transaction
+    public static func settleAdd(_ db: Database, lines: [ScanListLine], copyIDs: [[UUID]], at: Date) throws -> AddedLines   // copyIDs per line, in line order; throws listChanged
+    public static func restoreAdd(_ db: Database, _ added: AddedLines, removed: Set<UUID>) throws
+    // Records
+    public func refreshFromCollection() async throws                   // reads the linked copies; deletes records with no scanned card. append and enforceLimit call it before deleting, records() and labels() before reading
+    public func labels() async throws -> ScanLabels                    // for the export
     public func usage() async throws -> ScanRecordsUsage
     public func enforceLimit(_ bytes: Int64) async throws -> (trimmed: Int, removedBytes: Int64)
     public func clearRecords() async throws -> (removed: Int, removedBytes: Int64)
@@ -989,6 +1201,19 @@ public final class ScanStore: Sendable {
     public func changes() -> AsyncStream<Void>
 }
 ```
+
+### `GrimoireCollection` (two optional closures; `Valuation.value` and `Valuation.basePrice` become public)
+
+```swift
+extension CollectionService {
+    public func addBatch(_ requests: [AddCopiesRequest],
+                         alongside: (@Sendable (Database, [AddCopiesResult]) throws -> Void)? = nil) async throws -> [AddCopiesResult]
+    public func undoAdd(copyIDs: [UUID],
+                        alongside: (@Sendable (Database, _ removed: [UUID]) throws -> Void)? = nil) async throws -> UndoOutcome
+}
+```
+
+Each runs last, inside the method's own transaction; a throw rolls everything back. An empty `addBatch` still returns early and calls nothing.
 
 ### `GrimoirePortability` (`ScanRecords/`)
 
@@ -1000,7 +1225,7 @@ public struct ZipWriter {
     public mutating func finish() throws
 }
 public struct ScanRecordExportResult: Sendable, Equatable { public let fileURL: URL, count: Int, bytes: Int64 }
-public enum ScanRecordExportError: Error, Equatable { case empty, notEnoughSpace(needed: Int64), failed(String) }
+public enum ScanRecordExportError: Error, Equatable { case empty, catalogUnavailable, notEnoughSpace(needed: Int64), failed(String) }
 public enum ScanRecordExport {
     public static func write(store: ScanStore, header: ScanExportHeader, to directory: URL,
                              availableBytes: () -> Int64, now: Date) async throws -> ScanRecordExportResult
@@ -1009,7 +1234,7 @@ public enum ScanRecordExport {
 
 ### `GrimoireEvents`
 
-`ScanEvents.swift`: `ScanStarted`, `ScanUnavailable`, `AnswerShown`, `AnswerHeldLowScore`, `AnswerFailed`, `PrintingFetchDone`, `AnswerFixed`, `PrintingPickedOffline`, `ScanListCleared`, `ScanDefaultsChanged`, `ScanRecordsCleared`, `ScanFramesTrimmed`, each a `UsageEvent` with the Event Table's name and payload, a `// payload:` comment, and its token enums nested.
+`ScanEvents.swift`: `ScanStarted`, `ScanUnavailable`, `AnswerShown`, `AnswerHeldLowScore`, `AnswerFailed`, `PrintingFetchDone`, `PrintingPicked`, `AnswerFixed`, `ScanCardRemoved`, `ScanCardAddedByHand`, `ScanListAdded`, `ScanDefaultsChanged`, `ScanRecordsCleared`, `ScanFramesTrimmed`, each a `UsageEvent` with the Event Table's name and payload, a `// payload:` comment, and its token enums nested.
 
 ### App Target
 
@@ -1026,7 +1251,7 @@ This change runs beside the lab's plan. Its order:
 
 1. **Plan approval** (task 1.4, after the lab sync of task 1.3). Needs nothing from the lab.
 2. **Foundation ready.** Change 1 is archived, so its `src/ios/**` claim is gone. Change 3 is merged into `main`, so `CollectionService`, `EffectiveCatalog`, `CardImageCache`, `ToastCenter`, `NetworkStatus` and the collection events exist. Then `write-set.json` goes to `building`, narrowed to part a, and `pnpm change:claim add-ios-card-scanning` runs on `main`. This change never asks change 1 to narrow (change 3's Decision 1 gives the reasons).
-3. **Part a** (groups 2–8) builds against `StubRecognizer`, while the lab runs M1 to M3. The Scan tab, camera, pacer, segment rules, scan data, saving, fixing, feedback and Settings all exist on the branch. No answer in the app comes from the stub outside tests.
+3. **Part a** (groups 2–8) builds against `StubRecognizer`, while the lab runs M1 to M3. The Scan tab, camera, pacer, segment rules, scan data, the question, the list, adding, feedback and Settings all exist on the branch. No answer in the app comes from the stub outside tests.
 4. **The lab's G-measure.** The builder reads the M1 readout and:
    - updates Global Constraints by revision where values changed;
    - applies Decision 17 to the readout's "OpenCV needed" line, adding a dependency only by a reviewed, owner-approved revision;
@@ -1057,13 +1282,17 @@ If G-pack is late, part a waits on its branch; it is never merged alone (Decisio
 ## Risks / Trade-offs
 
 - **The Swift stages may not match the golden outputs without OpenCV** (the lab's U9). Unit tests against lab-computed values on synthetic arrays catch most drift early; Decision 17's gate decides the rest with evidence.
-- **Time to answer.** The fetch adds latency the try-it measure didn't have. The cache helps repeats only. If the median misses 3.0 s, the owner decides between accepting it and a follow-up two-phase save (Decision 10's alternative).
+- **Time to answer.** The fetch adds latency the try-it measure didn't have. The cache helps repeats only. If the median misses 3.0 s, the owner decides between accepting it and a follow-up two-phase answer (Decision 10's alternative).
 - **Memory.** The frame pool (81 MB), mapped fingerprints (57.5 MB, clean), and four models. The Bench records peak memory; the iPhone 15 Pro has 8 GB.
 - **App size and install time.** Models and fingerprints are about 115 MB, plus `orb/` (about 3.6 GB, if the owner allows it under the lab's Q1a, which has no default) and `templates/` at their measured bytes (if the owner allows them under Q1b). Each Xcode install copies the bundle over the cable, so a 3.7 GB app makes every reinstall slow.
 - **Scryfall image URLs may change** (the lab's U4). Mismatches are counted, the bytes are used, and offline still works.
 - **Change 4 is late.** Group 15 waits for change 4's archive (it edits change 4's `LabExportRows.swift`), and the change merges only whole, so a late change 4 holds the merge. If that happens after G-device, the owner may approve a revision that offers Export Scan Records in Settings only and leaves the `LabExportRows.swift` line to a follow-up; the default is to wait.
 - **A records file that won't open.** After an older build is installed over a newer one, scanning goes on without records until the owner resets them; the lab loses the records made meanwhile, and the collection loses nothing.
-- **C10 gap.** No field for an undone or removed scan; the default is in Decision 14 and Open Questions.
+- **Cards forgotten in the list.** A card the owner never adds isn't in the collection. The bin's count stays on the scanner across launches, and the list says "Not in your collection yet".
+- **A wrong pick trains the recognizer.** The owner chose to trust picks. The quiz is the guard: a new model ships only if it does at least as well on cards it never saw.
+- **An asked question is easy to skip.** If too many are skipped, few picks reach the lab. `answer_shown`'s `question` against `printing_picked` in the usage log shows the rate.
+- **Restoring an older backup** can put a fixed copy back to its first printing. The scan then reads `unclear` and teaches nothing (Decision 14).
+- **One of several identical copies fixed later** makes all of that line's scans `unclear`, picks included. Some good labels are lost, but no wrong one is taught.
 - **Strict fixtures.** Semantic equality still fails on a key written as null where the lab omits it, or an integer field written as a string; the fixture test names the first differing path.
 - **Free signing limits.** A free account allows 3 apps signed this way on one device and 10 new app ids per 7 days. The lab's capture app, Grimoire and Grimoire Bench use all 3; `ios:bench`'s preflight stops before a fourth (Decision 18).
 - **Shared files** with changes 1, 3 and 4: `AppModel.swift`, `RootTabView.swift`, `SettingsView.swift`, the migration list, `CollectionEmptyState.swift`, `LabExportRows.swift`, `ShellTests.swift`, `project.pbxproj`, `Shared.xcconfig`, `src/ios/Build/.gitignore`, `scripts/ios/ios-test.mjs` and its test. Each edit is additive; whoever merges second merges `main` first.
@@ -1077,8 +1306,10 @@ If G-pack is late, part a waits on its branch; it is never merged alone (Decisio
 - **The colour conversion, the Pillow resizes and the JPEG decoding** match the contract and the lab's values, with no Core Image or vImage shortcut; the card score is mapped then rounded to 6 decimals before the held test.
 - **The text check request** equals the lab tool's, and nothing sets 0.004.
 - **Answers under the cut-off are never shown**, by test at the session and at the view.
-- **Saving uses change 3's add path** with source `scan`, the Scan Defaults, and the finish fallback note; Undo uses exact undo; no code clears a `catalog_print_id`.
-- **Scan records:** C10's fields by purpose (`fixed`, `picked`, `changed`, `print_id`, nullable `entry`), strict semantic equality with the lab's fixtures, frames without EXIF, only saved scans, the `ScanRecords/` folder excluded from backup, a records file refused and never erased, scanning working without records, Reset deleting only that folder, the limit counting record bytes, Clear deleting records and files only and compacting `scans.sqlite`.
+- **Nothing enters the collection before the tap.** No code under `Scan/` adds a copy except Add To Collection. The add and the list commit in one transaction, and a failure leaves both as they were; Undo uses exact undo; open questions and prints outside the catalog are never added; no code clears a `catalog_print_id`.
+- **The question** follows Decision 23 exactly: the regular printing's three steps, the four reasons, the order, and the recognizer's own answer left untouched in the record.
+- **Scan records:** C10's fields by purpose (`shown`, `owner`, `added`, `card`, nullable `entry`), strict semantic equality with the lab's fixtures, frames without EXIF, only listed scans, later collection changes read in before every trim and export, `labels.json` complete and drawn from `scanned_cards` alone, picked and fixed records trimmed last, the `ScanRecords/` folder excluded from backup, a records file refused and never erased, scanning working without records, Reset deleting only that folder, the limit counting record bytes, Clear deleting records and files only and compacting `scans.sqlite`.
+- **The quiz side** equals the lab's rule on shared examples, and depends on nothing but the Oracle id.
 - **Migrations** create only this change's tables, match the DDL here, and never touch `copies` or `app_state`; `scans.sqlite`'s migrator is separate from `user.sqlite`'s.
 - **Events** carry no free text; the contract test passes.
 - **Provenance comments** on every copied or translated file, naming the lab-relative file and the commit, with no local path.
@@ -1088,13 +1319,13 @@ If G-pack is late, part a waits on its branch; it is never merged alone (Decisio
 
 Each has a default this design uses. The owner confirms or changes the product ones at approval (task 1.4); the lab ones go to the lab's plan review.
 
-1. **Offline printing** (UX open question 1). Default: save at once with the best offline guess and a Pick Printing badge.
-2. **Accidental re-reads** (UX 2). Default: save the re-read and show `×2` with the repeat feedback.
+1. **Offline printing** (UX open question 1). Closed 12/22/2026: the app asks, and the card waits in the list until it's answered.
+2. **Accidental re-reads** (UX 2). Default: a re-read joins the line below as `×2` with the repeat feedback, except while that card's question is open, when the app says to pick first (Decision 13).
 3. **Rechecking offline printings** (UX 3). Default: not in this change.
 4. **Finish defaults** (UX 4). Default: Print Default, Foil, Etched.
 5. **Scan record limit** (UX 5). Default: 2 GB, with 1 and 5 GB choices.
 6. **Distance hints** (UX 7). Default: 15 cm, 30% and 85%, revised by the lab's M1 readout.
-7. **Undo and Remove Copy in C10** (lab). C10 has no field for a scan whose copy was undone or removed. Default: the record exports with its owner block unchanged, and the lab is asked whether it wants a field.
+7. **Undone and removed scans in C10** (lab). Closed 12/22/2026: an undone add sets `added` back to null, and a removed line's records are deleted.
 8. **Time to answer.** Default: a median over 3.0 s in acceptance blocks the merge unless the owner accepts it in the Build Record.
 9. **The Bench variant on the owner's phone.** Default: allowed, as a separate app (Decision 18).
 10. **The lab's Q1a and Q1b, with what they imply here** (owner). Q1a: allowing about 3.6 GB of ORB data so A3 ships unchanged means "OpenCV needed: yes" (Decision 17) and an app of roughly 3.7 GB, copied over the cable on every reinstall (at least weekly under free signing). Q1b: allowing the exact template lists adds their measured bytes (fp16) on top; otherwise the smaller template arm goes through the lab's guard. Neither has a default; this design works either way.
@@ -1103,15 +1334,18 @@ Each has a default this design uses. The owner confirms or changes the product o
 13. **A trimmed record** (lab). When the storage limit trims a record's frames, the record keeps its frame entries without `file` keys. Default: that shape, if the lab's validator (`lab/phonein.py check`) accepts it; asked at task 1.3, and checked at task 15.4 on the sample zip task 15.2's test writes (trimming on a phone needs at least 1 GB of records, so the Bench export covers only real, untrimmed records).
 14. **The launch tab** (owner; change 1's Open Question 1). Default: Collection opens first, as change 1 decided. If the owner chooses Scan, a revision of this change sets it in `RootTabView` and updates `ShellTests.swift`'s cold-launch case.
 
-Closed in round 1: the cut-off on a changed score scale (C7's `card_score_map`, with `CARD_MIN` applied to the mapped score); the segment constants (C7's `stream` group); C9's file name (the lab renamed C9 to `agreement-<pack version>-<app build>.json`); C10's `via` for Edit Scan (`other_printings`) and `printing` for one-printing answers (`none`); held answers' records (none, by the coordinator's decision).
+15. **Emptying the list without adding it.** Default: not in this change; the trash removes one line at a time.
+16. **When a promo may go first** (owner). Default: never, until picks show how high the bar must be (Decision 23).
+
+Closed in round 1: the cut-off on a changed score scale (C7's `card_score_map`, with `CARD_MIN` applied to the mapped score); the segment constants (C7's `stream` group); C9's file name (the lab renamed C9 to `agreement-<pack version>-<app build>.json`); C10's `via` for Edit Scan (`other_printings`, replaced on 12/22/2026) and `printing` for one-printing answers (`none`); held answers' records (none, by the coordinator's decision).
 
 ## Defaults For Owner To Confirm
 
-1. Offline scans save at once with a Pick Printing badge (Open Questions 1).
-2. A re-read of the same print is saved again (Open Questions 2).
+1. Offline scans save at once with a Pick Printing badge (Open Questions 1). *Replaced 12/22/2026: the app asks, and the card waits in the list.*
+2. A re-read of the same print is saved again (Open Questions 2). *Amended 12/22/2026: not while its question is open.*
 3. Scan Defaults offer Print Default, Foil and Etched (Open Questions 4).
 4. The Scan Record Limit defaults to 2 GB (Open Questions 5).
-5. Answers held under the 0.9 cut-off, and failed answers, keep no scan record: their frames may show something that wasn't a card. Only shown, saved answers keep a record with frames (Decision 14; the coordinator's decision, and the lab's rule).
+5. Answers held under the 0.9 cut-off, and failed answers, keep no scan record: their frames may show something that wasn't a card. Only answers that enter the list keep a record with frames (Decision 14; the coordinator's decision, and the lab's rule).
 6. The Bench variant ("Grimoire Bench") is installed from branches for agreement runs and acceptance (Decision 18).
 7. Export Scan Records includes the usage log by default, as a second file (Decision 15).
 8. A median time to answer over 3.0 s blocks the merge unless you accept it (Open Questions 8).
@@ -1126,7 +1360,31 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 - **Open Question 11, a fourth free-signed app:** the default stands: `ios:bench` stops and names the apps; the owner chooses which to remove.
 - **Open Question 14, launch tab:** Collection, as change 1 decided. This change leaves `RootTabView`'s launch tab alone.
 - **Defaults For Owner To Confirm 1 to 10:** confirmed as written.
-- Still open for task 1.4: lab Open Question 7 goes to the lab, with 12 and 13 if task 1.3 leaves them open.
+- Still open for task 1.4: lab Open Questions 12 and 13, if task 1.3 leaves them open (7 closed on 12/22/2026).
+
+### Amendment, 12/22/2026
+
+The Repository Owner approved version 4 of the agent-office page `ios-scanning-ask-and-learn`. It amends this plan as follows, and the sections above already carry it:
+
+- **The question:** asked on the scanner, with whole-card pictures, every printing by swiping, regular first and no confidence bar for promos (Decisions 23 and 24).
+- **The bin and the list:** scans wait in the list until "Add {n} Cards to Collection". This replaces the 12/8/2026 rule that every shown answer is added at once, and the answer panel that stayed on screen (Decisions 12, 13 and 24).
+- **Rows:** a pencil and a trash on each line; the pencil opens everything else.
+- **Learning:** picks and fixes count in full, unchanged answers count for less once added, and a later fix throws the old answer out (Decision 14).
+- **Tracking and the quiz** start with the first scan (Decision 22). The lab imports records with the first release.
+- **Guided scans** come right after the first release, as their own change.
+
+The builder of this amendment settled these details, which the page didn't spell out:
+- a line whose question is still open stays in the list when the rest are added;
+- the app also asks when the recognizer can't tell several printings apart;
+- the same card seen again while its question is open isn't listed, and the app says "Same card. Pick its printing first.";
+- when a promo has no exact regular twin, the recognizer's best regular printing goes first, or else the newest;
+- on a line of several scans, the editor asks which card a new printing is for, with their photos;
+- when identical copies stop matching after a fix, none of their scans teach;
+- a printing picked in the list still teaches after its card is deleted from the collection;
+- offline, a card whose art alone names its printing isn't asked about;
+- digital-only printings are never offered;
+- a count lowered below a line's scans drops the newest scans, which then teach nothing;
+- the quiz side is worked out from the card's id, so it can't differ between phones.
 
 ## Review Record
 
@@ -1136,6 +1394,10 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 | Plan 2 (12/8/2026) | Same reviewer, via the coordinator | All nine round-1 fixes hold; `scans.sqlite` and dropping the pack Run Script judged sound. 5 material: (1) a sequencing cycle: tasks 11.4 and 14.4 needed `ios:bench`, the Bench screen and `-O`, and tasks 10.6, 11.3, 12.3 and 13.6 used `GrimoireRecognitionAgreementTests`, all created only in group 16; (2) a pack staged on the Mac changed hook-build UI tests and `BundledPackTests`; (3) Xcode's Test action couldn't compile `GrimoireTests` files that name hook-only types; (4) the symbol check could pass with nothing checked, since Debug code sits in `Grimoire.debug.dylib`; (5) a broken `scans.sqlite` took scanning down, with no refuse-not-erase rule and no reset. 13 minor: `card_score_raw`'s rounding; task 3.2's 0.85 to 1.0 split and answering frames moving the last `t`; explicit `encodeNil`; C7's unstated chroma siting and rounding; the "three files" sentence; `CanonicalJSON` in Paths; change 4's real `GrimoirePortability` ownership; status lines and Q1a/Q1b at the lab's final revision 8; the cap's half-to-even rounding; where `-bench YES` is read; a default for the `AppModel` records parameter; a lab question on trimmed records; where `ios:bench`'s `devicectl` samples live | (1) `Package.swift`'s agreement test target and `-O`, and `ios:bench` with its test, move to group 9 (tasks 9.8, 9.9); the iPhone search timing moves to task 16.5, after the Bench screen; task 11.4 is a simulator timing note. (2) With `uiTesting`, `ScanTab` never opens the bundled pack (`RecognizerSelection`, `PackSource`); task 14.2 opens an injected bundle; the stamp is staged inside `RecognitionPack/`, and `BundledPackTests` checks the bundle against it. (3) Test files naming hook-only types are wrapped whole; UI tests skip from their own compile condition; the Acceptance adds `xcodebuild build-for-testing` without the condition. (4) The Acceptance's exact Debug build command, `nm` over every Mach-O file, and `ScanTab` as the positive control. (5) Records in one backup-excluded `ScanRecords/` folder; `ScanRecordsFolder.open()` refuses a newer or unreadable file and never erases it; `ScanStore` runs without records; Settings' Reset Scan Records deletes only that folder; the migration is `0001_scan_records`; `AppModel` takes `scanRecords: ScanRecordsFolder? = nil`. Minors all applied: Decisions 2, 7, 8, 9, 14, 17, 18 and 21, Paths, DDL, Interfaces, Gates 7 and 9, Risks, Review Focus, Open Questions 10, 12 and 13, Default 10, the spec, tasks and write set. Change 4's Open Question 5 is answered: this change edits neither `GrimoirePortability`'s `Package.swift` nor its shell file. Rereview pending |
 | Plan 3 (12/8/2026) | Same reviewer, via the coordinator | All five round-2 fixes verified. 2 material: (1) Gates step 7 still waited on the lab's validator accepting an export, which exists only after group 15; (2) task 15.4's trimmed-record evidence was unreachable, since trimming needs at least 1 GB of records. 5 minor: `ScanSnapshot` lacked the `lastT` that task 3.2 reads; task 9.9 had no `--launch scan` case; task 9.9 didn't pin the display-name suffix's exact argument; task 15.3 didn't test the export disabled without records; task 7.5 didn't say when `answer_fixed`'s `via` is `edit_scan` | (1) Gates step 7 starts group 15 after G-intake-format, task 4.5 and change 4's archive, with task 15.4 then checking an export. (2) The coordinator's decision, option (a): task 15.2's test writes a sample zip with a trimmed record to `.tmp/ios/`, which goes to the lab's validator at task 15.4; the Bench export covers only real, untrimmed records; no new test-hook override; Open Question 13 says so. Minors: `ScanSnapshot.lastT`; task 9.9's `--launch scan` case and the exact ` Bench` argument; task 15.3's disabled-export test; the `via` rule in task 7.5, the Event Table note and the spec. Closed: the coordinator verified the round-3 fixes directly (Gates step 7, the sample zip, `lastT`); no further material findings from round 3 |
 | Plan 4 (12/8/2026) | Program zoom-out review of all five changes and the lab plan, via the coordinator | 2 material: (1) `card_score` was typed `double`, which change 1's event grammar (int, number, bool, token) and its contract test reject; (2) the recognizer's text stages used change 3's `TextCase`, which breaks `GrimoireRecognition`'s system-frameworks-only rule and the package graph test. 5 minor: the Scryfall `User-Agent` differed from change 3's; `ScryfallScanFetcher` skipped change 3's transport and the UI-test offline switch with no reason given; the Bench variant also declared the backup document type; the launch tab was decided silently though change 1 left it to the owner; `GrimoirePortability`'s graph now declares GRDB (no reference here needed changing) | (1) `card_score` is `number` in the design's and the spec's event tables. (2) The coordinator's option (a): `Text/LabCase.swift`, the standard library's locale-free case mapping (Python's rule, as the capture app's `Suggest.swift` does), with a test on the lab's token cases; `TextCase` dropped from Decision 7, Interfaces Consumed and task 13.1. Minors: `Grimoire-iOS/<MARKETING_VERSION>`; Decision 10 states why the fetcher keeps its own session and how it honours `NetworkStatus` and `uiTesting`, with a task 14.2 test; `ios:bench` builds without `Grimoire-Info.plist` and sets only the file-sharing keys, checked at task 14.4; Decision 20, the spec and Open Question 14 leave the launch tab to change 1's question, default Collection. Confirmation (coordinator): all fixes hold; two follow-ups from change 3's revisions, applied: Interfaces Consumed lists change 3's new `AppModel.networkStatus`, and Decision 10 and task 6.1 set `AnswerRequest.online` from it per job, with the Offline chip reading the same member; Decision 7 words `LabCase` as Python's rule except Final_Sigma and Unicode version skew, task 13.1 adds a final-sigma case pinned to the lab's computed output (asked at task 1.3 if not yet recorded) and compares `unicodeScalars`, and `LabCase` sits outside change 3's case-table rule by that rule's scope. Closed: no further material findings |
+| Plan 5 (12/22/2026, amendment) | Fresh independent reviewer (T3), with the lab plan's revision 9 | 17 material, 12 minor. Material: (1) an add didn't check that the list still matched; (2) Undo's types couldn't restore a line; (3) deleting a fixed copy brought the old answer back; (4) a picked card that was removed still taught; (5) the lab never heard of removals, or of fixes after Clear; (6) fixing one card relabelled a merged line; (7) a fix to one of several identical copies could land on the wrong scan; (8) an old pick could outrank the print added; (9) quiz cards already in the lab's store were still trained on; (10) unchanged answers counted in full in `recalibrate`; (11) a model could ship without the quiz; (12) promos with no exact twin went unasked; (13) a second copy was dropped silently; (14) `refreshFromCollection` needed a synchronous lookup; (15) the list couldn't price its cards; (16) a skipped question couldn't be rebuilt; (17) group 6 needed group 7. All 29 addressed: `labels.json`, `copy_ids` with the `unclear` state, `settleAdd`'s check, the Newest Card switch, three steps for regular-first, the stored question, and groups 4, 6 and 7 reordered. | Rereview of the fixes |
+| Plan 6 (12/22/2026, amendment) | Same reviewer | 15 of round 5's 17 closed. 4 material: (1) the copy states overlapped, so three scans could teach one card's fix; (2) Newest Card labelled the wrong scan when an older one was misread; (3) the lab's check could refuse an export whose owner block lagged; (4) digital printings were offered. 11 minor. All addressed: ordered state rules, "Which card?" with the scans' photos, labels winning over the record, paper printings only. | Rereview of the fixes |
+| Plan 7 (12/22/2026, amendment) | Same reviewer | Rounds 5 and 6 closed but for one. 1 material: `markMissing` could wipe the waiting list when the catalog can't open. 7 minor. All addressed: the marker is worked out, never stored; an export is refused without a catalog; One Card's and Undo's leftovers; both refresh triggers have tasks. | Rereview of the fixes |
+| Plan 8 (12/22/2026, amendment) | Same reviewer | None. 6 minor, all applied as written: the refused export's error, string and tests; no scanning without a catalog; comparisons with scans that teach; the background refresh in `AppModel`; a later lookup for a print the catalog lacked; the Undo rule named everywhere. | Closed: no further material findings |
 
 ## Build Record
 

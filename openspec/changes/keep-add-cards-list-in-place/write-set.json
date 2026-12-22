@@ -1,0 +1,10 @@
+{
+  "phase": "building",
+  "owned": [
+    "src/ios/Grimoire/Collection/QuickAddSheet.swift",
+    "src/ios/GrimoireTests/Collection/AddCardsScrollTests.swift",
+    "src/ios/GrimoireUITests/QuickAddTests.swift"
+  ],
+  "shared": [],
+  "exclude": []
+}

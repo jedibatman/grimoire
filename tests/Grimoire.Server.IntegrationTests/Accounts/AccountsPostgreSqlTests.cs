@@ -119,7 +119,7 @@ public sealed class AccountsPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(ReadinessState.Pending, (await monitor.CheckNowAsync(cancellationToken)).State);
 
         await fixture.MigrateAsync(cancellationToken);
-        Assert.Equal(ReadinessState.Open, (await monitor.CheckNowAsync(cancellationToken)).State);
+        Assert.Equal(ReadinessSnapshot.Open, await monitor.CheckNowAsync(cancellationToken));
 
         var contexts = web.GetRequiredService<IDbContextFactory<AccountsDbContext>>();
         var userId = Guid.NewGuid();
