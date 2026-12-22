@@ -164,4 +164,15 @@ The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-fe
 
 ## Build Record
 
-The builder records here: the failing runs of the updated tests before the labels change, G0 and G1 and the chosen `minimumGap`, the `pnpm ios:test` counts, and the acceptance results.
+Built on 12/22/2026 on iOS 27.2 simulators.
+
+**Failing first (task 2.1).** Against the old labels, 8 tests failed on the new lookups: `testSearchOpenAddOneAndUndo` and `testTheImageViewerKeepsTheUndoToast`; `testAddEditSplitAndCancelADelete` and `testConfirmADeleteCopyAndADeleteGroup`; `testAPrintsImageOpensTheViewerAndAddOneStillAdds`, `testChoosePrintingStacksTheThumbnailAtAccessibilitySizes`, and `testTappingAChoosePrintingRowsTextChoosesThePrint`; and `testAddTwoCardsWithReturnAndUndoTheNewest`. The new `testAnOtherPrintsRowAddsThatPrint` and `testFiltersAndAddAreSeparateButtons` failed with "No Add in the Collection bar".
+
+**Toolbar gap (tasks 3.1 to 3.3).** With the plus icon and no spacer, G0 is 16 points. With the spacer, G1 is 20 points. The difference is 4 points, the least Decision 6 accepts, so `minimumGap` is 18. The test passes with the spacer on iPhone 17, iPhone 17e, and iPhone 18 Pro, and fails with the spacer removed ("16.000000000000057" is less than "18.0").
+
+**Test plan (tasks 2.4 and 3.4).** The plan ran split over simulators: the unit targets alone, then the UI tests on four at once. All 23 UI tests pass, and 588 of the 589 unit tests. The one failure is `PrintThumbnailLoadingTests.thumbnailsLoadOnlyForRowsNearTheScreen`, which fails now and then on `main` as well (below).
+
+**Two problems found that `main` already has.** Each was compared with a build of `main` on the same simulators. Neither is fixed here.
+
+- **Undo in Add Cards returns the list to its top when no keyboard is on screen,** as with a hardware keyboard connected. It happened in 4 of 4 runs of each build with the keyboard hidden, and in none of 6 runs of each with it shown. `testAddTwoCardsWithReturnAndUndoTheNewest` passed only with the keyboard shown, so it now scrolls to the undone row again.
+- **`thumbnailsLoadOnlyForRowsNearTheScreen` is unreliable on iPhone 17.** It failed in 4 of 10 runs of `main` and 7 of 10 of this branch. It jumps to the end of the lazy list by the list's estimated height; when that estimate is 15,811 points, against a settled height near 13,900, the jump lands past the last row and no thumbnail loads. The failing height is the same in both builds. The file is outside this change's write set.

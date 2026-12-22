@@ -2,7 +2,7 @@
 // "Phone Quick Add"), as the web's Quick Add page: Finish, Condition, and Set settings kept in
 // UserDefaults until changed; a Card Name field that, from 2 code points and 250 ms after the
 // last keystroke, offers up to 8 cards in the set, each with a print, its print count, and the
-// owner's copies; a text like `m10 146` also offers that print. Return or Add One adds one copy
+// owner's copies; a text like `m10 146` also offers that print. Return or Add adds one copy
 // of the active option's print with the settings, after every add pressed before it, and asks
 // the field to select its text. Return while the current text's results are pending starts
 // that search at once, waits for it, and adds its first option only if the text is still the
@@ -87,7 +87,10 @@ final class QuickAddModel {
     /// The set-and-number form: a set code, one space, and a collector number (Decision 3).
     static let setAndNumberPattern = /^[A-Za-z0-9]{2,6} [0-9A-Za-z★-]+$/
 
-    static let title = "Quick Add"
+    /// The screen's title, and the label of its main action and of the Collection toolbar's plus
+    /// button that opens it (change shorten-ios-add-labels, Decision 1).
+    static let title = "Add Cards"
+    static let addLabel = "Add"
     static let fieldLabel = "Card Name"
     static let logHeading = "Added This Visit"
 
@@ -352,7 +355,7 @@ final class QuickAddModel {
         ownedCounts[option.oracleID].map(CatalogSearchModel.ownedText)
     }
 
-    /// A tap on an option makes it the one Return and Add One add.
+    /// A tap on an option makes it the one Return and Add add.
     func choose(_ option: Option) {
         if let index = options.firstIndex(of: option) { activeIndex = index }
     }
@@ -374,7 +377,7 @@ final class QuickAddModel {
 
     // MARK: Adding
 
-    /// Return, or Add One: queues one add of the active option's print, or, while the current
+    /// Return, or Add: queues one add of the active option's print, or, while the current
     /// text's results are pending, of the first option they bring. Answers the queued add;
     /// nil when there is nothing to add.
     @discardableResult

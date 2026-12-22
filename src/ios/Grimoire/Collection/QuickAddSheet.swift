@@ -1,11 +1,11 @@
-// The Quick Add sheet (change add-ios-catalog-and-collection, Decisions 16 and 19, and Global
-// Constraints, "App Strings"), driven by QuickAddModel: the Card Name field, which keeps focus
-// and selects its text after each add; the status line; Add One (filled), Other Prints, and
-// Full Form for the active option; the options, a tap making one active; Added This Visit,
-// newest first, with Undo per row; and the Finish, Condition, and Set settings, last, so the
-// field and its options stay above the keyboard while the reader adds card after card. A
-// successful add raises no toast. Full Form opens the Add To Collection form for the print,
-// whose own toast shows here.
+// The Quick Add sheet, titled Add Cards (change add-ios-catalog-and-collection, Decisions 16
+// and 19; its labels are change shorten-ios-add-labels, Decision 1), driven by QuickAddModel:
+// the Card Name field, which keeps focus and selects its text after each add; the status line;
+// Add (filled), Other Prints, and Full Form for the active option; the options, a tap making
+// one active; Added This Visit, newest first, with Undo per row; and the Finish, Condition,
+// and Set settings, last, so the field and its options stay above the keyboard while the
+// reader adds card after card. A successful add raises no toast. Full Form opens the Add To
+// Collection form for the print, whose own toast shows here.
 import GrimoireData
 import SwiftUI
 
@@ -158,7 +158,7 @@ struct QuickAddSheet: View {
             model.submit()
             fieldFocused = true
         } label: {
-            Text("Add One").frame(minHeight: Size.controlHeight)
+            Text(QuickAddModel.addLabel).frame(minHeight: Size.controlHeight)
         }
         .buttonStyle(.borderedProminent)
         .tint(Color.grimoire.accent)
@@ -196,13 +196,13 @@ struct QuickAddSheet: View {
                             .foregroundStyle(Color.grimoire.text)
                     }
                     Spacer(minLength: 0)
-                    Button("Add One") {
+                    Button("Add") {
                         model.add(print, oracleID: other.option.oracleID)
                         fieldFocused = true
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
-                    .accessibilityLabel("Add One \(print.base.title)")
+                    .accessibilityLabel("Add \(print.base.title)")
                 }
                 .frame(minHeight: Size.controlHeight)
             }

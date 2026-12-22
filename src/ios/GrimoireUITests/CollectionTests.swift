@@ -36,7 +36,7 @@ final class CollectionTests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed, "Expected \(count) \(what), found \(query.count)")
     }
 
-    /// Adds one Lightning Bolt with Add One on the Search tab, then returns to Collection.
+    /// Adds one Lightning Bolt with a print row's Add on the Search tab, then returns to Collection.
     @MainActor
     private func addLightningBoltFromSearch(_ app: XCUIApplication) {
         app.tabBars.buttons["Search"].tap()
@@ -47,7 +47,7 @@ final class CollectionTests: XCTestCase {
         let row = element(app.buttons, "label BEGINSWITH %@", "Lightning Bolt,")
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
-        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        let addOne = element(app.buttons, "label MATCHES %@", "^Add [^ ]+ #[^ ]+$")
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
         addOne.tap()
         let added = element(app.staticTexts, "label BEGINSWITH %@", "Added 1 Lightning Bolt (")
