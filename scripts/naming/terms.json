@@ -132,7 +132,11 @@
       "openspec/specs/deck-management-and-import/spec.md",
       "openspec/specs/delivery-and-operability/spec.md",
       "src/backend/Grimoire.Server/Features/Decks/Internal/Construction/DeckConstructionTokens.cs",
-      "src/frontend/src/features/decks/presentation.ts"
+      "src/frontend/src/features/decks/presentation.ts",
+      "openspec/specs/ios-application/spec.md",
+      "src/ios/Packages/GrimoireData/Sources/GrimoireData/Legality/CardLegality.swift",
+      "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/Legality/CardLegalityTests.swift",
+      "src/ios/GrimoireUITests/CardDetailTests.swift"
     ]
   },
   "rulesPaths": {

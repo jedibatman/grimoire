@@ -88,6 +88,7 @@ The change lands on `main` in phase `planned`, is claimed with `pnpm change:clai
 - **`CardDetailTests.swift` is shared.** This change creates `src/ios/GrimoireUITests/CardDetailTests.swift`, and its cases use two controls the siblings rename: `improve-ios-image-viewer` replaces the viewer's Done with a "Close Enlarged Image" button, and `shorten-ios-add-labels` renames the add button's label from "Add One {title}" to "Add {title}". The file is shared so either sibling may edit it; whichever change lands second updates those lookups in every file it shares, this one included.
 - **The `canAdd` comment.** `shorten-ios-add-labels` asked that `CardDetailModel.canAdd`'s comment, which this change owns, say "Add" instead of "Add One"; task 4.3 does it.
 - **`docs/development/ios.md` is shared** with all three siblings; this change edits only the Components list in Where Things Live and the UI test switch's list of test files.
+- **`scripts/naming/terms.json` is shared** (added 12/22/2026, claimed again). The naming check bans "legacy", and its list of files that may name the MTG format takes each change's own files; `deck-builder-loop` shares it too. This change adds the two legality files, `CardDetailTests.swift`, and the `ios-application` spec its delta goes into.
 - **Owned files.** `FlowLayout.swift` and `SymbolText.swift` are owned here; no sibling's write set names them. The look-and-feel change, written later, changes the font and may need `SymbolText.swift`; it waits for this change or shares the file with a re-claim.
 
 ## Global Constraints
