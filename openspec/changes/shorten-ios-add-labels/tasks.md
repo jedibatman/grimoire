@@ -49,7 +49,7 @@ Review tier: T0.
 
 Review tier: T1.
 
-- [ ] 5.1 Whole-branch review at T1 by a fresh reviewer, including `openspec-verify-change` and a check that `improve-ios-card-detail` task 4.3 changes the `canAdd` comment in `src/ios/Grimoire/Search/CardDetailModel.swift` to "Add" (that change's file; design, Coordination); fix and rereview until no material findings remain; record it in the Review Record
+- [x] 5.1 Whole-branch review at T1 by a fresh reviewer, including `openspec-verify-change` and a check that `improve-ios-card-detail` task 4.3 changes the `canAdd` comment in `src/ios/Grimoire/Search/CardDetailModel.swift` to "Add" (that change's file; design, Coordination); fix and rereview until no material findings remain; record it in the Review Record
 - [ ] 5.2 Acceptance: `pnpm ios:test`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate shorten-ios-add-labels --strict`, and `git diff --check` pass; record each in the Build Record
 - [ ] 5.3 Merge into `main` (merging by hand any shared file a sibling changed first, per the design's Coordination) and archive with spec sync
 - [ ] 5.4 Ask the owner to install from a `main` build and check the row and screen labels, the Add Cards title, and that Filters and Add look like two buttons; record the result
