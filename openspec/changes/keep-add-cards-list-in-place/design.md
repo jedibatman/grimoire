@@ -13,13 +13,13 @@ So the list changing is not the cause. Tapping plain row text, which does nothin
 
 UIKit's disassembly shows where the observer comes from. `-[UITextField becomeFirstResponder]` ends by scrolling to the field once and then adding the field as an observer of `UIKeyboardDidShowNotification`; `resignFirstResponder` removes it with the same public call Decision 1 uses. The observer's whole method is a jump to `scrollTextFieldToVisibleIfNecessary`, so it does nothing else.
 
-Each time the field becomes first responder, then, UIKit adds the observer. Most of those calls come with UIKit's "did begin editing" notification, but not all: an Other Prints row's Add makes the already focused field first responder again without it, and scrolls the list to it.
+Each time the field becomes first responder, then, UIKit adds the observer. Most of those calls come with UIKit's "did begin editing" notification, but not all: an Other Prints row's Add makes the already focused field first responder again without it.
 
 ## Goals / Non-Goals
 
 **Goals:** Undo, and any tap that does not put focus back in the field, keeps the list's place with the keyboard hidden and shown; focus, text selection, Return, and dragging stay as they are; a test that catches a return of the defect on any simulator.
 
-**Non-Goals:** changing how the screen looks; taps whose code puts focus back in the field (an option row, and an Other Prints row's Add, refused or not), which can bring the list back to the field, as today; the same UIKit behavior in other screens' forms, whose fields do not keep focus while the reader works lower down; where the status line shows. With the list scrolled down, a failed Undo's message is off screen under the field. With the on-screen keyboard shown that is already so; with it hidden, today's jump can happen to reveal it, and no longer will.
+**Non-Goals:** changing how the screen looks; taps whose code puts focus back in the field (an option row, and an Other Prints row's Add, refused or not), which do what they do today: an Add can bring the list back to the field (Build Record); the same UIKit behavior in other screens' forms, whose fields do not keep focus while the reader works lower down; where the status line shows. With the list scrolled down, a failed Undo's message is off screen under the field. With the on-screen keyboard shown that is already so; with it hidden, today's jump can happen to reveal it, and no longer will.
 
 ## Decisions
 
@@ -30,7 +30,7 @@ Each time the field becomes first responder, then, UIKit adds the observer. Most
 1. **When the field begins editing.** It receives `UITextField.textDidBeginEditingNotification`, whose object is the text field. When that field's `placeholder` is `QuickAddModel.fieldLabel` ("Card Name"), it keeps a weak reference to it, in a small private class held in `@State` so that storing it does not redraw the view. UIKit adds the observer just after posting this notification, in the same call, so the removal runs in a `Task` on the main actor. The placeholder check leaves the Full Form's fields alone, where scrolling a field into view is wanted.
 2. **When the list scrolls.** `onScrollGeometryChange(for: CGFloat.self)` on the form follows the list's `contentOffset.y`, and each change removes the observer.
 
-Neither is enough alone. The first misses an Other Prints Add, which brings the observer back without "did begin editing"; there UIKit also scrolls the list to the field, so the list must scroll again to leave it, and the second removal runs. The second alone leaves a gap when the field regains focus partway through a scroll, as after the Set picker closes: if the scroll stopped at that moment, the field would be out of view with the observer in place. That case does post "did begin editing", so the first covers it. A comment in the code says all this.
+Neither is enough alone. The first misses an Other Prints Add, which brings the observer back without "did begin editing"; there the list's offset changes again after the observer is added, because UIKit scrolls the list to the field or a new status line moves it, and the second removal runs. The second alone leaves a gap when the field regains focus partway through a scroll, as after the Set picker closes: if the scroll stopped at that moment, the field would be out of view with the observer in place. That case does post "did begin editing", so the first covers it. A comment in the code says all this.
 
 Only public API is called. Only the scroll that a keyboard notification causes goes away: the one UIKit does each time the field becomes first responder stays, so Return still brings the field back into view.
 
@@ -105,7 +105,51 @@ The Repository Owner approved the plan on 12/22/2026: put it on `main`, claim it
 | Plan 2 (12/22/2026) | Same reviewer | 1: the "hidden" run behind "those add no observer" had the keyboard showing, and it skipped the menus, the Set picker, and Other Prints. Minor (3): the jump also happens with the keyboard shown, on tapping Finish; no task rechecks Return, dragging, or the Set picker; `.serialized` does not keep other suites from taking the key window | Rerun with the keyboard's state logged. Other Prints' Add does bring the observer back, so Decision 1 now removes it on each scroll; every flow was measured again. Context, spec sentence, Non-Goals, Decision 2, and task 2.4 corrected |
 | Plan 3 (12/22/2026) | Same reviewer | 1: "any other tap that adds nothing" is broader than the fix, because an option row and a refused foil Add put focus back in the field. Minor (3): the scroll removal alone leaves a gap when the field regains focus partway through a scroll; a UI test cannot post to the app's notification center; Decision 2 did not say how the test scrolls | Spec sentence narrowed to Undo; Goals, Non-Goals, and proposal to taps that do not put focus back in the field. Decision 1 also removes the observer when the field begins editing. Decision 2 and task 2.4 corrected |
 | Plan 4 (12/22/2026) | Same reviewer | No further material findings. Minor (2): task 2.4 could fail on a correct result; the mid-scroll gap leaves the field fully out of view | Both corrected |
+| Implementation (12/22/2026) | A second independent general-purpose subagent, T1 | No further material findings. Minor (2): the stated reason for the second removal missed a refused foil Add with the keyboard shown; the unit test did not take the key window back just before posting. Not measured: a letter typed with the field scrolled away | Both corrected; the refused Add and the typed letter measured (Build Record). The confirmation pass: no further material findings; its two wording points in the Build Record are corrected |
 
 ## Build Record
 
-Pending.
+All runs on 12/22/2026, iPhone 17 simulators, iOS 27.2.
+
+**Hiding the keyboard needs one more step while Xcode's Device Hub is open.** A simulator starts with a hardware keyboard attached, which is what keeps the on-screen one hidden. Device Hub was opened during the build, and from then on that keyboard was detached about a second after each boot, so the on-screen keyboard showed although `AutomaticMinimizationEnabled` was set. The first two "hidden" runs of the new UI test passed on the old code for that reason and are not counted. Hidden runs since then use the copies Xcode makes for parallel testing (`-parallel-testing-enabled YES -parallel-testing-worker-count 2`, with at least two test classes), where the keyboard stays attached. A probe test beside them read the keyboard's top edge: 918, below the 874-point screen, when hidden, and 590 when shown.
+
+**Before the fix (2.1, 2.2)**
+
+| Test | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| `theAddCardsListStaysPut`, once and again | not run | fails, moved -29 points in both cases |
+| `aPlainFormJumpsToItsField` (control) | not run | passes |
+| `testAddTwoCardsWithReturnAndUndoTheNewest` | fails: "Removed" is out of view | passes |
+
+The probe beside the hidden UI run saw Undo move the field from -365 to 144.
+
+**With the fix (2.3, 2.4)**
+
+| Check | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| `AddCardsScrollTests` and `QuickAddTests` | 4 of 4 runs pass | 4 of 4 runs pass |
+| Undo, field position | -365 to -352 | -488 to -488 |
+| Return with the field scrolled away | -278 to 132 | -488 to 132 |
+| Upward drags starting on the field that scroll the list | 6 of 6 | 6 of 6 |
+| A letter typed with the field scrolled away | -278 to 193 | -500 to 193 |
+| Notification posted right after a refused foil Add, with no scroll between | no evidence: the Add itself brings the list back to the field (116) | stays at -540; without the fix, jumps to 132 |
+| Posted notification after a scroll, an Other Prints Add, and the Set picker | stays away from the field in all 3 | stays away from the field in all 3 |
+
+After the review's corrections, the final code passed the same 4 of 4 runs each way. Its hidden runs used the same copies, without the probe beside them.
+
+The same temporary build with the removal switched off, to compare with today: the posted notification brought the field back to 132 both ways, and Return, a typed letter, and drags gave the same results. The two taps that put focus back in the field did the same with and without the fix:
+
+| Tap, field scrolled away | Keyboard hidden | Keyboard shown |
+| --- | --- | --- |
+| Option row | list stays | list stays |
+| Refused foil Add in Other Prints | back to the field (116) | moves about 50 points; the field stays out of view |
+
+**Acceptance (3.2)**
+
+| Check | Result |
+| --- | --- |
+| `pnpm ios:test` on the final code | passes, 614 tests |
+| `pnpm ios:test` after merging `main` with the image viewer | passes, 633 tests |
+| `AddCardsScrollTests` and `QuickAddTests` after that merge, keyboard hidden | 1 of 1 run passes |
+| `pnpm validate` on the final code, before that merge, which brought only iPhone code and documents | passes |
+| `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate keep-add-cards-list-in-place --strict`, `git diff --check` | pass |
