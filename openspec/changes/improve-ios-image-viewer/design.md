@@ -170,7 +170,7 @@ extension View {
 
 - **The no-animation transaction may not suppress the cover's slide on iOS 27.** If it does not, the builder switches the modifier to the fallback presenter (Interfaces Produced), which presents over full screen with no system animation, so the viewer's fade is still the only one and the spec's "Opening and closing SHALL fade" holds. Task 3.6 records which path shipped.
 - **XCUITest pinches on a SwiftUI `MagnifyGesture`.** If the simulator's pinch proves flaky across three runs, the pinch test is kept and the builder records the runs; the double-tap test and `ImageZoomTests` still cover zoom. The builder does not replace the pinch with a test-only hook.
-- **`typeKey(.escape)` may not reach the app on the iPhone simulator.** If it does not, the builder records it in the Build Record and checks Escape by hand with a hardware keyboard in task 3.6; no test-only hook is added.
+- **`typeKey(.escape)` may not reach the app on the iPhone simulator.** If it does not, the builder records it in the Build Record and the test sends Command-period, which iOS delivers as Escape; a real keyboard's Escape joins the owner's phone check. No test-only hook is added. (It did not reach the app; see the Build Record.)
 - **The Close button over a busy opener.** The shade sits under it and it has its own surface circle, so it stays legible over any screen.
 - **Gestures on a placeholder** zoom an image-shaped box with text. Harmless, and it keeps the offline UI tests real.
 
