@@ -106,6 +106,17 @@ final class ImageViewerTests: XCTestCase {
         XCTAssertTrue(any(app, "card image").exists)
     }
 
+    /// The shade closes the viewer to the very edge, below the safe area too.
+    @MainActor
+    func testTheBackdropClosesTheViewerAtTheScreensEdge() {
+        let app = launch()
+        let (_, frame) = openCardImage(app)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: app.frame.maxY - 10))
+            .tap()
+        waitForClose(app)
+    }
+
     @MainActor
     func testTapsOnTheImageKeepTheViewerOpen() {
         let app = launch()

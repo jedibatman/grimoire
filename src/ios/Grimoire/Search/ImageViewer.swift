@@ -40,10 +40,11 @@ struct ImageViewer: View {
 
     var body: some View {
         ZStack {
+            // The gesture comes before `ignoresSafeArea`, so it reaches the screen's edges too.
             Color.grimoire.backdrop
-                .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
+                .ignoresSafeArea()
                 .accessibilityHidden(true)
             image
                 .padding(.horizontal, Spacing.lg)
