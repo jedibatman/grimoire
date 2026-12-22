@@ -434,7 +434,7 @@ The phone SHALL show the owner's copies of each Oracle card on search results an
 - **THEN** its button shows "Add" and VoiceOver reads it as "Add M10 #146"
 
 ### Requirement: Phone Quick Add
-The phone SHALL offer an Add Cards screen, titled "Add Cards" and opened by the Collection toolbar's Add button, mirroring the web's "Quick Add Page": Finish (Print Default or Foil), Condition (Near Mint by default), and Set (Any Set) settings that stay until changed; a Card Name field that from 2 code points lists up to 8 cards limited to the set, each with a print, its print count, and the owner's copies; Return or the screen's Add button adds one copy of the option's print with the settings and keeps the field focused with its text selected; Other Prints lists the card's prints in the set, each with an Add button, whose accessible name is "Add {SET} #{number}", that adds one copy of that print with the settings; and Full Form opens the full add form for the print. Return while results for the current text are pending SHALL wait for them and add their first option, and MUST NEVER add an option from earlier text. A Foil setting on a print without a foil finish MUST add nothing and SHALL say "{SET} #{number} has no foil finish. Choose another print, or set Finish to Print Default." Each add SHALL appear at the top of an Added This Visit list with Undo, and a successful add MUST NOT raise a notice.
+The phone SHALL offer an Add Cards screen, titled "Add Cards" and opened by the Collection toolbar's Add button, mirroring the web's "Quick Add Page": Finish (Print Default or Foil), Condition (Near Mint by default), and Set (Any Set) settings that stay until changed; a Card Name field that from 2 code points lists up to 8 cards limited to the set, each with a print, its print count, and the owner's copies; Return or the screen's Add button adds one copy of the option's print with the settings and keeps the field focused with its text selected; Other Prints lists the card's prints in the set, each with an Add button, whose accessible name is "Add {SET} #{number}", that adds one copy of that print with the settings; and Full Form opens the full add form for the print. Return while results for the current text are pending SHALL wait for them and add their first option, and MUST NEVER add an option from earlier text. A Foil setting on a print without a foil finish MUST add nothing and SHALL say "{SET} #{number} has no foil finish. Choose another print, or set Finish to Print Default." Each add SHALL appear at the top of an Added This Visit list with Undo, and a successful add MUST NOT raise a notice. Undo MUST NOT scroll the list to the Card Name field, whether or not the on-screen keyboard shows.
 
 #### Scenario: Add cards in a loop
 - **WHEN** the reader types `counter` and presses Return, then types `bolt` and presses Return
@@ -451,6 +451,10 @@ The phone SHALL offer an Add Cards screen, titled "Add Cards" and opened by the 
 #### Scenario: Open the Add Cards screen
 - **WHEN** the collection and the catalog are open and the reader taps Add in the Collection toolbar
 - **THEN** a screen titled "Add Cards" opens with its Card Name field, and its main action reads "Add"
+
+#### Scenario: Undo keeps the list's place
+- **WHEN** the reader adds cards by typing, scrolls down to Added This Visit, and taps Undo on a row, with the on-screen keyboard shown or hidden
+- **THEN** the row reads "Removed", the list stays where it was, and the Card Name field keeps its focus
 
 ### Requirement: Phone Exact Add Undo
 Undo after a print row's Add, Add One More, or an add on the Add Cards screen SHALL remove exactly the copies that add inserted, as `collection-management` "Exact Add Undo" does on the web: in one transaction it SHALL delete each listed copy whose `updated_at` equals its `inserted_at`, keep and count as changed each listed copy edited since, and count as missing each listed identifier that names no copy. It MUST NOT remove any other copy. A copy whose print is not in this catalog SHALL still be removed when untouched. The app SHALL report the outcome as "Removed", "Kept: changed since it was added", or "Already removed" on the Add Cards screen, and with the web's notice sentences elsewhere. The full Add To Collection form SHALL NOT offer Undo.
@@ -618,3 +622,4 @@ The enlarged image viewer, opened from card detail's image, a print row's image 
 #### Scenario: An image not downloaded
 - **WHEN** the phone is offline and the viewer opens on an image that is not cached
 - **THEN** the image's frame shows the placeholder with the title and "Image not downloaded.", which can still be zoomed, and the viewer closes as usual
+
