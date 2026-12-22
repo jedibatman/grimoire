@@ -50,10 +50,10 @@ final class SearchTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts["Prints"].waitForExistence(timeout: timeout))
         XCTAssertTrue(element(app.staticTexts, "label BEGINSWITH %@", "Prices as of ").waitForExistence(timeout: timeout))
-        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        let addOne = element(app.buttons, "label MATCHES %@", "^Add [^ ]+ #[^ ]+$")
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
-        // The print row Add One belongs to, found by its `{SET} #{number}`.
-        let title = String(addOne.label.dropFirst("Add One ".count))
+        // The print row this Add belongs to, found by its `{SET} #{number}`.
+        let title = String(addOne.label.dropFirst("Add ".count))
         let printRow = app.descendants(matching: .any).matching(identifier: "print \(title)").firstMatch
         XCTAssertTrue(printRow.waitForExistence(timeout: timeout), "No row for \(title)")
         XCTAssertTrue(printRow.staticTexts[title].exists)
@@ -72,7 +72,7 @@ final class SearchTests: XCTestCase {
         XCTAssertFalse(printRow.staticTexts["Owned: 1"].exists)
     }
 
-    /// Opening the enlarged image and closing it keeps Add One's Undo toast: the screen did not
+    /// Opening the enlarged image and closing it keeps Add's Undo toast: the screen did not
     /// go away.
     @MainActor
     func testTheImageViewerKeepsTheUndoToast() throws {
@@ -81,7 +81,7 @@ final class SearchTests: XCTestCase {
         let row = element(app.buttons, "label BEGINSWITH %@", "Lightning Bolt,")
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.tap()
-        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        let addOne = element(app.buttons, "label MATCHES %@", "^Add [^ ]+ #[^ ]+$")
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
         addOne.tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: timeout))

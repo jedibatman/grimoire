@@ -2,9 +2,9 @@
 // Global Constraints, "App Strings"): the Value, Copies, and Unique Cards tiles and the value
 // caption, which always describe the whole collection; the search, the sort menu, the filter
 // sheet and its removable chips; one row per group with no image, which opens group detail;
-// Quick Add; and the loading, empty, no-match, and error states. Without the user database the
-// tab says the collection could not be opened; without the catalog it lists every group
-// unpriced under the catalog problem, and offers no Quick Add.
+// the Add Cards screen; and the loading, empty, no-match, and error states. Without the user
+// database the tab says the collection could not be opened; without the catalog it lists every
+// group unpriced under the catalog problem, and offers no Add.
 import GrimoireCollection
 import GrimoireData
 import SwiftUI
@@ -90,8 +90,17 @@ struct CollectionView: View {
             }
         }
         if canQuickAdd {
+            // Splits Filters and Add, which iOS would otherwise draw in one glass capsule
+            // (change shorten-ios-add-labels, Decision 4).
+            if model.phase == .ready, !model.isEmpty {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(QuickAddModel.title) { showingQuickAdd = true }
+                Button {
+                    showingQuickAdd = true
+                } label: {
+                    Label(QuickAddModel.addLabel, systemImage: "plus")
+                }
             }
         }
     }

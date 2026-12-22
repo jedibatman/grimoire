@@ -1,8 +1,8 @@
 // Card detail (change add-ios-catalog-and-collection, Decisions 5, 6, 15, 16, and 19): the
 // card's image, which opens the enlarged viewer; its text with mana symbols; the filled Add To
 // Collection for the representative print; and every print with its prices, the owner's copies,
-// Add One, and a context menu that opens Add To Collection for that print. Under the prints,
-// one price date and, past 7 days, a warning. Leaving the screen dismisses its Add One toast.
+// Add, and a context menu that opens Add To Collection for that print. Under the prints,
+// one price date and, past 7 days, a warning. Leaving the screen dismisses its Add toast.
 // Each print row starts with the print's thumbnail and its set symbol (change
 // add-ios-symbol-and-print-images, Decision 5); the rows sit in a lazy stack, so a thumbnail
 // loads only when its row is built near the screen. The top image and each thumbnail open the
@@ -161,8 +161,8 @@ struct CardDetailView: View {
 }
 
 /// One print: its thumbnail, then its set symbol and `{SET} #{number}`, its set name, release
-/// date, prices, the Scryfall note, the owner's copies, and Add One. At accessibility sizes the
-/// thumbnail sits above the text, and the copies and Add One stack below it.
+/// date, prices, the Scryfall note, the owner's copies, and Add. At accessibility sizes the
+/// thumbnail sits above the text, and the copies and Add stack below it.
 struct PrintRowView: View {
     let print: EffectivePrint
     let model: CardDetailModel
@@ -222,10 +222,10 @@ struct PrintRowView: View {
                         .foregroundStyle(Color.grimoire.text)
                 }
                 if let addOne {
-                    Button("Add One", action: addOne)
+                    Button("Add", action: addOne)
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .accessibilityLabel("Add One \(title)")
+                        .accessibilityLabel("Add \(title)")
                 }
             }
         }

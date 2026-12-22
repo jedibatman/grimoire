@@ -97,7 +97,7 @@ final class SymbolsAndPrintsTests: XCTestCase {
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
 
-        let addOne = row.buttons["Add One \(title)"]
+        let addOne = row.buttons["Add \(title)"]
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
         addOne.tap()
         XCTAssertTrue(row.staticTexts["Owned: 1"].waitForExistence(timeout: timeout))
@@ -109,7 +109,7 @@ final class SymbolsAndPrintsTests: XCTestCase {
     @MainActor
     private func openChoosePrinting(_ app: XCUIApplication) -> (sheet: XCUIElement, shown: [String]) {
         openCard(app, "Lightning Bolt")
-        let addOne = element(app.buttons, "label BEGINSWITH %@", "Add One ")
+        let addOne = element(app.buttons, "label MATCHES %@", "^Add [^ ]+ #[^ ]+$")
         for _ in 0..<10 where !(addOne.exists && addOne.isHittable) {
             app.swipeUp()
         }
