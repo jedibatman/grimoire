@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/Grimoire/Components/FlowLayout.swift",
     "src/ios/Grimoire/Components/Symbols/SymbolText.swift",
