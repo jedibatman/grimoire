@@ -35,7 +35,7 @@ struct GroupDetailView: View {
     @State private var editing: Editing?
     @State private var choosingPrint = false
     @State private var showingDetails = false
-    @State private var viewingImage = false
+    @State private var viewedImage: ViewedImage?
     @Environment(\.dismiss) private var dismiss
 
     init(appModel: AppModel, route: GroupRoute) {
@@ -84,9 +84,7 @@ struct GroupDetailView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $viewingImage) {
-            ImageViewer(url: model.group?.print?.imageURL(.large), name: model.group?.name ?? "")
-        }
+        .imageViewer(item: $viewedImage)
         .sheet(isPresented: $choosingPrint) {
             if let group = model.group {
                 ChoosePrintingSheet(appModel: appModel, name: group.name) { print in
@@ -129,7 +127,7 @@ struct GroupDetailView: View {
                 HStack(alignment: .top, spacing: Spacing.md) {
                     if let print = group.print {
                         Button {
-                            viewingImage = true
+                            viewedImage = ViewedImage(url: print.imageURL(.large), title: group.name)
                         } label: {
                             CardImageView(url: print.imageURL(.normal), placeholderName: group.name)
                                 .frame(width: 96)

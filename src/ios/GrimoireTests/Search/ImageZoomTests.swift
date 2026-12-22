@@ -32,6 +32,15 @@ struct ImageZoomTests {
     @Test func magnifyingAroundAPointKeepsThatPointStill() {
         let zoom = ImageZoom.magnified(ImageZoom(), by: 2, around: CGPoint(x: 75, y: 105), in: Self.size)
         #expect(zoom == ImageZoom(scale: 2, offset: CGSize(width: 75, height: 105)))
+        // A second pinch starts from a zoomed, moved image, and stops at 4.
+        #expect(ImageZoom.magnified(zoom, by: 10, around: CGPoint(x: 75, y: 105), in: Self.size)
+            == ImageZoom(scale: 4, offset: CGSize(width: 225, height: 315)))
+    }
+
+    @Test func panningStartsFromWhereTheImageIs() {
+        let start = ImageZoom(scale: 2, offset: CGSize(width: 50, height: 20))
+        #expect(ImageZoom.panned(start, by: CGSize(width: 30, height: -40), in: Self.size)
+            == ImageZoom(scale: 2, offset: CGSize(width: 80, height: -20)))
     }
 
     @Test func zoomingOutPullsTheOffsetBackInside() {

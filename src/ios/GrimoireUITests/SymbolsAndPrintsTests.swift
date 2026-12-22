@@ -62,6 +62,24 @@ final class SymbolsAndPrintsTests: XCTestCase {
         return (row, String(row.identifier.dropFirst("print ".count)))
     }
 
+    /// The enlarged image viewer's image, showing Lightning Bolt's print `title`.
+    @MainActor
+    private func enlargedImage(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        element(app.descendants(matching: .any), "identifier == %@ AND label CONTAINS %@",
+                "enlarged image", "Lightning Bolt, \(title)")
+    }
+
+    /// Taps the enlarged image viewer's shade, halfway between the bottom of `image`, its
+    /// image's frame, and the bottom of the screen.
+    @MainActor
+    private func tapBackdrop(_ app: XCUIApplication, below image: CGRect) {
+        let bottom = app.frame.maxY
+        XCTAssertGreaterThan(bottom - image.maxY, 88, "Too little shade below \(image)")
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: image.midX, dy: (image.maxY + bottom) / 2))
+            .tap()
+    }
+
     @MainActor
     func testSymbolsReadAsTheirEnglishTextAndSetSymbolsAreHidden() {
         let app = launch()
@@ -92,10 +110,12 @@ final class SymbolsAndPrintsTests: XCTestCase {
         let thumbnail = row.buttons["Image of \(title)"]
         XCTAssertTrue(thumbnail.exists, "No thumbnail for \(title)")
         thumbnail.tap()
-        let done = app.navigationBars["Lightning Bolt, \(title)"].buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: timeout), "No viewer titled Lightning Bolt, \(title)")
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
+        let enlarged = enlargedImage(app, title)
+        XCTAssertTrue(enlarged.waitForExistence(timeout: timeout), "No viewer of Lightning Bolt, \(title)")
+        let close = app.buttons["Close Enlarged Image"]
+        XCTAssertTrue(close.waitForExistence(timeout: timeout))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: timeout))
 
         let addOne = row.buttons["Add \(title)"]
         XCTAssertTrue(addOne.waitForExistence(timeout: timeout))
@@ -165,10 +185,12 @@ final class SymbolsAndPrintsTests: XCTestCase {
 
         // The row's thumbnail opens the viewer and chooses nothing.
         thumbnail.tap()
-        let done = app.navigationBars["Lightning Bolt, \(title)"].buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: timeout), "No viewer titled Lightning Bolt, \(title)")
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: timeout))
+        let enlarged = enlargedImage(app, title)
+        XCTAssertTrue(enlarged.waitForExistence(timeout: timeout), "No viewer of Lightning Bolt, \(title)")
+        let close = app.buttons["Close Enlarged Image"]
+        XCTAssertTrue(close.waitForExistence(timeout: timeout))
+        tapBackdrop(app, below: enlarged.frame)
+        XCTAssertTrue(close.waitForNonExistence(timeout: timeout))
         XCTAssertTrue(sheet.exists, "The thumbnail chose the print")
 
         // A tap below the text, beside the thumbnail, chooses.
