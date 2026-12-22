@@ -10,7 +10,7 @@ Review tier: T1 for the whole change (one view and its tests).
 
 - [x] 1.1 `pnpm exec openspec validate keep-add-cards-list-in-place --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check` pass
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record
-- [ ] 1.3 The Repository Owner approves the plan; record the date in the design's Owner Approval
+- [x] 1.3 The Repository Owner approves the plan; record the date in the design's Owner Approval
 - [ ] 1.4 Land this change on `main`, claim it with `pnpm change:claim keep-add-cards-list-in-place`, and cut `change/keep-add-cards-list-in-place/a`
 
 ## 2. The Fix

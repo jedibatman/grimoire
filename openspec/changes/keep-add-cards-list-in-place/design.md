@@ -95,7 +95,7 @@ No active change names `QuickAddSheet.swift`, `QuickAddTests.swift`, or "Phone Q
 
 ## Owner Approval
 
-Pending.
+The Repository Owner approved the plan on 12/22/2026: put it on `main`, claim its files, and build it on its own branch. Merging the fix needs a separate OK.
 
 ## Review Record
 
