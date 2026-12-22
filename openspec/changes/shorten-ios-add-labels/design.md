@@ -174,6 +174,8 @@ Built on 12/22/2026 on iOS 27.2 simulators.
 
 **Test plan (tasks 2.4 and 3.4).** The plan ran split over simulators: the unit targets alone, then the UI tests on four at once. All 23 UI tests pass, and 588 of the 589 unit tests. The one failure is `PrintThumbnailLoadingTests.thumbnailsLoadOnlyForRowsNearTheScreen`, which also failed in 4 of 10 runs of `main` (below). There is no separate count for group 2 alone. `pnpm ios:test` itself then passed on iPhone 17 at 2fde7582: 612 of 612 tests, 23 of them UI tests. After the review's edits to `CollectionToolbarTests` and `QuickAddTests`, the three tests in those two files were rebuilt, run again on iPhone 17 and iPhone 18 Pro, and passed.
 
+**Acceptance (task 5.2).** With `main` unchanged since the branch was cut: `pnpm ios:test` as above, `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate shorten-ios-add-labels --strict`, and `git diff --check` all pass.
+
 **Two problems found that `main` already has.** Each was compared with a build of `main` on the same simulators. Neither is fixed here.
 
 - **Undo in Add Cards returns the list to its top when no keyboard is on screen,** as with a hardware keyboard connected. It happened in 4 of 4 runs of each build with the keyboard hidden, and in none of 6 runs of each with it shown. `testAddTwoCardsWithReturnAndUndoTheNewest` passed only with the keyboard shown, so it now scrolls to the undone row again.
