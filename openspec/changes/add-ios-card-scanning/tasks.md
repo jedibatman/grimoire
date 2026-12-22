@@ -1,4 +1,4 @@
-Status: drafted 12/8/2026 from the Repository Owner's iPhone decisions, the iPhone UX design, and the recognition lab's phone recognizer plan (revision 8, final: its plan review is closed); revised after plan review rounds 1 and 2; plan review closed with no further material findings (design, Review Record); approved by the Repository Owner 12/8/2026 (design, Owner Approval).
+Status: drafted 12/8/2026 from the Repository Owner's iPhone decisions, the iPhone UX design, and the recognition lab's phone recognizer plan (revision 8, final: its plan review is closed); revised after plan review rounds 1 and 2; plan review closed with no further material findings (design, Review Record); approved by the Repository Owner 12/8/2026; amended 12/22/2026 by the owner's approval of the question, the bin, the scan list and the learning rules (design, Owner Approval; plan review in the Review Record).
 
 Rules for every group:
 - **Stop and report** when a path, name, value, string or signature you need isn't in the design's Global Constraints and Interfaces, or when the code, a sibling change, or a lab contract differs from the design's Context.
@@ -29,7 +29,7 @@ Review tiers:
 | 3 | T2 | 12 | T3 |
 | 4 | T3 | 13 | T3 |
 | 5 | T2 | 14 | T3 |
-| 6 | T2 | 15 | T2 |
+| 6 | T3 | 15 | T2 |
 | 7 | T3 | 16 | T3 |
 | 8 | T1 (task 8.3 T3) | 17 | T1 |
 | 9 | T2 | 18 (whole change) | T3 |
@@ -45,8 +45,8 @@ Review tiers:
   - the event table against change 1's payload limits;
   - the spec against the naming guard;
   - the write set against every path these tasks name and against changes 1, 3 and 4's write sets
-- [ ] 1.3 Confirm the sync with the lab plan's final revision 8 (its G-device wording, C8's per-pass stream settings and driver, the offline path, C10's comparison rule, Q1a and Q1b), revising the design, spec and tasks where they differ, with a rereview of that revision. Ask the lab the design's lab Open Questions 12 (chroma siting and rounding) and 13 (a trimmed record without `file` keys), and, unless already recorded, Python's output for task 13.1's final-sigma case; record the answers
-- [ ] 1.4 The Repository Owner approves the plan and answers the design's Defaults For Owner To Confirm and its owner Open Questions (10, 11, and 14, which is change 1's launch-tab question). Record the date and each answer in the design, and apply any changed answer to the design, the spec, `write-set.json` and these tasks before approval, with a rereview of that revision. Send the design's lab Open Question 7 to the lab (with 12 and 13 if task 1.3 left them open), and record the answers
+- [ ] 1.3 Confirm the sync with the lab plan's revision 9 (its G-device wording, C8's per-pass stream settings and driver, the offline path, C10's shown, owner, added and card blocks and its comparison rule, the quiz rule, Q1a and Q1b), revising the design, spec and tasks where they differ, with a rereview of that revision. Ask the lab the design's lab Open Questions 12 (chroma siting and rounding) and 13 (a trimmed record without `file` keys), and, unless already recorded, Python's output for task 13.1's final-sigma case; record the answers
+- [ ] 1.4 The Repository Owner approves the plan and answers the design's Defaults For Owner To Confirm and its owner Open Questions (10, 11, and 14, which is change 1's launch-tab question). Record the date and each answer in the design, and apply any changed answer to the design, the spec, `write-set.json` and these tasks before approval, with a rereview of that revision. Send the design's lab Open Questions 12 and 13 to the lab if task 1.3 left them open, and record the answers. The plan was approved 12/8/2026 and amended 12/22/2026 (design, Owner Approval)
 - [ ] 1.5 Land the change on `main` with `write-set.json` in `planned`
 - [ ] 1.6 When change 1 is archived and change 3 is merged into `main` (design, Gates step 2):
   - set `write-set.json` to `building`, with `owned` narrowed to part a: `GrimoireRecognition`'s `Package.swift`, `Sources/GrimoireRecognition/Capture/**`, `Tests/GrimoireRecognitionTests/Capture/**` and `Tests/GrimoireRecognitionTests/Support/**`, plus every other owned path outside `GrimoireRecognition`, including the `GrimoirePortability` `ScanRecords/` paths (change 4 owns only its own folders there);
@@ -115,150 +115,184 @@ Review tier: T3 (migrations and persistent data shape).
 
 - [ ] 4.1 `GrimoireDataTests/Scans/ScanMigrationTests.swift`, failing first:
   - `0030_scan_list` creates exactly the design's `user.sqlite` DDL, and `ScanRecordsDatabase`'s `0001_scan_records` creates exactly the `scans.sqlite` DDL (compare `sqlite_master`);
-  - each `CHECK` refuses its bad value (upper-case id, `owner_action` `checked`, invalid JSON, a `record_bytes` that isn't the JSON's length, a timestamp without milliseconds in `captured_at`, `printing` `guess`, `finish_note` `no_shiny`, `look_alikes` 0);
+  - each `CHECK` refuses its bad value (upper-case id, `count` 0 and 100, a print with no finish, an open question with no print, a `question_json` that isn't an object, `finish` `unknown`, `finish_note` `no_shiny`, `views` 32, a scanned card with both or neither of `line_id` and `copy_ids`, an empty `copy_ids`, `copy_ids` with no `added_at` or `state`, `state` `changed` with no `now_print_id`, `owner_acted` 2, invalid JSON, a `record_bytes` that isn't the JSON's length, a timestamp without milliseconds in `captured_at`);
+  - `scan_source` holds one row, and a second is refused; `teaches` 2 is refused;
+  - deleting a line deletes the scanned cards still in it, and no others;
   - registering `0001`, `0002`, `0010`–`0012` and `0030` in any merge order migrates;
   - `scans.sqlite`'s migrator is not in `UserDatabaseMigrations`.
   Then `Migrations/Migration0030ScanList.swift`, one line in the migration list file (shared; merge `main` first), and `Scans/ScanRecordsDatabase.swift`
-- [ ] 4.2 `GrimoireDataTests/Scans/ScanStoreTests.swift`, failing first, with an in-memory user database and `ScanRecordsFolder.temporary()`:
-  - `append` writes the list row, the record and the frame files;
-  - `list()` is newest first and merges consecutive rows with equal print, finish and condition, not across a different row;
-  - a row whose copy was deleted shows its snapshot;
-  - a row whose record is gone reads as having none;
-  - `setUndoResult`, `recordOwnerAction` (rewrites the owner block; the last change holds) and `clearPickPending`;
-  - `startNewList` deletes rows only;
-  - `clearRecords` deletes records and files, runs `VACUUM`, nulls the rows' `scan_id`, and leaves rows and copies;
-  - `ScanRecordsFolder.open()` marks the folder excluded from backup (read back with `resourceValues`), and `scans.sqlite`, its `-wal` and `-shm`, and `Frames/` all sit inside it;
-  - a records file with a migration this build doesn't know throws `newerSchema`, and one that isn't a database throws `unreadable`; in both cases the file is byte-identical afterwards;
-  - with records unavailable (the folder path is a regular file), `recordsState` is `.unavailable`, `append` writes the list row with a null `scan_id` and no frame file, `recordOwnerAction` does nothing, and `list()` works;
-  - `resetRecords()` deletes only the folder, nulls the list's `scan_id`s, and leaves a ready, empty store;
-  - `changes()` yields after each write.
-  Then `Scans/ScanRecordsFolder.swift`, `Scans/ScanStore.swift`, `Scans/ScanListRow.swift` and `Scans/ScanRecordRow.swift`
-- [ ] 4.3 `GrimoireDataTests/Scans/ScanRecordLimitTests.swift`, failing first:
-  - with a limit of 10 MB and three records of 4 MB frames each, appending the third trims the oldest's frames, empties its `file` fields, sets `frames_bytes` to 0, and reports 1 trimmed;
-  - record JSON bytes count toward the limit, and when frames are gone and the total is still over, the oldest records are deleted;
-  - the 20,001st record deletes the oldest record;
-  - `usage()` sums frame and record bytes.
-  Then the limit code in `ScanStore`
-- [ ] 4.4 `GrimoireDataTests/Scans/ScanRecordBuilderTests.swift`, failing first:
-  - `document(...)` writes C10's answer block (front-face entry, mapped `card_score`, `card_score_raw` absent when the map is the identity, null confidences offline, `printing` `online`, `offline_pick` or `none`, candidates in order) and an owner block with action `none`;
-  - `applying` writes `fixed` or `picked` with `via`, `changed`, `print_id`, `rank` (the position in the card's full printing list for `other_printings`, -1 for `search` and `offline_list`) and `at`, and a null `entry` for a print outside the gallery; action `none` leaves `rank` null;
-  - a different card chosen on an `offline_pick` scan is `fixed`; the answer's own printing chosen from the offline list is `picked` with `changed` false;
-  - a second change replaces the first;
-  - nil values of C10's nullable keys (`printing_confidence`, `printing_unsure`, `fire_frame`, and the owner block's `entry`, `via`, `rank` and `at`) encode as explicit `null` through `encodeNil`, never as absent keys, while `card_score_raw` under the identity map is absent;
+- [ ] 4.2 `GrimoireDataTests/Scans/ScanTrainingTests.swift`, failing first:
+  - `ScanTrainingSide.of` gives the lab's side for each id in the lab's shared examples (`sides.json` beside the C10 fixtures; until it exists, for 10 fixed ids worked out with `shasum`), and between 18% and 22% of 10,000 generated ids are `quiz`;
+  - `ScanViews.of` gives `straight` for a square-on card, each tilted view for a quad whose edge ratio is just over 0.10 and `straight` just under it, and nothing for a missing quad.
+  Then `Scans/ScanTraining.swift`
+- [ ] 4.3 `GrimoireDataTests/Scans/ScanRecordBuilderTests.swift`, failing first:
+  - `document(...)` writes C10's answer block (front-face entry, mapped `card_score`, `card_score_raw` absent when the map is the identity, null confidences offline, `printing` `online`, `offline_pick` or `none`, candidates in order), the shown block (reasons in order, `order` cut to 20 with `count` whole, empty and 0 when not asked, a null `first` outside the catalog), an owner block with action `none`, a null `added`, and the card block, its views in the order `straight`, `up`, `down`, `left`, `right`;
+  - `applying` writes `fixed` or `picked` with `via`, `print_id`, `rank` (-1 for `search`) and `at`, a null `entry` for a print outside the gallery, and `changed` (false for `none`) against the recognizer's own `answer.entry`: tapping a regular printing the app put before a promo gives `changed` true and `rank` 0;
+  - `reading` writes `kept`, `changed` with `now`, `gone` with and without `now`, and `unclear`, never touches the owner block, and null puts `added` back to null;
+  - a second choice replaces the first;
+  - nil values of C10's nullable keys (design, Decision 14) encode as explicit `null` through `encodeNil`, never as absent keys, while `card_score_raw` under the identity map is absent;
   - `GrimoireDataTests/Scans/JSONSemanticEqualityTests.swift`: null differs from absent, `1` equals `1.0`, `"1"` differs from `1`, and key order doesn't matter.
   Then `Scans/ScanRecordDocument.swift` and `Scans/ScanRecordBuilder.swift`, and `JSONSemanticEquality` in the test target
+- [ ] 4.4 `GrimoireDataTests/Scans/PrintingOrderTests.swift`, failing first, on design Decision 23:
+  - a promo with a twin goes second and the twin first, with set PMKM and MKM, numbers `12s`, `12p` and `12`; a promo with no twin goes behind the recognizer's first other candidate that isn't a promo, or else the card's newest print that isn't; a three-letter set starting with `p` has no twin; a card printed only as promos, and a first choice that isn't a promo, keep the recognizer's order;
+  - the four reasons, alone and together, in order; `promo` at any confidence; confidence 0.9 exactly isn't unsure; a card with one paper print, and a print outside the catalog, are never asked about; digital prints are never first, offered or counted;
+  - the strip's order for an online answer, a look-alike group and an offline pick list, with no print twice, and the rest newest first;
+  - `reopened` gives the same order from a stored question, and newest first without one.
+  Then `Scans/PrintingOrder.swift`
 - [ ] 4.5 **The lab's C10 fixtures** (once the lab's M5.S1 has written them): copy them from its `app/contract/phone-scans/` into `GrimoireDataTests/Scans/Fixtures/`, with a provenance note (they're synthetic). `GrimoireDataTests/Scans/ScanRecordFixtureTests.swift`, failing first: for each fixture, a small scenario reader maps `scenario.json`'s answer and owner steps onto `ScanRecordBuilder` calls, and the result equals `scan.json` by `JSONSemanticEquality`, naming the first differing path; a step it can't map fails, naming the step. If the fixtures don't exist when part a's review closes, this task stays open and must pass before group 15 and before G-intake-format
-- [ ] 4.6 `src/ios/Grimoire/AppModel.swift` (shared; merge `main` first) gains `scans: ScanStore?` and the `init` parameter `scanRecords: ScanRecordsFolder? = nil` (nil: `.temporary()` when `uiTesting`, else `.applicationSupport`), so `GrimoireApp.swift` doesn't change; `scans` is nil only when the user database can't open. Test in `GrimoireTests/Scan/AppModelScansTests.swift`, failing first: a model's `scans` lists the rows its user database holds; a records folder that can't open leaves `scans` present with `recordsState` `.unavailable` and the collection usable; a failing user database gives nil; with `uiTesting` and no folder given, the store's folder is under the temporary directory
-- [ ] 4.7 Evidence: `pnpm ios:test` passes; record the `GrimoireDataTests` counts in the design's Build Record
+- [ ] 4.6 `GrimoireDataTests/Scans/ScanStoreTests.swift`, failing first, with an in-memory user database and `ScanRecordsFolder.temporary()`:
+  - `append` writes the line, the scanned card, the record and the frame files; `list()` is newest first;
+  - a settled line joins the line below when print, finish, condition and notes match and that line has no open question, up to 99 cards; it doesn't join across another line, onto an open question, or for a print outside the catalog;
+  - `appendByHand` writes a line with no scanned card and no record;
+  - `choose` closes the question, updates the line, every scan in it and their records, and the last choice holds; from the strip it may join the line below, from the editor or search it never does;
+  - `choose` for one scan of a line of three leaves it with two cards and two scans, puts one card with that scan in a new line on top, and changes only that scan's record; `oneCard` moves a card with no scan and sets `teaches` to 0 on the three;
+  - on a line of two, `oneCard` leaves one card with two scans marked, a later `choose` for the line works, and a scan that joins that line survives a count change that doesn't go below it;
+  - `photos` gives one frame per scan and leaves out a trimmed one;
+  - an open question's reasons and leading prints survive a new `ScanStore` on the same database;
+  - `update` with a lower count drops the newest scans with their records and frames, and a higher one adds no scan;
+  - `remove` then `restore` brings back the line, its place (`seq`), its count and its scans with their views and times; `remove` then `finishRemoval` deletes their records and frames;
+  - `clearRecords` deletes records and files, runs `VACUUM`, and leaves lines, scanned cards and copies;
+  - `ScanRecordsFolder.open()` marks the folder excluded from backup (read back with `resourceValues`), and `scans.sqlite`, its `-wal` and `-shm`, and `Frames/` all sit inside it;
+  - a records file with a migration this build doesn't know throws `newerSchema`, and one that isn't a database throws `unreadable`; in both cases the file is byte-identical afterwards;
+  - with records unavailable (the folder path is a regular file), `recordsState` is `.unavailable`, `append` writes the line and scanned card and no frame file, and `choose`, `update`, `remove` and `list()` work;
+  - `resetRecords()` deletes only the folder and leaves a ready, empty store with the lines unchanged;
+  - `changes()` yields after each write.
+  Then `Scans/ScanRecordsFolder.swift`, `Scans/ScanStore.swift`, `Scans/ScanListLine.swift`, `Scans/ScannedCard.swift` and `Scans/ScanRecordRow.swift`
+- [ ] 4.7 `GrimoireDataTests/Scans/ScanRecordLimitTests.swift`, failing first:
+  - with a limit of 10 MB and three records of 4 MB frames each, appending the third trims the oldest's frames, empties its `file` fields, sets `frames_bytes` to 0, and reports 1 trimmed;
+  - with the oldest one picked, the oldest unpicked record is trimmed instead; with every record picked, the oldest is; a record whose `now` is set counts as fixed;
+  - record JSON bytes count toward the limit, and when frames are gone and the total is still over, records are deleted in the same order;
+  - the 20,001st record deletes the oldest unpicked record;
+  - `usage()` sums frame and record bytes.
+  Then the limit code in `ScanStore`
+- [ ] 4.8 `GrimoireCollectionTests/AlongsideTests.swift`, failing first:
+  - `addBatch`'s closure sees the inserted copies and the results in request order, inside the transaction; a throw in it leaves no copy; with nil, the existing tests pass unchanged; an empty batch never calls it;
+  - `undoAdd`'s closure gets only the ids removed, and a throw keeps every copy.
+  Then the two closures in `GrimoireCollection`'s `AddPath.swift` and `Undo.swift`, and `public` on `Valuation.value` and `Valuation.basePrice` in `Valuation.swift` (shared; merge `main` first), with a test here that calls both without `@testable`
+- [ ] 4.9 `GrimoireDataTests/Scans/ScanAddTests.swift`, failing first:
+  - `settleAdd` links each scan of a line to all the line's copies, stamps `added_at`, `added_print_id` and `kept`, and deletes the lines, with records unavailable too;
+  - it throws `listChanged`, and leaves everything as it was, when a line is missing (a second add) or its count, print, finish, condition, notes, question or scans changed;
+  - `restoreAdd` brings back the lines in their old order with their scans, every scan when all copies were removed, also for a line with more scans than cards; when one of a line's three copies was kept, the line returns with 2 cards and its 2 oldest scans; a line with none removed stays gone;
+  - `refreshFromCollection`, for one copy: `kept`; `changed` with the new print (and the new card's Oracle id and side); changed then deleted is `gone` with `now` kept; changed then set back is `unclear`, and stays `unclear` once deleted; after `restoreAdd`, `added` is null;
+  - for three copies: one changed is `unclear`, still after the other two are deleted, and still after the changed one is; all changed to one print is `changed`, still after one is deleted; one deleted and two unchanged is `kept` but teaches nothing unless picked; all deleted is `gone`; a copy with no print is `unclear`;
+  - after a partial Undo, the scan that stays keeps all its `copy_ids`, and reads `unclear` when the kept copy's print had changed, and then the scans that return don't teach;
+  - an Undo between the refresh's read and its write leaves the row as the Undo left it, and a scan appended meanwhile keeps its record;
+  - with a lookup that throws (no catalog), no row changes, `labels()` throws, and nothing is deleted; `append` still lists the scan and trims nothing; a changed print the catalog lacked gets its label once a catalog holds it; a record whose blocks lag its row is rewritten though the row didn't change;
+  - `enforceLimit` reads the collection first, so a scan whose copy was changed a moment before is trimmed last;
+  - it deletes a record and its frames when the scan has no `scanned_cards` row (an app closed during a removal's Undo), but not one behind a removal still offered for Undo;
+  - `labels()`: the design's five rules in order, no label without an Oracle id, among them picked but not added, picked and `gone`, picked and `unclear`, a line changed while records were unavailable, and a removed scan; the same labels after `clearRecords`; sorted, with one `source` across launches.
+  Then the adding, refresh and label code in `ScanStore`, and `Scans/ScanLabels.swift`
+- [ ] 4.10 `src/ios/Grimoire/AppModel.swift` (shared; merge `main` first) gains `scans: ScanStore?` and the `init` parameter `scanRecords: ScanRecordsFolder? = nil` (nil: `.temporary()` when `uiTesting`, else `.applicationSupport`), so `GrimoireApp.swift` doesn't change; `scans` is nil only when the user database can't open. Test in `GrimoireTests/Scan/AppModelScansTests.swift`, failing first: a model's `scans` lists the rows its user database holds; a records folder that can't open leaves `scans` present with `recordsState` `.unavailable` and the collection usable; a failing user database gives nil; the store's Oracle id lookup throws when `isCatalogAvailable` is false; sending the scene to the background runs `refreshFromCollection` inside a background task with the Scan tab never opened; with `uiTesting` and no folder given, the store's folder is under the temporary directory
+- [ ] 4.11 Evidence: `pnpm ios:test` passes; record the `GrimoireDataTests` counts in the design's Build Record
 
 ## 5. Scan Events
 
 Review tier: T2.
 
-- [ ] 5.1 `GrimoireEventsTests/ScanEventsTests.swift`, failing first: each of the twelve events encodes its name and exactly the Event Table's payload keys and tokens; a `rank` of -1 encodes; no event has a `String` payload. Then `GrimoireEvents/ScanEvents.swift`, each struct with its `// payload:` comment
-- [ ] 5.2 Evidence: `node --test scripts/ios/event-contract.test.mjs` passes with this change's spec table, and fails against a temporary copy of the spec with `scan_list_cleared` removed
+- [ ] 5.1 `GrimoireEventsTests/ScanEventsTests.swift`, failing first: each of the fourteen events encodes its name and exactly the Event Table's payload keys and tokens; a `rank` of -1 encodes; no event has a `String` payload. Then `GrimoireEvents/ScanEvents.swift`, each struct with its `// payload:` comment
+- [ ] 5.2 Evidence: `node --test scripts/ios/event-contract.test.mjs` passes with this change's spec table, and fails against a temporary copy of the spec with `scan_list_added` removed
 
-## 6. The Scan Tab Against The Stub
+## 6. Listing Scans And The Scan Tab, Against The Stub
 
-Review tier: T2. Part a.
+Review tier: T3 (it writes the list, the scanned cards and the records). Part a.
 
-- [ ] 6.1 `GrimoireTests/Scan/ScanModelTests.swift`, failing first, with the stub recognizer, an in-memory user database, records database and usage event log, and change 3's services:
-  - state flow Starting, Searching, Tracking (box fill thirds from `readyRun`), Reading, Answer, Failed (2 s), Held (panel unchanged, no feedback, no record);
-  - Not It? and Edit Scan disabled while reading;
-  - the panel stays after the card leaves;
-  - Undo shows the next newest scan;
+- [ ] 6.1 `GrimoireTests/Scan/ScanListerTests.swift`, failing first, with a fixture catalog and `PrintingOrder`:
+  - a shown answer adds one line with the first choice, the defaults' condition and notes, and the print's default finish, and the collection has no new copy;
+  - Foil on a print without foil lists the default with the note `no_foil`;
+  - the same print as the previous scan sets `repeat`;
+  - a print the catalog lacks gets a line with no print, `answer_failed` `not_in_catalog` and no `answer_shown`; `ScanStore.choose` with a search pick then makes it ready;
+  - `answer_shown`'s payload, with the mapped `card_score` and the `question` token, and no `copy_added`;
+  - online, `refresh(printIDs:trigger: .view)` is called once.
+  Then `Scan/ScanLister.swift`
+- [ ] 6.2 `GrimoireTests/Scan/ScanRecordWriterTests.swift`, failing first:
+  - the record, built through `ScanRecordBuilder`, holds the segment's frames with measures, the shown block, the card block, and only the chosen frames' JPEGs (at most 3);
+  - the JPEGs are 1080 × 1920, orientation 1, quality 0.9, and have no EXIF or GPS dictionary (read back with ImageIO);
+  - held, failed and ignored answers write nothing.
+  Then `Scan/ScanRecordWriter.swift`
+- [ ] 6.3 `GrimoireTests/Scan/ScanModelTests.swift`, failing first, with the stub recognizer, an in-memory user database, records database and usage event log, and change 3's services:
+  - state flow Starting, Searching, Tracking (box fill thirds from `readyRun`), Reading, Answer (asked or sure), Failed (2 s), Held (bin unchanged, no feedback, no record);
+  - the bin stays after the card leaves, and shows the list's newest card after a relaunch;
+  - an answer for another card closes an open question and leaves its line marked; one for the same Oracle card adds no line, record or event, and shows "Same card. Pick its printing first." and asks for its feedback through a `ScanFeedbackPlaying` protocol, defined here with a spy (task 8.2 adds the real one);
+  - a tap in the strip records `picked` via `strip` with its `rank`, the first choice included, and `printing_picked`; the open strip doesn't pause frames;
   - the distance hints at 29%, 31%, 84% and 86% of the frame height and for a clipped corner, hidden once ready;
   - the Offline chip reads `appModel.networkStatus`, and each answer job's `AnswerRequest.online` is `networkStatus.isAvailable` read when the job is sent (a `FixedNetworkStatus` flipped between two jobs gives `true` then `false`);
+  - `refreshFromCollection` runs when the Scan tab opens (a spy counts it; the background run is task 4.10's);
   - `scan_started` on the first frame, and `scan_unavailable` for `camera_denied`, both through `AppModel.record(_:)`;
-  - with `appModel.scans` nil, the collection-unavailable message shows and the camera doesn't start;
-  - with `recordsState` `.unavailable`, a shown answer still saves its copy and list row, and writes no record.
+  - with `appModel.scans` nil, the collection-unavailable message shows and the camera doesn't start; with `isCatalogAvailable` false, the catalog message shows and the camera doesn't start;
+  - with `recordsState` `.unavailable`, a shown answer still enters the list, and writes no record.
   Then `Scan/ScanModel.swift`, structured after the capture app's `TryItModel` with provenance
-- [ ] 6.2 `Scan/ScanTab.swift`, `Scan/ScannerView.swift`, `Scan/AnswerPanel.swift`, `Scan/ScanChips.swift`, `Scan/ScanHints.swift` and `Scan/ScanStrings.swift`:
+- [ ] 6.4 `Scan/ScanTab.swift`, `Scan/ScannerView.swift`, `Scan/QuestionStrip.swift`, `Scan/PrintingRow.swift` (the row of pictures the question and the editor share), `Scan/ScanBin.swift`, `Scan/ScanHints.swift` and `Scan/ScanStrings.swift`:
   - the strings of App Strings;
   - the dark appearance;
   - the box in `Color.grimoire.scanBoxTracking` and `Color.grimoire.scanBoxReady`;
   - the full-bleed preview with `PreviewMapping(.fill)`;
   - the flashlight;
   - the Camera Access Is Off panel with Open Settings, and the Camera Unavailable and Scanning Unavailable panels with Details;
-  - the panel's and rows' thumbnails open change 3's card detail and record `card_viewed` with source `scan`;
+  - the layout, a basic land's 60-printing limit with its Search tile and no limit for any other card, the promo magnifier, the offline tiles and the motion of design Decision 24;
+  - the row loads pictures only as they scroll into view;
   - the accessibility of the spec's "Scan Tab Accessibility"
-- [ ] 6.3 Shared files (merge `main` first):
+- [ ] 6.5 Shared files (merge `main` first):
   - `Shell/RootTabView.swift`: the Scan tab shows `ScanTab`; the camera runs only while it shows and the scene is active;
   - `Collection/CollectionEmptyState.swift`: the filled action "Scan Cards" selects the Scan tab, and the message becomes "Scan cards, add them from Search, or import a backup or a ManaBox export." (after change 4 is on `main`; before that, only the action changes);
   - `GrimoireUITests/ShellTests.swift`: the Scan placeholder assertion becomes one for Scanning Unavailable (UI tests never open a pack, even when one is staged), and the expected event count for selecting the Scan tab rises by the one `scan_unavailable`; the cold-launch count is unchanged
-- [ ] 6.4 Test hooks:
+- [ ] 6.6 Test hooks:
   - `Shared.xcconfig` (shared) gains `GRIMOIRE_TEST_HOOKS_CONDITION` and `SWIFT_ACTIVE_COMPILATION_CONDITIONS` from the Configuration table; `scripts/ios/ios-test.mjs` (change 1's, shared) passes `GRIMOIRE_TEST_HOOKS_CONDITION=GRIMOIRE_TEST_HOOKS`, with its test updated;
   - `Scan/Hooks/ScriptedRecognizer.swift` and `Scan/Hooks/ScanScripts.swift`, whole files inside `#if GRIMOIRE_TEST_HOOKS`;
   - `Scan/RecognizerSelection.swift` and `Scan/PackSource.swift`: the scripted recognizer is chosen only inside `#if GRIMOIRE_TEST_HOOKS`, only when `appModel.uiTesting` is true, and only then is `GRIMOIRE_SCAN_SCRIPT` read; when `uiTesting` is true the bundled pack is never opened, and with no script (or no hooks) the choice is Scanning Unavailable with `pack_missing`;
   - any `GrimoireTests` file that names a hook-only type is wrapped whole in `#if GRIMOIRE_TEST_HOOKS`.
   Test in `GrimoireTests/Scan/RecognizerSelectionTests.swift`, failing first, naming no hook-only type: with `uiTesting` false, the choice is the bundled pack and no script is read; with `uiTesting` true and no script, the choice is unavailable with `pack_missing` and a spy `PackSource` is never opened. The scripted case sits in `GrimoireTests/Scan/ScriptedSelectionTests.swift`, wrapped whole
-- [ ] 6.5 `GrimoireUITests/Scan/ScanTabTests.swift`, failing first:
+- [ ] 6.7 `GrimoireUITests/Scan/ScanTabTests.swift`, failing first:
   - with no script, the Scan tab shows "Scanning Unavailable";
-  - with the script `one-answer`, the panel shows the scripted card and the handle reads `Scan List · 1 Cards · {total}`;
+  - with the script `one-answer`, the bin shows the scripted card and a count of 1, and the Collection tab is unchanged;
+  - with the script `unsure-answer`, "Which printing?" shows, the row scrolls to its last printing, and a tap closes it and fills the bin;
   - with `held-answer`, nothing is shown;
   - Scan Cards on the empty Collection selects the Scan tab;
   - the scripted cases decide from the UI test target's own compile condition, and without `GRIMOIRE_TEST_HOOKS` throw `XCTSkip("Run through pnpm ios:test")`
-- [ ] 6.6 Evidence: `pnpm ios:test` passes; simulator screenshots of each state, attached to the review (not committed)
+- [ ] 6.8 Evidence: `pnpm ios:test` passes; simulator screenshots of each state, attached to the review (not committed)
 
-## 7. Saving, Fixing, And The Scan List
+## 7. The Scan List, Fixing, And Adding
 
-Review tier: T3 (writes and deletes copies).
+Review tier: T3 (adds and removes copies).
 
-- [ ] 7.1 `GrimoireTests/Scan/ScanSaverTests.swift`, failing first, with a fixture catalog and change 3's `CollectionService`:
-  - a shown answer adds one copy with source `scan`, the defaults' condition and notes, and `.printDefault`;
-  - Foil on a print without foil saves the default and the note `no_foil`;
-  - the same print as the previous saved scan sets `repeat`;
-  - a look-alike answer saves `entries[0]` with `look_alikes` n;
-  - an `offline_pick` answer sets `pick_pending`;
-  - `printing_unsure` follows the answer;
-  - `copy_added` and `answer_shown` payloads, with the mapped `card_score`;
-  - online, `refresh(printIDs:trigger: .view)` is called once;
-  - a list-write failure after the add keeps the copy and the panel.
-  Then `Scan/ScanSaver.swift`
-- [ ] 7.2 `GrimoireTests/Scan/NotInCatalogTests.swift`, failing first: an answer whose print the catalog lacks adds nothing, shows "Print not in this catalog", records `answer_failed` `not_in_catalog` and no `answer_shown`, and holds the chosen JPEGs in memory; a Not It? pick then adds the copy, a list row, and a record with `fixed`, `changed` true and the picked `print_id`, and records `answer_fixed`; a new shown answer first drops the pending one with no record. Then the pending-answer code in `ScanModel`
-- [ ] 7.3 `GrimoireTests/Scan/ScanRecordWriterTests.swift`, failing first:
-  - the record, built through `ScanRecordBuilder`, holds the segment's frames with measures and only the chosen frames' JPEGs (at most 3);
-  - the JPEGs are 1080 × 1920, orientation 1, quality 0.9, and have no EXIF or GPS dictionary (read back with ImageIO);
-  - held and failed answers write nothing.
-  Then `Scan/ScanRecordWriter.swift`
-- [ ] 7.4 `GrimoireTests/Scan/ScanUndoTests.swift`, failing first:
-  - panel Undo and row Undo call `undoAdd` with the row's newest copy;
-  - the three results show "Removed", "Kept: changed since it was added" and "Already removed";
-  - change 3's `undo` event is recorded with source `scan`;
-  - the panel moves to the next newest scan;
-  - the record's owner block is unchanged;
-  - a copy deleted by change 4's replace import shows "Already removed".
-  Then the Undo code in `ScanModel`
-- [ ] 7.5 `GrimoireTests/Scan/ScanFixTests.swift`, failing first:
-  - Not It? lists up to 3 candidates (none already shown), or a group's others under "The Others That Look Alike";
-  - Name and Set And Number search use `CatalogSearch` and show at most 40;
+- [ ] 7.1 `GrimoireTests/Scan/ScanListAdderTests.swift`, failing first, with change 3's `CollectionService`:
+  - only ready lines are added, each with its print, finish, condition, notes and count and source `scan`; open questions and prints outside the catalog stay;
+  - `copy_added` once per line, and `scan_list_added` with `lines`, `cards` and `waiting`;
+  - a second tap while the first is running adds nothing more, and with the running flag bypassed the second add throws `listChanged` and adds nothing;
+  - a line whose print the catalog lacks shows "Print not in this catalog", isn't sent, and keeps its print and question; with a catalog that has it again, it's ready; with no catalog, nothing is marked and the button is disabled;
+  - a refused add, and a throw in the closure, add nothing, keep every line and show "The cards couldn't be added.";
+  - Undo removes exactly the added copies, brings the lines back and records `undo` with source `scan`; with one copy edited meanwhile, it's kept and the toast says so;
+  - after an add, a copy changed or deleted through `CollectionService` gives `changed` or `gone` after `refreshFromCollection`, and `labels()` says what the scan teaches.
+  Then `Scan/ScanListAdder.swift`
+- [ ] 7.2 `GrimoireTests/Scan/ScanChoiceTests.swift`, failing first:
+  - in the editor, a tap on an open question records `picked` via `editor`, a tap on another printing of a settled line records `fixed` via `editor`, and a tap on a settled line's current printing records nothing;
+  - a search pick records `rank` -1; a different card records `fixed`, on an open question too, and `answer_fixed` with `same_card` false;
   - a pick keeps an offered finish and else takes the default;
-  - on a decided answer, a pick from the card's printings (Not It?'s lists or Edit Scan's full list) records `fixed` via `other_printings`, and a search pick `fixed` via `search`, each with `changed`, `print_id`, the gallery `entry` or null, and `rank` (the position in Edit Scan's full list, or -1); `answer_fixed` is recorded with `same_card` and `via` `other_printings` for Not It?'s Other Printings or look-alike list, `search` for Not It?'s search, and `edit_scan` for Edit Scan's printing list (whose record still says `other_printings`);
-  - on an `offline_pick` scan, Edit Scan shows "Pick From These" (at most 6) first; a pick from it records `picked` via `offline_list` (the top gives `changed` false), and a same-card pick from the full list or search records `picked` via `other_printings` or `search`; `printing_picked_offline` records `from_short_list` and `rank`, and the badge clears;
-  - on an `offline_pick` scan, choosing a different card records `fixed`;
-  - Edit Scan's printing list is newest first with the current one marked;
-  - Save changes that copy only, through `updateCopy`;
-  - Remove Copy confirms, then calls `deleteCopy`;
-  - frames pause while a sheet is open and the session re-arms on close.
-  Then `Scan/NotItSheet.swift` and `Scan/EditScanSheet.swift` (structured after the capture app's `TryItViews` Not it? sheet, with provenance)
-- [ ] 7.6 `GrimoireTests/Scan/ScanListTests.swift`, failing first:
-  - totals sum change 3's valuations;
-  - `×n` merging;
-  - swipe actions named with the card;
-  - Start New List keeps copies and records and records `scan_list_cleared`;
-  - the empty state.
+  - `entry` comes from `galleryEntry(printID:)`, null when the gallery lacks the print;
+  - on a line of three scans, "Which card?" shows three photos and All 3 with nothing chosen and the printings inactive; a photo splits that card off, and All 3 gives every record the choice; with a photo missing, One Card replaces them, and with three scans and four cards it follows them; a line of one scan and three cards doesn't ask;
+  - after a relaunch, an open question's row has the same order, `rank`, `list_size` and `offline`;
+  - Name and Set And Number search use `CatalogSearch`, leave out digital prints and show at most 40;
+  - frames pause while the list, the editor or Scan Defaults is open, and the session re-arms on close.
+  Then the editor's choice code in `ScanModel`, `Scan/LineEditor.swift` and `Scan/CardSearchSheet.swift` (shared by the editor and the plus icon)
+- [ ] 7.3 `GrimoireTests/Scan/ScanListTests.swift`, failing first:
+  - the header equals what the collection shows for the same cards after the add, condition included, and a line with no price adds nothing; a row shows one card's price with no condition applied;
+  - the button counts ready cards and its caption the lines that stay; with none ready it's disabled;
+  - a line shows its marker in place of set and finish;
+  - the trash removes at once, Undo restores, and the records go when the toast ends, is swiped away or is replaced; `scan_card_removed` is recorded;
+  - the plus icon adds a line by hand with the defaults and records `scan_card_added_by_hand`;
+  - the picture opens change 3's card detail and records `card_viewed` with source `scan`;
+  - icons are named with the card; the empty state.
   Then `Scan/ScanListSheet.swift`
-- [ ] 7.7 `GrimoireTests/Scan/ScanDefaultsTests.swift`, failing first:
-  - the defaults persist in `UserDefaults` and apply only to later scans;
-  - the chips' text;
+- [ ] 7.4 `GrimoireTests/Scan/ScanDefaultsTests.swift`, failing first:
+  - the defaults persist in `UserDefaults` and apply only to later lines;
+  - the icon's accessibility value;
   - `scan_defaults_changed` only when something changed.
   Then `Scan/ScanDefaultsSheet.swift` and `Scan/ScanDefaults.swift`
-- [ ] 7.8 `GrimoireUITests/Scan/ScanListTests.swift`, failing first:
-  - the script `three-same` gives one row `×3` and three copies on the Collection tab;
-  - swipe Undo shows "Removed";
-  - Not It? with a search pick changes the row;
-  - the script `offline-decision` shows Pick Printing, and Edit Scan's first short-list pick clears it
-- [ ] 7.9 Evidence: `pnpm ios:test` passes
+- [ ] 7.5 `GrimoireUITests/Scan/ScanListTests.swift`, failing first:
+  - the script `three-same` gives one line `×3` and nothing new on the Collection tab; "Add 3 Cards to Collection" puts three copies there and empties the list; Undo reverses both;
+  - the list survives a relaunch;
+  - the script `offline-decision` asks; scanning on leaves the line marked, the button skips it, and the pencil's first printing clears it;
+  - the trash and its Undo
+- [ ] 7.6 Evidence: `pnpm ios:test` passes
 
 ## 8. Feedback And Settings
 
@@ -270,12 +304,12 @@ Review tier: T1, except task 8.3 at T3 (it deletes records).
   - a second run writes byte-identical files.
   Then `scripts/ios/make-chimes.mjs`, and commit `src/ios/Grimoire/Resources/Sounds/scan-added.wav` and `scan-repeat.wav`
 - [ ] 8.2 `GrimoireTests/Scan/ScanFeedbackTests.swift`, failing first:
-  - added, repeat and undo map to the design's haptic and sound;
+  - listed, repeat, the same card while its question is open, added to the collection, and removed or undone map to the design's haptic and sound;
   - the toggles off silence each;
   - the audio session category is `.ambient`.
-  Then `Scan/ScanFeedback.swift`
-- [ ] 8.3 `Settings/ScanningSection.swift` (Scan Defaults, Scan Sound, Scan Haptics) and `Settings/ScanRecordsSection.swift` ("{n} scans, {size} of {limit}" with frames and record bytes together, Scan Record Limit, Clear Scan Records with its confirmation, recording `scan_records_cleared`); `Settings/SettingsView.swift` (shared; merge `main` first) lists both. With `recordsState` `.unavailable`, the section shows "Scan records unavailable" with Details and Reset Scan Records with its confirmation (App Strings). Test in `GrimoireTests/Scan/ScanRecordsSectionTests.swift`, failing first: changing the limit trims at once and records `scan_frames_trimmed`; Clear deletes records and frames and compacts `scans.sqlite`; Cancel keeps everything; with records unavailable, the row shows, Cancel keeps the file, and a confirmed reset calls `resetRecords()` and leaves the collection and the list's rows
-- [ ] 8.4 Evidence: `pnpm ios:test` and `pnpm test:scripts` pass; part a's whole-part review at T2 (T3 for groups 4 and 7 and task 8.3) before group 9
+  Then `Scan/ScanFeedback.swift`, which adopts `ScanFeedbackPlaying`
+- [ ] 8.3 `Settings/ScanningSection.swift` (Scan Defaults, Scan Sound, Scan Haptics) and `Settings/ScanRecordsSection.swift` ("{n} scans, {size} of {limit}" with frames and record bytes together, Scan Record Limit, Clear Scan Records with its confirmation, recording `scan_records_cleared`); `Settings/SettingsView.swift` (shared; merge `main` first) lists both. With `recordsState` `.unavailable`, the section shows "Scan records unavailable" with Details and Reset Scan Records with its confirmation (App Strings). Test in `GrimoireTests/Scan/ScanRecordsSectionTests.swift`, failing first: changing the limit trims at once and records `scan_frames_trimmed`; Clear deletes records and frames and compacts `scans.sqlite`; Cancel keeps everything; with records unavailable, the row shows, Cancel keeps the file, and a confirmed reset calls `resetRecords()` and leaves the collection and the scan list
+- [ ] 8.4 Evidence: `pnpm ios:test` and `pnpm test:scripts` pass; part a's whole-part review at T2 (T3 for groups 4, 6 and 7 and task 8.3) before group 9
 
 ## 9. Lab Gates, Pack Checks And Staging
 
@@ -419,7 +453,7 @@ Review tier: T3.
   - a stage error gives `RecognitionFailure` naming the stage.
   Then `Recognizer/ProductionRecognizer.swift`
 - [ ] 14.2 When `RecognizerSelection` chooses the bundled pack, `ScanTab` opens it and the lock through `PackSource` at first show, off the main actor, builds `SegmentRules(stream:cardMin:)`, sets the pacer's interval from `stream.frame_interval`, and builds `ProductionRecognizer` with `ScryfallScanFetcher`. `ScanTab` shows Scanning Unavailable on `PackError`. `GrimoireTests/Scan/ScanTabPackTests.swift`, failing first, with a `PackSource` over a test bundle the test writes (never the app bundle): the synthetic pack opens and the scanner starts; no pack records `pack_missing`; a lock mismatch and a pack without `stream` record `pack_refused`, each with Details naming the error; with `uiTesting` no `ScryfallScanFetcher` is built; with change 3's `FixedNetworkStatus(available: false)` the answer runs offline and the fetcher's stub sees no request
-- [ ] 14.3 `printing_fetch_done` from `AnswerDetails`. `ms_to_answer` from the segment's first frame's host time to the panel's appearance. Test in `GrimoireTests/Scan/AnswerTimingTests.swift`, failing first, with an injected clock
+- [ ] 14.3 `printing_fetch_done` from `AnswerDetails`. `ms_to_answer` from the segment's first frame's host time to the question's or the bin's appearance. Test in `GrimoireTests/Scan/AnswerTimingTests.swift`, failing first, with an injected clock
 - [ ] 14.4 Evidence: `pnpm ios:test` passes; the Bench variant (`pnpm ios:bench --launch scan`, from task 9.9, Debug with `GrimoireRecognition` optimized by task 9.8) scans 5 cards online and 5 offline. `plutil` on the built Bench's Info.plist finds `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` true and no `UTExportedTypeDeclarations` or `CFBundleDocumentTypes`. Record the results and each time to answer in the Build Record
 
 ## 15. Scan Record Export
@@ -433,12 +467,14 @@ Review tier: T2. Part c: starts after the lab's G-intake-format, task 4.5 passin
   - with `zip64Threshold` lowered to 1,000 bytes, the ZIP64 records appear and the archive still lists.
   Then `ScanRecords/ZipWriter.swift`
 - [ ] 15.2 `GrimoirePortabilityTests/ScanRecords/ScanRecordExportTests.swift`, failing first:
-  - the layout `export.json`, `scans/<uuid>/scan.json` (the stored bytes), `scans/<uuid>/frames/<seq>.jpg`;
+  - the layout `export.json`, `labels.json` (every label, also for scans whose record was cleared), `scans/<uuid>/scan.json` (the stored bytes), `scans/<uuid>/frames/<seq>.jpg`;
   - `count`;
   - trimmed records export without frames, their frame entries without `file` keys;
   - a sample test builds a small store with one untrimmed and one trimmed record, exports it, and writes the zip to `.tmp/ios/scan-records-sample/grimoire-scans-sample.zip` (found from `#filePath`, ignored by Git) for task 15.4;
   - empty gives `.empty`;
   - too little space gives `.notEnoughSpace`;
+  - with the catalog unavailable, `.catalogUnavailable` and no file, also when nothing needs looking up;
+  - the export reads the collection first, so a copy fixed a moment before is `changed` in the zip;
   - nothing else from the collection is written.
   Then `ScanRecords/ScanRecordExport.swift`
 - [ ] 15.3 `Scan/Records/ExportScanRecordsRow.swift`: the caption, the Include Usage Log toggle, the export-then-share pattern of change 1, `export_done` for `scan_records` (and `usage_events` when included), and the failure strings. Embed it in `Settings/ScanRecordsSection.swift` and in `Portability/LabExportRows.swift` (shared). Test in `GrimoireTests/Scan/ExportScanRecordsRowTests.swift`, failing first: both files are offered when the toggle is on; with `recordsState` `.unavailable`, Export Scan Records is disabled and writes nothing
@@ -488,8 +524,8 @@ Review tier: T1. Every statement is true on the build branch. Merge `main` into 
   - that a build without a pack shows Scanning Unavailable
 - [ ] 17.2 `docs/architecture.md`, iPhone App section:
   - `GrimoireRecognition`'s stages and the pack;
-  - the scan flow from the camera to the copy;
-  - scan records in `scans.sqlite`, excluded from device backup, and their export;
+  - the scan flow from the camera through the scan list to the collection, and that nothing is added before the tap;
+  - scan records in `scans.sqlite`, excluded from device backup, and their export; what a pick, an unchanged add and a later fix teach the lab; the quiz cards;
   - the new network request (pinned scans on `cards.scryfall.io`, candidates only, online only);
   - that nothing else leaves the phone
 - [ ] 17.3 `README.md`:
@@ -509,22 +545,23 @@ Review tier: T3 for the whole change.
   - on a failure, triage the first stage outside tolerance, fix it, and rerun; a new pack version returns to 9.7
 - [ ] 18.2 Merge `main` into the build branch, then run the Acceptance commands below and record the results in the Build Record
 - [ ] 18.3 **The live session**, on the Bench variant, online, with 40 unsleeved cards the owner chooses, including at least 5 with several printings and one look-alike group:
-  - every card is added with no tap;
-  - the panel and list behave as the spec says;
-  - Undo, Not It? and Edit Scan each work once;
+  - every card reaches the list; sure ones with no tap, the rest through "Which printing?";
+  - the question, bin, list and editor behave as the spec says, and the collection doesn't change before the add;
+  - "Add To Collection", its Undo, the trash, a pick, a skipped question answered later, and a fix each work once;
+  - record how many cards were asked about, how many questions were answered, and how often the first picture was right;
   - no answer is shown for a hand or an empty playmat;
   - export the Bench app's usage log and run `pnpm ios:events-report <file>`: the median of `answer_shown`'s `ms_to_answer` is at most 3.0 s, or the owner accepts the measured value in the Build Record;
   - record that median, the 90th percentile from the same report, and every wrong answer
 - [ ] 18.4 **The offline session**, on the Bench variant in airplane mode, with 10 cards (5 with several printings):
-  - every card is named and added;
-  - the multi-printing ones show Pick Printing with a short list of at most 6 and no Printing Unsure badge;
-  - picking clears the badge;
-  - Export Scan Records offers the zip and the usage log, and the lab's validator accepts the zip
+  - every card is named and listed;
+  - the multi-printing ones ask "Which printing?", with pictures not on the phone replaced by set, number and price;
+  - picking closes the question;
+  - Export Scan Records offers the zip and the usage log, and the lab's validator accepts the zip, with one printing changed on the Collection tab after its add reading `changed`
 - [ ] 18.5 Independent whole-change review at T3 against the design's Review Focus, until no material findings remain; record it in the Review Record
 - [ ] 18.6 Merge the build branch into `main` with `--no-ff`. The owner installs the `main` build over the real app from Xcode and confirms:
   - the collection is intact;
-  - one scan adds one copy;
-  - Undo removes it.
+  - one scan waits in the list, and adding it adds one copy;
+  - Undo removes the copy and brings the line back.
   Record this in the Build Record (no device id). Archive the change on `main` with spec sync, then run `pnpm exec openspec validate --all --strict`, `pnpm run check:openspec` and `pnpm run check:docs`
 - [ ] 18.7 Ask the owner before any upload of `main` or any retirement of the change's branches
 

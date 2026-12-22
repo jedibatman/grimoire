@@ -46,7 +46,7 @@ When the Scan tab first opens, outside UI tests (see "Test Hooks Stay Out Of The
 - **THEN** the 20 rows with the highest cosine are returned in descending order, ties going to the lower row index
 
 ### Requirement: Online Printing From Candidate Scans
-When the network is available at answer time and the card's cluster needs a printing decision, the recognizer SHALL fetch the scans its printing stage needs from the pinned image addresses in the pack's gallery rows, with at most 4 requests at once, the app's `User-Agent` (`Grimoire-iOS/` and the app version) and a fixed `Accept` header, no cookies, a 3-second timeout per request, a 4-second limit per answer, and at most 40 scans per answer. Fetched scans SHALL be cached on disk up to 200 MB, least-recently-used first out, and a cached scan SHALL be used without a request. A fetched scan whose SHA-256 differs from the gallery row's SHALL still be used and SHALL be counted. When the fetch times out, fails, needs more than 40 scans, or the phone is offline, the answer SHALL take the offline printing instead. The copy SHALL be saved once, with the final printing.
+When the network is available at answer time and the card's cluster needs a printing decision, the recognizer SHALL fetch the scans its printing stage needs from the pinned image addresses in the pack's gallery rows, with at most 4 requests at once, the app's `User-Agent` (`Grimoire-iOS/` and the app version) and a fixed `Accept` header, no cookies, a 3-second timeout per request, a 4-second limit per answer, and at most 40 scans per answer. Fetched scans SHALL be cached on disk up to 200 MB, least-recently-used first out, and a cached scan SHALL be used without a request. A fetched scan whose SHA-256 differs from the gallery row's SHALL still be used and SHALL be counted. When the fetch times out, fails, needs more than 40 scans, or the phone is offline, the answer SHALL take the offline printing instead. The scan SHALL enter the list once, with the final printing.
 
 #### Scenario: A repeated card needs no request
 - **WHEN** a card whose candidate scans were fetched earlier is scanned again online
@@ -54,18 +54,18 @@ When the network is available at answer time and the card's cluster needs a prin
 
 #### Scenario: The fetch is too slow
 - **WHEN** the candidate scans are not all fetched within 4 seconds
-- **THEN** the answer takes the offline printing and is marked Pick Printing, and `printing_fetch_done` reports `timeout`
+- **THEN** the answer takes the offline printing, the scanner asks "Which printing?", and `printing_fetch_done` reports `timeout`
 
 ### Requirement: Offline Printing Pick List
-Offline, the recognizer SHALL run the pack's offline run path exactly: the card stages, then printing with no refit, no templates, no number read and no printing calibration, the attribute reader alone at retrieval's best orientation, then the text check. When the printing is decided offline for a cluster that holds several printings, the recognizer SHALL rank the cluster's candidates first by whether the text check read their printed set and number, then by the attribute reader's printing score, then by the card decision's order, and SHALL return at most 6 as the pick list, as front faces, with the first as the answer's printing; the answer's printing confidence and unsure flag SHALL then be empty, so no Printing Unsure badge shows. An answer whose cluster holds one printing SHALL need no pick. The saved copy SHALL carry a Pick Printing marker until the owner picks or changes its printing, and picking SHALL be optional and never block scanning.
+Offline, the recognizer SHALL run the pack's offline run path exactly: the card stages, then printing with no refit, no templates, no number read and no printing calibration, the attribute reader alone at retrieval's best orientation, then the text check. When the printing is decided offline for a cluster that holds several printings, the recognizer SHALL rank the cluster's candidates first by whether the text check read their printed set and number, then by the attribute reader's printing score, then by the card decision's order, and SHALL return at most 6 as the pick list, as front faces, with the first as the answer's printing; the answer's printing confidence and unsure flag SHALL then be empty. An answer whose cluster holds one printing SHALL need no pick. An offline pick list SHALL lead to the question of "Asking Which Printing".
 
 #### Scenario: Offline scan of a card with several printings
 - **WHEN** a card whose cluster has 9 printings is scanned offline and the text check reads one printing's set and number
-- **THEN** that printing is saved, the row shows Pick Printing, and Edit Scan lists up to 6 printings with it first
+- **THEN** the scanner asks "Which printing?", with up to 6 ranked printings first, that one leading unless its regular printing goes before it, and the card's other printings after them
 
 #### Scenario: Offline scan of a single-printing card
 - **WHEN** a card whose cluster has one printing is scanned offline
-- **THEN** the copy is saved with that printing and no Pick Printing marker
+- **THEN** the card enters the scan list with that printing and nothing is asked
 
 ### Requirement: Text Check Request
 The text check SHALL read each warped bottom band with a `VNRecognizeTextRequest` set exactly as the lab's text tool sets it: accurate recognition, the language list `en-US`, language correction off, the minimum text height left at its default, and the revision the pack's settings name. It SHALL apply the lab's token and printed-key rules to what it reads. No request in the scan path MAY set a minimum text height of 0.004.
@@ -98,14 +98,14 @@ The scanner SHALL follow the lab's try-it segment state machine with the pack's 
 
 #### Scenario: A score exactly at the cut-off
 - **WHEN** the recognizer answers with a mapped card score of 0.9
-- **THEN** the answer is shown and its copy saved
+- **THEN** the answer is shown and enters the scan list
 
 #### Scenario: An answer under the cut-off
 - **WHEN** the recognizer answers with a card score of 0.77
 - **THEN** nothing is shown or added, no feedback plays, `answer_held_low_score` is recorded, and no new segment starts until the object leaves the frame
 
 ### Requirement: Scanner Screen
-The Scan tab SHALL show a row of chips (the scan defaults, the flashlight, and "Offline" whenever the network is unavailable), the camera preview filling its area, the answer panel, and the scan list handle with the list's card count and total value. The scanner SHALL always use the dark appearance. It SHALL show a card-shaped guide and the hint "Hold one card flat, about 15 cm away." while searching; a box on the card's corners while tracking, filled one third for each ready frame in a row; a "Reading" pill with the box hidden while an answer is worked out; "Couldn't read that card" for 2 seconds after a failed answer; "Move back a little" or "Move closer" by the box's size until a frame is ready; and "Camera Access Is Off" with Open Settings when camera access is denied. Answers SHALL appear with no shutter tap and no confirmation prompt.
+The Scan tab SHALL fill the screen with the camera preview and float everything else on it: an icon for Scan Defaults, an icon for the flashlight, "Offline" whenever the network is unavailable, the printing question, and the bin. The scanner SHALL always use the dark appearance. It SHALL show a card-shaped guide and the hint "Hold one card flat, about 15 cm away." while searching; a box on the card's corners while tracking, filled one third for each ready frame in a row; a "Reading" pill with the box hidden while an answer is worked out; "Couldn't read that card" for 2 seconds after a failed answer; "Move back a little" or "Move closer" by the box's size until a frame is ready; and "Camera Access Is Off" with Open Settings when camera access is denied. Answers SHALL appear with no shutter tap. The scanner SHALL ask the owner something only as "Asking Which Printing" says.
 
 #### Scenario: Progress toward an answer
 - **WHEN** a card is in view and two frames in a row are ready
@@ -115,124 +115,265 @@ The Scan tab SHALL show a row of chips (the scan defaults, the flashlight, and "
 - **WHEN** the reader has turned camera access off and opens the Scan tab
 - **THEN** the panel "Camera Access Is Off" shows with Open Settings, and `scan_unavailable` is recorded with reason `camera_denied`
 
-### Requirement: Automatic Add Of Shown Answers
-Each answer at or above the cut-off SHALL be shown and SHALL add one copy at once through the `ios-application` add path ("Phone Copy Add Path") with source `scan`: the answer's first entry, with the Scan Defaults' condition and notes, and with the print's default finish, or the default's foil or etched finish when the print offers it and else the print's default with the note "No foil finish. Saved as {Finish}." or "No etched finish. Saved as {Finish}.". The add SHALL apply the same rules as the `collection-management` requirements "Collection Field Normalization And Validation" and "Per-Copy Persistence And Exact Grouping". An answer whose print is not in the phone's catalog SHALL be shown with "Print not in this catalog" and SHALL NOT be added until the owner picks a catalog print through Not It?. No code path SHALL clear a copy's `catalog_print_id`. When online, a saved scan's print SHALL be queued for a catalog refresh.
+### Requirement: Regular Printing First
+When the recognizer's first choice is a promo print and its Oracle card has a print that is not a promo, a print that is not a promo SHALL go first and the promo second, whatever the printing confidence. Digital prints SHALL be left out of this rule, of the question and of the count of a card's printings. That print SHALL be the promo's twin when it exists: the set code is the promo's without its leading `p`, for a set code of at least 4 characters starting with `p`, and the collector number is the promo's without a trailing `p` or `s`. Without a twin it SHALL be the first of the recognizer's other candidates that is not a promo, or else the card's newest print that is not a promo. Any other first choice SHALL keep its place. The rule SHALL run after the recognizer and MUST NOT change the recognizer's own answer as the scan record and the lab's agreement runs hold it.
 
-#### Scenario: A confident answer is added
+#### Scenario: A prerelease stamp is recognized
+- **WHEN** the recognizer's first choice is the promo PMKM #12s and the catalog holds the regular MKM #12 of the same card
+- **THEN** MKM #12 is the first choice, PMKM #12s is second, the owner is asked, and the scan record's answer still names PMKM #12s
+
+#### Scenario: A promo with no exact twin
+- **WHEN** the recognizer's first choice is a promo with no twin, at a printing confidence of 0.97, and the card has regular prints
+- **THEN** a regular print is the first choice and the owner is asked
+
+#### Scenario: A card printed only as promos
+- **WHEN** every paper print of the card is a promo
+- **THEN** the recognizer's first choice stays first
+
+### Requirement: Asking Which Printing
+The scanner SHALL ask "Which printing?" when the answer's card has more than one paper print in the catalog and any of these holds: the printing was decided offline from a pick list; the answer names a group of printings that look alike; the regular printing was put before a promo; or the printing confidence is under the pack's printing flag (0.9 for production today). Otherwise it SHALL ask nothing. The question SHALL show the number of printings and a row of whole-card pictures that scrolls sideways, each with `{SET} #{number}` and its price or "No Price" and without the card's name, in this order and with no print twice: the first choice, outlined; the promo it displaced; the rest of a look-alike group; the recognizer's other candidates; then the card's other paper prints, newest first. The row SHALL reach every printing without a further control, except that a basic land with more than 60 printings SHALL end its row, after 60, with a search of that card's printings. A promo's picture SHALL magnify its stamp or date. A picture not on the phone while offline SHALL be replaced by the printing's set, number and price. One tap SHALL pick a printing and close the question. The question MUST NOT block scanning: an answer for another card SHALL close it and leave its card in the scan list marked "Which printing?". While it is open, a further answer for the same Oracle card SHALL add no line and no record, and the scanner SHALL say "Same card. Pick its printing first." with one light impact.
+
+#### Scenario: An unsure printing
+- **WHEN** an online answer has a printing confidence of 0.71 and the card has 5 prints
+- **THEN** the scanner asks "Which printing?" with all 5 pictures in one row, the first outlined
+
+#### Scenario: Tap the first choice
+- **WHEN** the owner taps the outlined first picture
+- **THEN** the question closes, the card moves into the bin, the scan's record says `picked` with `rank` 0, and `printing_picked` is recorded with `via` `strip`
+
+#### Scenario: Skip a question
+- **WHEN** a question is open and the next card, a different one, is recognized
+- **THEN** the first card waits in the scan list marked "Which printing?", and scanning goes on
+
+#### Scenario: The same card moves while its question is open
+- **WHEN** a question is open and the same card is recognized again
+- **THEN** the scan list still holds one line for it, the question stays open, and "Same card. Pick its printing first." shows
+
+#### Scenario: One paper printing and one digital
+- **WHEN** the answer's card has one paper print and two digital ones, and its printing confidence is 0.6
+- **THEN** nothing is asked and the card goes into the bin
+
+#### Scenario: A sure printing
+- **WHEN** an online answer has a printing confidence of 0.96 and its first choice is not a promo
+- **THEN** nothing is asked and the card goes into the bin
+
+### Requirement: Bin
+A bin SHALL float over the bottom of the camera preview, showing the newest listed cards' pictures as a pile with the number of cards in the scan list, and the last card's name, `{SET} #{number}` and price. Its pencil SHALL open the last card's editor, and tapping its pile SHALL open the scan list. A card SHALL move into the bin when its printing is picked, or at once when nothing is asked. The bin SHALL stay after the card leaves the camera and after the app is closed and opened again. Before any scan it SHALL read "Scanned cards wait here." An answer held under the cut-off SHALL leave it unchanged.
+
+#### Scenario: The bin outlives the card
+- **WHEN** the card is taken away after its answer is shown
+- **THEN** the bin still shows it, with the pencil
+
+#### Scenario: A held answer
+- **WHEN** a new answer scores under the cut-off
+- **THEN** the bin still shows the previous card and its count
+
+### Requirement: Shown Answers Wait In The Scan List
+Each answer at or above the cut-off SHALL be shown and SHALL enter the scan list at once with the first choice, the Scan Defaults' condition and notes, and the print's default finish, or the default's foil or etched finish when the print offers it and else the print's default with the note "No foil finish. Listed as {Finish}." or "No etched finish. Listed as {Finish}.". It MUST NOT add a copy to the collection or change the collection's value. An answer whose print is not in the phone's catalog SHALL enter the list marked "Print not in this catalog" and SHALL stay there until the owner picks a catalog print. When online, a listed scan's print SHALL be queued for a catalog refresh.
+
+#### Scenario: A confident answer is listed
 - **WHEN** an answer scores 3.4 for Lightning Bolt M10 #146 with the defaults Print Default, Near Mint and no notes
-- **THEN** one Nonfoil Near Mint copy is added, `copy_added` is recorded with source `scan`, and `answer_shown` is recorded
+- **THEN** the scan list holds one Nonfoil Near Mint card, the collection is unchanged, and `answer_shown` is recorded
 
 #### Scenario: The default finish is not offered
 - **WHEN** the Scan Defaults' finish is Foil and the answered print has no foil finish
-- **THEN** the copy is saved Nonfoil and the row says "No foil finish. Saved as Nonfoil."
+- **THEN** the card is listed Nonfoil and says "No foil finish. Listed as Nonfoil."
 
 #### Scenario: The answered print is not in the catalog
 - **WHEN** the answer names a print the phone's catalog lacks
-- **THEN** no copy is added, the panel shows "Print not in this catalog" with Not It?, `answer_failed` is recorded with reason `not_in_catalog`, and `answer_shown` is not recorded
+- **THEN** its line shows "Print not in this catalog", `answer_failed` is recorded with reason `not_in_catalog`, and `answer_shown` is not recorded
 
 #### Scenario: The owner picks a catalog print for it
-- **WHEN** the owner picks a catalog print through Not It? for that answer
-- **THEN** one copy is added with source `scan`, and the scan's record is kept with action `fixed` and `changed` true
+- **WHEN** the owner picks a catalog print for that line through the editor's search
+- **THEN** the line can be added, and the scan's record says `fixed` with `changed` true
 
-### Requirement: Answer Panel
-The answer panel SHALL show the newest saved scan: a thumbnail loaded on view with a set-code tile until it arrives, the card name, `{SET} #{number} · {Finish} · {Condition}`, and the copy's value or "No Price" by the phone's valuation rules. It SHALL show the badge "Printing Unsure" when the answer's printing confidence is under the pack's printing flag (0.9 for production today), "Pick Printing" when the printing was decided offline and not yet picked, and "One Of {n} Look-Alikes" when the answer names a group of printings that look alike. Its actions SHALL be Not It? and Undo, and tapping the panel SHALL open Edit Scan; Not It? and Edit Scan SHALL be disabled while a new answer is being read. The panel SHALL stay after the card leaves, until the next shown answer, an Undo (after which it shows the next newest scan), or Start New List. It MUST NOT show a check mark.
+### Requirement: Adding The Scan List To The Collection
+The scan list SHALL offer "Add {n} Cards to Collection", where n counts the cards of its ready lines: those whose print is in the open catalog and that have no open question. A line whose print the catalog lacks SHALL keep its print, finish and question, and SHALL be ready again once a catalog holds it. When the catalog cannot be opened, no line SHALL be marked, the add SHALL be disabled, and the Scan tab SHALL show the catalog problem in place of the scanner. It SHALL add them through the `ios-application` add path ("Phone Copy Add Path") with source `scan`, each with its line's print, finish, condition, notes and count, under the rules of the `collection-management` requirements "Collection Field Normalization And Validation" and "Per-Copy Persistence And Exact Grouping". The added lines SHALL leave the list in the same transaction that adds their copies, so a failure or a closed app leaves both as they were. If a line has changed since the add began, nothing SHALL be added. Lines that are not ready SHALL stay in the list, and the button's caption SHALL count them. After an add, an Undo SHALL be offered while its notice shows; it SHALL remove exactly the added copies by the rules of "Phone Exact Add Undo" and return their lines to the list, each with as many cards as were removed. No code path SHALL clear a copy's `catalog_print_id`.
 
-#### Scenario: The panel outlives the card
-- **WHEN** the card is taken away after its answer is shown
-- **THEN** the panel keeps showing that scan with Not It? and Undo
+#### Scenario: Add the list
+- **WHEN** the list holds 8 ready cards in 6 lines and 2 lines marked "Which printing?", and the owner taps "Add 8 Cards to Collection"
+- **THEN** the collection gains 8 copies with source `scan`, the 2 marked lines stay, `copy_added` is recorded 6 times, and `scan_list_added` is recorded with `lines` 6, `cards` 8 and `waiting` 2
 
-#### Scenario: A held answer leaves the panel alone
-- **WHEN** a new answer scores under the cut-off
-- **THEN** the panel still shows the previous saved scan and its actions apply to that scan
+#### Scenario: The catalog does not open
+- **WHEN** the app starts with 5 lines waiting and its catalog cannot be opened, and starts again later with a working catalog
+- **THEN** the add is disabled the first time, and the second time all 5 lines have the printings and open questions they had
 
-### Requirement: Continuous Scan List
-The scan list SHALL keep every saved scan in `user.sqlite`, newest first, so it survives a relaunch, and SHALL show the totals `{n} Cards · {value}`. Consecutive scans with the same print, finish and condition SHALL show as one row with `×{n}`, each still its own copy. A row SHALL show the copy's current values while the copy exists and its saved values when it does not. Swiping a row left SHALL offer Undo, which removes the row's newest copy by the rules of "Phone Exact Add Undo", only if it is unchanged since it was added, and SHALL show "Removed", "Kept: changed since it was added" or "Already removed". Swiping right SHALL offer Not It?, and tapping SHALL open Edit Scan. Start New List SHALL clear the list's rows only, keeping copies and scan records, with no confirmation. An empty list SHALL show "No Scans Yet".
+#### Scenario: The add fails
+- **WHEN** the add is refused or the app closes before it finishes
+- **THEN** no copy is added and every line is still in the list
+
+#### Scenario: The list changes during the add
+- **WHEN** a line's count changes after the owner taps the button and before the copies are added
+- **THEN** no copy is added and the list keeps every line
+
+#### Scenario: Undo the add
+- **WHEN** the owner taps Undo on "Added 8 Cards"
+- **THEN** those 8 copies are gone, their 6 lines are back in the list, and `undo` is recorded with source `scan`
+
+### Requirement: Scan List
+The scan list SHALL keep its lines in `user.sqlite`, newest first, so they survive closing the app, and SHALL show "{n} Cards · {value}", valued as the collection values the same print, finish, condition and count, with "Not in your collection yet". Each line SHALL show its picture, the card's name with `×{n}` when it holds more than one, `{SET} #{number} · {Finish}` or "Which printing?" or "Print not in this catalog", its price, a pencil and a trash. A line whose printing has settled SHALL join the line below it when print, finish, condition and notes are the same and that line has no open question, up to 99 cards. The trash SHALL remove its line at once and offer Undo while its notice shows. A plus icon SHALL add a card by hand from a search of the phone's catalog by Name or by Set And Number. Cards in the list MUST NOT count toward the collection, its value or owned counts. An empty list SHALL show "No Scans Yet".
 
 #### Scenario: Three scans of the same print in a row
-- **WHEN** the same print is scanned three times in a row with the same defaults
-- **THEN** the list shows one row with `×3` and the collection holds three copies
+- **WHEN** the same print is scanned three times in a row with the same defaults and nothing is asked
+- **THEN** the list shows one line with `×3` and the collection is unchanged
 
-#### Scenario: Undo a copy the owner edited
-- **WHEN** the owner changes a scanned copy's condition and then swipes its row to Undo
-- **THEN** the copy is kept and the row shows "Kept: changed since it was added"
+#### Scenario: Close and open the app
+- **WHEN** the list holds 12 cards and the owner closes and reopens the app
+- **THEN** the bin and the list still hold the 12 cards
 
-#### Scenario: Start a new list
-- **WHEN** the owner chooses Start New List
-- **THEN** the list is empty, every scanned copy is still in the collection, and `scan_list_cleared` is recorded
+#### Scenario: Remove a line
+- **WHEN** the owner taps a line's trash and then Undo
+- **THEN** the line leaves the list and comes back with its count and printing
 
-### Requirement: Fixing A Scan
-Not It? SHALL list the answer's other printings, up to 3 by printing score, skipping every entry the answer already shows (or, for a look-alike group, the others in the group, under "The Others That Look Alike"), then a search of the phone's catalog by Name or by Set And Number showing up to 40 results, and Remove Copy at the bottom. Picking a result SHALL change that copy's print, keeping its finish when the new print offers it and else taking the print's default, and SHALL close the sheet. Edit Scan SHALL offer every print of the card, newest first, with a check mark on the current one, preceded for an offline scan by the pick list; the finishes the print offers; the six conditions; notes up to 255 characters; Save; Remove Copy, after the confirmation "Remove This Copy?"; and Cancel. Saving SHALL change that copy only. While Not It? or Edit Scan is open, the scanner SHALL stop taking frames, and on close it SHALL resume from a fresh start. Each printing change SHALL be kept in the scan's record.
+#### Scenario: Add a card by hand
+- **WHEN** the owner taps the plus icon and picks a print from the search
+- **THEN** the list gains one line for it with the Scan Defaults, no scan record is written, and `scan_card_added_by_hand` is recorded
 
-#### Scenario: Pick another printing
-- **WHEN** the owner opens Not It? on a Foil scan and picks another printing that offers foil
-- **THEN** the copy takes that printing and stays Foil, the record shows the action `fixed`, and `answer_fixed` is recorded
+### Requirement: Editing A Listed Card
+A line's pencil SHALL open an editor with the card's printings in the same row of pictures as the question, the current one marked; a search of the phone's catalog by Name or by Set And Number showing up to 40 results, paper prints only; a count from 1 to 99; the finishes the print offers; the six conditions; notes up to 255 characters; a trash; and Done. For an open question the row SHALL keep the question's order, after a relaunch too. A new printing SHALL keep the finish when it offers it and else take the print's default, and SHALL apply to the whole line. On a line of two or more cards and two or more scans that teach, the editor SHALL first ask "Which card?" with those scans' photos and "All {n}", nothing chosen beforehand: a photo SHALL move one card and that scan to a line of their own at the top of the list, and All SHALL change the whole line. When a photo no longer exists, "One Card" SHALL replace the photos, and when the line has more cards than scans that teach it SHALL follow them. One Card SHALL move one card without a scan and leave the line's scans teaching nothing. Tapping any printing of a line marked "Which printing?", the first choice included, SHALL answer its question. A count lowered below the line's number of scans that teach SHALL drop the newest of those. While the scan list, an editor or Scan Defaults is open the scanner SHALL stop taking frames, and on close it SHALL resume from a fresh start. Each printing choice SHALL be kept in the record of every scan it applies to.
 
-#### Scenario: Pick the printing of an offline scan
-- **WHEN** the owner opens Edit Scan on a Pick Printing scan and picks the second printing of the short list
-- **THEN** the copy takes it, the badge clears, and `printing_picked_offline` is recorded with `from_short_list` true and `rank` 1
+#### Scenario: One misread card in a line of three
+- **WHEN** a line holds 3 scans and the owner taps the first scan's photo and then another printing
+- **THEN** that line holds 2 cards, a new line holds 1 with the new printing, and only the first scan's record says `fixed`
+
+#### Scenario: The photos are gone
+- **WHEN** scan records were cleared and the owner changes One Card of a line of 3 scans
+- **THEN** one card moves to a new line with the new printing, and none of the 3 scans teaches anything after the add
+
+#### Scenario: Fix a sure answer
+- **WHEN** the owner opens the pencil on a Foil line with no open question and taps another printing that offers foil
+- **THEN** the line takes that printing and stays Foil, its scans' records say `fixed` with `via` `editor`, and `answer_fixed` is recorded
+
+#### Scenario: Answer a skipped question
+- **WHEN** the owner opens the pencil on a line marked "Which printing?" and taps its third printing
+- **THEN** the line takes it, the mark clears, the record says `picked` with `rank` 2, and `printing_picked` is recorded with `via` `editor`
+
+#### Scenario: Lower the count
+- **WHEN** a line holds 3 scans and the owner sets its count to 2
+- **THEN** the newest scan leaves the line and its record is deleted
 
 ### Requirement: Scan Defaults
-Scan Defaults SHALL offer Finish (Print Default, Foil, Etched; default Print Default), Condition (the six conditions; default Near Mint), and Notes (up to 255 characters; default none). The choices SHALL persist across launches and SHALL apply only to later scans. The chips SHALL read the current defaults.
+Scan Defaults SHALL offer Finish (Print Default, Foil, Etched; default Print Default), Condition (the six conditions; default Near Mint), and Notes (up to 255 characters; default none). The choices SHALL persist across launches and SHALL apply only to cards listed later. The Scan Defaults icon's accessibility value SHALL read the current defaults.
 
 #### Scenario: Change the defaults
 - **WHEN** the owner sets Condition to Light Played and Notes to "Binder 3" and closes Scan Defaults
-- **THEN** later scans are saved Light Played with that note, earlier copies are unchanged, and `scan_defaults_changed` is recorded with `has_notes` true
+- **THEN** later scans are listed Light Played with that note, earlier lines are unchanged, and `scan_defaults_changed` is recorded with `has_notes` true
 
 ### Requirement: Scan Feedback
-A newly added card SHALL play a success haptic and a short chime; a scan of the same print as the previous saved scan SHALL play two light impacts and a higher chime; Undo and Remove Copy SHALL play a soft impact and no sound. Sounds SHALL play as ambient audio, so the ring/silent switch mutes them. Settings SHALL offer Scan Sound and Scan Haptics, both on by default. VoiceOver SHALL announce each added card with its name, set, number, finish, condition and owned count.
+A card entering the scan list SHALL play a success haptic and a short chime; a scan of the same print as the previous scan SHALL play two light impacts and a higher chime; adding the list to the collection SHALL play a success haptic and no sound; the trash and an Undo SHALL play a soft impact and no sound; the same card seen while its question is open SHALL play one light impact and no sound. Sounds SHALL play as ambient audio, so the ring/silent switch mutes them. Settings SHALL offer Scan Sound and Scan Haptics, both on by default. VoiceOver SHALL announce each listed card with its name, set, number, finish and owned count, or, when the app asks, its name, "Which printing?" and the number of printings.
 
 #### Scenario: The phone is on silent
-- **WHEN** a card is added with the ring/silent switch on silent
+- **WHEN** a card enters the scan list with the ring/silent switch on silent
 - **THEN** the haptic plays and no sound plays
 
 ### Requirement: Scan Records For The Lab
-Each saved scan SHALL keep a record in the recognition lab's scan-record format, in its own database file `scans.sqlite`, in a scan records folder beside the user database, never in `user.sqlite`: the scan id, its capture time, the pack version, every frame of the segment with its time, lens, corners, detection source, confidence and measures, the selected, fired and fallback frames, the answer (its front-face entry, cluster, mapped card score, the raw score rounded the same way when the map is not the identity, printing confidence, printing unsure flag, printing source `online`, `offline_pick` or `none`, the candidates offered and the text read), and the owner block. The owner block SHALL hold the action by purpose: `none`; `fixed` when the owner corrects a decided answer through Not It? or Edit Scan, or chooses a different card on an `offline_pick` scan; or `picked` when the owner resolves an `offline_pick` scan's printing with a print of the same card. It SHALL also hold `via` (`other_printings` for a pick from the card's printings, `search`, or `offline_list` for `picked` only), `changed` (whether the final print differs from the answer's), the chosen print's Scryfall id whenever the action is not `none`, the chosen print's front-face gallery entry or null when the gallery lacks it, its position in the full list of the card's printings for a pick from that list, -1 for a search or offline-list pick, or null when there is no action, and the time. A later change SHALL replace an earlier one. The record SHALL keep only the answered frames, at most 3, as upright JPEG files at quality 0.9 with no location or other metadata. Answers that were held or failed MUST NOT keep a record. The scan records folder, holding the records file and the frames, SHALL be excluded from the device's backups. No record SHALL contain any other collection data. A records file this build cannot open, including one written by a newer build, SHALL be refused and MUST NOT be erased by the app on its own; scanning, saving, the scan list, Undo and fixes SHALL keep working without records, no record SHALL be written meanwhile, and Settings SHALL show that scan records are unavailable and offer Reset Scan Records, which after confirmation deletes only the scan records folder. The record encoder SHALL reproduce each of the lab's route-labelled scan-record fixtures from its scenario, by the lab's strict semantic equality.
+Each scan that enters the scan list SHALL keep a record in the recognition lab's scan-record format, in its own database file `scans.sqlite`, in a scan records folder beside the user database, never in `user.sqlite`: the scan id, its capture time, the pack version, every frame of the segment with its time, lens, corners, detection source, confidence and measures, the selected, fired and fallback frames, and these blocks:
 
-#### Scenario: A scan is saved
-- **WHEN** an answer is shown and its copy saved
-- **THEN** a record holds the answer and up to 3 JPEG frames without metadata, with the owner's action `none`
+- the recognizer's own answer: its front-face entry, cluster, mapped card score, the raw score rounded the same way when the map is not the identity, printing confidence, printing unsure flag, printing source `online`, `offline_pick` or `none`, its other candidates, and the text read;
+- what was shown: whether the app asked and why, the print it put first, the first 20 prints of the question's order, and the number of printings offered;
+- what the owner chose: `none`, `picked` when the owner answered an open question with a printing of the same card, or `fixed` when the owner changed a printing with no open question or chose a different card; whether the choice differs from the recognizer's first choice; the chosen print's Scryfall id; its front-face gallery entry, or null when the gallery lacks it; the route `strip`, `editor` or `search`; its position in the row it was picked from, or -1 for a search; and the time;
+- what became of the card in the collection, as "Learning From Later Collection Changes" says;
+- the card's Oracle id, its side and the angles seen, as "Scanned Cards For Training" says.
+
+A later choice SHALL replace an earlier one. The record SHALL keep only the answered frames, at most 3, as upright JPEG files at quality 0.9 with no location or other metadata. Answers that were held, failed or ignored MUST NOT keep a record. Removing a line, or lowering its count below its scans, SHALL delete those scans' records and frames, for a removed line once its Undo has passed or, if the app closed first, before the next export. The scan records folder, holding the records file and the frames, SHALL be excluded from the device's backups. No record SHALL contain any other collection data. A records file this build cannot open, including one written by a newer build, SHALL be refused and MUST NOT be erased by the app on its own; scanning, the question, the scan list, adding, Undo and fixes SHALL keep working without records, no record SHALL be written meanwhile, and Settings SHALL show that scan records are unavailable and offer Reset Scan Records, which after confirmation deletes only the scan records folder. The record encoder SHALL reproduce each of the lab's route-labelled scan-record fixtures from its scenario, by the lab's strict semantic equality.
+
+#### Scenario: A scan is listed
+- **WHEN** an answer is shown and enters the scan list
+- **THEN** a record holds the answer and up to 3 JPEG frames without metadata, with the owner's action `none` and nothing about the collection
 
 #### Scenario: A held answer
 - **WHEN** an answer scores under the cut-off
 - **THEN** no record or frame file is kept
 
-#### Scenario: Pick the offline list's third printing
-- **WHEN** the owner picks the third printing of an `offline_pick` scan's pick list
-- **THEN** the record's owner block reads action `picked`, via `offline_list`, `changed` true, and that print's id and gallery entry
+#### Scenario: Pick the row's third printing
+- **WHEN** the owner is asked and taps the third picture
+- **THEN** the record's owner block reads action `picked`, via `strip`, rank 2, and that print's id and gallery entry, and the answer block still names the recognizer's own first choice
 
 #### Scenario: Fix to a print outside the gallery
-- **WHEN** the owner fixes a scan through search to a print the pack's gallery lacks
+- **WHEN** the owner fixes a line through search to a print the pack's gallery lacks
 - **THEN** the owner block reads action `fixed`, via `search`, the print's id, and a null entry
 
 #### Scenario: A records file from a newer build
 - **WHEN** the app finds a scan records file with a migration it does not know
-- **THEN** the file is left unchanged, a shown answer still adds its copy and list row with no record, and Settings shows "Scan records unavailable" with Reset Scan Records
+- **THEN** the file is left unchanged, a shown answer still enters the scan list with no record, and Settings shows "Scan records unavailable" with Reset Scan Records
 
 #### Scenario: Reset scan records
 - **WHEN** the owner confirms Reset Scan Records
-- **THEN** only the scan records folder is deleted, the collection and the scan list's rows remain, and new scans keep records again
+- **THEN** only the scan records folder is deleted, the collection and the scan list remain, and new scans keep records again
 
 #### Scenario: Match the lab's fixtures
 - **WHEN** the encoder test builds each fixture's record from its scenario
 - **THEN** every record equals the fixture's expected record by the lab's strict semantic equality
 
+### Requirement: Learning From Later Collection Changes
+When a line is added to the collection, the app SHALL link each of its scans to all the copies the line became. A scan's record SHALL say when it was added, with which print, and one state, the first that holds:
+
+1. `gone`: no copy is left, unless the state was `unclear`, which stays;
+2. `changed`: every linked copy exists and all share one print other than the added one;
+3. `changed`: the state was `changed`, and every copy left still shares one print other than the added one;
+4. `kept`: no change was ever seen, the state was not `unclear`, and every copy left has the added print;
+5. `unclear`: anything else.
+
+The new print's id SHALL be kept once the state is `changed`, also after the copy is deleted.
+
+From this the app SHALL work out what each scan teaches, the first that applies: nothing when it was not added, is `unclear`, was left in a line that One Card split, or came back from an Undo that kept a copy whose print had changed; the changed print; the added print, when the owner picked or fixed it; the added print marked `kept`, when every linked copy is left; otherwise nothing. The app SHALL bring these up to date from the collection when the Scan tab opens, when it goes to the background, before the storage limit deletes anything, and before an export, whichever way the copy was changed. It MUST NOT overwrite what the owner chose in the scan list. An undone add SHALL leave the record as if the card had not been added.
+
+#### Scenario: Added unchanged
+- **WHEN** a card nothing was asked about is added and its copy is not edited
+- **THEN** an export's record reads action `none` and state `kept`
+
+#### Scenario: Fixed later in the collection
+- **WHEN** the owner changes that copy's printing on the Collection tab and then exports scan records
+- **THEN** the record reads state `changed` with the new print's id
+
+#### Scenario: Deleted later
+- **WHEN** the owner deletes that copy and then exports scan records
+- **THEN** the record reads state `gone`, and the scan teaches nothing unless the owner had picked, fixed or changed its printing
+
+#### Scenario: Fixed, then deleted
+- **WHEN** the owner changes the copy's printing, the Scan tab opens, and the copy is later deleted
+- **THEN** the scan still teaches the changed print
+
+#### Scenario: One of three identical copies is fixed
+- **WHEN** a line of 3 scans was added and the owner changes the printing of one of its copies
+- **THEN** all 3 records read `unclear` and none of the scans teaches anything, also after any of the copies is deleted
+
+#### Scenario: Picked, then taken out of the list
+- **WHEN** the owner picks a printing and then removes the line
+- **THEN** the scan teaches nothing
+
+### Requirement: Scanned Cards For Training
+From the first scan on, the app SHALL remember for each listed scan its Oracle card, its print and which of five angles its answered frames were seen from: straight, up, down, left and right. A pick, a fix or a later collection change SHALL update the card and print. This memory SHALL survive Clear Scan Records and the storage limit, and removing a scan's line SHALL delete it. Each Oracle card SHALL be on one side, training or quiz, worked out from its Oracle id alone by the lab's rule, so that about one card in five is a quiz card, all its printings share that side, and it never changes. The app SHALL write the side and the angles into the scan's record, and SHALL show neither.
+
+#### Scenario: The same card on another day
+- **WHEN** a second printing of a quiz card is scanned a month later, or after the app is reinstalled
+- **THEN** its record's side is `quiz` again
+
+#### Scenario: Clear the records
+- **WHEN** the owner clears scan records
+- **THEN** the app still knows which cards it has seen and from which angles
+
 ### Requirement: Scan Record Storage Limit And Clear
-Settings SHALL show the number of scan records and their size, frames and record text together, against the Scan Record Limit, which SHALL offer 1, 2 and 5 GB and default to 2 GB. When the records exceed the limit, the oldest records' frames SHALL be deleted first until they fit, keeping those records' answers, and then the oldest records themselves if they still do not fit, and `scan_frames_trimmed` SHALL be recorded. Records beyond 20,000 SHALL be deleted oldest first. Clear Scan Records SHALL ask "Clear All Scan Records?" and, on confirmation, delete every record and frame file and compact the scan records file, without changing any copy or the scan list's rows other than their link to a record.
+Settings SHALL show the number of scan records and their size, frames and record text together, against the Scan Record Limit, which SHALL offer 1, 2 and 5 GB and default to 2 GB. When the records exceed the limit, frames SHALL be deleted until they fit, keeping the records' answers: first those of scans the owner never picked or fixed, in the list or later in the collection, oldest first, and only then those of picked and fixed scans, oldest first. If the records still do not fit, whole records SHALL be deleted in the same order. `scan_frames_trimmed` SHALL be recorded. Records beyond 20,000 SHALL be deleted in that order too. Clear Scan Records SHALL ask "Clear All Scan Records?" and, on confirmation, delete every record and frame file and compact the scan records file, without changing any copy or the scan list.
 
 #### Scenario: Pass the limit
-- **WHEN** a new record takes the records over the limit
-- **THEN** the oldest records lose their frames until the total fits, and their answers remain
+- **WHEN** a new record takes the records over the limit, and an old scan was picked while a newer one was not
+- **THEN** the newer, unpicked scan loses its frames first, and both answers remain
 
 #### Scenario: Clear scan records
 - **WHEN** the owner confirms Clear Scan Records
-- **THEN** every record and frame file is deleted, the collection and the scan list's rows remain, and `scan_records_cleared` is recorded
+- **THEN** every record and frame file is deleted, the collection and the scan list remain, and `scan_records_cleared` is recorded
 
 ### Requirement: Scan Record Export
-Export Scan Records SHALL write the lab's zip, `grimoire-scans-<YYYYMMDD-HHMMSS>.zip`, holding `export.json` with the schema, app build, pack version, device model, iOS build, export time and record count, and for each record `scans/<id>/scan.json` and its kept frames. It SHALL offer the file through the share sheet and record `export_done` with kind `scan_records`. With Include Usage Log on, its default, it SHALL also write the usage log export as a second file, offered with the zip, and record `export_done` with kind `usage_events`. It SHALL refuse with a message when there are no records or when free space is less than the records' size plus 50 MB. The export row SHALL appear in Settings and on the Import And Export screen.
+Export Scan Records SHALL write the lab's zip, `grimoire-scans-<YYYYMMDD-HHMMSS>.zip`, holding `export.json` with the schema, app build, pack version, device model, iOS build, export time and record count, `labels.json` with what every scan teaches today, whether or not its record still exists, and for each record `scans/<id>/scan.json` and its kept frames. It SHALL offer the file through the share sheet and record `export_done` with kind `scan_records`. With Include Usage Log on, its default, it SHALL also write the usage log export as a second file, offered with the zip, and record `export_done` with kind `usage_events`. `labels.json` SHALL be complete in every export, so that a scan missing from it teaches nothing any more, and SHALL carry an id that marks this phone's scans. It SHALL refuse with a message when the app has no records and remembers no scans, when the catalog cannot be opened, or when free space is less than the records' size plus 50 MB. The export row SHALL appear in Settings and on the Import And Export screen.
 
 #### Scenario: Export with the usage log
 - **WHEN** the owner exports 12 scan records with Include Usage Log on
 - **THEN** the share sheet offers the zip and the usage log file, and `export_done` is recorded for `scan_records` with `item_count` 12 and for `usage_events`
+
+#### Scenario: A fix after the records are cleared
+- **WHEN** the owner exports, clears scan records, changes an added copy's printing and exports again
+- **THEN** the second zip holds no record of that scan, and its `labels.json` names the new printing
 
 #### Scenario: Not enough space
 - **WHEN** the records take 1.8 GB and the phone has 1 GB free
@@ -245,22 +386,24 @@ The app SHALL record these events, under the rules of the `ios-application` requ
 | --- | --- | --- |
 | `scan_started` | The scanner starts reading frames | `online` bool; `flashlight` bool |
 | `scan_unavailable` | The Scan tab shows a problem instead of the scanner | `reason` token: `pack_missing`, `pack_refused`, `camera_denied`, `camera_failed` |
-| `answer_shown` | An answer at or above the cut-off is shown and its copy saved | `ms_to_answer` int; `card_score` number; `fired` bool; `printing` token: `online`, `offline`, `single`; `printing_unsure` bool; `look_alikes` int; `repeat` bool |
+| `answer_shown` | An answer at or above the cut-off is shown and enters the scan list | `ms_to_answer` int; `card_score` number; `fired` bool; `printing` token: `online`, `offline`, `single`; `question` token: `none`, `offline`, `look_alikes`, `promo`, `unsure`; `look_alikes` int; `repeat` bool |
 | `answer_held_low_score` | An answer under the cut-off is held back | `ms_to_answer` int; `card_score` number; `fired` bool |
 | `answer_failed` | The recognizer fails, or names a print this catalog lacks | `reason` token: `recognizer_error`, `not_in_catalog`; `fired` bool |
 | `printing_fetch_done` | An online printing step's scan fetch ends | `outcome` token: `complete`, `timeout`, `offline`, `too_many`, `error`; `requested` int; `fetched` int; `cache_hits` int; `scan_mismatches` int; `duration_ms` int |
-| `answer_fixed` | The owner replaces a scan's printing or card through Not It? or Edit Scan | `via` token: `other_printings`, `search`, `edit_scan`; `same_card` bool |
-| `printing_picked_offline` | The owner picks the printing of an offline scan | `from_short_list` bool; `rank` int; `list_size` int |
-| `scan_list_cleared` | The owner starts a new list | `row_count` int |
+| `printing_picked` | The owner answers an open "Which printing?" question | `via` token: `strip`, `editor`, `search`; `rank` int; `list_size` int; `offline` bool |
+| `answer_fixed` | The owner changes the printing of a scan with no open question, or chooses a different card | `via` token: `editor`, `search`; `same_card` bool |
+| `scan_card_removed` | The owner takes a line out of the scan list | `count` int |
+| `scan_card_added_by_hand` | The owner adds a card to the scan list without scanning it | `count` int |
+| `scan_list_added` | The owner adds the ready cards to the collection | `lines` int; `cards` int; `waiting` int |
 | `scan_defaults_changed` | Scan Defaults closes with a change | `finish` token: `print_default`, `foil`, `etched`; `condition` token: `mint`, `near_mint`, `light_played`, `moderately_played`, `heavily_played`, `damaged`; `has_notes` bool |
 | `scan_records_cleared` | The owner clears scan records | `removed_count` int; `removed_mb` int |
 | `scan_frames_trimmed` | The storage limit deletes old frames | `scans_trimmed` int; `removed_mb` int |
 
-`answer_fixed`'s `via` SHALL name the route the owner took: `other_printings` for a pick from Not It?'s Other Printings or look-alike list, `search` for a pick from Not It?'s search, and `edit_scan` for a pick from Edit Scan's printing list, which the scan record's owner block still names `other_printings`. `ms_to_answer` SHALL be measured from the segment's first frame to the answer on screen. `card_score` SHALL be the mapped card score. `card_viewed` with source `scan` SHALL be recorded when the owner opens card detail from the answer panel's or a scan list row's thumbnail, and not when an answer is shown. `rank` SHALL be the 0-based position in the short list, or -1 for a pick from the full list. Scans SHALL also record `export_done` from "App Usage Events" and, from "Collection Usage Events", the events `copy_added`, `copy_edited`, `copy_deleted`, `undo` and `card_viewed` with source `scan`. No payload MAY hold a card name, set code, collector number, identifier, note or other free text.
+`question` SHALL be the first that applies of `offline`, `look_alikes`, `promo` and `unsure`, or `none` when nothing was asked. `waiting` SHALL count the lines left in the list. `ms_to_answer` SHALL be measured from the segment's first frame to the answer on screen. `card_score` SHALL be the mapped card score. `card_viewed` with source `scan` SHALL be recorded when the owner opens card detail from a scan list line's picture, and not when an answer is shown. `rank` SHALL be the 0-based position in the row of printings, or -1 for a search, and `list_size` the number of printings offered. Scans SHALL also record `export_done` from "App Usage Events" and, from "Collection Usage Events", the events `copy_added`, once for each line added, `undo` and `card_viewed` with source `scan`. No payload MAY hold a card name, set code, collector number, identifier, note or other free text.
 
 #### Scenario: A shown answer
-- **WHEN** an online answer fired 2,800 milliseconds after the card appeared is shown and saved
-- **THEN** `answer_shown` is recorded with `ms_to_answer` 2800, `fired` true and `printing` `online`, and `copy_added` is recorded with source `scan`
+- **WHEN** an online answer fired 2,800 milliseconds after the card appeared is shown and nothing is asked
+- **THEN** `answer_shown` is recorded with `ms_to_answer` 2800, `fired` true, `printing` `online` and `question` `none`, and `copy_added` is not recorded
 
 #### Scenario: The contract holds
 - **WHEN** the event contract test reads this table and `GrimoireEvents`
@@ -315,11 +458,11 @@ Code copied from the recognition lab's capture app, and stages translated from t
 - **THEN** its first comment names the lab-relative file it came from, the commit, and that it is unchanged
 
 ### Requirement: Scan Tab Accessibility
-The scanner's preview SHALL be one accessibility element named "Camera" whose value is the scanner's state. The answer panel SHALL be one element that reads the card's name, set, number, finish, condition, price and markers, with the actions Undo, Not It? and Edit. Merged rows SHALL read "{n} copies", and swipe actions SHALL include the card's name. At accessibility text sizes the panel SHALL drop its thumbnail, the chips SHALL wrap, and the preview SHALL shrink rather than cover the panel. Under Reduce Motion the box SHALL fill by crossfade. Touch targets SHALL be at least 44 points.
+The scanner's preview SHALL be one accessibility element named "Camera" whose value is the scanner's state. Each picture in the question SHALL be one button that reads its set, number, price, whether it is a promo and whether it is the first choice. The bin SHALL be one element that reads the number of cards and the last card's name, set, number and price, with the actions Edit and Open List. Icon buttons SHALL be named, a line's with the card's name. At accessibility text sizes the question's pictures SHALL keep their width and their text SHALL wrap, and the preview SHALL never cover the question or the bin. Under Reduce Motion a card SHALL enter the bin by crossfade. Under Reduce Motion the box SHALL fill by crossfade. Touch targets SHALL be at least 44 points.
 
-#### Scenario: VoiceOver on the panel
-- **WHEN** VoiceOver focuses the answer panel for an unsure scan
-- **THEN** it reads the card's details ending with "printing unsure" and offers Undo, Not It? and Edit as actions
+#### Scenario: VoiceOver on the question
+- **WHEN** VoiceOver focuses the first picture of a question
+- **THEN** it reads the set, number and price, ending with "first choice", and a double tap picks it
 
 ### Requirement: Scan Tab In The App
 The Scan tab SHALL show the scanner in place of the placeholder, keeping the app's tab order and its opening tab, Collection, unless the owner chooses Scan in answer to the foundation's launch-tab question. The Bench variant SHALL NOT declare the collection backup file type or claim its documents. The empty collection's filled action SHALL be Scan Cards, which selects the Scan tab, and its message SHALL read "Scan cards, add them from Search, or import a backup or a ManaBox export.". Settings SHALL gain a Scanning section with Scan Defaults, Scan Sound and Scan Haptics, and a Scan Records section with the records' size, the Scan Record Limit, Export Scan Records and Clear Scan Records.
@@ -337,7 +480,7 @@ Code that lets tests or the Bench drive the scanner, a scripted recognizer and t
 
 #### Scenario: A UI test names a script
 - **WHEN** `pnpm ios:test` launches the app with the UI testing switch on and a scan script named
-- **THEN** the Scan tab answers from that script and adds the scripted cards
+- **THEN** the Scan tab answers from that script and lists the scripted cards
 
 #### Scenario: A UI test with a pack staged
 - **WHEN** `pnpm ios:test` runs the UI tests on a build that bundles a staged pack, and a test names no scan script
