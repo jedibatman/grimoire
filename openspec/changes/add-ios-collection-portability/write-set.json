@@ -32,6 +32,8 @@
     "src/ios/Packages/GrimoirePortability/Package.swift",
     "src/ios/Packages/GrimoirePortability/Sources/GrimoirePortability/GrimoirePortability.swift",
     "src/ios/Packages/GrimoireData/Sources/GrimoireData/Overlay/EffectiveCatalog.swift",
+    "src/ios/Packages/GrimoireData/Sources/GrimoireData/Copy.swift",
+    "src/ios/Packages/GrimoireData/Tests/GrimoireDataTests/CopyTests.swift",
     "src/ios/Grimoire.xcodeproj/project.pbxproj",
     "src/ios/Grimoire/Portability/LabExportRows.swift",
     "src/ios/Grimoire/GrimoireApp.swift",

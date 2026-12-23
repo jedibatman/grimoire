@@ -5,20 +5,20 @@ On 12/8/2026 the Repository Owner decided that the iPhone app imports a ManaBox 
 | Change | What This Change Takes From It |
 | --- | --- |
 | 1 `add-ios-app-foundation` | `GrimoireData` (`Copy`, `Finish`, `Condition`, `Timestamp`, `CatalogStore`, `UserDatabase`), the empty `GrimoirePortability` package and its dependencies (`GrimoireData`, `GrimoireCollection`), `GrimoireEvents` and its contract test, the app shell (`GrimoireApp.swift`, `AppModel.swift` with `record(_:)`, `Settings/SettingsView.swift`), the Xcode project, the UI test switch `GRIMOIRE_UI_TESTING=1` (`AppModel.uiTesting`), the migration block `0020`–`0029`, the `export_done` event with kind `backup`, and the rule that the phone never clears a print link (`reconcile(with:)` changes no copy) |
-| 2 `add-collection-backup-format` | Backup format version 1, its exact text rules (the 25-code-point trim set, Unicode 17.0 full upper-casing, lengths after normalization, the lexical integer), its file identity (`.grimoirebackup`, `application/vnd.grimoire.collection-backup+json`, `app.grimoire.collection-backup`), limits, file and row codes in order, the six warnings including `print_link_removed`, row actions, merge and replace, the field mapping, the requirement that the phone keep unresolved print links, and the fixtures in `src/contracts/collection-backup/v1/` |
+| 2 `add-collection-backup-format` | Backup format version 1, its exact text rules (the 25-code-point trim set, Unicode 17.0 full upper-casing, lengths after normalization, the lexical integer), its file identity (`.grimoirebackup`, `application/vnd.grimoire.collection-backup+json`, `app.grimoire.collection-backup`), limits, file and row codes in order, the six warnings including `print_link_removed`, row actions, merge and replace, the field mapping, the requirement that the phone keep unresolved print links, the fixtures in `src/contracts/collection-backup/v1/`, and the account marker with its rules for a client without accounts (its "Account Marker Contract For Change 4") |
 | 3 `add-ios-catalog-and-collection` | `EffectiveCatalog` (catalog plus refresh overlay, and the overlay's override rule), `CollectionService.addBatch(_:)` with `CopySource.import`, `ToastCenter`, the Collection screen and its toolbar, `CollectionEmptyState.swift` (shared), the `copy_added` event's `import` source, and the shared case table: `src/contracts/text/case-v1.json` (written by a .NET test from the web's `TextCaseMapping`, run on the developer's machine in .NET invariant globalization mode, which is how production runs, since its image has no ICU), `scripts/ios/text-tables.mjs` with its CI drift check, and `TextCase` in `GrimoireData/Text/` with `lower`, `lowerSimple`, `upper`, and `upperSimple` (coordinator decision, 12/8/2026) |
 
-What the repository has today for the ManaBox CSV import (`main` at `6584973d`):
+What the repository has today for the ManaBox CSV import (`main` at `2bf4e5a1`, rechecked 12/23/2026):
 
 | Area | Today |
 | --- | --- |
 | Rules | `collection-management` "Scanner Export Collection Import" and "Collection Import Resolution And Field Mapping": 2 MiB, 10,000 rows, 25,000 copies, header by name, nine file-level codes and eight row errors in order, three warnings, the condition map, add-only |
-| Code | `src/backend/Grimoire.Server/Features/Collection/Internal/Import/` (`Csv/CollectionCsvReader.cs`, `ManaBox/ManaBoxHeader.cs`, `ManaBox/ManaBoxFieldMapping.cs`, `CollectionImportResolver.cs`, `CollectionImportRecords.cs` with each code's message, `CollectionImportParser.cs` with the refused control characters); resolution by set code and collector number, and the name check behind `CatalogImportKeyMatch.NameMatches`, are in the Catalog feature's `Internal/Reading/CatalogPrintLookup.cs` (`ImportByKeySql`, `ImportKey`, `MatchesFor`) over `Internal/DeckSupport/DeckImportKeys.cs` |
-| Fixtures | `tests/Fixtures/collection/manabox/` (six CSV files and four under `malformed/`), read through `PostgreSqlFixture.FixturePath` by `CollectionImportParserTests.cs`, `CollectionImportPreviewBuilderTests.cs`, and `CollectionImportFixturePostgreSqlTests.cs`. The expected outcomes are a C# snapshot in the last file, so no other platform can read them |
+| Code | `src/backend/Grimoire.Server/Features/Collection/Internal/Import/` (`Csv/CollectionCsvReader.cs`, `ManaBox/ManaBoxHeader.cs`, `ManaBox/ManaBoxFieldMapping.cs`, `CollectionImportResolver.cs`, `CollectionImportRecords.cs` with each code's message, `CollectionImportParser.cs` with the refused control characters), run since change 2 as the provider `ManaBoxCsvImportProvider.cs` on the shared `CollectionImportPipeline`, with the same outcomes; resolution by set code and collector number, and the name check behind `CatalogImportKeyMatch.NameMatches`, are in the Catalog feature's `Internal/Reading/CatalogPrintLookup.cs` (`ImportByKeySql`, `ImportKey`, `MatchesFor`) over `Internal/DeckSupport/DeckImportKeys.cs` |
+| Fixtures | `tests/Fixtures/collection/manabox/` (six import CSV files, four under `malformed/`, and `grimoire-export.csv`, the byte-for-byte golden of the web's own ManaBox export, which `Collection/Portability/ManaBoxCsvExportPostgreSqlTests.cs` reads); the ten import files are read through `PostgreSqlFixture.FixturePath` by `CollectionImportParserTests.cs`, `CollectionImportPreviewBuilderTests.cs`, and `CollectionImportFixturePostgreSqlTests.cs`. The expected outcomes are C# in the last file, a snapshot and a baseline of each file's preview fingerprint, source hash, totals, and issue codes (`EveryFixtureKeepsItsPreviewFingerprintAndTotals`, added by change 2), so no other platform can read them |
 | Text rules | Backup: the trim set in `CollectionNormalizationProductRule` (`CollectionCastingProductRule.cs`) and `TextCaseMapping.Upcase` (`Features/Catalog/Contracts/TextCaseMapping.cs`). ManaBox: fields trimmed by .NET `string.Trim()` (`ManaBoxFieldMapping.cs` lines 65, 81, 105, 122; `ManaBoxHeader.cs` line 65); header, finish, condition, language, and flag compares by `StringComparer.OrdinalIgnoreCase`; resolution keys by `DeckImportKeys` (`UnicodeWhitespace.Trim`, `TextCaseMapping.Downcase` and `Upcase`, the separator rewrite, ASCII-whitespace collapsing) |
 | Docs | `docs/development/development.md` names the fixture folder twice |
 
-Change 2 names what the phone does not apply: the copy-id-across-owners rule and the derived-id part of `duplicate_copy_id` (one owner per phone), the preview fingerprint, and `catalog_not_synced` (the phone's catalog always ships). Its `cases.json` marks those cases `web` only. It also names one rule the phone applies differently, by the program's binding print-link rule: a row whose print the phone's catalog lacks keeps its `catalog_print_id` on the phone, where the web stores no print.
+Change 2 names what the phone does not apply: the insert-conflict path (one owner per phone, so no other account holds an id), the preview fingerprint, `catalog_not_synced` (the phone's catalog always ships), and the web's no-account choice. Its `cases.json` marks those cases `web` only. It also names two rules the phone applies differently. The account marker: a web file names the account whose copy ids it holds, and the phone, which has no account, follows at most one (Decision 16). And the program's binding print-link rule: a row whose print the phone's catalog lacks keeps its `catalog_print_id` on the phone, where the web stores no print.
 
 ## Goals / Non-Goals
 
@@ -26,6 +26,7 @@ Change 2 names what the phone does not apply: the copy-id-across-owners rule and
 
 - The phone writes and reads backup format version 1 exactly as change 2's spec says, proven on every shared case marked `ios`.
 - A print link the phone's catalog cannot resolve survives import, every later edit this change makes, and export, unchanged.
+- The phone follows one web account's marker at most, writes it in its exports, and never lets another account's ids into a merge.
 - Merge and replace on `user.sqlite`, each previewed first, applying exactly what the preview showed; replace saves a verified backup of the current collection first.
 - A ManaBox CSV import on the phone with the web's limits, mapping, codes, order, and messages, proven by shared fixtures both platforms run.
 - A custom file type that Files, AirDrop, and the share sheet know, plus `fileExporter`, `fileImporter`, and `ShareLink`.
@@ -62,7 +63,8 @@ Format version 1 (change 2's design, "Format Version 1") needs facts Foundation'
 - **Duplicate member names** in any object are `malformed_json`. Names are compared after unescaping, scalar by scalar, so `"name"` and `"name"` are duplicates and `"name"` and `"Name"` are not.
 - **Nesting:** more than 64 nested arrays and objects, the top-level object counting as depth 1, is `malformed_json` wherever the deep value is, an unknown member included; depth 64 is accepted.
 - **The `version` token** must match `-?[0-9]+` exactly and is compared as text (`1.0`, `2.0`, and `1e1` are `unsupported_version`; `99999999999999999999` is `newer_version`).
-- **Invalid text:** an escaped `\u0000` or an unpaired surrogate escape is the member's row error, not a file error.
+- **Invalid text:** an escaped `\u0000` or an unpaired surrogate escape in a value is the member's row error, not a file error. An unpaired surrogate escape in any member name, unknown members included, is `malformed_json`.
+- **The `account` member** is null, absent (read as null), or a hyphenated UUID of exactly 36 characters in either case, not trimmed, read as lowercase, and not the nil UUID; anything else is `invalid_document`.
 - **Tokens** (`format`, `game`, `finish`, `condition`, and `source`'s characters) are compared exactly: case-sensitive and never trimmed, so `"MTG"`, `" mtg"`, and `"Foil"` are not tokens. Only free text (name, set code, collector number, notes) is trimmed and, for the set code, upper-cased.
 - **Ids** are read case-insensitively, stored and compared as lowercase text, and ordered by ordinal comparison of the 36-character lowercase text. Swift's `UUID.uuidString` is upper case, so every id is written and sorted through one helper, `CopyID.text(_:)`, that lower-cases it.
 
@@ -100,11 +102,11 @@ The backup fixtures pin each backup case (change 2, task 2.3). This change's `no
 
 ### Decision 4: The phone writer writes the web writer's exact bytes
 
-Change 2 fixes the web writer's layout (first line ending in `"copies":[`, one compact Copy per line, `]}` and a final line feed) and its escaping (`Utf8JsonWriter` with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`), and its golden `states/` files pin those bytes. The phone writes the same layout and escaping, with `"source":"ios"`. So:
+Change 2 fixes the web writer's layout (first line ending in `"copies":[`, one compact Copy per line, `]}` and a final line feed) and its escaping (`Utf8JsonWriter` with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`), and its golden `states/` files pin those bytes. The phone writes the same layout and escaping, with `"source":"ios"` and `"account"` (after `source`) the marker the phone follows, or null (Decision 16). So:
 
-- every web `states/` file is also a phone golden: read it, write its copies back with the same `exported_at`, and the bytes equal the file's with `"source":"web"` replaced by `"source":"ios"`;
+- every web `states/` file is also a phone golden: read it, write its copies back with the same `exported_at` and `account`, and the bytes equal the file's with `"source":"web"` replaced by `"source":"ios"`;
 - every phone state file (`states/<case>.ios.grimoirebackup`, written with `source` `ios`) is matched byte for byte as it stands;
-- a backup round-trips between the platforms byte for byte apart from `exported_at` and `source`.
+- a backup round-trips between the platforms byte for byte apart from `exported_at`, `source`, and, while the phone follows no account, `account`.
 
 `BackupWriter` escapes as the goldens show; the golden test is the authority. Every escape class is covered by change 2's web golden `states/escapes.grimoirebackup`, one copy whose name and notes hold U+0001–U+001F, U+007F, `"`, `\`, `<`, `>`, `&`, `'`, `+`, `` ` ``, U+2028, U+2029, a non-ASCII BMP character, and an astral character, as `Utf8JsonWriter` writes them. So no phone-only golden and no separate .NET recording run is needed. Ids are written as lowercase text and `copies` are sorted by ordinal comparison of that text (Decision 2), which is how change 2's goldens order them.
 
@@ -112,7 +114,7 @@ Change 2 fixes the web writer's layout (first line ending in `"copies":[`, one c
 
 ### Decision 5: The export reads one snapshot and streams to a file
 
-`exportBackup` reads every copy in one GRDB read (a `DatabasePool` snapshot), sorted by lowercase id text, and writes `tmp/Exports/grimoire-YYYY-MM-DD.grimoirebackup` through a `FileHandle` in chunks of 1,000 copies, then the screen hands that file to `fileExporter`. Every column is written as stored, so a `catalog_print_id` this catalog cannot resolve is exported unchanged. `exported_at` is the read instant in whole seconds. A failure removes the partial file. The screen then also offers the same file through a `ShareLink`, for AirDrop to a Mac. The `tmp/Exports/` folder is emptied at launch and before each export.
+`exportBackup` reads every copy and the followed account marker in one GRDB read (a `DatabasePool` snapshot), sorted by lowercase id text, and writes `tmp/Exports/grimoire-YYYY-MM-DD.grimoirebackup` through a `FileHandle` in chunks of 1,000 copies, then the screen hands that file to `fileExporter`. Every column is written as stored, so a `catalog_print_id` this catalog cannot resolve is exported unchanged. `exported_at` is the read instant in whole seconds. A failure removes the partial file. The screen then also offers the same file through a `ShareLink`, for AirDrop to a Mac. The `tmp/Exports/` folder is emptied at launch and before each export.
 
 ### Decision 6: Import previews and applies the same plan; the apply checks the collection digest and the plan under the write lock
 
@@ -121,7 +123,7 @@ The phone holds the file's bytes (at most 64 MiB) and the preview in memory betw
 A backup apply:
 
 1. Before the transaction: reads the base catalog facts for every print id the file names (`PrintCatalog.basePrints(ids:)`, `async`; the catalog is immutable while the app runs).
-2. In one `user.sqlite` write transaction, synchronously through its `Database`: reads every copy; computes the digest; applies the overlay to the base facts (`applyingOverlay(to:in:)`, Decision 1); and rebuilds the plan from the same bytes, mode, facts, copies, and the preview's clock reading.
+2. In one `user.sqlite` write transaction, synchronously through its `Database`: reads every copy and the followed account marker; computes the digest; applies the overlay to the base facts (`applyingOverlay(to:in:)`, Decision 1); and rebuilds the plan from the same bytes, mode, facts, copies, marker, and the preview's clock reading. The plan holds the marker it was built against, so a change of marker makes the rebuilt plan differ.
 3. If the digest differs from the preview's, or the rebuilt plan differs from the previewed one (`BackupPlan` is `Equatable`), it writes nothing and answers `stale` with the new preview, which the screen shows as a fresh preview. Otherwise it writes as planned and commits.
 
 The digest catches any change to the collection, including one that leaves the plan equal (an edit to a copy the file does not name in merge, for example, or a change that happens to plan the same action); the plan comparison catches a catalog change, such as change 3's refresh changing a print's finishes. Together they are the phone's form of the web's fingerprint without the source hash: the bytes never leave memory, so they cannot change. Reusing the preview's clock reading keeps `future_timestamp` from flipping between preview and apply.
@@ -130,7 +132,7 @@ The digest catches any change to the collection, including one that leaves the p
 
 ### Decision 7: Merge and replace follow change 2, with the phone's print-link rule
 
-- **Lookup** is the copy with the row's id; there is no derived id.
+- **Lookup** is the copy with the row's id, except in a merge of another account's file, whose rows match no stored copy and are all `create` under fresh ids (Decision 16). Replace always looks up by id.
 - **Merge:** `create` when absent; `update` when the stored `updated_at` is strictly earlier; `unchanged` on a tie, with `same_time_differs` when another member differs; `kept_newer` when the stored copy is later. Merge never deletes.
 - **Replace:** `create`; `update` when any member differs, timestamps included; `unchanged` when all are equal; every copy whose id no row names is deleted. Any row error makes replace incomplete (`row_errors_block_replace`).
 - **Restore values:** the file's timestamps verbatim; `unknown` and unadvertised finishes kept; when the print resolves, the print's canonical name, set code (upper case), and collector number, with `identity_from_catalog` when they differ.
@@ -138,24 +140,26 @@ The digest catches any change to the collection, including one that leaves the p
 - **`print_link_removed`:** an `update` whose row has a null `catalog_print_id` over a stored copy that has one carries the warning (details: the stored print id), and is written as the row says, as on the web. A row with an unresolved id never raises it on the phone, because the phone writes that id. The phone itself never produces a file that clears a link, because it never clears one.
 - **`future_timestamp`** uses the phone's clock.
 - **File-level codes** are change 2's list without `catalog_not_synced`. When the catalog cannot be opened, the import actions are disabled with change 1's catalog problem string.
-- **Validation.** The reader's row validation (change 2's row errors) and the `copies` table's `CHECK` constraints guard the values. The table's timestamp `CHECK` is a pattern only and accepts impossible dates such as `2026-02-30`, which would make every later `Copy` fetch throw, so the reader validates each timestamp through change 1's `Timestamp.date(from:)` before any write (noted 12/14/2026 from change 1's group 6 review). A restore does not go through change 3's add path, whose create rules a restore is exempt from (change 2's Decision 5: no print, `unknown`, unadvertised finishes, file timestamps).
+- **Validation.** The reader's row validation (change 2's row errors) and the `copies` table's `CHECK` constraints guard the values. The table's timestamp `CHECK` is a pattern only and accepts impossible dates such as `2026-02-30`, which would make every later `Copy` fetch throw, so the reader validates each timestamp through `Timestamp.date(from:)`, exact after Decision 17, before any write (noted 12/14/2026 from change 1's group 6 review). A restore does not go through change 3's add path, whose create rules a restore is exempt from (change 2's Decision 5: no print, `unknown`, unadvertised finishes, file timestamps).
 - **The `updated_at` invariant** (change 3, from `collection-lookup-quick-add`) does not apply to restores, as on the web: restored copies keep the file's timestamps, so one with `updated_at` equal to `inserted_at` counts as unedited for change 3's exact undo. Change 3's guard test covers `UPDATE copies` in `GrimoireCollection` only; this change's update statement lives in `GrimoirePortability`.
 
-**The shared cases.** Change 2's `cases.json` carries `expect.ios` on its `print_not_in_catalog` cases: an object whose members replace the same-named members of `expect` on the phone. Its `after` names a phone state file, `states/<case>.ios.grimoirebackup`, holding the copy with the id as written; the merge case over a stored linked copy also replaces `rows`, because the phone raises no `print_link_removed` there. This change only reads those files.
+**The shared cases.** Change 2's `cases.json` carries `expect.ios` on its `print_not_in_catalog` cases: an object whose members replace the same-named members of `expect` on the phone. Its `after` names a phone state file, `states/<case>.ios.grimoirebackup`, holding the copy with the id as written; the merge case over a stored linked copy also replaces `rows`, because the phone raises no `print_link_removed` there. The account cases carry `iosBoundBefore` and `expect.ios.boundAfter` (Decision 16). This change only reads those files.
 
 ### Decision 8: Replace saves a verified safety backup first, inside the write transaction
 
 Per the UX design, a replace first saves the current collection. Inside the apply's write transaction, after the digest and plan checks and before any write, the service:
 
 1. **Creates the file exclusively** (`open` with `O_CREAT | O_EXCL`, through the `System` module's `FileDescriptor` with `.exclusiveCreate`) at `Documents/Safety Backups/grimoire-safety-<UTC yyyyMMddTHHmmssZ>.grimoirebackup`. The stamp has 1-second resolution, so on a name collision it tries `-2`, `-3`, and so on up to `-99` before the extension (`grimoire-safety-20261208T101530Z-2.grimoirebackup`); past `-99` it fails. An existing file is never overwritten.
-2. **Writes** every current copy (the ones the digest covered) as a format version 1 backup with `source` `ios`, then calls `synchronize()`.
-3. **Verifies** by reading the file back with `BackupReader`: no file issue, no row error, and the read rows' copies equal the current copies member for member, in the same order and number.
+2. **Writes** every current copy (the ones the digest covered) as a format version 1 backup with `source` `ios` and `account` the marker the phone follows before the apply, then calls `synchronize()`.
+3. **Verifies** by reading the file back with `BackupReader`: no file issue, no row error, the same `account`, and the read rows' copies equal the current copies member for member, in the same order and number.
 
 Any failure removes the partial file, rolls back, and answers `safetyBackupFailed`; nothing is replaced. After a committed replace, safety backups beyond the newest 5 are deleted, oldest first, ordered by stamp and then suffix number parsed from the name; a file in the folder whose name does not match the pattern is never deleted.
 
+The apply writes the followed account (Decision 16) only after the safety backup is verified, in the same transaction, so a failed safety backup leaves it as it was, and a replace with the safety backup restores it.
+
 Writing inside the transaction makes the safety backup exactly the state the replace changes. It holds the write lock for a few seconds on a large collection; reads continue (WAL).
 
-The app's Documents folder is shown in Files (`UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`), so a safety backup can be restored, or sent to the Mac, even if the app's screens fail. Nothing else is stored in the main app's Documents: the databases stay in Application Support. Change 5's Grimoire Bench variant is a separate bundle with its own container, so its `Documents/agreement/` files never share this folder.
+The app's Documents folder is shown in Files (`UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`), so a safety backup can be restored, or sent to the Mac, even if the app's screens fail. Nothing else is stored in the main app's Documents: the databases stay in Application Support. Under the UI test switch and in unit tests, the folder is a temporary one, passed in. Change 5's Grimoire Bench variant is a separate bundle with its own container, so its `Documents/agreement/` files never share this folder.
 
 **Alternatives considered.** A copy of `user.sqlite`: not readable by the web or the owner. A safety backup before merge too: merge never deletes and replaces only strictly older copies, so the UX design limits it to replace (Open Question 1).
 
@@ -173,11 +177,11 @@ Resolution reads the catalog in sets: print ids in chunks of 500, and, for set-a
 
 The fixtures exist, but only for .NET, with outcomes in C#; change 2's Decision 4 rejected that shape for the backup. This change:
 
-- moves the ten CSV files from `tests/Fixtures/collection/manabox/` to `src/contracts/manabox-csv/v1/` with `git mv`, keeping their names and the `malformed/` folder;
+- moves the ten import CSV files from `tests/Fixtures/collection/manabox/` to `src/contracts/manabox-csv/v1/` with `git mv`, keeping their names and the `malformed/` folder. `grimoire-export.csv` stays where it is: it is the golden of the web's export, which no other platform writes;
 - adds files for what no committed file covers: `invalid-utf8.csv`, `control-character.csv`, `too-many-copies.csv`, `all-rows-skipped.csv`, `long-s-header.csv`, and `non-ascii.csv`, plus two `generate` rules for files too large to commit. `long-s-header.csv` is a valid file whose `Set code` header is written `ſet code` (U+017F); `OrdinalIgnoreCase` does not fold `ſ`, so the required column is missing and the file fails with `unsupported_csv_header`. `non-ascii.csv` holds one row per text rule of Decision 3 that the web's seeded catalog can witness, each with no `Scryfall ID` so it resolves by set code and collector number: a seeded set code that contains `I`, written in lower case with a dotless `ı` for that `i` (`Upcase` maps `ı` to `I`, so the key equals the seeded code and the row is expected to resolve; the recorded web run decides); a name whose `K` is the Kelvin sign (U+212A, which `Downcase` maps to `k`, so it matches a seeded name with `k`); a name whose `I` is `İ` against a seeded name with `i` (`Downcase` gives `i̇`, so `print_name_mismatch`); a name with a capital `Σ` (`Downcase` gives `σ` in every position, so it never matches a Latin name: `print_name_mismatch`); `Fire/Ice` with no spaces (not rewritten, so `print_name_mismatch`) and `Fire  /  Ice` (rewritten to ` // `, so it matches); a name with a U+3000 inside a run of spaces (not collapsed, since only ASCII whitespace collapses); a collector number `##225` (leading `#` dropped); and a `Foil` value `FOİL` (no match, so `invalid_finish`). Every row names a non-synthetic print already in the web's seed;
 - adds `name-keys.json`: input and expected key vectors for `DeckImportKeys.Name`, `SetCode`, and `CollectorNumber`, recorded from the web's code, for the cases the seeded catalog cannot witness: a final `Σ` (key ends in `σ`, never `ς`), a final `ς` (kept), `İ`, the Kelvin sign, `ß`, a separator with U+3000 on each side, `A///B`, and leading and trailing trim-set characters. The seed's Greek coverage is one synthetic final-sigma name in `catalog.v1.data.sql`, which `non-ascii.csv` does not use because its rows name only non-synthetic prints (so the bundled-catalog check of task 6.8 applies to them); adding real Greek prints would change the deck tests' shared seed;
 - adds `catalog.json` (the print facts the cases need, copied from the catalog fixture and deck supplement the web's PostgreSQL test seeds, plus Oracle names and face names). Each print carries `"synthetic": true` when it is one of the invented prints the two fixture files list in their header comments' synthetic-anchor lists (for example the 28 `ldg` prints behind the `row-errors` case's `ambiguous_print` on line 7, which exist only in `tests/Fixtures/catalog/catalog.v1.data.sql`), and `false` when it is a real Scryfall print that the committed seed bundle `src/catalog-seed/mtg` also holds; `messages.json` (every code's message, as `CollectionImportRecords.cs` has it), and `cases.json` (format in Interfaces);
-- points the three .NET test files at the new folder, and replaces the C# snapshot in `CollectionImportFixturePostgreSqlTests.cs` with one theory over every `web` case of `cases.json`, run on PostgreSQL, plus a messages drift test.
+- points the three .NET test files at the new folder, and replaces the C# snapshot in `CollectionImportFixturePostgreSqlTests.cs` with one theory over every `web` case of `cases.json`, run on PostgreSQL, plus a messages drift test. Change 2's baseline fact stays, trimmed to each moved file's preview fingerprint and source hash, which only the web computes and `cases.json` does not hold.
 
 **The expected outcomes come from a real web run.** For every case, existing files included, the builder runs the web's preview on the PostgreSQL validate stack with `GRIMOIRE_MANABOX_CONTRACT_WRITE=1` (task 2.3) and records the whole outcome: completeness, file issue, every row (status, print id, set code, collector number, finish, condition, copies), every issue with its details, and the totals. For the existing files the recording is cross-checked against the C# snapshot for what the snapshot holds (codes, lines, statuses, finishes, conditions, copy counts); the snapshot lacks details, totals, print ids, and group counts, so those come from the run alone. A mismatch with the snapshot stops the build. Each recorded case is reviewed line by line before commit. No web code changes. `docs/development/development.md` follows the move.
 
@@ -206,10 +210,12 @@ The screen opens from a "Data" section that this change adds to `SettingsView.sw
 - The trailing side stays Filters and Add, each its own button. This change adds no trailing item.
 - "Import And Export" goes in the leading menu, in its own section below the Sort picker.
 - This change shows the leading menu whenever the collection is loaded, empty included, with the Sort picker only when there are copies. Today the menu hides on an empty collection, where importing matters most.
+- The menu keeps its name "Sort" and icon `arrow.up.arrow.down` while there are copies. On an empty collection it is named "Import And Export", with the icon `square.and.arrow.down`, because it then holds nothing to sort by.
+- The item pushes the Import And Export screen on the Collection tab's own navigation stack, as Settings pushes it on its own.
 
 ### Decision 13: No migration
 
-Nothing this change keeps needs a table: previews live in memory, safety backups are files, and events go to `events.sqlite`. Block `0020`–`0029` stays reserved and unused.
+Nothing this change keeps needs a table: previews live in memory, safety backups are files, events go to `events.sqlite`, and the followed account is one row, key `backup_account`, in the `app_state` table that change 1's migration `0002_app_state` made. Block `0020`–`0029` stays reserved and unused.
 
 ### Decision 14: Events are recorded by the app target
 
@@ -228,13 +234,40 @@ When it claims, it owns only its own subpaths, listed one by one in `write-set.j
 
 - **In `GrimoirePortability`:** `Sources/GrimoirePortability/` folders `Text/`, `JSON/`, `Backup/`, `ManaBox/`, `Catalog/`, and `Service/`, and `Tests/GrimoirePortabilityTests/` folders of the same names plus `Support/`. Change 5 owns the `ScanRecords/` folders beside them. The package's `Package.swift` and the shell file `Sources/GrimoirePortability/GrimoirePortability.swift` are shared, because both changes may need to touch them.
 - **Shared with change 5:** `Package.swift`, `GrimoirePortability.swift`, `project.pbxproj` (this change adds the app target's `INFOPLIST_FILE`), `Settings/SettingsView.swift`, `Collection/CollectionEmptyState.swift`, `Portability/LabExportRows.swift`, and `README.md`.
-- **Shared with archived changes only:** `GrimoireApp.swift` (change 1's; one modifier here; change 5 does not edit it), `Collection/CollectionView.swift` (change 3's toolbar), change 3's `Overlay/EffectiveCatalog.swift` (the override rule factored into one internal function, Decision 1), the three web test files, and the docs.
+- **Shared with archived changes only:** `GrimoireData`'s `Copy.swift` and its `CopyTests.swift` (Decision 17), `GrimoireApp.swift` (change 1's; one modifier here; change 5 does not edit it), `Collection/CollectionView.swift` (change 3's toolbar), change 3's `Overlay/EffectiveCatalog.swift` (the override rule factored into one internal function, Decision 1), the three web test files, and the docs.
 
 Whichever of changes 4 and 5 merges second merges `main` first.
 
+### Decision 16: The phone follows at most one account
+
+Change 2's Revision 4, which the Repository Owner approved on 12/17/2026 after this plan, put an account marker in every web backup, so that one account's copy ids are never used in another. The phone has no account, so it follows the marker of a web account. Change 2's "Account Marker Contract For Change 4" sets the rules, and this change makes them normative for the phone in "Phone Backup Account Binding":
+
+| Item | Rule |
+| --- | --- |
+| Followed marker | at most one, in `app_state` under `backup_account`, lowercase; no row means the phone follows none |
+| Account match | `same`: the file's marker equals the followed one, or the phone follows none and the file has a marker. `none`: the file has no marker. `other`: the file has a marker and the phone follows a different one |
+| Merge | `same` and `none`: by id (Decision 7). `other`: every valid row is `create`, with no restored copy id in the plan, inserted under a fresh random version 4 id chosen at the apply; it never raises `same_time_differs` or `print_link_removed` |
+| Replace | by id, whatever the marker |
+| After a committed merge | a phone that followed none follows the file's marker, if it has one and the merge created or updated a copy; otherwise nothing changes |
+| After a committed replace | the phone follows the file's marker, or none when the file has none, even when no copy changed |
+| Export and safety backup | carry the followed marker, or null; the safety backup's is the one before the apply |
+
+- **The plan carries it.** `BackupPlan` holds the marker it was planned against (`boundAccount`), the match, and the change an apply would make (`accountChange`: `keeps`, `binds`, `moves`, or `unbinds`). So the preview states exactly what the apply does, and a marker changed in between is stale (Decision 6). A merge that creates and updates nothing plans `keeps`, and applying it writes nothing.
+- **Fresh ids are not in the plan,** because the rebuilt plan must equal the previewed one. A row to be inserted under a fresh id has `restoredCopyID` nil; its `written` copy holds the file's id only as a placeholder, which the apply must replace.
+- **The preview says so before anything is written** (Screens): when an apply starts, moves, or stops following an account, and when a merge adds every copy as new. The replace confirmation says a move or a stop again. A merge of another account's file asks first, as the web does by the owner's 12/17/2026 direction that the person importing picks whether to take another account's copies.
+- **No no-account choice.** The web's "match by ID" or "add as new" choice stays web-only; a file with no marker keeps its ids here.
+
+**Alternatives considered.** Leaving `account` null on every phone export: a phone holding copies restored from the web would write that account's ids without saying whose they are, and merging a second account's file would mix ids. Rebinding on merge: one stray merge would move the phone's whole collection to another account.
+
+### Decision 17: `Timestamp` uses the proleptic Gregorian calendar
+
+Format version 1's Timestamp is proleptic Gregorian. Change 1's `Timestamp` (in `Copy.swift`) goes through Foundation's Gregorian calendar, which switches to Julian dates before 10/15/1582: measured on 12/23/2026, it accepts `1500-02-29`, which the format refuses, and cannot represent `1582-10-05` to `1582-10-14`, which the format allows; `Calendar(identifier: .iso8601)` does the same. This change rewrites `Timestamp.date(from:)` and `string(from:)` with integer day arithmetic and no `Calendar`. Text for every date from 10/15/1582 on is unchanged, no stored text changes, and `Copy` can then hold every timestamp the format allows. It also takes `Calendar` out of 200,000 parses in a large restore.
+
+**Alternative considered.** A second timestamp parser in `GrimoirePortability`: `Copy` holds `Date`s and its record reads and writes them through `Timestamp`, so the two would still disagree in the database.
+
 ### Plan Approval
 
-Pending. The owner approves the plan and answers Open Questions 1 and 2 (task 1.3).
+The owner approved the plan on 12/8/2026 and answered Open Questions 1 and 2 (Owner Approval). Revision 1 (12/23/2026) brings it up to date with changes 1 to 3 as built; the Review Record lists what changed.
 
 Decided by the coordinator on 12/8/2026, with the defaults the draft proposed:
 
@@ -274,7 +307,7 @@ Measured on the simulator in task 6.7 and on the owner's iPhone in task 12.2; a 
 
 ### Backup File-Level Codes On The Phone
 
-Change 2's order without `catalog_not_synced`: `file_too_large`, `invalid_encoding`, `malformed_json`, `unsupported_format`, `newer_version`, `unsupported_version`, `invalid_document`, `too_many_copies`, `duplicate_copy_id` (ids equal ignoring case; no derived ids), then `no_importable_copies` (merge) or `row_errors_block_replace` (replace).
+Change 2's order without `catalog_not_synced`: `file_too_large`, `invalid_encoding`, `malformed_json`, `unsupported_format`, `newer_version`, `unsupported_version`, `invalid_document`, `too_many_copies`, `duplicate_copy_id` (ids equal ignoring case, whatever the file's account), then `no_importable_copies` (merge) or `row_errors_block_replace` (replace).
 
 ### Backup Row Warnings On The Phone
 
@@ -360,11 +393,21 @@ When the catalog is unavailable, the two import rows are disabled and the Backup
 **Import Backup** (a sheet, title "Import Backup"):
 
 - **Header:** "{source} · Exported {date} · {n} copies", where source is "From the website" (`web`), "From an iPhone" (`ios`), or "From {source}".
+- **Account note** (Decision 16), one row above the counts, only on a complete plan, the first that applies:
+
+  | Plan | Note |
+  | --- | --- |
+  | Merge, `other` | "This backup is from a different Grimoire account than the one this iPhone follows, so its copies will be added as new copies. Merging it again will add them again." |
+  | `binds` | "This iPhone will start following the Grimoire account this backup is from. Its own backups will name that account, and merging a backup from any other account will add those copies as new." |
+  | `moves` | "This backup is from a different Grimoire account than the one this iPhone follows. Replacing makes this iPhone follow the backup's account instead." |
+  | `unbinds` | "This backup doesn't name a Grimoire account. Replacing makes this iPhone stop following the account it follows now." |
+
 - **Mode:** a segmented control "Merge" | "Replace", Merge selected. Changing it re-plans at once. Captions: Merge "Adds new copies and updates changed ones. Nothing is removed."; Replace "Makes your collection match the backup exactly. Copies not in the backup are deleted."
 - **Counts:** "New", "Updated", "Unchanged", "Kept" (caption "Newer on this iPhone"), "Skipped", and, for Replace, "Will Delete". Zero counts are shown.
 - **Issues:** one row per issue, "Copy {index + 1}: {message}", errors first, then warnings, each in copy order; the list is lazy and uncapped.
 - **Filled action:** Merge "Import {n} Copies" (n = new plus updated); Replace "Replace Collection". When n is 0 in merge, the action is disabled and the caption reads "Everything in this backup is already in your collection."
-- **Replace confirmation** (always shown for replace): title "Replace Your Collection?"; message "{d} copies not in the backup will be deleted and {u} will be changed to match it. A backup of your current collection is saved first, in Files › On My iPhone › Grimoire › Safety Backups."; buttons "Replace Collection" (destructive) and "Cancel".
+- **Replace confirmation** (always shown for replace): title "Replace Your Collection?"; message "{d} copies not in the backup will be deleted and {u} will be changed to match it. A backup of your current collection is saved first, in Files › On My iPhone › Grimoire › Safety Backups."; buttons "Replace Collection" (destructive) and "Cancel". For `moves` the message gains " This iPhone will then follow the backup's Grimoire account.", and for `unbinds` " This iPhone will then follow no Grimoire account."
+- **Another account's confirmation** (a merge whose match is `other`, with a copy to add): title "Add Copies From Another Account?"; message "{n} copies will be added as new copies, and merging this backup again will add them again."; buttons "Add {n} Copies" and "Cancel". Cancel writes nothing and keeps the preview.
 - **Cancel** in the toolbar closes the sheet and records `import_cancelled`.
 
 **Import ManaBox CSV** (a sheet, title "Import ManaBox CSV"):
@@ -414,7 +457,7 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Saving | Status line "Saving {done} of {total} copies" |
 | Exporting | Status line "Writing {done} of {total} copies" |
 
-Toasts go through change 3's `ToastCenter`, with no action. Numbers use grouping separators; dates the medium `en-US` style. SQLite errors and file paths appear only behind "Details" (decision record 0008).
+Toasts go through change 3's `ToastCenter`, with no action. A count of one takes the singular in every string here ("1 copy", "Import 1 Copy", "1 row", "will be added as a new copy, and merging this backup again will add it again"). Numbers use grouping separators; dates the medium `en-US` style. SQLite errors and file paths appear only behind "Details" (decision record 0008).
 
 ## Interfaces
 
@@ -424,7 +467,7 @@ Toasts go through change 3's `ToastCenter`, with no action. Numbers use grouping
 - **Change 1 (`GrimoireData`):** `Copy` and its GRDB record mapping, `Finish`, `Condition`, `Timestamp`, `CatalogStore` (`database`, `catalogPrints(setCode:collectorNumber:)`, `existingPrintIDs(among:)`, `schemaSQL()`, `init(databaseURL:manifestURL:)` for the catalog-backed test), `UserDatabase` (`writer`, `inMemory(migrations:)`, `init(url:migrations:)`, `reconcile(with:)`, which changes no copy).
 - **Change 1 (`GrimoireEvents`):** `UsageEvent`, `EventPayload`, `EventToken`, `EventLog.export(to:)`, `ExportDone` (kinds `.backup` and `.usageEvents`), and the `// payload:` comment convention the contract test reads.
 - **Change 1 (app):** `AppModel` (its `CatalogStore`, `UserDatabase`, `EventLog`, `CatalogState`, `uiTesting` from `GRIMOIRE_UI_TESTING=1`, and `record(_:)`, the only way app code records an event; this change never calls `EventLog.record(_:)`), `GrimoireApp.swift`, `Settings/SettingsView.swift`, `project.pbxproj` (the app target's build settings), the catalog problem string.
-- **Change 2:** the `collection-portability` spec; the design's Format Version 1 (depth 64, escaped duplicate names, exact tokens, ordinal lowercase id order), File-Level Issues, Row Errors, Row Warnings, and Row Actions with their messages, and the collection digest ("Preview Fingerprint And Collection Digest"); `src/contracts/collection-backup/v1/` (`catalog.json`, `cases.json` with `platforms` and `expect.ios`, `valid/`, `invalid/`, `states/` including `escapes.grimoirebackup` and the phone state files `states/<case>.ios.grimoirebackup`, the two `generate` rules).
+- **Change 2:** the `collection-portability` spec; the design's Format Version 1 (depth 64, escaped duplicate names, exact tokens, ordinal lowercase id order), File-Level Issues, Row Errors, Row Warnings, and Row Actions with their messages, and the collection digest ("Preview Fingerprint And Collection Digest"); `src/contracts/collection-backup/v1/` (`catalog.json`, `cases.json` with `platforms`, `accountMarkers`, `iosBoundBefore`, and `expect.ios` with `boundAfter`, `freshIds`, and `fileIssueDetails`, `valid/`, `invalid/`, `states/` including `escapes.grimoirebackup` and the phone state files `states/<case>.ios.grimoirebackup`, the two `generate` rules).
 - **Change 3 (`GrimoireData`):** `EffectiveCatalog` (`prints(ids:)`, `catalog`, and its override rule, which this change factors into one internal function), `EffectivePrint` (`base`, `availableFinishes`), the `catalog_print_overlay` table read only through `EffectiveCatalog`, and `TextCase` generated from `src/contracts/text/case-v1.json`: `lower(_:)` (`TextCaseMapping.Downcase`), `upper(_:)` (`TextCaseMapping.Upcase`), and `upperSimple(_:)` (`Rune.ToUpperInvariant` per scalar, the table's `upper.simple`, the mapping `OrdinalIgnoreCase` compares by), generated into `GrimoireData/Text/`.
 - **Change 3 (`GrimoireCollection`):** `CollectionService.addBatch(_:)`, `AddCopiesRequest`, `CopyIdentity.print`, `FinishChoice.exactly`, `CopySource.import`, `CollectionError`.
 - **Change 3 (`GrimoireEvents`):** `CopyAdded` with `Source.import`.
@@ -509,15 +552,18 @@ public enum BackupRowWarning: String, Sendable, CaseIterable {
 }
 public enum BackupRowAction: String, Sendable { case create, update, unchanged, keptNewer = "kept_newer", skipped }
 
-public struct BackupHeader: Sendable, Equatable { public let version: Int, exportedAt: String, source: String, copyCount: Int }
+public struct BackupHeader: Sendable, Equatable {
+    public let version: Int, exportedAt: String, source: String, account: UUID?, copyCount: Int   // account nil: the file names none
+}
 public struct BackupReadRow: Sendable, Equatable {
     public let index: Int, copyID: UUID?
     public let copy: Copy?                     // normalized values as read; nil when the row has an error
     public let error: BackupRowError?
 }
 public struct BackupDocument: Sendable, Equatable {
-    public let header: BackupHeader?           // nil after file issues 1 to 4
+    public let header: BackupHeader?           // nil after file issues 1 to 7
     public let fileIssue: BackupFileIssue?     // only issues 1 to 9
+    public let fileIssueDetails: [String: String]   // "copyId" for duplicate_copy_id, else empty
     public let rows: [BackupReadRow]           // empty after any file issue
 }
 public enum BackupReader { public static func read(_ data: Data) -> BackupDocument }
@@ -525,28 +571,36 @@ public enum BackupReader { public static func read(_ data: Data) -> BackupDocume
 public struct BackupRowIssue: Sendable, Equatable { public let warning: BackupRowWarning, details: [String: String] }
 public struct BackupPlannedRow: Sendable, Equatable {
     public let index: Int, copyID: UUID?, action: BackupRowAction
-    public let written: Copy?                  // the values create or update writes; nil otherwise
+    public let restoredCopyID: UUID?           // the row's id; nil when skipped, or inserted under a fresh id (Decision 16)
+    public let written: Copy?                  // the values create or update writes; nil otherwise. Its id is only a
+                                               // placeholder when restoredCopyID is nil: the apply must replace it
     public let error: BackupRowError?
     public let warnings: [BackupRowIssue]      // in change 2's order
 }
 public struct BackupTotals: Sendable, Equatable {
     public let copiesRead, copiesToCreate, copiesToUpdate, copiesUnchanged, copiesKeptNewer, copiesSkipped, copiesToDelete: Int
 }
+public enum BackupAccountMatch: String, Sendable { case same, noAccount = "none", other }
+public enum BackupAccountChange: String, Sendable { case keeps, binds, moves, unbinds }
 public struct BackupPlan: Sendable, Equatable {
     public let mode: BackupMode, complete: Bool, header: BackupHeader?
+    public let boundAccount: UUID?             // the marker the phone followed when this was planned
+    public let accountMatch: BackupAccountMatch?     // nil without a header
+    public let accountChange: BackupAccountChange    // what the apply does to the followed marker; keeps when incomplete
     public let fileIssue: BackupFileIssue?
+    public let fileIssueDetails: [String: String]
     public let rows: [BackupPlannedRow], deletions: [UUID]   // deletions sorted by lowercase text
     public let totals: BackupTotals
 }
 public enum BackupPlanner {
     /// `prints` holds every print the rows name that the catalog resolves; an id absent from it is
     /// unresolved and kept as written (Decision 7).
-    public static func plan(_ document: BackupDocument, mode: BackupMode,
+    public static func plan(_ document: BackupDocument, mode: BackupMode, boundAccount: UUID?,
                             prints: [UUID: PrintFacts], current: [Copy], now: Date) -> BackupPlan
 }
 public enum BackupWriter {
-    public static func encode(_ copies: [Copy], exportedAt: Date, source: String) -> Data
-    public static func write(_ copies: [Copy], exportedAt: Date, source: String, to url: URL,
+    public static func encode(_ copies: [Copy], exportedAt: Date, source: String, account: UUID?) -> Data
+    public static func write(_ copies: [Copy], exportedAt: Date, source: String, account: UUID?, to url: URL,
                              progress: (@Sendable (Int) -> Void)?) throws
 }
 
@@ -607,7 +661,8 @@ public enum ManaBoxApplyOutcome: Sendable, Equatable { case applied(ManaBoxAppli
 public final class CollectionPortability: Sendable {
     public init(user: UserDatabase, catalog: some PrintCatalog, collection: CollectionService,
                 safetyBackupDirectory: URL, exportDirectory: URL,
-                now: @escaping @Sendable () -> Date = { Date() })
+                now: @escaping @Sendable () -> Date = { Date() },
+                newID: @escaping @Sendable () -> UUID = { UUID() })   // fresh ids, version 4 (Decision 16)
     public func exportBackup(progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupExport
     public func previewBackup(_ data: Data, mode: BackupMode,
                               progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupPreview
@@ -706,8 +761,9 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 ## Review Focus
 
 - **Unresolved print links survive.** Import keeps the id as read; the planner compares the raw id; the export writes it unchanged; nothing in this change writes `catalog_print_id = NULL` except a row that itself has no print (with `print_link_removed` when it replaces a link).
+- **The followed account** (Decision 16): another account's merge never matches, updates, or reuses an id; the placeholder id is never inserted; the marker is written only by a committed apply, after the safety backup, exactly as the preview said; every export and safety backup carries it.
 - **Replace deletes only what the preview showed.** The apply compares the collection digest and the rebuilt plan under the write lock, reading the overlay and copies through the transaction's `Database`; a row error blocks replace; deletions are exactly the copies whose ids no row names.
-- **The safety backup is the pre-replace state and is verified** (no file issue, no row error, member-for-member equal) before any write, in a file created exclusively; a failure writes nothing.
+- **The safety backup is the pre-replace state and is verified** (no file issue, no row error, the same account, member-for-member equal) before any write, in a file created exclusively; a failure writes nothing.
 - **Every `ios` case of both `cases.json` files passes,** through the pure runners and through the service on a real database; no expected outcome lives in Swift or C#.
 - **The strict reader:** duplicate members (escaped names included), depth 64 with an iterative parser, the lexical integer, exact tokens, invalid text in members, lowercase ids, and the order of file-level codes.
 - **The text rules** come from change 3's `TextCase` and the fixed trim set, never from Foundation; the ManaBox keys port `DeckImportKeys` exactly, and compares use the simple mapping with U+017F left as is, as `OrdinalIgnoreCase` does.
@@ -746,6 +802,7 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 | Plan 2 (12/8/2026) | Same reviewer, via the coordinator | Nine of ten round-1 fixes held; the `name-keys.json` deviation judged sound. Three material: (N1) `OrdinalIgnoreCase` never folds U+017F `ſ` (on .NET 11.0.100 `ToUpperInvariant(ſ)` is `S` on an ICU host, yet `Equals("ſet code", "Set code", OrdinalIgnoreCase)` is false), and some astral scalars from U+16EBB differ by host, so the `ſ` scenario, task 3.1, task 2.6, and the planned `ſ` header row were wrong; (N2) `applyingOverlay` needed `CatalogPrint`, which has no public initializer, and `GrimoireData` has no public synchronous catalog read; (N3) no test ran the ManaBox path on a real catalog. Minor (8): the write variable's name; the deck-supplement sentence; the `ı` set-code row's reasoning; `GRIMOIRE_UI_TESTING` credited to change 3; the CSV byte-order mark; `derivedChain` on the phone; change 5 staleness (sent to change 5); Open Questions 2, 4, 5, and 6 decided by the coordinator | (N1) `equalsIgnoringCase` folds by `TextCase.upperSimple` with U+017F to itself (Decision 3, Interfaces); the spec's scenario now says an `ſ` header does not match; the `ſ` header is its own case, `long-s-header.csv`, expecting `unsupported_csv_header` (Decision 10, task 2.2); task 2.6 asserts the rule against the host's `OrdinalIgnoreCase` with change 3's host-skew tolerance at or above U+0250; task 3.1 expects no match. (N2) the `GrimoireData` method is `EffectiveCatalog.availableFinishes(base: [UUID: [Finish]], in:)`; `applyingOverlay` replaces finishes only (Decision 1, Interfaces, tasks 6.1 and 6.2). (N3) task 6.2 also builds a catalog from the ManaBox `catalog.json` and runs every `ios` ManaBox case through `EffectivePrintCatalog`; task 6.8 and an Acceptance line check the `pnpm ios:catalog` catalog's Oracle and face names against that fixture. Minors: `GRIMOIRE_MANABOX_CONTRACT_WRITE` (tasks 2.1, 2.3, 2.4, 11.1); the supplement sentence is gone and task 2.2 says no seed file changes; the `ı` row is expected to resolve, the recorded run deciding; `GRIMOIRE_UI_TESTING` is change 1's (Context, Interfaces, task 1.4); task 7.1 tests the byte-order mark; task 4.1 ignores `derivedChain`; Plan Approval records the four decisions and Open Questions keeps only the merge safety backup and Documents in Files for the owner |
 | Plan 3 (12/8/2026) | Same reviewer, via the coordinator | N1 (probed: no mismatch against `OrdinalIgnoreCase` in invariant mode) and N2 held. One material: task 6.8 and its Acceptance line could never pass, because the ManaBox `catalog.json` must hold synthetic fixture prints (the `row-errors` case's `ambiguous_print` on `LDG` rests on 28 invented `ldg` prints in `catalog.v1.data.sql`) that the bundled seed lacks. Minor (4): `EffectivePrintCatalog` read one card per print, too slow for 10,000 rows; the status lines; the Mac's `OrdinalIgnoreCase` skew is U+A7CE–U+A7D5, not astral; the fixture does hold a synthetic final-sigma name | Each `catalog.json` print carries `synthetic` from the fixture files' header synthetic-anchor lists (Decision 10, Interfaces, task 2.2); task 6.8 checks every non-synthetic print's facts against the bundled catalog and that every synthetic print id is absent from it; the Acceptance line says so; `non-ascii.csv` rows name only non-synthetic prints. Minors: `prints(setCodes:)` is one SQL read on `CatalogStore.database` with names batched by Oracle id, then `prints(ids:)` for finishes; status lines in `proposal.md` and `tasks.md` name rounds 1 to 3; Decision 3 and task 2.6 name U+A7CE–U+A7D5; Decision 10 names the synthetic final-sigma name and why `name-keys.json` covers it |
 | Plan 4 (12/8/2026) | Program zoom-out review, via the coordinator | One material, cross-change: change 1's package graph did not allow GRDB in `GrimoirePortability`, so this change's conditional `Package.swift` edit would have failed `package-graph.test.mjs`; change 1 now declares GRDB for that target from the start. Minor (1): Context said the case table runs on the production image's .NET, but change 3 writes it on the host in invariant mode | Interfaces drop the conditional and say change 1 already declares the GRDB product (its Decision 3 and task 5.2), with a package-graph line under Consumed; task 1.4 confirms the declaration instead of deciding an edit. Context says change 3 writes the table on the developer's machine in .NET invariant mode, as production runs without ICU. `Package.swift` stays shared only for change 5's sake |
+| Revision 1 (12/23/2026) | The builder's check against `main` at `2bf4e5a1` (task 1.4) | Drift, before the claim: (1) change 2's Revision 4 account marker, whose contract asks this change to adopt it; (2) `cases.json` lost `derivedChain` and gained `accountMarkers`, `iosBoundBefore`, `boundAfter`, `freshIds`, and `fileIssueDetails`; (3) an unpaired surrogate in a member name is `malformed_json`; (4) change 2 added `grimoire-export.csv` and a fingerprint baseline to the ManaBox tests, and moved the import onto a provider pipeline; (5) change 1's `Timestamp` is not proleptic. Changes 1 and 3 otherwise match the Context and Interfaces; `add-ios-card-scanning` still owns only `ScanRecords/` in `GrimoirePortability` | Decision 16 and "Phone Backup Account Binding"; Decisions 2, 4 to 8, 10, 13, and 15, Screens, Interfaces, Review Focus, and tasks follow it; Decision 17; the leading menu's name and icon on an empty collection; singular strings; `Copy.swift` and `CopyTests.swift` shared |
 | Coordination note (12/22/2026) | `shorten-ios-add-labels`, task 1.5; the Repository Owner approved it with that change's plan on 12/17/2026 | None | Added "Coordination: The Collection Toolbar": where Import And Export goes, and the leading menu on an empty collection |
 
 ## Build Record

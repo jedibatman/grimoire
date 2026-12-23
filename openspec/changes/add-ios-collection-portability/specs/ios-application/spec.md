@@ -2,7 +2,7 @@
 
 ### Requirement: Phone Backup Export
 
-The iPhone app SHALL export the whole collection as one Grimoire collection backup that meets the `collection-portability` requirements "Grimoire Collection Backup Format Version 1" and "Backup File Identity", with `source` `ios`. It SHALL read every copy from one snapshot of the user database, write every id as lowercase text, write the copies sorted by ordinal comparison of that text with every member and explicit nulls, and write every stored value unchanged, including a `catalog_print_id` the bundled catalog cannot resolve. Its bytes SHALL equal the web writer's layout and escaping, so that rewriting the copies of a shared `states/` fixture with that fixture's `exported_at` gives the fixture's bytes with `"source":"web"` replaced by `"source":"ios"`, and rewriting a phone state fixture (`states/<case>.ios.grimoirebackup`) gives its bytes unchanged. The file SHALL be named `grimoire-YYYY-MM-DD.grimoirebackup` from `exported_at` in UTC and offered through the system's file exporter and a share link. A failed export SHALL leave no partial file.
+The iPhone app SHALL export the whole collection as one Grimoire collection backup that meets the `collection-portability` requirements "Grimoire Collection Backup Format Version 1" and "Backup File Identity", with `source` `ios` and `account` the marker the phone follows ("Phone Backup Account Binding"), or null while it follows none. It SHALL read that marker and every copy from one snapshot of the user database, write every id as lowercase text, write the copies sorted by ordinal comparison of that text with every member and explicit nulls, and write every stored value unchanged, including a `catalog_print_id` the bundled catalog cannot resolve. Its bytes SHALL equal the web writer's layout and escaping, so that rewriting the copies of a shared `states/` fixture with that fixture's `exported_at` and `account` gives the fixture's bytes with `"source":"web"` replaced by `"source":"ios"`, and rewriting a phone state fixture (`states/<case>.ios.grimoirebackup`) the same way gives its bytes unchanged. The file SHALL be named `grimoire-YYYY-MM-DD.grimoirebackup` from `exported_at` in UTC and offered through the system's file exporter and a share link. A failed export SHALL leave no partial file.
 
 #### Scenario: Export a collection
 
@@ -11,7 +11,7 @@ The iPhone app SHALL export the whole collection as one Grimoire collection back
 
 #### Scenario: Match the web's bytes
 
-- **WHEN** the phone writes the copies of a shared `states/` fixture with that fixture's `exported_at`
+- **WHEN** the phone writes the copies of a shared `states/` fixture with that fixture's `exported_at` and `account`
 - **THEN** the bytes equal the fixture's with only the `source` value changed to `ios`
 
 #### Scenario: Export an unresolved print link
@@ -21,7 +21,7 @@ The iPhone app SHALL export the whole collection as one Grimoire collection back
 
 ### Requirement: Phone Backup Import Preview
 
-The iPhone app SHALL read a chosen backup by its content, never its file name, and SHALL apply the `collection-portability` requirements "Backup Format Versioning And Forward Compatibility", "Backup Import Limits", and "Backup Import Validation And Issue Codes", except that it SHALL NOT report `catalog_not_synced` and SHALL NOT apply derived copy ids. It SHALL check the file's size before reading it into memory. It SHALL show a preview before any change: the backup's source, export date, and copy count; the counts new, updated, unchanged, kept, skipped, and, for replace, will delete; and every row issue as "Copy {n}: {message}". Changing the mode SHALL re-plan at once. A file-level problem SHALL show a problem panel with one action, "Choose Another File", and SHALL NOT be applyable. Every case in `src/contracts/collection-backup/v1/cases.json` whose `platforms` include `ios` SHALL produce exactly its expected completeness, file-level issue, row actions, row issues, and totals on the phone, with any `expect.ios` members replacing the shared ones.
+The iPhone app SHALL read a chosen backup by its content, never its file name, and SHALL apply the `collection-portability` requirements "Backup Format Versioning And Forward Compatibility", "Backup Import Limits", and "Backup Import Validation And Issue Codes", except that it SHALL NOT report `catalog_not_synced`, and it SHALL classify the file's account by "Phone Backup Account Binding". It SHALL check the file's size before reading it into memory. It SHALL show a preview before any change: the backup's source, export date, and copy count; the counts new, updated, unchanged, kept, skipped, and, for replace, will delete; and every row issue as "Copy {n}: {message}". Changing the mode SHALL re-plan at once. A file-level problem SHALL show a problem panel with one action, "Choose Another File", and SHALL NOT be applyable. Every case in `src/contracts/collection-backup/v1/cases.json` whose `platforms` include `ios` SHALL produce exactly its expected completeness, file-level issue and details, row actions, restored copy ids, row issues, totals, and followed account on the phone, with any `expect.ios` members replacing the shared ones.
 
 #### Scenario: Refuse a backup from a newer version
 
@@ -45,7 +45,7 @@ The iPhone app SHALL read a chosen backup by its content, never its file name, a
 
 ### Requirement: Phone Backup Merge And Replace
 
-The iPhone app SHALL apply a backup in merge or replace mode by the `collection-portability` requirements "Backup Import Restore Rules", "Backup Import Merge Mode", and "Backup Import Replace Mode", looking up each row by its own copy id only, except that a print its catalog lacks is kept, as "Phone Backup Keeps Unresolved Print Links" says. It SHALL write restored copies with the file's timestamps exactly. The preview SHALL hold a digest of every copy (every member, ordered by lowercase id text), computed as the web computes the collection digest inside its preview fingerprint, over the copies it was planned against. An apply SHALL run in one user-database write transaction that re-reads the collection and the catalog refresh overlay through that transaction, recomputes the digest, rebuilds the plan from the same file, mode, catalog facts, and preview clock reading, and compares both with the preview before any write; a different digest or a different plan MUST write nothing and show the new plan as a fresh preview with "Your collection changed since the preview. Check the new preview, then import again." Replace MUST NOT be applyable while any row has an error, and MUST delete exactly the copies whose ids no row names. Replace SHALL always ask "Replace Your Collection?", naming the copies it deletes and changes, before it applies.
+The iPhone app SHALL apply a backup in merge or replace mode by the `collection-portability` requirements "Backup Import Restore Rules", "Backup Import Merge Mode", and "Backup Import Replace Mode", looking up each row by its own copy id only, except that a merge of another account's file matches no stored copy ("Phone Backup Account Binding") and that a print its catalog lacks is kept, as "Phone Backup Keeps Unresolved Print Links" says. It SHALL write restored copies with the file's timestamps exactly. The preview SHALL hold a digest of every copy (every member, ordered by lowercase id text), computed as the web computes the collection digest inside its preview fingerprint, over the copies it was planned against. An apply SHALL run in one user-database write transaction that re-reads the collection, the followed account, and the catalog refresh overlay through that transaction, recomputes the digest, rebuilds the plan from the same file, mode, catalog facts, and preview clock reading, and compares both with the preview before any write; a different digest or a different plan MUST write nothing and show the new plan as a fresh preview with "Your collection changed since the preview. Check the new preview, then import again." Replace MUST NOT be applyable while any row has an error, and MUST delete exactly the copies whose ids no row names. Replace SHALL always ask "Replace Your Collection?", naming the copies it deletes and changes, before it applies.
 
 #### Scenario: Merge a newer copy
 
@@ -66,6 +66,49 @@ The iPhone app SHALL apply a backup in merge or replace mode by the `collection-
 
 - **WHEN** the phone holds copies A, B, and C, and the owner confirms a replace with a backup holding a changed A and a new D
 - **THEN** the phone holds exactly A and D, equal to the backup
+
+### Requirement: Phone Backup Account Binding
+
+The iPhone app has no account, so it SHALL follow at most one account marker ("Backup Account Marker And Copy Ids" in `collection-portability`), kept in its user database, and SHALL write it as `account` in every backup, or null while it follows none. It SHALL classify a file as `same` when the file's marker is the followed one, or when the phone follows none and the file has a marker; `none` when the file has no marker; and `other` when the file has a marker and the phone follows a different one. A merge of a `same` or `none` file SHALL match copies by id. A merge of an `other` file SHALL use none of the file's ids: every valid row SHALL be created under a fresh random version 4 id, matching no stored copy, and the followed account SHALL NOT change. A replace SHALL match by id whatever the marker.
+
+A committed merge that creates or updates a copy from a file with a marker, on a phone that follows none, SHALL make the phone follow that marker. A committed replace SHALL make the phone follow the file's marker, or none when the file has none, even when no copy changes. Nothing else SHALL change the followed account. It SHALL be written in the apply's own transaction, after the safety backup is verified, so a stale or failed apply changes nothing, and an apply SHALL be stale when the followed account changed since the preview.
+
+Before anything is written, the preview SHALL say when the import will make the phone start following an account, follow a different one, or stop following one, and when a merge will add every copy as new. The replace confirmation SHALL say again that the phone will follow a different account or none. A merge of an `other` file SHALL ask "Add Copies From Another Account?" before it applies, and Cancel SHALL write nothing. The phone SHALL NOT offer the web's choice for a file naming no account.
+
+#### Scenario: Export the followed account
+
+- **WHEN** a phone that follows an account exports a backup, and a phone that follows none exports one
+- **THEN** the first file's `account` is that marker and the second's is null
+
+#### Scenario: The first web backup
+
+- **WHEN** a phone that follows no account previews a merge of a web backup and imports it
+- **THEN** the preview said the phone will start following that account, its copies keep the file's ids, and the phone's next export carries the marker
+
+#### Scenario: Merge another account's backup
+
+- **WHEN** a phone that follows one account merges a backup from another whose first copy has the id of a copy on the phone
+- **THEN** the app asks first, every copy in the file is added under a new id, no copy on the phone changes, and the phone follows the same account as before
+
+#### Scenario: Replace with another account's backup
+
+- **WHEN** a phone that follows one account replaces its collection with another account's backup
+- **THEN** the preview and the confirmation said the phone will follow the backup's account, the collection equals the file, ids included, and the phone follows that account
+
+#### Scenario: Replace with a backup naming no account
+
+- **WHEN** a phone that follows an account replaces its collection with a backup whose `account` is null
+- **THEN** the preview and the confirmation said it will stop following its account, and afterwards it follows none
+
+#### Scenario: Return with the safety backup
+
+- **WHEN** a replace moved the phone to another account, and the owner then replaces with that replace's safety backup
+- **THEN** the collection and the followed account are those from before the first replace
+
+#### Scenario: The account changes before apply
+
+- **WHEN** the followed account changes between a preview and its apply
+- **THEN** the apply writes nothing and shows a fresh preview
 
 ### Requirement: Phone Backup Keeps Unresolved Print Links
 
@@ -88,7 +131,7 @@ The iPhone app MUST NOT clear a `catalog_print_id` because its own catalog lacks
 
 ### Requirement: Safety Backup Before Replace
 
-Before a replace writes anything, the iPhone app SHALL save the current collection as a version 1 backup with `source` `ios` in the app's Documents folder under `Safety Backups/`, named `grimoire-safety-<UTC yyyyMMddTHHmmssZ>.grimoirebackup`, inside the replace's write transaction. It SHALL create the file without overwriting an existing one, adding a numeric suffix when the name is taken. It SHALL read the saved file back and confirm that it has no file-level issue, no row error, and copies equal, member for member, to the current copies before any copy changes. If the save or the check fails, the replace MUST write nothing and SHALL show "Nothing Was Replaced". After a committed replace the app SHALL keep the newest 5 safety backups and delete older ones. The Documents folder SHALL be visible in the Files app.
+Before a replace writes anything, the iPhone app SHALL save the current collection as a version 1 backup with `source` `ios`, and `account` the marker the phone follows before the replace, in the app's Documents folder under `Safety Backups/`, named `grimoire-safety-<UTC yyyyMMddTHHmmssZ>.grimoirebackup`, inside the replace's write transaction. It SHALL create the file without overwriting an existing one, adding a numeric suffix when the name is taken. It SHALL read the saved file back and confirm that it has no file-level issue, no row error, the same `account`, and copies equal, member for member, to the current copies before any copy changes. If the save or the check fails, the replace MUST write nothing and SHALL show "Nothing Was Replaced". After a committed replace the app SHALL keep the newest 5 safety backups and delete older ones. The Documents folder SHALL be visible in the Files app.
 
 #### Scenario: Replace saves the old collection first
 
