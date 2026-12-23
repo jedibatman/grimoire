@@ -516,7 +516,7 @@ A native iPhone app lives under `src/ios`, apart from the web application: it sh
 
   | Package | Depends On | Holds |
   | --- | --- | --- |
-  | `GrimoireData` | GRDB | The catalog store and catalog search, the user database with its migrations, the refresh overlay and effective prints, the Scryfall client and refresher, the image cache, the symbol table, and the generated text case tables |
+  | `GrimoireData` | GRDB | The catalog store and catalog search, the user database with its migrations, the refresh overlay and effective prints, the Scryfall client and refresher, the image cache, the symbol table, the legality rules, and the generated text case tables |
   | `GrimoireEvents` | GRDB | The usage event log and its event types |
   | `GrimoireCollection` | `GrimoireData`, GRDB | The collection's grouping, valuation, ordering, search and filters, changes, add path, Undo, and owned counts |
   | `GrimoirePortability` | `GrimoireData`, `GrimoireCollection`, GRDB | A shell with no code yet |

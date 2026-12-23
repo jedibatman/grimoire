@@ -67,7 +67,9 @@ final class SearchTests: XCTestCase {
         let title = String(addOne.label.dropFirst("Add ".count))
         let printRow = app.descendants(matching: .any).matching(identifier: "print \(title)").firstMatch
         XCTAssertTrue(printRow.waitForExistence(timeout: timeout), "No row for \(title)")
-        XCTAssertTrue(printRow.staticTexts[title].exists)
+        let show = printRow.buttons["show \(title)"]
+        XCTAssertTrue(show.exists, "No show button for \(title)")
+        XCTAssertTrue(show.label.contains(title), show.label)
         XCTAssertTrue(printRow.staticTexts["Not Owned"].waitForExistence(timeout: timeout))
         XCTAssertFalse(app.staticTexts["Owned: 1"].exists)
         addOne.tap()
