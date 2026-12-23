@@ -4,7 +4,7 @@ On the iPhone's Add Cards screen, when no on-screen keyboard shows (as with a ha
 
 The cause is now known (design, Context). It is not Undo: the first tap anywhere in the list after typing does it, and with the on-screen keyboard shown, tapping the Finish setting does too. iOS reacts to that tap by announcing its keyboard again, and the focused text field answers by scrolling the list back to itself.
 
-**Status: approved on 12/22/2026; building.**
+**Status: approved on 12/22/2026; built, reviewed, and merged into `main` 12/22/2026; archived.**
 
 ## What Changes
 
