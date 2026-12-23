@@ -16,6 +16,12 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
     /// <summary>U+017F, whose upper case is <c>S</c> on an ICU host but which no ordinal compare folds.</summary>
     private const int LongS = 0x017F;
 
+    /// <summary>
+    /// U+019B, whose upper case, U+A7DC, came with Unicode 16: the table has it and an ICU host
+    /// with older data, such as CI's Ubuntu, does not. Only that direction is tolerated.
+    /// </summary>
+    private const int LambdaWithStroke = 0x019B;
+
     /// <summary>The first code point where this host's Unicode data may differ from the table's.</summary>
     private const int HostSkewStart = 0x0250;
 
@@ -52,12 +58,23 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
                 : hostUpper == scalar || !EqualsIgnoringCase(scalar, hostUpper);
             if (!agrees)
             {
-                (codePoint >= HostSkewStart ? tolerated : failures).Add($"U+{codePoint:X4}");
+                (IsHostSkew(codePoint, tableFolds: fold != scalar) ? tolerated : failures).Add($"U+{codePoint:X4}");
             }
         }
 
-        output.WriteLine($"Tolerated at or above U+{HostSkewStart:X4}: {tolerated.Count} {string.Join(' ', tolerated)}");
+        output.WriteLine($"Tolerated as host skew: {tolerated.Count} {string.Join(' ', tolerated)}");
         Assert.Empty(failures);
+    }
+
+    [Theory]
+    [InlineData(0x019B, true, true)]
+    [InlineData(0x019B, false, false)]
+    [InlineData(0x0180, true, false)]
+    [InlineData(0x024F, true, false)]
+    [InlineData(0x0250, false, true)]
+    public void OnlyKnownHostSkewIsTolerated(int codePoint, bool tableFolds, bool tolerated)
+    {
+        Assert.Equal(tolerated, IsHostSkew(codePoint, tableFolds));
     }
 
     [Fact]
@@ -89,6 +106,10 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
         Assert.Equal(TrimSet, units.Where(static unit => UnicodeWhitespace.Trim(unit.ToString()).Length == 0));
         Assert.Equal(TrimSet, units.Where(static unit => CollectionNormalizationProductRule.Trim(unit.ToString()).Length == 0));
     }
+
+    /// <summary>Whether a difference comes from this host's Unicode data, not from a wrong rule.</summary>
+    private static bool IsHostSkew(int codePoint, bool tableFolds) =>
+        codePoint >= HostSkewStart || (codePoint == LambdaWithStroke && tableFolds);
 
     private static bool EqualsIgnoringCase(Rune left, Rune right) =>
         string.Equals(left.ToString(), right.ToString(), StringComparison.OrdinalIgnoreCase);
