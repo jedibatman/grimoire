@@ -14,6 +14,14 @@ enum StoredCopies {
         try Int.fetchOne(db, sql: "SELECT count(*) FROM copies") ?? 0
     }
 
+    /// Every copy as it is stored, in `CopyID.ordered` order.
+    static func all(_ db: Database) throws -> [Copy] {
+        var copies: [Copy] = []
+        copies.reserveCapacity(try count(db))
+        try forEach(db) { copies.append($0) }
+        return copies
+    }
+
     /// Gives `body` every copy as it is stored, in `CopyID.ordered` order: ids are stored in
     /// lower case, and SQLite compares text by its bytes. Throws at the first row it cannot read.
     static func forEach(_ db: Database, _ body: (Copy) throws -> Void) throws {

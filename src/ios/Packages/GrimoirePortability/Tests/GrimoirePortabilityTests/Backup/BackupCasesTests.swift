@@ -32,7 +32,22 @@ import Testing
         let prints = try await catalog.prints(ids: Set(document.rows.compactMap(\.copy?.catalogPrintID)))
         let plan = BackupPlanner.plan(
             document, mode: mode, boundAccount: contract.marker(item.boundBefore), prints: prints, current: before, now: contract.now)
+        check(plan, item, of: contract)
 
+        if let after = expect.after {
+            let expected = ExpectedCopies(
+                after: try BackupContract.copies(after), freshIDs: expect.freshIds, fileIDs: Set(document.rows.compactMap(\.copyID)),
+                before: before)
+            #expect(expected.differences(from: try plan.applied(to: before)) == [], name)
+        }
+        for written in plan.rows.compactMap(\.written) {
+            #expect(written.normalized().isSame(as: written), name)
+        }
+    }
+
+    /// Everything the case says of a plan, on its own or in a preview.
+    static func check(_ plan: BackupPlan, _ item: BackupCase, of contract: BackupContract) {
+        let expect = item.expect, name = Comment(rawValue: item.name)
         // Every member of an expectation is compared below; a new one must be added here.
         #expect(Set(Mirror(reflecting: expect).children.compactMap(\.label)) == [
             "complete", "fileIssue", "fileIssueDetails", "rows", "totals", "after", "otherOwnerAfter", "boundAfter", "recordedFreshIds",
@@ -47,18 +62,9 @@ import Testing
 
         // The case leaves a collection exactly when its plan is complete.
         #expect((expect.after != nil) == expect.complete, name)
-        if let after = expect.after {
-            let expected = ExpectedCopies(
-                after: try BackupContract.copies(after), freshIDs: expect.freshIds, fileIDs: Set(document.rows.compactMap(\.copyID)),
-                before: before)
-            #expect(expected.differences(from: try plan.applied(to: before)) == [], name)
-        }
-        for written in plan.rows.compactMap(\.written) {
-            #expect(written.normalized().isSame(as: written), name)
-        }
     }
 
-    static func shown(_ row: BackupPlannedRow) -> ExpectedBackupRow {
+    private static func shown(_ row: BackupPlannedRow) -> ExpectedBackupRow {
         let details = row.warnings.filter { !$0.details.isEmpty }.map { ($0.warning.rawValue, $0.details) }
         return ExpectedBackupRow(
             index: row.index, action: row.action.rawValue, restoredCopyId: row.restoredCopyID.map(CopyID.text),
@@ -66,7 +72,7 @@ import Testing
             details: details.isEmpty ? nil : Dictionary(uniqueKeysWithValues: details))
     }
 
-    static func shown(_ totals: BackupTotals) -> ExpectedBackupTotals {
+    private static func shown(_ totals: BackupTotals) -> ExpectedBackupTotals {
         ExpectedBackupTotals(
             copiesRead: totals.copiesRead, copiesToCreate: totals.copiesToCreate, copiesToUpdate: totals.copiesToUpdate,
             copiesUnchanged: totals.copiesUnchanged, copiesKeptNewer: totals.copiesKeptNewer, copiesSkipped: totals.copiesSkipped,

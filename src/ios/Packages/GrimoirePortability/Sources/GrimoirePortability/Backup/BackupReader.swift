@@ -5,7 +5,13 @@ import Foundation
 import GrimoireData
 
 public enum BackupReader {
-    public static func read(_ data: Data) -> BackupDocument {
+    private static let copiesPerReport = 500
+
+    public static func read(_ data: Data) -> BackupDocument { read(data) { _, _ in } }
+
+    /// Also reports the copies done and their number, at 0 and then every 500, once the file's
+    /// own checks have passed.
+    static func read(_ data: Data, progress: (_ done: Int, _ total: Int) -> Void) -> BackupDocument {
         guard data.count <= BackupFormat.maxFileBytes else { return refused(.fileTooLarge) }
         let json: StrictJSONDocument
         do {
@@ -31,7 +37,10 @@ public enum BackupReader {
         guard json.copyCount <= BackupFormat.maxCopies else {
             return refused(.tooManyCopies, header: header, copiesRead: json.copyCount)
         }
-        let rows = copies.enumerated().map { row($1, at: $0) }
+        let rows = copies.enumerated().map { index, raw in
+            if index.isMultiple(of: copiesPerReport) { progress(index, copies.count) }
+            return row(raw, at: index)
+        }
         if let id = firstSharedID(rows) {
             return refused(.duplicateCopyID, details: ["copyId": CopyID.text(id)], header: header, copiesRead: json.copyCount)
         }

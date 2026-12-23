@@ -15,6 +15,21 @@ public struct BackupExport: Sendable, Equatable {
     public let fileURL: URL, copyCount: Int, exportedAt: Date
 }
 
+public struct BackupPreview: Sendable, Equatable {
+    public let plan: BackupPlan, previewedAt: Date
+    public let collectionDigest: String   // CollectionDigest of the copies the plan was built against
+}
+
+public struct BackupApplied: Sendable, Equatable {
+    public let copiesCreated, copiesUpdated, copiesDeleted, copiesUnchanged, copiesKeptNewer, copiesSkipped: Int
+    public let safetyBackupURL: URL?      // replace only
+}
+
+/// How an apply ended; only `applied` wrote anything. `safetyBackupFailed` holds the details.
+public enum BackupApplyOutcome: Sendable, Equatable {
+    case applied(BackupApplied), stale(BackupPreview), incomplete(BackupPreview), safetyBackupFailed(String)
+}
+
 /// An export is running, so the exports folder is in use.
 public struct ExportInProgressError: Error, Equatable {}
 
@@ -117,5 +132,54 @@ public final class CollectionPortability: Sendable {
             return
         }
         for file in files { try FileManager.default.removeItem(at: file) }
+    }
+
+    // Backup import
+
+    /// Plans what importing the file would do to the collection as it is now, writing nothing.
+    /// Reports the file's copies as they are read.
+    public func previewBackup(
+        _ data: Data, mode: BackupMode, progress: (@Sendable (PortabilityProgress) -> Void)?
+    ) async throws -> BackupPreview {
+        let document = BackupReader.read(data) { done, total in
+            progress?(PortabilityProgress(phase: .reading, done: done, total: total))
+        }
+        try Task.checkCancellation()
+        let prints = try await catalog.prints(ids: document.printIDs)
+        let (account, copies) = try await user.writer.read { db in (try FollowedAccount.read(db), try StoredCopies.all(db)) }
+        let previewedAt = now()
+        return BackupPreview(
+            plan: BackupPlanner.plan(
+                document, mode: mode, boundAccount: account, prints: prints, current: copies, now: previewedAt),
+            previewedAt: previewedAt, collectionDigest: CollectionDigest.digest(copies))
+    }
+
+    /// Does what `preview` shows, in one transaction: all of it, or nothing. `data` is the
+    /// previewed file. When the collection, the followed account, or a print's finishes changed
+    /// since, or the plan is not complete, it writes nothing and answers a preview made now. A
+    /// replace first saves the collection to a safety backup and checks it, or writes nothing.
+    /// A thrown error, a cancellation included, also means that nothing was written.
+    public func applyBackup(
+        _ data: Data, preview: BackupPreview, progress: (@Sendable (PortabilityProgress) -> Void)?
+    ) async throws -> BackupApplyOutcome {
+        try await applyBackup(data, preview: preview, progress: progress, before: { _ in })
+    }
+
+    /// `before` runs ahead of each step, for tests to act or to fail there.
+    func applyBackup(
+        _ data: Data, preview: BackupPreview, progress: (@Sendable (PortabilityProgress) -> Void)?,
+        before: @escaping @Sendable (BackupApplyStep) throws -> Void
+    ) async throws -> BackupApplyOutcome {
+        let apply = BackupApply(
+            file: try await readForApply(data), preview: preview, catalog: catalog,
+            safetyBackups: SafetyBackups(directory: safetyBackupDirectory), now: now, newID: newID, progress: progress, before: before)
+        return try await user.writer.writeWithoutTransaction { db in try apply.run(db) }
+    }
+
+    /// The file's copies, and the bundled catalog's facts of their prints. The catalog never
+    /// changes while the app runs; all else is read under the apply's write lock.
+    private func readForApply(_ data: Data) async throws -> Handoff<(document: BackupDocument, basePrints: [UUID: PrintFacts])> {
+        let document = BackupReader.read(data)
+        return Handoff((document, try await catalog.basePrints(ids: document.printIDs)))
     }
 }
