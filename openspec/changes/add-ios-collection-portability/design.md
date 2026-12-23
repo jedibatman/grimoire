@@ -912,3 +912,12 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **Checks:** `swift test` passes in `GrimoirePortability` (126) and `GrimoireData` (267); `pnpm test:scripts` passes (966).
 - **Speed, release build on a loaded Mac:** a 100,000-copy file of 34 MB reads in 0.8 to 1.6 s and plans in 0.16 to 0.36 s.
 - **A resolved print's facts** (name, set code, collector number) are normalized as `Copy` stores them before they are compared and planned, so a planned copy is stored exactly as planned.
+
+### Group 5 (12/23/2026)
+
+- **Goldens:** the writer reproduces all 37 `states/` files: 35 web files with only `source` changed, and 2 `.ios` files as they stand.
+- **Checks:** `swift test` passes in `GrimoirePortability` (153); `pnpm test:scripts` passes (966).
+- **Speed and memory, release build on a loaded Mac:** exporting 100,000 copies (32 MB) takes 0.31 to 0.37 s, and the test process's footprint peaks at 21 MB, about 11 MB above where it starts.
+- **Unreadable stored values:** an id, print id, finish, condition, or timestamp in `copies` that no copy can hold, or a `backup_account` that is not a lowercase, non-nil UUID, fails the export; it is never skipped or read as no account.
+- **Cancellation:** a canceled export throws and leaves the exports folder empty, even when its file was complete.
+- **One export at a time:** each export empties the shared folder, so the screen must not start a second while one runs.
