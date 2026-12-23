@@ -564,7 +564,7 @@ public struct BackupDocument: Sendable, Equatable {
     public let header: BackupHeader?           // nil after file issues 1 to 7
     public let fileIssue: BackupFileIssue?     // only issues 1 to 9
     public let fileIssueDetails: [String: String]   // "copyId" for duplicate_copy_id, else empty
-    public let copiesRead: Int                 // the length of `copies` once the format check (issue 3) passes and it is an
+    public let copiesRead: Int                 // the length of `copies` once the format check (issue 4) passes and it is an
                                                // array, even after a later file issue; else 0. BackupTotals.copiesRead is this
     public let rows: [BackupReadRow]           // empty after any file issue
 }
@@ -806,8 +806,20 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 | Plan 4 (12/8/2026) | Program zoom-out review, via the coordinator | One material, cross-change: change 1's package graph did not allow GRDB in `GrimoirePortability`, so this change's conditional `Package.swift` edit would have failed `package-graph.test.mjs`; change 1 now declares GRDB for that target from the start. Minor (1): Context said the case table runs on the production image's .NET, but change 3 writes it on the host in invariant mode | Interfaces drop the conditional and say change 1 already declares the GRDB product (its Decision 3 and task 5.2), with a package-graph line under Consumed; task 1.4 confirms the declaration instead of deciding an edit. Context says change 3 writes the table on the developer's machine in .NET invariant mode, as production runs without ICU. `Package.swift` stays shared only for change 5's sake |
 | Revision 1 (12/23/2026) | The builder's check against `main` at `2bf4e5a1` (task 1.4) | Drift, before the claim: (1) change 2's Revision 4 account marker, whose contract asks this change to adopt it; (2) `cases.json` lost `derivedChain` and gained `accountMarkers`, `iosBoundBefore`, `boundAfter`, `freshIds`, and `fileIssueDetails`; (3) an unpaired surrogate in a member name is `malformed_json`; (4) change 2 added `grimoire-export.csv` and a fingerprint baseline to the ManaBox tests, and moved the import onto a provider pipeline; (5) change 1's `Timestamp` is not proleptic. Changes 1 and 3 otherwise match the Context and Interfaces; `add-ios-card-scanning` still owns only `ScanRecords/` in `GrimoirePortability` | Decision 16 and "Phone Backup Account Binding"; Decisions 2, 4 to 8, 10, 13, and 15, Screens, Interfaces, Review Focus, and tasks follow it; Decision 17; the leading menu's name and icon on an empty collection; singular strings; `Copy.swift` and `CopyTests.swift` shared |
 | Round 5 (12/23/2026), on Revision 1 | Independent plan reviewer | (1) After file issues 5 to 7 the reader's result had no header or rows, so five phone cases' `copiesRead` of 1 could not be met; (2) task 4.2 kept a `source` of `"Web"`, which the format refuses; (3) `CollectionTests.swift` asserts the empty-state sentence this change edits, and was not in the write set. Eight minor findings | `BackupDocument.copiesRead`; task 4.2 follows the shared case; `CollectionTests.swift` shared and in task 10.3. Minor findings all taken: the escaped-duplicate example, emptying the export folder at launch (task 9.3), the unavailable collection's state, the Bench's keys, wider `Timestamp` tests and its range rule, group 3 at T3, named sentences in task 11.2, and task 6.3's wording |
+| Round 5 confirmation (12/23/2026) | The same reviewer | No further material findings; one wrong issue number, corrected | None |
 | Coordination note (12/22/2026) | `shorten-ios-add-labels`, task 1.5; the Repository Owner approved it with that change's plan on 12/17/2026 | None | Added "Coordination: The Collection Toolbar": where Import And Export goes, and the leading menu on an empty collection |
 
 ## Build Record
 
-Empty until the build. The builder records here: the task 1.4 confirmations, the web run that recorded the ManaBox expectations (task 2.3), the measured budgets (tasks 6.7 and 12.2), and each acceptance result.
+The builder records here: the task 1.4 confirmations, the web run that recorded the ManaBox expectations (task 2.3), the measured budgets (tasks 6.7 and 12.2), and each acceptance result.
+
+### Task 1.4: Confirmations Before The Claim (12/23/2026)
+
+Checked by reading the code on `main` at `2bf4e5a1`, with changes 1, 2, and 3 archived:
+
+- **Change 1:** `UserDatabase.reconcile(with:)` changes no copy; the `GrimoirePortability` target declares the GRDB product; `AppModel.uiTesting` holds the `GRIMOIRE_UI_TESTING` switch.
+- **Change 2:** `cases.json` carries `expect.ios` on both `print_not_in_catalog` cases; their `states/<case>.ios.grimoirebackup` files and `states/escapes.grimoirebackup` exist.
+- **Change 3:** `TextCase` has `lower`, `upper`, and `upperSimple`; `src/contracts/text/case-v1.json` has `upper.simple`; `Overlay/EffectiveCatalog.swift`, `addBatch`, `ToastCenter`, `CollectionView.swift`, and `CollectionEmptyState.swift` exist.
+- **Change 5:** `add-ios-card-scanning` owns only the `ScanRecords/` folders of `GrimoirePortability`.
+
+The differences found, mainly change 2's account marker, went back to plan review as Revision 1 (Review Record), and task 1.1 was rerun.
