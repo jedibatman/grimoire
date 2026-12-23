@@ -74,10 +74,19 @@ public struct BackupPlannedRow: Sendable, Equatable {
     public let index: Int, copyID: UUID?, action: BackupRowAction
     public let restoredCopyID: UUID?        // the row's id; nil when skipped, or inserted under a fresh id
     /// The values a create or update writes; nil otherwise. Its id is only a placeholder when
-    /// `restoredCopyID` is nil: the apply must replace it.
+    /// `restoredCopyID` is nil, so whatever writes a copy takes it from `copyToWrite(newID:)`,
+    /// never from here.
     public let written: Copy?
     public let error: BackupRowError?
     public let warnings: [BackupRowIssue]   // in the order of BackupRowWarning
+
+    /// The copy to insert or update, under its restored id, or under a new one when it has none;
+    /// nil for a row that writes nothing. A row that has no restored id gets another id each call.
+    func copyToWrite(newID: () -> UUID) -> Copy? {
+        guard var copy = written else { return nil }
+        copy.id = restoredCopyID ?? newID()
+        return copy
+    }
 
     public static func == (a: BackupPlannedRow, b: BackupPlannedRow) -> Bool {
         a.index == b.index && a.copyID == b.copyID && a.action == b.action && a.restoredCopyID == b.restoredCopyID

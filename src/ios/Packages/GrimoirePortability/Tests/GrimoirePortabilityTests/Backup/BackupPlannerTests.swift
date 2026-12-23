@@ -106,6 +106,12 @@ import Testing
         #expect(newer.warnings.isEmpty)
     }
 
+    @Test func aRowThatIsNotWrittenStillWarnsOfItsPrint() throws {
+        let kept = try onlyRow(plan(document([try copy(print: try id(77))]), over: [try copy(changedAfter: 0)]))
+        #expect(kept.action == .keptNewer)
+        #expect(warnings(kept) == ["print_not_in_catalog"])
+    }
+
     // The catalog's identity
 
     @Test func aResolvedPrintGivesItsIdentity() throws {
@@ -118,6 +124,13 @@ import Testing
         #expect(Copy.isSame(planned.written, try copy(print: Self.boltID)))
         row.setCode = "OTHER"
         #expect(try onlyRow(plan(document([row]), prints: [try bolt()])).warnings.first?.details == ["fields": "name,set_code,collector_number"])
+    }
+
+    /// The bundled catalog stores set codes in lower case.
+    @Test func aLowerCaseCatalogSetCodeIsNoDifference() throws {
+        let planned = try onlyRow(plan(document([try copy(print: Self.boltID)]), prints: [try bolt(setCode: "sta")]))
+        #expect(planned.warnings.isEmpty)
+        #expect(planned.written?.setCode == "STA")
     }
 
     @Test func aCatalogNameInOtherCodePointsIsADifference() throws {
@@ -159,6 +172,8 @@ import Testing
         plain.notes = "a\nb"
         let spaced = try bolt(name: "\u{3000}Bolt ", setCode: "sta", number: " 105\n")
         let rows = plan(document([try copy(print: Self.boltID), plain]), prints: [spaced]).rows
+        // The row's own text, "Lightning Bolt" of "STA", is compared with what will be stored.
+        #expect(rows.first?.warnings == [BackupRowIssue(warning: .identityFromCatalog, details: ["fields": "name"])])
         #expect(rows.first?.written?.name == "Bolt")
         #expect(rows.first?.written?.setCode == "STA")
         let user = try UserDatabase.inMemory()
@@ -255,6 +270,21 @@ import Testing
         #expect(emptied.deletions == (try [1, 2, 4, 9, 30].map(id)))
     }
 
+    @Test func aRowGivesItsCopyUnderTheIDToWrite() throws {
+        let fresh = try id(500)
+        func written(_ row: BackupPlannedRow) -> Copy? { row.copyToWrite { fresh } }
+        let row = try copy(1)
+        #expect(Copy.isSame(written(try onlyRow(plan(document([row])))), row))
+        #expect(Copy.isSame(written(try onlyRow(plan(document([row]), over: [try copy(changedAfter: -2_000)]))), row))
+        // Another account's row never goes in under the file's id.
+        var underFreshID = row
+        underFreshID.id = fresh
+        #expect(Copy.isSame(written(try onlyRow(plan(document([row]), bound: Self.otherMarker, over: [row]))), underFreshID))
+        #expect(written(try onlyRow(plan(document([row]), over: [row]))) == nil)
+        #expect(written(try onlyRow(plan(document([row]), over: [try copy(changedAfter: 0)]))) == nil)
+        #expect(written(try onlyRow(plan(document([], errors: [.invalidGame])))) == nil)
+    }
+
     // Completeness
 
     @Test func aRowErrorBlocksReplaceAndOnlySkipsInMerge() throws {
@@ -307,6 +337,10 @@ import Testing
         }
         #expect(try planned(86_400).isEmpty)
         #expect(try planned(86_401) == ["future_timestamp"])
+        // A copy also added in the future warns as well.
+        var added = try copy(changedAfter: 200_000)
+        added.insertedAt = Self.now + 100_000
+        #expect(warnings(try onlyRow(plan(document([added])))) == ["future_timestamp"])
         // The clock's fraction of a second counts.
         #expect(try planned(86_400, now: Self.now - 0.5) == ["future_timestamp"])
         #expect(try planned(86_401, now: Self.now + 1).isEmpty)

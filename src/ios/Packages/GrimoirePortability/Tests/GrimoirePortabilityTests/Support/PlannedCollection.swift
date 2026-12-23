@@ -14,8 +14,7 @@ extension BackupPlan {
         for row in rows {
             switch row.action {
             case .create, .update:
-                guard var copy = row.written else { throw FixtureError("Row \(row.index) writes nothing") }
-                copy.id = row.restoredCopyID ?? UUID()
+                guard let copy = row.copyToWrite(newID: { UUID() }) else { throw FixtureError("Row \(row.index) writes nothing") }
                 guard (stored.updateValue(copy, forKey: copy.id) == nil) == (row.action == .create) else {
                     throw FixtureError("Row \(row.index) is \(row.action) against the wrong copies")
                 }

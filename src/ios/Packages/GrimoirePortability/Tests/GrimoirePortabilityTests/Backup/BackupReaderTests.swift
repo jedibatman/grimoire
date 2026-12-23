@@ -150,10 +150,12 @@ import Testing
         #expect(full.fileIssue == nil)
         #expect(full.rows.count == 100_000)
 
-        let repeated = read(copies: filler + [BackupText.copy()])
+        let marker = "34c20e5a-40f3-57e0-a0e4-35661196b308"
+        let repeated = read(["account": #""\#(marker)""#], copies: filler + [BackupText.copy()])
         #expect(repeated.fileIssue == .tooManyCopies)
         #expect(repeated.copiesRead == 100_001)
         #expect(repeated.header?.copyCount == 100_001)
+        #expect(repeated.header?.account.map(CopyID.text) == marker)
         #expect(repeated.rows.isEmpty)
 
         #expect(read(["source": "1"], copies: filler + ["1"]).fileIssue == .invalidDocument)
@@ -173,7 +175,9 @@ import Testing
     }
 
     @Test func aRowWithAnErrorStillSharesItsID() {
-        #expect(read(copies: [BackupText.copy(["game": "1"]), BackupText.copy()]).fileIssue == .duplicateCopyID)
+        for defect in [["game": "1"], ["updated_at": "1"]] {
+            #expect(read(copies: [BackupText.copy(defect), BackupText.copy()]).fileIssue == .duplicateCopyID)
+        }
         // An invalid id is no id, so two of them share nothing.
         #expect(read(copies: [BackupText.copy(["id": "1"]), BackupText.copy(["id": "1"])]).fileIssue == nil)
     }
@@ -205,8 +209,9 @@ import Testing
             #expect(try row(later) == expected)
         }
         // A print on another game's copy comes after the print id's own error and before the finish's.
-        let mismatch = try row(["game": #""pokemon""#, "finish": "1"])
-        #expect(mismatch.error == .printGameMismatch)
+        for game in ["pokemon", "lorcana", "yugioh", "other"] {
+            #expect(try row(["game": #""\#(game)""#, "finish": "1"]).error == .printGameMismatch)
+        }
         #expect(try row(["game": #""pokemon""#, "catalog_print_id": "1"]).error == .invalidPrintID)
         #expect(try row(["game": #""pokemon""#, "catalog_print_id": #""  ""#]).error == nil)
     }
@@ -253,6 +258,13 @@ import Testing
     ] as [(String, String, BackupRowError)])
     func tokensAndIDsAreComparedExactly(_ member: String, _ value: String, _ error: BackupRowError) throws {
         #expect(try row([member: value]).error == error)
+    }
+
+    /// Only a copy id and an account may not be the nil UUID.
+    @Test func theNilPrintIDIsReadAsAnID() throws {
+        let read = try row(["catalog_print_id": #""00000000-0000-0000-0000-000000000000""#])
+        #expect(read.error == nil)
+        #expect(read.copy?.catalogPrintID == UUID(uuid: UUID_NULL))
     }
 
     @Test func everyTokenIsRead() throws {
@@ -366,6 +378,7 @@ import Testing
         let composed = try row(["name": #""\u00e9""#]), decomposed = try row(["name": #""e\u0301""#])
         #expect(composed != decomposed)
         #expect(try composed == row(["name": #""\u00e9""#]))
+        #expect(composed != BackupReadRow(index: 1, copyID: composed.copyID, copy: composed.copy, error: nil))
         #expect(read(copies: [BackupText.copy(["notes": #""\u00e9""#])]) != read(copies: [BackupText.copy(["notes": #""e\u0301""#])]))
     }
 
