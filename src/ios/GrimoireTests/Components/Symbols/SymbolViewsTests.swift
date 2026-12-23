@@ -68,4 +68,14 @@ struct SymbolViewsTests {
         #expect(SetSymbol.imageName(setCode: "zzz", table: Self.table) == nil)
         #expect(SetSymbol.imageName(setCode: "m10", table: .empty) == nil)
     }
+
+    @Test func aSetSymbolsTintFollowsTheRarityInAnyCase() {
+        #expect(SetSymbol.tint(rarity: "uncommon") == Color.grimoire.rarityUncommon)
+        #expect(SetSymbol.tint(rarity: "rare") == Color.grimoire.rarityRare)
+        #expect(SetSymbol.tint(rarity: "RARE") == Color.grimoire.rarityRare)
+        #expect(SetSymbol.tint(rarity: "mythic") == Color.grimoire.rarityMythic)
+        for plain in ["common", "special", "bonus", "", "epic", nil] {
+            #expect(SetSymbol.tint(rarity: plain) == Color.grimoire.setBadgeText, "\(plain ?? "nil")")
+        }
+    }
 }

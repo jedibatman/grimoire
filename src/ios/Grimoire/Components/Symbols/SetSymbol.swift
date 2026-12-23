@@ -1,7 +1,8 @@
 // A set's symbol (change add-ios-symbol-and-print-images, Decisions 4 and 6): the web's
 // SetBadge on the phone, a 32-point square on the set badge colour with a border, holding the
-// set's bundled image at 70% of the box, tinted in the badge's text colour. Without an image it
-// shows the upper-cased set code. It is decorative: the row's text beside it names the set.
+// set's bundled image at 70% of the box, tinted by the print's rarity (change
+// refresh-look-and-feel, Decision 5). Without an image it shows the upper-cased set code in the
+// badge's text colour. It is decorative: the row's text beside it names the set.
 import GrimoireData
 import SwiftUI
 import UIKit
@@ -14,10 +15,23 @@ struct SetSymbol: View {
 
     let setCode: String
     let table: CatalogSymbolTable
+    let rarity: String?
 
-    init(setCode: String, table: CatalogSymbolTable) {
+    init(setCode: String, table: CatalogSymbolTable, rarity: String?) {
         self.setCode = setCode
         self.table = table
+        self.rarity = rarity
+    }
+
+    /// The symbol's colour for a print's rarity: a tint for uncommon, rare, and mythic, in any
+    /// case, and the badge's text colour for every other rarity and none.
+    static func tint(rarity: String?) -> Color {
+        switch rarity.map(TextCase.lower) {
+        case "uncommon": Color.grimoire.rarityUncommon
+        case "rare": Color.grimoire.rarityRare
+        case "mythic": Color.grimoire.rarityMythic
+        default: Color.grimoire.setBadgeText
+        }
     }
 
     /// The image name when `bundle` holds it; nil means the code fallback.
@@ -41,6 +55,7 @@ struct SetSymbol: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: Self.side * Self.imageScale, height: Self.side * Self.imageScale)
+                        .foregroundStyle(Self.tint(rarity: rarity))
                         .accessibilityHidden(true)
                 } else {
                     Text(TextCase.upper(setCode))
