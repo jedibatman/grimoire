@@ -15,6 +15,8 @@ export interface PrintSummary {
   /** The Oracle card, for the catalog detail link. */
   oracleCardId: string
   iconSvgUri: string | null
+  /** The print's rarity; null when the read does not give it. */
+  rarity: string | null
 }
 
 /**
@@ -52,6 +54,7 @@ export function summaryFromCatalogPrint(print: CatalogPrint): PrintSummary {
     availableFinishes: knownFinishes(print.available_finishes),
     oracleCardId: print.oracle_card_id,
     iconSvgUri: print.icon_svg_uri,
+    rarity: print.rarity,
   }
 }
 
@@ -69,6 +72,7 @@ export function summaryFromItem(card: CollectionCardSummary, print: CollectionPr
     availableFinishes: knownFinishes(print.available_finishes),
     oracleCardId: print.oracle_card_id,
     iconSvgUri: null,
+    rarity: null,
   }
 }
 

@@ -23,6 +23,7 @@ const bolt: PrintSummary = {
   availableFinishes: ['nonfoil', 'foil'],
   oracleCardId: '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11',
   iconSvgUri: null,
+  rarity: null,
 }
 
 let creates: unknown[] = []

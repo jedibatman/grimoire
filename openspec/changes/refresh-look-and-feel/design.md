@@ -232,6 +232,7 @@ The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-fe
 | Group 2 (12/23/2026) | Independent general-purpose subagent, T1 | None | None. **Closed: no further material findings** |
 | Group 3 (12/23/2026) | Independent general-purpose subagent, T1 | The title test would pass for a title that never scales with the text size | `titleFont(_:compatibleWith:)` takes the traits, and `navigationTitlesGrowWithTheTextSize` checks both titles at the default and largest sizes; the inline title's size is checked. Minor (1): the file header now names the change its Decision 10 belongs to. Confirmed. **Closed: no further material findings** |
 | Group 4 (12/23/2026) | Independent general-purpose subagent, T1 | None. Minor (2): no test held the code fallback to the badge's text colour; a comment gave a weak reason for ignoring edge pixels | Both applied. **Closed: no further material findings** |
+| Group 5 (12/23/2026) | Two independent general-purpose subagents, T2 (correctness, security, and reach; tests and spec fidelity) | None. Minor (6): a filter that filled its whole box, a dark run that never went dark, a second non-image request, and a late layout shift would each pass or upset the browser test; no test changed a mounted badge's print; the spec delta described the change rather than the behavior | All applied. **Closed: no further material findings** |
 
 ## Build Record
 
@@ -257,3 +258,12 @@ The builder records here: each group's test counts, the generator's output, the 
 - **Failing first,** against a `SetSymbol` that takes the rarity and ignores it: 4 issues in `SymbolViewsTests` and 6 in `SymbolImagesTests` (three tints, light and dark). The review's added fallback check fails in both appearances when the tint is put on the whole badge.
 - **iPhone tests:** all 685 tests passed, split across the same three simulators as group 3 (656, 18, and 11), `SymbolsAndPrintsTests` among them. The fallback check was added to a test after that run; the whole `GrimoireTests` bundle then passed again (220 tests).
 - **Screenshots** (iPhone 18 Pro Max simulator, light and dark, kept outside the repository): Lightning Bolt's print list with TLE #32 (mythic, orange-red), PW26 #5 and SLD #2579 (rare, gold), MSC #806 (uncommon, silver), and SLD #IFIYW-2 (common, plain); and Choose Printing with rare, uncommon, and common rows. The accessibility tree of both screens names no set symbol.
+
+### Group 5: Web Set Badges Tinted By Rarity (12/23/2026)
+
+- **Failing first:** 7 unit tests in `SetBadge.test.ts`, `presentation.test.ts`, and `formState.test.ts`. The browser test failed in both projects and both themes ("TLE #32: drawn 0 0 0, expected 209 84 28") against the markup without its flood rules. The review's edge check fails when the filter's two steps are swapped, which draws a solid square.
+- **Checks:** `pnpm run frontend:check` passed (2,430 unit tests). `pnpm validate` passed in 10m14s, `set-badge-rarity.e2e.ts` in both projects included. The review's changes after that run touch only tests and the spec delta; the changed unit tests (23), type check, lint, and the browser test (6 of 6) passed again.
+- **WebKit** (Playwright's WebKit 26.0, one-off config, not committed): the browser test's 6 cases passed at 1440 pixels and at 390 pixels with a 2x scale. The one-off run ignored one page error, "ResizeObserver loop completed with undelivered notifications", which comes from `AppShell.vue`'s existing header and bar observers and fails the shared error guard on every page in WebKit.
+- **Safari** (iOS 27.2 simulator, `grimoire-validate` stack with the real catalog, light and dark): the featured TLE #32 is orange-red, STA #42 and #105 and the Secret Lair rows gold, CLU and FDC silver, and M10, M11, 4ED, and SLD #IFIYW-2 black. The symbols are sharp at 3x. Chromium and WebKit at 2x on the same stack look the same. macOS Safari itself was not opened.
+- **Firefox: not checked.** Playwright's Firefox 146.0.1 installs but hangs at launch on macOS 27.2, headless, with a window, and through `open`, so tasks 5.8 and 5.9 stay open for it.
+- **Screenshots** are kept outside the repository.
