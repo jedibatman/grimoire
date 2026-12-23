@@ -238,16 +238,20 @@ import Testing
         #expect(overlaid == found)
     }
 
-    @Test func printFactsCompareByCodePoint() throws {
-        func facts(_ name: String, faces: [String] = [], number: String = "1") -> PrintFacts {
+    @Test func printFactsCompareEveryTextByCodePoint() {
+        func facts(name: String = "\u{E9}", oracle: String = "\u{E9}", faces: [String] = ["\u{E9}"], set: String = "\u{C9}", number: String = "\u{E9}")
+            -> PrintFacts {
             PrintFacts(
-                id: UUID(uuid: UUID_NULL), oracleID: UUID(uuid: UUID_NULL), name: name, oracleName: "o", faceNames: faces, setCode: "S",
+                id: UUID(uuid: UUID_NULL), oracleID: UUID(uuid: UUID_NULL), name: name, oracleName: oracle, faceNames: faces, setCode: set,
                 collectorNumber: number, finishes: [])
         }
-        #expect(facts("\u{E9}") == facts("\u{E9}"))
-        #expect(facts("\u{E9}") != facts("e\u{301}"))
-        #expect(facts("a", faces: ["\u{E9}"]) != facts("a", faces: ["e\u{301}"]))
-        #expect(facts("a", faces: ["a"]) != facts("a", faces: ["a", "a"]))
-        #expect(facts("a", number: "K") != facts("a", number: "\u{212A}"))
+        #expect(facts() == facts())
+        let respelled = "e\u{301}"
+        for other in [
+            facts(name: respelled), facts(oracle: respelled), facts(faces: [respelled]), facts(faces: ["\u{E9}", "\u{E9}"]), facts(faces: []),
+            facts(set: "E\u{301}"), facts(number: respelled),
+        ] {
+            #expect(facts() != other)
+        }
     }
 }
