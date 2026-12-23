@@ -46,6 +46,7 @@
     "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
     "src/ios/Grimoire/Portability/LabExportRows.swift",
     "src/ios/GrimoireUITests/ShellTests.swift",
+    "src/ios/GrimoireUITests/CollectionTests.swift",
     "src/ios/GrimoireTests/AppModelTests.swift",
     "src/ios/GrimoireTests/UsageLogSectionTests.swift",
     "src/ios/GrimoireTests/Search/PrintThumbnailLoadingTests.swift",
