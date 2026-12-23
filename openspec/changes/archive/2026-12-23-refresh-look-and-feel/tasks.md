@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/23/2026 on `change/refresh-look-and-feel/a`.
+Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/23/2026; archived; the owner's phone and website check (task 7.3) is open.
 
 Rules for every group:
 - Every path, name, value, and signature is in the design's Global Constraints and Interfaces. A builder who needs one the design does not give, or finds the code differs from the design's Context, stops and reports it.
