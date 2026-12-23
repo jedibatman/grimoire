@@ -116,11 +116,12 @@ public struct BackupPlan: Sendable, Equatable {
 }
 
 extension Copy {
-    /// Whether every member is equal, its texts code point by code point.
+    /// Whether every member is equal, its texts code point by code point. The texts come first:
+    /// `==` normalizes two that differ and are not ASCII, which is slow.
     func isSame(as other: Copy) -> Bool {
-        self == other && PortabilityText.isSame(game, other.game) && PortabilityText.isSame(name, other.name)
-            && PortabilityText.isSame(setCode, other.setCode) && PortabilityText.isSame(collectorNumber, other.collectorNumber)
-            && PortabilityText.isSame(notes, other.notes)
+        PortabilityText.isSame(name, other.name) && PortabilityText.isSame(setCode, other.setCode)
+            && PortabilityText.isSame(collectorNumber, other.collectorNumber) && PortabilityText.isSame(notes, other.notes)
+            && PortabilityText.isSame(game, other.game) && self == other
     }
 
     static func isSame(_ a: Copy?, _ b: Copy?) -> Bool {

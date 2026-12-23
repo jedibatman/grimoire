@@ -32,12 +32,12 @@ private struct SpyCatalog: PrintCatalog {
     private static let row = "Bolt,STA,42,,1,\(boltText)\n"
 
     private static func print(
-        _ number: Int = 1, id text: String? = nil, name: String = "Bolt", faces: [String] = [], set: String = "STA", collector: String = "42",
+        _ number: Int = 1, id text: String? = nil, name: String = "Bolt", oracle: String? = nil, faces: [String] = [], set: String = "STA", collector: String = "42",
         finishes: [Finish] = [.nonfoil, .foil]
     ) throws -> PrintFacts {
         let id = try #require(UUID(uuidString: text ?? BackupText.id(number)))
         return PrintFacts(
-            id: id, oracleID: id, name: name, oracleName: name, faceNames: faces, setCode: set, collectorNumber: collector,
+            id: id, oracleID: id, name: name, oracleName: oracle ?? name, faceNames: faces, setCode: set, collectorNumber: collector,
             finishes: finishes)
     }
 
@@ -248,6 +248,23 @@ private struct SpyCatalog: PrintCatalog {
         #expect(try await resolved("Other", "") == (nil, ["no_importable_rows", "print_name_mismatch"]))
     }
 
+    /// The name check takes the card's Oracle name and face names, not the print's own name.
+    @Test func aPrintsOwnNameIsNotItsCards() async throws {
+        let print = try Self.print(name: "Godzilla", oracle: "Bolt // Zap", faces: ["Bolt", "Zap"])
+        func codes(_ name: String) async throws -> [String] {
+            try await preview(Self.header + "\(name),STA,42,,1,\n", [print]).issues.map(\.code)
+        }
+        #expect(try await codes("Godzilla") == ["no_importable_rows", "print_name_mismatch"])
+        #expect(try await codes("Bolt // Zap") == [])
+        #expect(try await codes("zap") == [])
+    }
+
+    @Test func aRowShowsItsNameAsWritten() async throws {
+        let preview = try await preview(Self.header + " Bolt ,STA,42,,1,\n\"\u{3000}bolt\t\",STA,42,,0,\n")
+        #expect(preview.rows.map(\.status) == [.importable, .skipped])
+        #expect(preview.rows.map(\.sourceName) == [" Bolt ", "\u{3000}bolt\t"])
+    }
+
     /// Swift takes canonically equivalent texts as equal, the Kelvin sign and `K` among them;
     /// the web compares code points.
     @Test func keysCompareByCodePoint() async throws {
@@ -288,6 +305,44 @@ private struct SpyCatalog: PrintCatalog {
         #expect(catalog.idReads.values.map { Set($0.map(CopyID.text)) } == [[BackupText.id(1), BackupText.id(9)]])
         // Not the set of a row its id resolved.
         #expect(catalog.setReads.values == [["ABC"]])
+    }
+
+    /// The catalog is asked only for ASCII set codes, so any other matches nothing by number.
+    @Test func aSetCodeThatIsNotASCIIIsNotLookedUp() async throws {
+        let catalog = SpyCatalog(facts: [try Self.print(), try Self.print(2, set: "\u{C9}")])
+        let rows = "Bolt,\u{E9},42,,1,\nBolt,\u{212A}HM,42,,1,\nBolt,\u{E9},42,,1,\(BackupText.id(2))\n"
+        func codes(_ text: String) async throws -> [String] {
+            try await ManaBoxImporter.preview(Data((Self.header + text).utf8), catalog: catalog).issues.map(\.code)
+        }
+        #expect(try await codes(rows) == ["print_not_found", "print_not_found"])
+        #expect(catalog.setReads.values.isEmpty)
+        // A dotless `i` is upper-cased to an ASCII `I`.
+        #expect(try await codes("Bolt,sta,42,,1,\nBolt,\u{131}x,42,,1,\n" + rows).count == 3)
+        #expect(catalog.setReads.values == [["STA", "IX"]])
+    }
+
+    // Time
+
+    /// Swift orders a run of combining marks whenever it hashes or compares a text that is not
+    /// ASCII, which takes minutes for 2 MiB of them.
+    @Test func aLongRunOfCombiningMarksIsReadQuickly() async throws {
+        let columns = ["Name", "Set code", "Collector number", "Foil", "Quantity", "Scryfall ID", "Condition", "Language", "Signed"]
+        let header = columns.joined(separator: ",")
+        let marks = "A" + String(repeating: "\u{301}\u{316}", count: 524_000)
+        var files = [header + "," + marks + "\nx\n"]
+        for index in columns.indices {
+            var fields = ["Bolt", "STA", "42", "", "1", "", "", "", ""]
+            fields[index] = marks
+            files.append(header + "\n" + fields.joined(separator: ",") + "\n")
+        }
+        for (file, label) in zip(files, ["header"] + columns) {
+            let data = Data(file.utf8)
+            #expect(data.count > 2_096_000 && data.count <= ManaBoxLimits.maxFileBytes)
+            let start = ContinuousClock.now
+            let preview = try await preview(data)
+            #expect(ContinuousClock.now - start < .seconds(20), "\(label)")
+            #expect(preview.rows.count == 1, "\(label)")
+        }
     }
 
     // Comparing previews

@@ -108,6 +108,17 @@ import Testing
         #expect(PortabilityText.nameKey("a" + run + "b/c") == "a b/c")
     }
 
+    /// Eight MiB, four times a file's limit, so that time growing with the square of the length
+    /// is minutes, not the seconds a loaded Mac may take.
+    @Test(arguments: ["  /x", " / ", " /"])
+    func aLongNameOfSeparatorsIsReadQuickly(_ unit: String) {
+        let name = String(repeating: unit, count: 8_388_608 / unit.utf8.count)
+        let start = ContinuousClock.now
+        let key = PortabilityText.nameKey(name)
+        #expect(ContinuousClock.now - start < .seconds(20))
+        #expect(key.utf8.count > 1_000_000)
+    }
+
     @Test func theCollectorNumberKeyDropsLeadingNumberSignsAfterTrimming() {
         #expect(PortabilityText.collectorNumberKey(" ##12A# ") == "12a#")
         #expect(PortabilityText.collectorNumberKey("# 12") == " 12")

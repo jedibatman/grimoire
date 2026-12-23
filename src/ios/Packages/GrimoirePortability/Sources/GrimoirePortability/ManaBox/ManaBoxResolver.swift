@@ -76,15 +76,14 @@ enum ManaBoxResolver {
     }
 
     private static func prints(at wanted: Set<SetNumber>, in catalog: some PrintCatalog) async throws -> [SetNumber: [PrintFacts]] {
-        guard !wanted.isEmpty else { return [:] }
-        // A Set<String> keeps one of canonically equivalent codes, the first it is given: an
-        // ASCII one, which a catalog's set can have.
-        let codes = Set(wanted.map(\.setCode))
-        var asked = Set(codes.map(\.text).filter { $0.utf8.allSatisfy { $0 < 0x80 } })
-        for code in codes { asked.insert(code.text) }
+        // Every set code in the catalog is ASCII. Another code stays out of the Set<String>,
+        // which would take one of canonically equivalent codes for all, and minutes to hash a
+        // long run of combining marks.
+        let codes = Set(wanted.lazy.map(\.setCode.text).filter { $0.utf8.allSatisfy { $0 < 0x80 } })
+        guard !codes.isEmpty else { return [:] }
 
         var found: [SetNumber: [PrintFacts]] = [:]
-        for print in try await catalog.prints(setCodes: asked) {
+        for print in try await catalog.prints(setCodes: codes) {
             let key = SetNumber(print)
             if wanted.contains(key) { found[key, default: []].append(print) }
         }

@@ -70,7 +70,8 @@ public enum PortabilityText {
 
     /// Rewrites every whitespace run, one or two `/`, and whitespace run to ` // `, leftmost
     /// first. Whether a match starts inside a whitespace run depends only on what follows the
-    /// run, so each run is tried once, from its start.
+    /// run, so each run is tried once, from its start. The result grows by one scalar at a time:
+    /// a scalar view's `append(contentsOf:)` copies the whole view.
     private static func spacingSeparators(_ text: String) -> String {
         let scalars = Array(text.unicodeScalars)
         guard scalars.contains("/") else { return text }
@@ -93,10 +94,10 @@ public enum PortabilityText {
             while slashEnd < scalars.count, slashEnd < runEnd + 2, scalars[slashEnd] == "/" { slashEnd += 1 }
             let separatorEnd = endOfWhitespace(from: slashEnd)
             if slashEnd > runEnd, separatorEnd > slashEnd {
-                result.append(contentsOf: " // ".unicodeScalars)
+                for scalar in " // ".unicodeScalars { result.append(scalar) }
                 index = separatorEnd
             } else {
-                result.append(contentsOf: scalars[index..<runEnd])
+                for scalar in scalars[index..<runEnd] { result.append(scalar) }
                 index = runEnd
             }
         }
