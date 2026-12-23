@@ -844,3 +844,7 @@ GRIMOIRE_MANABOX_CONTRACT_WRITE=1 dotnet test --project tests/Grimoire.Server.In
 - Line 5 of `collection-export` is signed and a proxy, so its detail is `Signed, Proxy`; the Interfaces example shows only `Signed`.
 - `catalog-not-synced` runs with a stand-in readiness answer of `not_ready`, as the other catalog tests do, because the test database's catalog is loaded.
 - The seed holds 18 `LDG` prints, not 28. `catalog.json` has all 18, the four numbered `7` that make line 7 of `row-errors` ambiguous among them, beside seven real prints.
+
+### Task 2.4: The Recorded Key Vectors (12/23/2026)
+
+`name-keys.json` holds 18 vectors: Decision 10's inputs for the name rule, and the ones that apply for the set code and collector number rules. The same variable wrote the keys from `DeckImportKeys` through `ManaBoxContractTests`, which had failed without them and passes with them, in invariant mode too. Each key was read against Decision 3: a capital `Σ` at the end gives `σ` and a written `ς` stays; `İ` gives `i` and U+0307 in lower case and stays in upper case; the Kelvin sign gives `k` in lower case and stays in upper case; `ß` stays in lower case and gives `SS` in upper case; U+3000 on each side of `//` is rewritten to plain spaces; `A///B` is only lower-cased; the 25 trim characters go from both ends; and leading `#` characters go after the trim.
