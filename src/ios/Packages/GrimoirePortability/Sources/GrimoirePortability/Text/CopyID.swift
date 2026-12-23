@@ -22,6 +22,22 @@ public enum CopyID {
         }
     }
 
+    /// The id that a hyphenated UUID of exactly 36 characters names, in either letter case, with
+    /// nothing trimmed; nil for any other text.
+    static func parse(_ text: String) -> UUID? {
+        guard text.utf8.count == 36 else { return nil }
+        for (index, byte) in text.utf8.enumerated() {
+            let isHyphen = index == 8 || index == 13 || index == 18 || index == 23
+            switch byte {
+            case UInt8(ascii: "-") where isHyphen: continue
+            case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "a")...UInt8(ascii: "f"), UInt8(ascii: "A")...UInt8(ascii: "F"):
+                if isHyphen { return nil }
+            default: return nil
+            }
+        }
+        return UUID(uuidString: text)
+    }
+
     /// The ids in ordinal order of their lowercase text.
     public static func ordered(_ ids: some Sequence<UUID>) -> [UUID] {
         ids.sorted(by: precedes)
