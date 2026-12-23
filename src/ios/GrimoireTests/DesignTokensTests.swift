@@ -75,27 +75,43 @@ struct DesignTokensTests {
         #expect([Elevation.overlay.y, Elevation.overlay.radius, Elevation.popover.y, Elevation.popover.radius] == [20, 28, 12, 16])
     }
 
-    @Test @MainActor func navigationTitlesUseTheSystemSerifAtMediumWeight() throws {
-        // Screen titles are display headings (Decision 10): the navigation bar's large and
-        // inline titles take the system serif, as Font.typeTitle does.
+    @Test @MainActor func navigationTitlesUseTheSystemFontAtSemiboldWeight() throws {
+        // Screen titles are display headings (change refresh-look-and-feel, Decision 1): the
+        // navigation bar's large and inline titles take the system font, as Font.typeTitle does.
         NavigationTitleStyle.apply()
+        let systemFamily = UIFont.systemFont(ofSize: 17).familyName
         let serif = try #require(UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle).withDesign(.serif))
         let serifFamily = UIFont(descriptor: serif, size: 0).familyName
         let appearance = UINavigationBar.appearance()
         for attributes in [appearance.largeTitleTextAttributes, appearance.titleTextAttributes] {
             let font = try #require(attributes?[.font] as? UIFont)
-            #expect(font.familyName == serifFamily)
+            #expect(font.familyName == systemFamily)
+            #expect(font.familyName != serifFamily)
             let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
             let weight = try #require(traits?[.weight] as? CGFloat)
-            #expect(abs(weight - UIFont.Weight.medium.rawValue) < 0.01)
+            #expect(abs(weight - UIFont.Weight.semibold.rawValue) < 0.01)
         }
         let largeTitle = try #require(appearance.largeTitleTextAttributes?[.font] as? UIFont)
         #expect(largeTitle.pointSize == UIFont.preferredFont(forTextStyle: .largeTitle).pointSize)
+        #expect(largeTitle.fontName == UIFont.systemFont(ofSize: largeTitle.pointSize, weight: .semibold).fontName)
+        let inlineTitle = try #require(appearance.titleTextAttributes?[.font] as? UIFont)
+        #expect(inlineTitle.pointSize == UIFont.preferredFont(forTextStyle: .headline).pointSize)
+    }
+
+    @Test(arguments: [UIFont.TextStyle.largeTitle, .headline])
+    func navigationTitlesGrowWithTheTextSize(style: UIFont.TextStyle) {
+        let standard = UITraitCollection(preferredContentSizeCategory: .large)
+        let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let size = NavigationTitleStyle.titleFont(style, compatibleWith: standard).pointSize
+        #expect(size == UIFont.preferredFont(forTextStyle: style, compatibleWith: standard).pointSize)
+        #expect(NavigationTitleStyle.titleFont(style, compatibleWith: largest).pointSize > size)
     }
 
     @Test func typeFollowsTheTypeMapping() {
-        #expect(Font.typeTitle == .system(.largeTitle, design: .serif, weight: .medium))
-        #expect(Font.typeHeading == .system(.title2, design: .serif, weight: .medium))
+        #expect(Font.typeTitle == .system(.largeTitle, design: .default, weight: .semibold))
+        #expect(Font.typeHeading == .system(.title2, design: .default, weight: .semibold))
+        #expect(Font.typeTitle != .system(.largeTitle, design: .serif, weight: .medium))
+        #expect(Font.typeHeading != .system(.title2, design: .serif, weight: .medium))
         #expect(Font.typeStat == .system(.title, weight: .bold).monospacedDigit())
         #expect(Font.typeHeadline == .headline)
         #expect(Font.typeBody == .body)
