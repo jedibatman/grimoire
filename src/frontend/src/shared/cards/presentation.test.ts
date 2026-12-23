@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { safeHttpsUrl } from './presentation'
+import { safeHttpsUrl, setSymbolTint } from './presentation'
 
 describe('card presentation', () => {
   it('accepts only absolute https references to the image hosts the shell policy allows', () => {
@@ -22,6 +22,16 @@ describe('card presentation', () => {
       undefined,
     ]) {
       expect(safeHttpsUrl(unsafe), String(unsafe)).toBeNull()
+    }
+  })
+
+  it('tints the set symbol of an uncommon, rare, or mythic print, in any case, and no other', () => {
+    expect(setSymbolTint('uncommon')).toBe('uncommon')
+    expect(setSymbolTint('rare')).toBe('rare')
+    expect(setSymbolTint('RARE')).toBe('rare')
+    expect(setSymbolTint('Mythic')).toBe('mythic')
+    for (const plain of ['common', 'special', 'bonus', '', 'epic', null, undefined]) {
+      expect(setSymbolTint(plain), String(plain)).toBeNull()
     }
   })
 })

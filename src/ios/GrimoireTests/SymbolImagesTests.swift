@@ -78,15 +78,8 @@ struct SymbolImagesTests {
         return (red, green, blue)
     }
 
-    /// The highest contrast against the dark background of any pixel of `symbol`, drawn by
-    /// `SymbolImage` in dark mode at three times its point size and laid over that background.
-    static func bestDarkContrast(_ symbol: String, table: CatalogSymbolTable) throws -> Double {
-        let renderer = ImageRenderer(
-            content: SymbolImage(symbol, table: table)
-                .environment(\.colorScheme, .dark)
-                .environment(\.dynamicTypeSize, .large))
-        renderer.scale = 3
-        let image = try #require(renderer.cgImage, "\(symbol) did not render")
+    /// The sRGB pixels of `image`, four premultiplied bytes each: red, green, blue, alpha.
+    static func pixels(of image: CGImage) throws -> [UInt8] {
         let width = image.width, height = image.height
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -99,6 +92,18 @@ struct SymbolImagesTests {
             return true
         }
         #expect(drawn)
+        return pixels
+    }
+
+    /// The highest contrast against the dark background of any pixel of `symbol`, drawn by
+    /// `SymbolImage` in dark mode at three times its point size and laid over that background.
+    static func bestDarkContrast(_ symbol: String, table: CatalogSymbolTable) throws -> Double {
+        let renderer = ImageRenderer(
+            content: SymbolImage(symbol, table: table)
+                .environment(\.colorScheme, .dark)
+                .environment(\.dynamicTypeSize, .large))
+        renderer.scale = 3
+        let pixels = try pixels(of: try #require(renderer.cgImage, "\(symbol) did not render"))
         let background = try darkBackground()
         let backgroundLuminance = luminance(red: background.red, green: background.green, blue: background.blue)
         var best = 1.0
@@ -163,6 +168,45 @@ struct SymbolImagesTests {
             if checked[name] == nil { checked[name] = Self.draws(name) }
             #expect(checked[name] == true, "\(code): \(name) is not in the bundle or draws nothing")
         }
+    }
+
+    /// The palette names, among the three tints and the badge's text color, that some fully
+    /// opaque pixel of the m10 set symbol matches within 3 of 255 per channel. Edge pixels
+    /// blended with the badge are opaque too, but no such blend comes that close to another of
+    /// these colors.
+    static func colorsDrawn(rarity: String?, table: CatalogSymbolTable, scheme: ColorScheme) throws -> Set<String> {
+        let renderer = ImageRenderer(
+            content: SetSymbol(setCode: "m10", table: table, rarity: rarity).environment(\.colorScheme, scheme))
+        renderer.scale = 3
+        let pixels = try pixels(of: try #require(renderer.cgImage, "the set symbol did not render"))
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var found: Set<String> = []
+        for name in ["rarityUncommon", "rarityRare", "rarityMythic", "setBadgeText"] {
+            let color = try #require(UIColor(named: "Grimoire/\(name)", in: .main, compatibleWith: traits))
+                .resolvedColor(with: traits)
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            #expect(color.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
+            let wanted = [red, green, blue].map { Int(($0 * 255).rounded()) }
+            let matches = stride(from: 0, to: pixels.count, by: 4).contains { offset in
+                pixels[offset + 3] == 255 && (0..<3).allSatisfy { abs(Int(pixels[offset + $0]) - wanted[$0]) <= 3 }
+            }
+            if matches { found.insert(name) }
+        }
+        return found
+    }
+
+    @Test(arguments: [ColorScheme.light, .dark])
+    func aSetSymbolDrawsInItsRarityTint(scheme: ColorScheme) async throws {
+        let table = try await CatalogSearch(catalog: try CatalogStore.bundled()).symbolTable()
+        #expect(SetSymbol.imageName(setCode: "m10", table: table) != nil)
+        for (rarity, name) in [("uncommon", "rarityUncommon"), ("rare", "rarityRare"), ("mythic", "rarityMythic")] {
+            #expect(try Self.colorsDrawn(rarity: rarity, table: table, scheme: scheme) == [name], "\(rarity)")
+        }
+        for plain in ["common", nil] {
+            #expect(try Self.colorsDrawn(rarity: plain, table: table, scheme: scheme) == ["setBadgeText"], "\(plain ?? "nil")")
+        }
+        // Without an image the badge shows the code, in its text color whatever the rarity.
+        #expect(try Self.colorsDrawn(rarity: "rare", table: .empty, scheme: scheme) == ["setBadgeText"], "the code")
     }
 
     /// The check itself fails for a name the bundle lacks and for an image with no visible pixel.

@@ -31,7 +31,7 @@ const PALETTE = [
   "text", "textStrong", "muted",
   "accent", "accentStrong", "onAccent", "link", "linkHover", "focus",
   "danger", "dangerText", "success", "successText", "warning", "warningText", "info",
-  "setBadgeBg", "setBadgeText", "brandMarkBorder", "shadow", "backdrop",
+  "setBadgeBg", "setBadgeText", "rarityUncommon", "rarityRare", "rarityMythic", "brandMarkBorder", "shadow", "backdrop",
 ];
 const SCANNER = ["scanBoxTracking", "scanBoxReady"];
 const CONSTANTS = {

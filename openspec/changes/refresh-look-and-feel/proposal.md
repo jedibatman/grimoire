@@ -7,7 +7,7 @@ On 12/17/2026 the owner checked the phone app and split the feedback into four c
 
 On a second decisions page (12/17/2026), after simulator screenshots of five heading fonts and two rarity styles, the owner chose "B. SF (System Font)" for the phone's headings and "1. Colored Symbol" for rarity, on the phone and the website.
 
-**Status: approved by the owner 12/17/2026 (plans page version 4); build waits for the owner's go-ahead.**
+**Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/23/2026 on `change/refresh-look-and-feel/a`.**
 
 ## What Changes
 

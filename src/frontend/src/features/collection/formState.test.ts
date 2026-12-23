@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { print as catalogPrint } from '@/app/catalogFixtures'
+import { collectionPrint } from '@/app/collectionFixtures'
 import type { CollectionCardSummary } from '@/api'
 
 import {
@@ -9,6 +11,8 @@ import {
   manualCreateValues,
   sameValues,
   summaryErrors,
+  summaryFromCatalogPrint,
+  summaryFromItem,
   toWrite,
   type PrintSummary,
 } from './formState'
@@ -22,6 +26,7 @@ const foilPrint: PrintSummary = {
   availableFinishes: ['nonfoil', 'foil'],
   oracleCardId: '6f1c1e4e-31a2-4d6c-9a49-6a2b1f0b7c11',
   iconSvgUri: null,
+  rarity: null,
 }
 const nonfoilPrint: PrintSummary = { ...foilPrint, id: '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b22', availableFinishes: ['nonfoil'] }
 
@@ -45,6 +50,12 @@ const group: CollectionCardSummary = {
 }
 
 describe('collection form state', () => {
+  it("carries a catalog print's rarity, and none for a collection item's print", () => {
+    expect(summaryFromCatalogPrint(catalogPrint({ rarity: 'mythic' })).rarity).toBe('mythic')
+    expect(summaryFromCatalogPrint(catalogPrint({ rarity: null })).rarity).toBeNull()
+    expect(summaryFromItem(group, collectionPrint())?.rarity).toBeNull()
+  })
+
   it('offers all three finishes for a print that advertises none', () => {
     expect(finishChoices({ ...foilPrint, availableFinishes: [] })).toEqual(['nonfoil', 'foil', 'etched'])
     expect(finishChoices(null)).toEqual(['nonfoil', 'foil', 'etched'])

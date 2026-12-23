@@ -15,9 +15,9 @@ This guide is guidance. Where a rule is enforced, the [`frontend-design-system` 
 
 ## Visual Direction
 
-- **Palette.** The light palette is warm parchment surfaces with a dark gold accent. The dark palette is deep aubergine surfaces with a light gold accent. The colours live in the three marked palette blocks at the top of `src/frontend/src/app/styles.css` (light, dark for a dark system, dark by choice), and `src/frontend/src/app/palette.test.ts` holds them to contrast limits and keeps literal colours out of every other style. Read the blocks for the token names and values; this guide does not repeat them.
+- **Palette.** The light palette is warm parchment surfaces with a dark gold accent. The dark palette is deep aubergine surfaces with a light gold accent. The colours live in the three marked palette blocks at the top of `src/frontend/src/app/styles.css` (light, dark for a dark system, dark by choice), and `src/frontend/src/app/palette.test.ts` holds them to contrast limits and keeps literal colours out of every other style. The set badge's background and its rarity tints keep one value in every block, and `palette.test.ts` holds the tints to 3:1 on the badge. Read the blocks for the token names and values; this guide does not repeat them.
 - **Colour scheme.** Light is the default, a dark system preference switches to dark, and the theme control (System, Light, Dark) overrides both through the `data-theme` attribute. The control is in the account menu for a signed-in user and in the header for a signed-out visitor.
-- **Type.** `h1` and `h2` are set in the serif family (`--font-serif`) at the display weight. Everything else, including `h3`, body text, and controls, uses the reader's system interface font (`--font-sans`). Pasted lists use `--font-mono`. The app loads no font file.
+- **Type.** `h1` and `h2` are set in the serif family (`--font-serif`) at the display weight; the iPhone app uses the system font for its display headings instead (see [iPhone Mapping](#iphone-mapping)). Everything else, including `h3`, body text, and controls, uses the reader's system interface font (`--font-sans`). Pasted lists use `--font-mono`. The app loads no font file.
 - **Surfaces.** Panels are flat: a one-pixel border in `--border`, a `--radius-lg` corner, and a surface colour. Shadow is kept for things that float: dialogs and the introduction and sign-in panel (`.content-panel`) take `--elevation-overlay`, and menus take `--elevation-popover`.
 - **Status colour.** Notices, warnings, and problem panels carry a stripe of `--stripe-width` on their leading edge in the accent or a status colour.
 - **Controls.** Controls are the browser's own, restyled: a `--control-border` border, a `--radius-sm` corner, and the sunken surface for entry controls. Checkboxes and radio buttons keep their native shape and are tinted from the palette: `--accent` by default, and `--text-strong` for the radios inside segmented controls.
@@ -190,8 +190,8 @@ The iPhone app under `src/ios` reads the same tokens. `scripts/ios/design-tokens
 
   | Swift | Style | Web |
   | --- | --- | --- |
-  | `Font.typeTitle` | `.system(.largeTitle, design: .serif, weight: .medium)` | `--type-title`, `--type-hero` |
-  | `Font.typeHeading` | `.system(.title2, design: .serif, weight: .medium)` | `--type-heading` |
+  | `Font.typeTitle` | `.system(.largeTitle, design: .default, weight: .semibold)` | `--type-title`, `--type-hero` |
+  | `Font.typeHeading` | `.system(.title2, design: .default, weight: .semibold)` | `--type-heading` |
   | `Font.typeStat` | `.system(.title, weight: .bold).monospacedDigit()` | `--type-stat` |
   | `Font.typeHeadline` | `.headline` | `--type-lg`, `--type-md` |
   | `Font.typeBody` | `.body` | `--type-base`, `--type-lede` |
@@ -199,7 +199,7 @@ The iPhone app under `src/ios` reads the same tokens. `scripts/ios/design-tokens
   | `Font.typeCaption` | `.caption` | `--type-xs` |
   | `Font.typeMicro` | `.caption2` | `--type-micro` |
 
-  Display headings use `design: .serif`, the system serif (New York), at medium weight, as the web's `h1` and `h2` use `--font-serif` at the display weight. The app ships no font file.
+  Display headings, card names set as headings, and navigation titles use the system font at semibold weight, by the owner's choice of 2026-12-17; the web keeps `--font-serif` for its `h1` and `h2`. The app ships no font file.
 - **Toasts.** The toast is the phone's action notice: one at a time, above the tab bar, with a sentence-case message and at most one action, such as Undo. A new toast replaces the one shown. A toast with an action stays until it is swiped away, replaced, or its screen goes away; one without an action leaves after 5 seconds. It slides up from the bottom, or fades under Reduce Motion, and VoiceOver announces its message. Every screen uses the one component, `ToastCenter` and `ToastHost` in `src/ios/Grimoire/Components/`.
 - **Enlarged image.** The phone's one modal image: the card alone, centered over `backdrop`, with no panel and no title drawn, unlike the web's image dialog. A small Close button sits in the top corner. A tap anywhere outside the card and below the status bar, whose touches iOS keeps, the Close Enlarged Image button, VoiceOver's escape gesture, or Escape closes it. Pinch, drag, and double tap zoom the image inside the card's own frame, up to 4 times. The viewer fades in and out, and under Reduce Motion a double tap changes the zoom at once. Every screen uses the one component, `ImageViewer` and its `imageViewer(item:)` modifier in `src/ios/Grimoire/Search/`.
 - **Appearance.** The app follows the system's light or dark setting and has no Appearance control. The scanner planned in the `add-ios-card-scanning` change always uses the dark appearance; that change's specs hold the rule.
@@ -324,6 +324,15 @@ The app has no shared component library. The global classes below live in `src/f
 - A badge is a short, non-interactive label: an engine coverage state, a mechanic status, a job state, a set code, a finish, a release date.
 - Each feature styles its own badges, chips, and tags. They share small type (`--type-xs` or `--type-sm`) and a small or pill radius, and little else.
 
+### Set Symbols
+
+- The set badge (`src/frontend/src/shared/cards/SetBadge.vue` on the web, `src/ios/Grimoire/Components/Symbols/SetSymbol.swift` on the phone) shows a set's symbol on a small square with the badge background and a border: `2rem`, or `2.75rem` at its large size on the web. A set without a symbol shows its code. The badge is decorative and hidden from assistive technology, so the set's name or code always sits beside it as text.
+- The symbol's colour shows the print's rarity: `--rarity-uncommon`, `--rarity-rare`, or `--rarity-mythic`. A common, special, or bonus print, or one with no known rarity, stays plain: the image's own colours on the web, the badge's text colour on the phone. A set's code is never tinted, because text needs more contrast than a symbol.
+- The tint is the only sign of rarity on a print row, and assistive technology does not hear it. The search filters name rarities in words.
+- **Web.** CSS cannot recolour what an image file draws, so a tinted badge holds a small SVG filter that keeps the image's shape and floods it with the tint. The filter is part of the page, so the image needs no CORS, no second request, and no Content Security Policy change, and a browser that cannot apply the filter shows the plain symbol. Each badge's filter has its own `id`.
+- **iPhone.** The set images are templates, and `SetSymbol.tint(rarity:)` picks their colour.
+- The deck canvas's badge does not pass a rarity yet, so it stays plain.
+
 ### Owned Counts
 
 - An owned count is a pill from `src/frontend/src/features/collection/OwnedCount.vue`. A held count reads "Owned: {n}" in link colour with an accent border and links to the collection search for the card; a count of zero reads "Not Owned" as muted text.
@@ -424,6 +433,7 @@ Each item is something the app does not do today.
 - There is no shared dialog shell or confirm dialog. The eight dialogs use two different backgrounds, four of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
 - There is no shared segmented control. The five copies differ in markup and size.
 - There is no shared badge. About fourteen badge, chip, and tag styles exist.
+- The deck canvas's set badge does not show rarity.
 - There is no shared card image, page header, pagination, data table, fact list, stat tile, panel surface, empty state, or status line. Each exists as copies.
 - There is no danger button. A destructive confirmation uses the filled accent button.
 - Busy and unavailable buttons look alike: both are dimmed with a progress cursor, and the dimmed label falls below the 4.5:1 the palette test holds text to in the light palette (about 3.7:1). Buttons have no active state.

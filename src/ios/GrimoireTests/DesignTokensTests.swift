@@ -12,7 +12,8 @@ struct DesignTokensTests {
         "bg", "surface", "surfaceRaised", "surfaceSunken", "border", "controlBorder",
         "text", "textStrong", "muted", "accent", "accentStrong", "onAccent", "link", "linkHover", "focus",
         "danger", "dangerText", "success", "successText", "warning", "warningText", "info",
-        "setBadgeBg", "setBadgeText", "brandMarkBorder", "shadow", "backdrop",
+        "setBadgeBg", "setBadgeText", "rarityUncommon", "rarityRare", "rarityMythic",
+        "brandMarkBorder", "shadow", "backdrop",
         "scanBoxTracking", "scanBoxReady",
     ]
 
@@ -36,6 +37,29 @@ struct DesignTokensTests {
         #expect(hex(Color.grimoire.scanBoxReady, .dark) == "#dfb467")
     }
 
+    /// The WCAG contrast ratio of two `#rrggbb` colors.
+    private func contrast(_ first: String, _ second: String) -> Double {
+        func luminance(_ hex: String) -> Double {
+            let value = Int(hex.dropFirst(), radix: 16) ?? 0
+            let linear = [16, 8, 0].map { shift -> Double in
+                let channel = Double((value >> shift) & 0xff) / 255
+                return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let pair = [luminance(first), luminance(second)].sorted()
+        return (pair[1] + 0.05) / (pair[0] + 0.05)
+    }
+
+    @Test(arguments: [("rarityUncommon", "#6b7887"), ("rarityRare", "#9c7b2e"), ("rarityMythic", "#d1541c")])
+    func rarityTintsAreTheSameInEveryAppearanceAndStandOutOnTheSetBadge(_ name: String, _ value: String) throws {
+        let tint = Color(uiColor: try #require(UIColor(named: "Grimoire/\(name)", in: .main, compatibleWith: nil)))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(hex(tint, style) == value)
+            #expect(contrast(hex(tint, style), hex(Color.grimoire.setBadgeBg, style)) >= 3)
+        }
+    }
+
     @Test(arguments: paletteNames)
     func paletteColourIsInTheAssetCatalog(_ name: String) {
         #expect(UIColor(named: "Grimoire/\(name)", in: .main, compatibleWith: nil) != nil)
@@ -51,27 +75,43 @@ struct DesignTokensTests {
         #expect([Elevation.overlay.y, Elevation.overlay.radius, Elevation.popover.y, Elevation.popover.radius] == [20, 28, 12, 16])
     }
 
-    @Test @MainActor func navigationTitlesUseTheSystemSerifAtMediumWeight() throws {
-        // Screen titles are display headings (Decision 10): the navigation bar's large and
-        // inline titles take the system serif, as Font.typeTitle does.
+    @Test @MainActor func navigationTitlesUseTheSystemFontAtSemiboldWeight() throws {
+        // Screen titles are display headings (change refresh-look-and-feel, Decision 1): the
+        // navigation bar's large and inline titles take the system font, as Font.typeTitle does.
         NavigationTitleStyle.apply()
+        let systemFamily = UIFont.systemFont(ofSize: 17).familyName
         let serif = try #require(UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle).withDesign(.serif))
         let serifFamily = UIFont(descriptor: serif, size: 0).familyName
         let appearance = UINavigationBar.appearance()
         for attributes in [appearance.largeTitleTextAttributes, appearance.titleTextAttributes] {
             let font = try #require(attributes?[.font] as? UIFont)
-            #expect(font.familyName == serifFamily)
+            #expect(font.familyName == systemFamily)
+            #expect(font.familyName != serifFamily)
             let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
             let weight = try #require(traits?[.weight] as? CGFloat)
-            #expect(abs(weight - UIFont.Weight.medium.rawValue) < 0.01)
+            #expect(abs(weight - UIFont.Weight.semibold.rawValue) < 0.01)
         }
         let largeTitle = try #require(appearance.largeTitleTextAttributes?[.font] as? UIFont)
         #expect(largeTitle.pointSize == UIFont.preferredFont(forTextStyle: .largeTitle).pointSize)
+        #expect(largeTitle.fontName == UIFont.systemFont(ofSize: largeTitle.pointSize, weight: .semibold).fontName)
+        let inlineTitle = try #require(appearance.titleTextAttributes?[.font] as? UIFont)
+        #expect(inlineTitle.pointSize == UIFont.preferredFont(forTextStyle: .headline).pointSize)
+    }
+
+    @Test(arguments: [UIFont.TextStyle.largeTitle, .headline])
+    func navigationTitlesGrowWithTheTextSize(style: UIFont.TextStyle) {
+        let standard = UITraitCollection(preferredContentSizeCategory: .large)
+        let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let size = NavigationTitleStyle.titleFont(style, compatibleWith: standard).pointSize
+        #expect(size == UIFont.preferredFont(forTextStyle: style, compatibleWith: standard).pointSize)
+        #expect(NavigationTitleStyle.titleFont(style, compatibleWith: largest).pointSize > size)
     }
 
     @Test func typeFollowsTheTypeMapping() {
-        #expect(Font.typeTitle == .system(.largeTitle, design: .serif, weight: .medium))
-        #expect(Font.typeHeading == .system(.title2, design: .serif, weight: .medium))
+        #expect(Font.typeTitle == .system(.largeTitle, design: .default, weight: .semibold))
+        #expect(Font.typeHeading == .system(.title2, design: .default, weight: .semibold))
+        #expect(Font.typeTitle != .system(.largeTitle, design: .serif, weight: .medium))
+        #expect(Font.typeHeading != .system(.title2, design: .serif, weight: .medium))
         #expect(Font.typeStat == .system(.title, weight: .bold).monospacedDigit())
         #expect(Font.typeHeadline == .headline)
         #expect(Font.typeBody == .body)

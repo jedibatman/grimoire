@@ -154,6 +154,7 @@ extension Font {
 }
 enum NavigationTitleStyle {
     @MainActor static func apply()   // unchanged signature; system font, semibold
+    static func titleFont(_ style: UIFont.TextStyle, compatibleWith traits: UITraitCollection? = nil) -> UIFont
 }
 
 // SetSymbol.swift
@@ -222,14 +223,63 @@ None. The owner chose the font and the rarity style on 12/17/2026; the final tin
 
 ## Owner Approval
 
-The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-feedback-plans` (version 4), together with the other three phone feedback changes. The owner chose to commit the plans now and build later, so the build waits for the owner's go-ahead.
+The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-feedback-plans` (version 4), together with the other three phone feedback changes. The owner chose to commit the plans now and build later, so the build waited. It started on 12/23/2026, when the owner approved merging `improve-ios-card-detail` on a request that named this change as the next to start.
 
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
 | --- | --- | --- | --- |
 | Plan 1 (12/17/2026) | Independent general-purpose subagent | None. Minor (7): the browser test could screenshot a badge before its image loads; the large title's font was not compared with a system font of the same size and weight; the phone pixel test counted anti-aliased edges; Safari's 1x filter rasterizing (WebKit bug 325131), the filter's place in the markup, and no WebKit or Firefox run of the new test; WCAG 1.4.1 and rare against mythic for red-green colour blindness unnamed; the web spec's "requested once" and the featured badge's and form badge's colour unproven; task 6.1 against the guide's no-token-names rule and the banned term `Phoenix` | All applied: task 5.5 waits for each image to load; task 3.1 compares the large title with `UIFont.systemFont(ofSize:weight: .semibold)` and keeps the serif check; task 4.4 compares opaque pixels only; task 5.8 records Retina sharpness, the markup puts the `<svg>` first, and task 5.9 runs the test once under WebKit and Firefox; Risks names WCAG 1.4.1 and the rare and mythic lightness; the spec says the symbol is requested only from its `icon_svg_uri` and that the featured and form badges' colour is proven on print rows; task 6.1 keeps the guide's rule and leaves out the banned term. **No further material findings** |
+| Group 2 (12/23/2026) | Independent general-purpose subagent, T1 | None | None. **Closed: no further material findings** |
+| Group 3 (12/23/2026) | Independent general-purpose subagent, T1 | The title test would pass for a title that never scales with the text size | `titleFont(_:compatibleWith:)` takes the traits, and `navigationTitlesGrowWithTheTextSize` checks both titles at the default and largest sizes; the inline title's size is checked. Minor (1): the file header now names the change its Decision 10 belongs to. Confirmed. **Closed: no further material findings** |
+| Group 4 (12/23/2026) | Independent general-purpose subagent, T1 | None. Minor (2): no test held the code fallback to the badge's text colour; a comment gave a weak reason for ignoring edge pixels | Both applied. **Closed: no further material findings** |
+| Group 5 (12/23/2026) | Two independent general-purpose subagents, T2 (correctness, security, and reach; tests and spec fidelity) | None. Minor (6): a filter that filled its whole box, a dark run that never went dark, a second non-image request, and a late layout shift would each pass or upset the browser test; no test changed a mounted badge's print; the spec delta described the change rather than the behavior | All applied. **Closed: no further material findings** |
+| Group 6 (12/23/2026) | Independent general-purpose subagent, T1 | None. Minor (4): the guide called the tint an extra cue where it is the only one; a date format; a misplaced "instead"; the deck canvas missing from Known Gaps | All applied. **Closed: no further material findings** |
+| Whole change (12/23/2026) | Two independent general-purpose subagents, T2 (correctness, integration, and security; spec fidelity, tests, and evidence, with `openspec-verify-change`'s checks) | None. Minor (3): Firefox and macOS Safari unchecked, which needs the owner's explicit acceptance; new Swift comments in British spelling; an out-of-date approval note and a missing interface line | The last two applied; the first is the owner's to decide. **Closed: no further material findings** |
 
 ## Build Record
 
 The builder records here: each group's test counts, the generator's output, the simulator and browser screenshots (kept outside the repository), any fixture row swapped in the browser test, and the acceptance results.
+
+### Group 2: Rarity Palette Tokens (12/23/2026)
+
+- **Failing first:** 9 cases of `palette.test.ts`, 3 of `design-tokens.test.mjs`, and 6 issues in `DesignTokensTests` against an app built before the colour sets existed.
+- **Generator:** `node scripts/ios/design-tokens.mjs` wrote `rarityUncommon.colorset`, `rarityRare.colorset`, `rarityMythic.colorset`, and three members in `DesignTokens.generated.swift`; `--check` passes.
+- **`pnpm validate`:** passed in 11m17s, `pnpm test:scripts` included.
+- **`pnpm ios:test`, iPhone 18 Pro Max simulator:** 681 of 682 passed while `pnpm validate` ran beside it. The one failure, `aPrintsCountIsNothingUntilTheIndexLoadsThenItsCount`, was a 5-second wait that ran out under that load and has nothing to do with colours. Rerun alone on the same build, the whole `GrimoireTests` bundle passed (217 tests), and that test's suite passed three more times. Later groups do not run the two side by side.
+- **Simulators:** another session uses the iPhone 17, so this change's runs and screenshots use the iPhone 18 Pro Max and iPhone 17e simulators instead.
+
+### Group 3: Phone Headings In The System Font (12/23/2026)
+
+- **Failing first:** 11 issues in `DesignTokensTests` (navigation titles and type mapping) against the serif fonts. The added `navigationTitlesGrowWithTheTextSize` fails for both titles when `UIFontMetrics` is removed.
+- **iPhone tests:** all 683 tests of the test plan passed, from one build split across three simulators to finish sooner: iPhone 18 Pro Max (654: the unit and package tests, `CardDetailTests`, `QuickAddTests`), iPhone 18 Pro (18), and iPhone 17e (11). The whole-change acceptance runs `pnpm ios:test` itself.
+- **Serif left in `src/ios`:** only the comparison values in `DesignTokensTests.swift`.
+- **Screenshots** (iPhone 18 Pro Max simulator, light and dark, kept outside the repository): Search's large title and Lightning Bolt's card detail, whose screen title and card name are in the system font at semibold weight.
+
+### Group 4: Phone Set Symbols Tinted By Rarity (12/23/2026)
+
+- **Failing first,** against a `SetSymbol` that takes the rarity and ignores it: 4 issues in `SymbolViewsTests` and 6 in `SymbolImagesTests` (three tints, light and dark). The review's added fallback check fails in both appearances when the tint is put on the whole badge.
+- **iPhone tests:** all 685 tests passed, split across the same three simulators as group 3 (656, 18, and 11), `SymbolsAndPrintsTests` among them. The fallback check was added to a test after that run; the whole `GrimoireTests` bundle then passed again (220 tests).
+- **Screenshots** (iPhone 18 Pro Max simulator, light and dark, kept outside the repository): Lightning Bolt's print list with TLE #32 (mythic, orange-red), PW26 #5 and SLD #2579 (rare, gold), MSC #806 (uncommon, silver), and SLD #IFIYW-2 (common, plain); and Choose Printing with rare, uncommon, and common rows. The accessibility tree of both screens names no set symbol.
+
+### Group 5: Web Set Badges Tinted By Rarity (12/23/2026)
+
+- **Failing first:** 7 unit tests in `SetBadge.test.ts`, `presentation.test.ts`, and `formState.test.ts`. The browser test failed in both projects and both themes ("TLE #32: drawn 0 0 0, expected 209 84 28") against the markup without its flood rules. The review's edge check fails when the filter's two steps are swapped, which draws a solid square.
+- **Checks:** `pnpm run frontend:check` passed (2,430 unit tests). `pnpm validate` passed in 10m14s, `set-badge-rarity.e2e.ts` in both projects included. The review's changes after that run touch only tests and the spec delta; the changed unit tests (23), type check, lint, and the browser test (6 of 6) passed again.
+- **WebKit** (Playwright's WebKit 26.0, one-off config, not committed): the browser test's 6 cases passed at 1440 pixels and at 390 pixels with a 2x scale. The one-off run ignored one page error, "ResizeObserver loop completed with undelivered notifications", which comes from `AppShell.vue`'s existing header and bar observers and failed the shared error guard in all 6 cases.
+- **Safari** (iOS 27.2 simulator, `grimoire-validate` stack with the real catalog, light and dark): the featured TLE #32 is orange-red, STA #42 and #105 and the Secret Lair rows gold, CLU and FDC silver, and M10, M11, 4ED, and SLD #IFIYW-2 black. The symbols are sharp at 3x. Chromium and WebKit at 2x on the same stack look the same. macOS Safari itself was not opened.
+- **Firefox: not checked.** Playwright's Firefox 146.0.1 installs but hangs at launch on macOS 27.2, headless, with a window, and through `open`, so tasks 5.8 and 5.9 stay open for it.
+- **Screenshots** are kept outside the repository.
+
+### Group 6: Documents (12/23/2026)
+
+- `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`, and `designSystemGuide.test.ts` (77 tests) passed.
+
+### Whole Change (12/23/2026)
+
+`main` had not moved since the branch started, so there was nothing to merge in.
+
+- `pnpm ios:test` (iPhone 18 Pro Max simulator): all 685 tests passed in one run, at 59fc0ab9. The commit after it changes comments, one test helper's name, and this plan; the whole `GrimoireTests` bundle (220 tests) then passed again.
+- `pnpm validate`, `pnpm test:scripts` included, passed in 10m02s at bed917a1.
+- `pnpm check:naming`, `pnpm check:write-set`, `openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` passed.
+- **Owner decision (12/23/2026):** merge with the website's tint unchecked in Firefox and in Safari on macOS.

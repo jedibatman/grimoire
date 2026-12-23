@@ -128,7 +128,7 @@ struct ChoosePrintingSheet: View {
     private func row(_ print: EffectivePrint) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             HStack(spacing: Spacing.xs) {
-                SetSymbol(setCode: print.base.setCode, table: symbolTable)
+                SetSymbol(setCode: print.base.setCode, table: symbolTable, rarity: print.base.rarity)
                 Text(CardDetailModel.printTitle(print.base))
                     .font(.typeHeadline)
                     .foregroundStyle(Color.grimoire.textStrong)

@@ -21,3 +21,11 @@ export function safeHttpsUrl(raw: string | null | undefined): string | null {
     return null
   }
 }
+
+export type SetSymbolTint = 'uncommon' | 'rare' | 'mythic'
+
+/** The tint of a print's set symbol, or null for a plain one; case is ignored. */
+export function setSymbolTint(rarity: string | null | undefined): SetSymbolTint | null {
+  const value = rarity?.toLowerCase()
+  return value === 'uncommon' || value === 'rare' || value === 'mythic' ? value : null
+}

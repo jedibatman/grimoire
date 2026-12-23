@@ -311,7 +311,7 @@ struct PrintRowView: View {
 
     private func titleLine(_ title: String) -> some View {
         HStack(spacing: Spacing.xs) {
-            SetSymbol(setCode: print.base.setCode, table: model.symbolTable)
+            SetSymbol(setCode: print.base.setCode, table: model.symbolTable, rarity: print.base.rarity)
             Text(title)
                 .font(.typeHeadline)
                 .foregroundStyle(Color.grimoire.textStrong)

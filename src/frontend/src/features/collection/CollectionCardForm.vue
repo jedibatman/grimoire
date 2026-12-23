@@ -184,6 +184,7 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
         <SetBadge
           :set-code="print.setCode"
           :icon-svg-uri="print.iconSvgUri"
+          :rarity="print.rarity"
         />
         <div>
           <component

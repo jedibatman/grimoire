@@ -309,6 +309,7 @@ function retry(): void {
             <SetBadge
               :set-code="shownPrint.set_code"
               :icon-svg-uri="shownPrint.icon_svg_uri"
+              :rarity="shownPrint.rarity"
               size="lg"
             />
             <div>

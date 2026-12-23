@@ -1,15 +1,15 @@
-// The web's type tokens mapped to Dynamic Type text styles (design, Decision 10 and Global
-// Constraints, "Type Mapping"), so the reader's text size setting works everywhere. Display
-// headings use the system serif at medium weight, as the web's h1 and h2 use --font-serif at
-// --weight-display; other text uses the system font.
+// The web's type tokens mapped to Dynamic Type text styles (change add-ios-app-foundation,
+// Decision 10 and Global Constraints, "Type Mapping"), so the reader's text size setting works
+// everywhere. All text uses the system font; display headings take it at semibold weight, on
+// the owner's choice (change refresh-look-and-feel, Decision 1).
 import SwiftUI
 import UIKit
 
 extension Font {
     /// --type-title, --type-hero
-    static let typeTitle: Font = .system(.largeTitle, design: .serif, weight: .medium)
+    static let typeTitle: Font = .system(.largeTitle, design: .default, weight: .semibold)
     /// --type-heading
-    static let typeHeading: Font = .system(.title2, design: .serif, weight: .medium)
+    static let typeHeading: Font = .system(.title2, design: .default, weight: .semibold)
     /// --type-stat
     static let typeStat: Font = .system(.title, weight: .bold).monospacedDigit()
     /// --type-lg, --type-md
@@ -25,23 +25,22 @@ extension Font {
 }
 
 /// Screen titles are display headings: the navigation bar's large and inline titles take the
-/// system serif at medium weight, as `Font.typeTitle` and `Font.typeHeading` do, scaled with
+/// system font at semibold weight, as `Font.typeTitle` and `Font.typeHeading` do, scaled with
 /// the reader's text size. Set once at app start, before any navigation bar exists.
 enum NavigationTitleStyle {
     @MainActor
     static func apply() {
         let appearance = UINavigationBar.appearance()
-        appearance.largeTitleTextAttributes = [.font: serif(.largeTitle)]
-        appearance.titleTextAttributes = [.font: serif(.headline)]
+        appearance.largeTitleTextAttributes = [.font: titleFont(.largeTitle)]
+        appearance.titleTextAttributes = [.font: titleFont(.headline)]
     }
 
-    /// The system serif at medium weight for `style`, at the default text size, scaled by
-    /// UIFontMetrics so it follows Dynamic Type.
-    private static func serif(_ style: UIFont.TextStyle) -> UIFont {
+    /// The system font at semibold weight for `style`, at the default text size, scaled by
+    /// UIFontMetrics to the text size of `traits`, or the reader's when nil.
+    static func titleFont(_ style: UIFont.TextStyle, compatibleWith traits: UITraitCollection? = nil) -> UIFont {
         let base = UIFontDescriptor.preferredFontDescriptor(
             withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-        let descriptor = (base.withDesign(.serif) ?? base)
-            .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.medium.rawValue]])
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: 0))
+        return UIFontMetrics(forTextStyle: style)
+            .scaledFont(for: .systemFont(ofSize: base.pointSize, weight: .semibold), compatibleWith: traits)
     }
 }

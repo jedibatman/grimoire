@@ -42,6 +42,7 @@ const label = computed(() =>
     <SetBadge
       :set-code="print.set_code"
       :icon-svg-uri="print.icon_svg_uri"
+      :rarity="print.rarity"
     />
     <!-- The spaces between the pieces keep the visible words apart, so the visible text stays
          inside the link's name (axe label-content-name-mismatch, WCAG 2.5.3). -->
