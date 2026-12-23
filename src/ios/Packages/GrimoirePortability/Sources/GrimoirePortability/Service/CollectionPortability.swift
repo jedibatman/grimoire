@@ -160,8 +160,9 @@ public final class CollectionPortability: Sendable {
     /// there now, made with the given preview's clock reading. A replace first saves the
     /// collection to a safety backup and checks it, or writes nothing. After a thrown error, a
     /// cancellation included, the collection is as it was. Only when the database's commit itself
-    /// failed can the import still take effect, at the next launch; a replace's safety backup
-    /// then stays in its folder.
+    /// failed might the import still take effect, at the next launch, and only if the app ends
+    /// or the disk fails before this can prevent it; a replace's safety backup then stays in
+    /// its folder.
     public func applyBackup(
         _ data: Data, preview: BackupPreview, progress: (@Sendable (PortabilityProgress) -> Void)?
     ) async throws -> BackupApplyOutcome {
@@ -176,7 +177,13 @@ public final class CollectionPortability: Sendable {
         let apply = BackupApply(
             file: try await readForApply(data), preview: preview, catalog: catalog,
             safetyBackups: SafetyBackups(directory: safetyBackupDirectory), now: now, newID: newID, progress: progress, before: before)
-        return try await user.writer.writeWithoutTransaction { db in try apply.run(db) }
+        do {
+            return try await user.writer.writeWithoutTransaction { db in try apply.run(db) }
+        } catch let error as FailedCommitError {
+            // In a task of its own, since the database does nothing for a canceled one.
+            await Task { [user] in try? await user.writer.writeWithoutTransaction(BackupApply.undoFailedCommit) }.value
+            throw error.cause
+        }
     }
 
     /// The file's copies, and the bundled catalog's facts of their prints. The catalog never

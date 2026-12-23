@@ -19,6 +19,10 @@ enum BackupApplyError: Error, Equatable {
     case noFreshID
 }
 
+/// The commit itself failed. It may take effect at the next launch even so, unless
+/// `BackupApply.undoFailedCommit` runs.
+struct FailedCommitError: Error { let cause: any Error }
+
 struct BackupApply: Sendable {
     private static let idsPerDelete = 500
     private static let copiesPerReport = 500
@@ -64,20 +68,34 @@ struct BackupApply: Sendable {
                 return .commit
             }
         } catch {
-            if commitStarted {
-                // The whole transaction may be in the -wal file even so, and then the next launch
-                // would apply it. Emptying that file prevents it, unless a read still holds the
-                // file or the disk fails again; so the safety backup stays in any case.
-                _ = try? db.checkpoint(.truncate)
-            } else if let safetyBackup {
-                // Rolled back: the collection still is what the backup holds.
-                safetyBackups.discard(safetyBackup)
-            }
+            // The safety backup stays, for the import may yet take effect.
+            if commitStarted { throw FailedCommitError(cause: error) }
+            // Rolled back: the collection still is what the backup holds.
+            if let safetyBackup { safetyBackups.discard(safetyBackup) }
             throw error
         }
         // Committed: from here on nothing may fail the import.
         if let safetyBackup { safetyBackups.prune(keeping: safetyBackup) }
         return outcome!
+    }
+
+    /// Keeps an import whose commit failed from taking effect at the next launch. SQLite may have
+    /// written the whole transaction to the -wal file and failed only then, as on a full disk;
+    /// this process ignores it, but the next one to open the database would apply it.
+    ///
+    /// Emptying the file is enough, but a read that holds it or a full disk refuses that. So
+    /// this also commits a page that says what it said before. SQLite writes that frame where the
+    /// first one of the failed transaction is, which takes no space, and the frames after it no
+    /// longer follow from the one before them, which ends what the next process applies. It works
+    /// even when this commit fails as the first did, because the frame is written by then.
+    /// Neither the app nor GRDB gives the `user_version` of this database a meaning.
+    static func undoFailedCommit(_ db: Database) {
+        _ = try? db.checkpoint(.truncate)
+        try? db.inTransaction(.immediate) {
+            let version = try Int.fetchOne(db, sql: "PRAGMA user_version") ?? 0
+            try db.execute(sql: "PRAGMA user_version = \(version)")
+            return .commit
+        }
     }
 
     /// Why the preview may not be applied to the `current` copies, or nil when it still holds.

@@ -161,7 +161,10 @@ Per the UX design, a replace first saves the current collection. Inside the appl
 
 Any failure up to there removes the file, rolls back, and answers `safetyBackupFailed`; nothing is replaced. After a committed replace, safety backups beyond the newest 5 are deleted, oldest first, ordered by stamp and then suffix number parsed from the name, but never the one just written, which can look older when the clock was set back or a lower number was free. Unfinished files of exactly the pattern above, which only a kill leaves, are deleted then too. A file in the folder whose name matches neither pattern is never deleted.
 
-**A failure after that.** Until the database's `COMMIT` starts, a failure or a cancellation rolls back and removes the safety backup, which then holds what the collection still is. Once `COMMIT` has started, the safety backup stays whatever happens. SQLite writes the whole transaction to the `-wal` file before it updates the `-shm` index; if the second step fails, as on a disk that fills in between, `COMMIT` throws and the app goes on with the old collection, but the next process to open the database recovers the new one from the `-wal` file. So after a failed `COMMIT` of a merge or a replace, the apply also tries a `TRUNCATE` checkpoint, which empties that file. It can fail too (Risks).
+**A failure after that.** Until the database's `COMMIT` starts, a failure or a cancellation rolls back and removes the safety backup, which then holds what the collection still is. Once `COMMIT` has started, the safety backup stays whatever happens. SQLite writes the whole transaction to the `-wal` file before it updates the `-shm` index; if the second step fails, as on a disk that fills in between, `COMMIT` throws and the app goes on with the old collection, but the next process to open the database recovers the new one from the `-wal` file. So after a failed `COMMIT` of a merge or a replace, the apply does two things, in a task of its own, because GRDB refuses the statements of a canceled one:
+
+1. It tries a `TRUNCATE` checkpoint, which empties that file. A full disk or a read that holds the file refuses it.
+2. It commits the database's `user_version` as it already is. SQLite writes that page even though nothing changed, as one frame in the place of the failed transaction's first one, so it needs no space. The frames after it no longer follow from the one before them, so recovery stops there. It works even when this commit fails at the `-shm` index as the first did, because its frame is written by then. Nothing gives `user.sqlite`'s `user_version` a meaning: GRDB does not use it, and the app reads only the catalog file's.
 
 The apply writes the followed account (Decision 16) only after the safety backup is verified, in the same transaction, so a failed safety backup leaves it as it was, and a replace with the safety backup restores it.
 
@@ -690,7 +693,7 @@ public final class CollectionPortability: Sendable {
 }
 ```
 
-Names and signatures are fixed; bodies are the builder's. A thrown error means a read or write failed and the collection is as it was; only when the database's commit itself failed can the import still take effect at the next launch (Decision 8 and Risks). `Database` is GRDB's; change 1 already declares the GRDB product as a dependency of the `GrimoirePortability` target (its Decision 3, pinned in all four package manifests by its task 5.2), so this change adds nothing to `Package.swift` for it.
+Names and signatures are fixed; bodies are the builder's. A thrown error means a read or write failed and the collection is as it was; only when the database's commit itself failed might the import still take effect at the next launch (Decision 8 and Risks). `Database` is GRDB's; change 1 already declares the GRDB product as a dependency of the `GrimoirePortability` target (its Decision 3, pinned in all four package manifests by its task 5.2), so this change adds nothing to `Package.swift` for it.
 
 ### Produced For Other Changes
 
@@ -755,7 +758,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 | `import_done` | An import's apply commits | `kind`; `mode`; `created_count` int; `updated_count` int; `deleted_count` int; `skipped_count` int; `safety_backup` bool; `elapsed_ms` int |
 | `import_stale` | An apply finds the collection or catalog changed since its preview and writes nothing | `kind`; `mode` |
 | `import_cancelled` | The reader closes a preview without importing | `kind`; `mode`; `complete` bool |
-| `import_failed` | An apply's safety backup or write fails and nothing is written | `kind`; `mode`; `stage` token: `safety_backup`, `write` |
+| `import_failed` | An apply's safety backup or write fails and nothing is written, unless the database's commit itself failed (Decision 8) | `kind`; `mode`; `stage` token: `safety_backup`, `write` |
 
 `item_count` is copies read for a backup and rows read for a CSV. ManaBox imports use `mode` `add`.
 
@@ -763,7 +766,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 - **A set code that is not ASCII matches no print by set and number.** The preview asks the catalog only for ASCII codes, because Swift's string sets normalize what they hold and a crafted code of combining marks took minutes. Every set code in the bundled catalog is ASCII; a Scryfall ID still resolves any print.
 - **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (about 20,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
-- **An import reported as failed can, rarely, take effect at the next launch.** It takes a `COMMIT` that fails after its transaction reached the `-wal` file (Decision 8), and then a checkpoint that fails too, because a read still holds that file or the disk refuses it, or an app that ends before the checkpoint; and then no later write, which would also overwrite the transaction. A replace leaves its safety backup, which brings the old collection back; a merge has none, but it deletes no copy and replaces only older ones. The "Nothing Was Imported" panel would then be wrong.
+- **An import reported as failed can, rarely, take effect at the next launch.** It takes a `COMMIT` that fails after its transaction reached the `-wal` file, and then an app that ends before the apply has dealt with it (Decision 8), in the same moment, or a disk that refuses even to write over what the `-wal` file holds. A power cut soon after can undo the small commit too, since SQLite does not wait for the disk at each commit in this mode; that is not tested. A replace leaves its safety backup, which brings the old collection back; a merge has none, but it deletes no copy and replaces only older ones. The "Nothing Was Imported" panel would then be wrong.
 - **A safety backup kept after a failed commit counts among the 5.** Several such failures in a row leave several backups of one collection, and the next committed replace then deletes older ones for them.
 - **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
@@ -960,11 +963,11 @@ Two independent reviewers (T3) checked the group, reported through the coordinat
 
 - **Database writes:** no material finding. 33,200 random rounds gave 0 differences.
 - **Safety backup, one material finding:** a replace whose `COMMIT` threw deleted its safety backup, though the commit could still take effect. The reviewer reproduced it on a small disk image with 52,000 copies: a new collection and no safety backup.
-- **Reproduced here** in `FailedCommitTests`, without a disk image: a child process puts a SQLite file layer under the app that refuses to grow the `-shm` index once `COMMIT` starts, and then dies by SIGKILL. Before the fix, the next open found the new collection with no safety backup, and a merge reported as failed had taken effect. After it, neither comes back; with a read holding the `-wal` file, the replace does come back, and its safety backup restores the old collection and account.
+- **Reproduced here** in `FailedCommitTests`, without a disk image: a child process puts a SQLite file layer under the app that refuses to grow the `-shm` index once `COMMIT` starts, and then dies by SIGKILL. Before the fix, the next open found the new collection with no safety backup, and a merge reported as failed had taken effect. After it, neither came back under that fault, which refused only the `-shm` index. That was not enough on a disk that is really full: see the rereview below.
 - **Also fixed:** a kill during a save left a file cut short under a name that pruning counted (Decision 8, steps 1 and 4); the file, its folder, and the folder above now reach the disk itself before the first delete (steps 2 and 5); the comment on a refused apply's clock.
 - **Tests added:** a refused apply under a clock that moves at each reading; suffixes in number order, with `-99` used and the next save refused; a second connection refused while the backup is checked; a set code matched by code point.
 - **Mutations:** 22 of 23 faults put in the fixes were caught. `fsync` in place of `F_FULLFSYNC` was not: only a power cut shows the difference.
-- **Not tested:** a disk that is really full, on the phone or here; a power cut; and the case where the checkpoint is refused after a merge, which has no safety backup (Risks).
+- **Not tested then:** a disk that is really full, and a checkpoint refused after a merge. The rereview tested both.
 - **Performance Budgets (task 6.7), all met,** with two release-build runs on the Mac and one debug run on the simulator:
 
 | Operation | Budget | Mac, release | Simulator, debug |
@@ -975,3 +978,13 @@ Two independent reviewers (T3) checked the group, reported through the coordinat
 | Apply a 100,000-copy replace | 60 s | 5.3 to 5.6 s | 25.6 s |
 | Preview a 10,000-row ManaBox CSV | 5 s | 0.18 to 0.20 s | 1.1 s |
 | Peak memory above idle | 600 MB | 246 MB | 221 MB |
+
+### Group 6 Rereview (12/23/2026)
+
+- **One material finding:** on a really full disk the checkpoint fails as well, so the failed import still took effect after a kill: 6 of 6 replaces, each with its safety backup, and a 112,000-copy merge. Everything else held, in 110 kills and 150 round trips.
+- **Fixed** with the small commit of Decision 8, which the reviewer proposed. On real `-wal` bytes, committing the same `user_version` changes exactly one frame, the first after the last commit, and the file keeps its length.
+- **On small disk images here,** with SIGKILL and a new process: before the fix, 10 of 10 imports came back (4 on APFS, 6 on HFS+). After it, 26 of 26 did not: 8 on APFS and 18 on HFS+, replaces and merges, with and without a read holding the `-wal` file. `COMMIT` and the checkpoint both failed for lack of space each time.
+- **`FailedCommitTests` now fills the disk for good:** once the `-shm` index is refused, no file can grow, and the checkpoint fails too. Replace and merge each pass alone, with a read holding the file, with a `-wal` file whose next frame needs the `-shm` index to grow, and with the import canceled as its commit fails. A cancellation leaves an interruption behind that stops the checkpoint; the small commit still works. Without it, or without the task of its own, the tests fail.
+- **A replace that does come back,** because the kill lands before the apply can act, still has its safety backup, which restores the old collection and account.
+- **Also:** a set code spelled with U+017F matches no set.
+- **Not tested:** a full iPhone, and a power cut (Risks).

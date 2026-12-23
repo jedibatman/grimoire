@@ -58,6 +58,9 @@ import Testing
             try await check(["\u{131}ko", "I\u{212A}O", "", "NOPE", "sta"])
             #expect(try await prints.catalog.prints(setCodes: []).isEmpty)
 
+            // The long s has the capital S in Unicode, but not in the web's upper case.
+            #expect(try await prints.catalog.prints(setCodes: ["\u{17F}TA"]).isEmpty)
+
             // The two spellings of É are equal to Swift, but not to the catalog.
             let accented = PrintFacts(
                 id: TestPhone.id(1), oracleID: TestPhone.id(2), name: "Print", oracleName: "Print", faceNames: [], setCode: "\u{E9}x",
