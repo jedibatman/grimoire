@@ -6,6 +6,7 @@
     { "rule": "name", "input": "\u212Aitchen Finks", "key": "kitchen finks" },
     { "rule": "name", "input": "Stra\u00DFe", "key": "stra\u00DFe" },
     { "rule": "name", "input": "Fire\u3000//\u3000Ice", "key": "fire // ice" },
+    { "rule": "name", "input": "Lightning \t  Bolt", "key": "lightning bolt" },
     { "rule": "name", "input": "A///B", "key": "a///b" },
     { "rule": "name", "input": "\t\n\u000B\f\r \u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000Lightning Bolt\t\n\u000B\f\r \u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000", "key": "lightning bolt" },
     { "rule": "set_code", "input": "\u03C3\u03C2", "key": "\u03A3\u03A3" },

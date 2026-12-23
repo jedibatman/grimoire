@@ -232,7 +232,7 @@
     },
     {
       "name": "too-many-copies",
-      "description": "Six rows of 5,000 copies pass the 25,000-copy limit.",
+      "description": "Six rows of 5,000 copies pass the 25,000-copy limit; the file issue comes before a skipped row's.",
       "platforms": ["web", "ios"],
       "catalog": "catalog.json",
       "file": "too-many-copies.csv",
@@ -245,12 +245,14 @@
           { "line": 4, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
           { "line": 5, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
           { "line": 6, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
-          { "line": 7, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 }
+          { "line": 7, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 8, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
         ],
         "issues": [
-          { "severity": "error", "code": "import_too_large", "line": null, "details": {} }
+          { "severity": "error", "code": "import_too_large", "line": null, "details": {} },
+          { "severity": "error", "code": "print_not_found", "line": 8, "details": {} }
         ],
-        "totals": { "rowsRead": 6, "importableRows": 6, "skippedRows": 0, "copiesToAdd": 30000, "groups": 1 }
+        "totals": { "rowsRead": 7, "importableRows": 6, "skippedRows": 1, "copiesToAdd": 30000, "groups": 1 }
       }
     },
     {
