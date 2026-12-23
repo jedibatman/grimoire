@@ -78,6 +78,9 @@ const indicatorPairs: [string, string][] = [
   ),
 ]
 
+/** A set symbol is a graphic on the set badge, so its rarity tints need 3:1 there (1.4.11). */
+const symbolPairs = ['rarity-uncommon', 'rarity-rare', 'rarity-mythic'].map((fg): [string, string] => [fg, 'set-badge-bg'])
+
 describe.each([
   ['light', light],
   ['dark', dark],
@@ -87,6 +90,10 @@ describe.each([
   })
 
   it.each(indicatorPairs)('gives --%s against --%s at least 3:1', (foreground, background) => {
+    expect(contrast(palette, foreground, background)).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(symbolPairs)('gives a set symbol in --%s on --%s at least 3:1', (foreground, background) => {
     expect(contrast(palette, foreground, background)).toBeGreaterThanOrEqual(3)
   })
 })
@@ -124,6 +131,12 @@ describe('palette structure', () => {
   it('defines the same tokens in every block, and both dark blocks match', () => {
     expect(Object.keys(light).sort()).toEqual(Object.keys(dark).sort())
     expect(systemDark).toEqual(dark)
+  })
+
+  it.each(['set-badge-bg', 'rarity-uncommon', 'rarity-rare', 'rarity-mythic'])('gives --%s one value in every block', (token) => {
+    expect(light[token], `--${token} in the light block`).toBeDefined()
+    expect(systemDark[token], `--${token} in the dark (system) block`).toBe(light[token])
+    expect(dark[token], `--${token} in the dark block`).toBe(light[token])
   })
 
   it('sets the color scheme in each block', () => {

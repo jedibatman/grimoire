@@ -229,7 +229,16 @@ The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-fe
 | Round | Reviewer | Material findings | Changes |
 | --- | --- | --- | --- |
 | Plan 1 (12/17/2026) | Independent general-purpose subagent | None. Minor (7): the browser test could screenshot a badge before its image loads; the large title's font was not compared with a system font of the same size and weight; the phone pixel test counted anti-aliased edges; Safari's 1x filter rasterizing (WebKit bug 325131), the filter's place in the markup, and no WebKit or Firefox run of the new test; WCAG 1.4.1 and rare against mythic for red-green colour blindness unnamed; the web spec's "requested once" and the featured badge's and form badge's colour unproven; task 6.1 against the guide's no-token-names rule and the banned term `Phoenix` | All applied: task 5.5 waits for each image to load; task 3.1 compares the large title with `UIFont.systemFont(ofSize:weight: .semibold)` and keeps the serif check; task 4.4 compares opaque pixels only; task 5.8 records Retina sharpness, the markup puts the `<svg>` first, and task 5.9 runs the test once under WebKit and Firefox; Risks names WCAG 1.4.1 and the rare and mythic lightness; the spec says the symbol is requested only from its `icon_svg_uri` and that the featured and form badges' colour is proven on print rows; task 6.1 keeps the guide's rule and leaves out the banned term. **No further material findings** |
+| Group 2 (12/23/2026) | Independent general-purpose subagent, T1 | None | None. **Closed: no further material findings** |
 
 ## Build Record
 
 The builder records here: each group's test counts, the generator's output, the simulator and browser screenshots (kept outside the repository), any fixture row swapped in the browser test, and the acceptance results.
+
+### Group 2: Rarity Palette Tokens (12/23/2026)
+
+- **Failing first:** 9 cases of `palette.test.ts`, 3 of `design-tokens.test.mjs`, and 6 issues in `DesignTokensTests` against an app built before the colour sets existed.
+- **Generator:** `node scripts/ios/design-tokens.mjs` wrote `rarityUncommon.colorset`, `rarityRare.colorset`, `rarityMythic.colorset`, and three members in `DesignTokens.generated.swift`; `--check` passes.
+- **`pnpm validate`:** passed in 11m17s, `pnpm test:scripts` included.
+- **`pnpm ios:test`, iPhone 18 Pro Max simulator:** 681 of 682 passed while `pnpm validate` ran beside it. The one failure, `aPrintsCountIsNothingUntilTheIndexLoadsThenItsCount`, was a 5-second wait that ran out under that load and has nothing to do with colours. Rerun alone on the same build, the whole `GrimoireTests` bundle passed (217 tests), and that test's suite passed three more times. Later groups do not run the two side by side.
+- **Simulators:** another session uses the iPhone 17, so this change's runs and screenshots use the iPhone 18 Pro Max and iPhone 17e simulators instead.

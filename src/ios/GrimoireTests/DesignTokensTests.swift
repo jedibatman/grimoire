@@ -12,7 +12,8 @@ struct DesignTokensTests {
         "bg", "surface", "surfaceRaised", "surfaceSunken", "border", "controlBorder",
         "text", "textStrong", "muted", "accent", "accentStrong", "onAccent", "link", "linkHover", "focus",
         "danger", "dangerText", "success", "successText", "warning", "warningText", "info",
-        "setBadgeBg", "setBadgeText", "brandMarkBorder", "shadow", "backdrop",
+        "setBadgeBg", "setBadgeText", "rarityUncommon", "rarityRare", "rarityMythic",
+        "brandMarkBorder", "shadow", "backdrop",
         "scanBoxTracking", "scanBoxReady",
     ]
 
@@ -34,6 +35,29 @@ struct DesignTokensTests {
         #expect(hex(Color.grimoire.scanBoxTracking, .dark) == "#eeeaf5")
         #expect(hex(Color.grimoire.scanBoxReady, .light) == "#dfb467")
         #expect(hex(Color.grimoire.scanBoxReady, .dark) == "#dfb467")
+    }
+
+    /// The WCAG contrast ratio of two `#rrggbb` colours.
+    private func contrast(_ first: String, _ second: String) -> Double {
+        func luminance(_ hex: String) -> Double {
+            let value = Int(hex.dropFirst(), radix: 16) ?? 0
+            let linear = [16, 8, 0].map { shift -> Double in
+                let channel = Double((value >> shift) & 0xff) / 255
+                return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let pair = [luminance(first), luminance(second)].sorted()
+        return (pair[1] + 0.05) / (pair[0] + 0.05)
+    }
+
+    @Test(arguments: [("rarityUncommon", "#6b7887"), ("rarityRare", "#9c7b2e"), ("rarityMythic", "#d1541c")])
+    func rarityTintsAreTheSameInEveryAppearanceAndStandOutOnTheSetBadge(_ name: String, _ value: String) throws {
+        let tint = Color(uiColor: try #require(UIColor(named: "Grimoire/\(name)", in: .main, compatibleWith: nil)))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(hex(tint, style) == value)
+            #expect(contrast(hex(tint, style), hex(Color.grimoire.setBadgeBg, style)) >= 3)
+        }
     }
 
     @Test(arguments: paletteNames)

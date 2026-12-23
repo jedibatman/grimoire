@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); build waits for the owner's go-ahead.
+Status: approved by the owner 12/17/2026 (plans page version 4); building since 12/23/2026 on `change/refresh-look-and-feel/a`.
 
 Rules for every group:
 - Every path, name, value, and signature is in the design's Global Constraints and Interfaces. A builder who needs one the design does not give, or finds the code differs from the design's Context, stops and reports it.
@@ -16,17 +16,17 @@ Review tiers: group 2 T1 (palette tokens and generated files); group 3 T1 (fonts
 - [x] 1.1 Run `pnpm exec openspec validate refresh-look-and-feel --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record. The reviewer checks the decisions against the owner's choices (design, Context), the spec deltas against `openspec/specs/ios-application/spec.md` and `openspec/specs/vue-frontend-application/spec.md`, the tint values and ratios against `palette.test.ts`'s formula, the web markup against `SetBadge.vue` and the shell's Content Security Policy, and the write set against every path these tasks name
 - [x] 1.3 The Repository Owner approves the plan; record the date in the design's Owner Approval
-- [ ] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim refresh-look-and-feel`, and cut `change/refresh-look-and-feel/a` in its own worktree
+- [x] 1.4 Land this change on `main`, set `write-set.json` to `building`, claim it with `pnpm change:claim refresh-look-and-feel`, and cut `change/refresh-look-and-feel/a` in its own worktree
 
 ## 2. Rarity Palette Tokens
 
 Review tier: T1. Produces `--rarity-uncommon`, `--rarity-rare`, `--rarity-mythic` and their colour sets.
 
-- [ ] 2.1 `src/app/palette.test.ts`, failing first: a `symbolPairs` list, `rarity-uncommon`, `rarity-rare`, and `rarity-mythic` each against `set-badge-bg`, held to 3:1 in the light and dark palettes; and a structure case that `set-badge-bg` and the three rarity tokens have one value across the light, dark (system), and dark blocks, naming the token that differs
-- [ ] 2.2 `src/app/styles.css`: add the three tokens after `--set-badge-text` in all three palette blocks with the values of Global Constraints, "Rarity Tints"; 2.1 passes
-- [ ] 2.3 `scripts/ios/design-tokens.test.mjs`, failing first: add `rarityUncommon`, `rarityRare`, `rarityMythic` after `setBadgeText` in `PALETTE`; then run `node scripts/ios/design-tokens.mjs`, which writes the three colour sets under `Grimoire/Resources/Assets.xcassets/Grimoire/` and the three members in `Grimoire/Design/DesignTokens.generated.swift`; `pnpm test:scripts` passes
-- [ ] 2.4 `GrimoireTests/DesignTokensTests.swift`, failing first against an app built before 2.3: add the three names to `paletteNames`, and a test `rarityTintsAreTheSameInEveryAppearanceAndStandOutOnTheSetBadge`: each of `rarityUncommon`, `rarityRare`, `rarityMythic` resolves to the same `#rrggbb` in light and dark, equal to the table's value, and reaches 3:1 against `setBadgeBg` by the WCAG formula
-- [ ] 2.5 Evidence: `pnpm test:scripts`, `pnpm ios:test`, and `pnpm validate` pass; record counts and the generator's output in the Build Record
+- [x] 2.1 `src/app/palette.test.ts`, failing first: a `symbolPairs` list, `rarity-uncommon`, `rarity-rare`, and `rarity-mythic` each against `set-badge-bg`, held to 3:1 in the light and dark palettes; and a structure case that `set-badge-bg` and the three rarity tokens have one value across the light, dark (system), and dark blocks, naming the token that differs
+- [x] 2.2 `src/app/styles.css`: add the three tokens after `--set-badge-text` in all three palette blocks with the values of Global Constraints, "Rarity Tints"; 2.1 passes
+- [x] 2.3 `scripts/ios/design-tokens.test.mjs`, failing first: add `rarityUncommon`, `rarityRare`, `rarityMythic` after `setBadgeText` in `PALETTE`; then run `node scripts/ios/design-tokens.mjs`, which writes the three colour sets under `Grimoire/Resources/Assets.xcassets/Grimoire/` and the three members in `Grimoire/Design/DesignTokens.generated.swift`; `pnpm test:scripts` passes
+- [x] 2.4 `GrimoireTests/DesignTokensTests.swift`, failing first against an app built before 2.3: add the three names to `paletteNames`, and a test `rarityTintsAreTheSameInEveryAppearanceAndStandOutOnTheSetBadge`: each of `rarityUncommon`, `rarityRare`, `rarityMythic` resolves to the same `#rrggbb` in light and dark, equal to the table's value, and reaches 3:1 against `setBadgeBg` by the WCAG formula
+- [x] 2.5 Evidence: `pnpm test:scripts`, `pnpm ios:test`, and `pnpm validate` pass; record counts and the generator's output in the Build Record
 
 ## 3. Phone Headings In The System Font
 
