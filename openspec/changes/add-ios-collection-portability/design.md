@@ -848,3 +848,15 @@ GRIMOIRE_MANABOX_CONTRACT_WRITE=1 dotnet test --project tests/Grimoire.Server.In
 ### Task 2.4: The Recorded Key Vectors (12/23/2026)
 
 `name-keys.json` holds 18 vectors: Decision 10's inputs for the name rule, and the ones that apply for the set code and collector number rules. The same variable wrote the keys from `DeckImportKeys` through `ManaBoxContractTests`, which had failed without them and passes with them, in invariant mode too. Each key was read against Decision 3: a capital `Σ` at the end gives `σ` and a written `ς` stays; `İ` gives `i` and U+0307 in lower case and stays in upper case; the Kelvin sign gives `k` in lower case and stays in upper case; `ß` stays in lower case and gives `SS` in upper case; U+3000 on each side of `//` is rewritten to plain spaces; `A///B` is only lower-cased; the 25 trim characters go from both ends; and leading `#` characters go after the trim.
+
+### Task 2.6: The Text Rules On This Host (12/23/2026)
+
+`ManaBoxTextRulesTests` was run first with a deliberately wrong rule in each of its four tests, and all four failed. With the right rules all four pass. On the Mac's ICU, three scalars are tolerated: U+A7CF, U+A7D3, and U+A7D5. In invariant mode, none is.
+
+**Open: U+019B on an older ICU.** The table maps U+019B to U+A7DC, which Unicode 16 added. `fix-text-case-unicode-16-skew` (12/17/2026, after this plan was approved) found that CI's `ubuntu-24.04` ICU lacks that mapping, and made change 3's table test tolerate it. Task 2.6 and the spec delta tolerate nothing below U+0250, and the test does as they say, so it is expected to fail on CI at U+019B. This has not been seen on CI or reproduced here. The fix would be the same one-way tolerance in the test, the spec delta, Decision 3, and task 2.6, which needs the plan's owner to decide.
+
+### Group 2 Validation (12/23/2026)
+
+- **`pnpm validate`, one full run:** exit 1, because of the browser lane. Format, `frontend:check`, the build, the .NET lane (8,070 passed, 0 failed, 12 explicit tests not run), and the stack lane passed. The browser lane had 1,002 passed, 13 skipped, and 9 failed by timeout, in the accessibility matrix, decks, external identities, and glossary specs, while the machine's load average was near 100 on 14 CPUs. This group changes no frontend file. Those tests rerun on their own passed, 26 of 26 with their theme variants. The whole gate has not had a clean run.
+- **Other checks:** `pnpm test:scripts` (966 of 966), `pnpm run check:docs`, and `pnpm check:naming` pass. `git grep tests/Fixtures/collection/manabox -- docs src tests` finds nothing.
+- **Not run here:** `pnpm ios:test`, which the coordinator runs for this group.
