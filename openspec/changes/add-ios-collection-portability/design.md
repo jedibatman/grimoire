@@ -217,7 +217,7 @@ The UX design puts every file action on one screen. This change builds it with t
 
 `LabExportRows.swift` is in this change's write set under `exclude` and `shared`, so change 5 can share it. Change 5 edits it only after this change has merged into `main`; if change 5 is otherwise ready first, its row waits.
 
-The screen opens from a "Data" section that this change adds to `SettingsView.swift` (before About), and from an "Import And Export" item in the Collection toolbar's menu (`Collection/CollectionView.swift`). The empty Collection's message gains imports: "Add cards from Search, or import a backup or a ManaBox export." (`CollectionEmptyState.swift`, shared with changes 3 and 5; change 5 adds scanning to the same sentence).
+The screen opens from a "Data" section that this change adds to `SettingsView.swift` (before About), and from an "Import And Export" item in the Collection toolbar's menu (`Collection/CollectionView.swift`). The empty Collection's message gains imports: "Add cards from Search, or import a backup or a ManaBox export." (`CollectionEmptyState.swift`, shared with changes 3 and 5; change 5 adds scanning to the same sentence). Under its filled "Search Cards" button, the empty Collection gains an outlined "Import Cards" button with the icon `square.and.arrow.down`, which opens the same screen as the menu item (Owner Approval, Screens).
 
 ### Coordination: The Collection Toolbar
 
@@ -409,7 +409,7 @@ When the collection could not be opened (`AppModel.collection` is nil), Export B
 **Import Backup** (a sheet, title "Import Backup"):
 
 - **Header:** "{source} · Exported {date} · {n} copies", where source is "From the website" (`web`), "From an iPhone" (`ios`), or "From {source}".
-- **Account note** (Decision 16), one row above the counts, only on a complete plan, the first that applies:
+- **Account note** (Decision 16), a panel with a person icon above the Merge and Replace switch (Owner Approval, Screens), only on a complete plan, the first that applies:
 
   | Plan | Note |
   | --- | --- |
@@ -831,6 +831,13 @@ Before group 6 merged into the build branch, the Repository Owner picked a direc
 
 The whole change still needs the owner's approval before `main` (tasks.md).
 
+### Screens (12/23/2026)
+
+The Repository Owner picked both from drawings on the page "How Should the Import Screens Look?" (version 1):
+
+- **Account note:** an outlined panel with a person icon, not plain text.
+- **Import from an empty collection:** the toolbar menu's icon plus an "Import Cards" button under "Search Cards", not the icon alone.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -1005,7 +1012,7 @@ Two independent reviewers (T3) checked the group, reported through the coordinat
 
 - **No further material findings,** at `7b6a57fe`. On really full disk images, 32 of 32 failed imports stayed undone after SIGKILL and a new process (16 on APFS, 16 on HFS+; replaces and merges, with and without a read holding the `-wal` file), and all 16 replaces kept a good safety backup. 70 kills gave 38 old collections, 32 new ones, and no mixed one; all 7 mutations were caught.
 - **Minor findings taken:** the ManaBox apply gets the same cleanup (task 7.3), and the risk names the copies that importing again would add twice.
-- **`pnpm ios:test`:** at `bebd56fd`, before the review fixes, 936 passed, none failed, and the 2 scale tests were skipped, as they run only on request. At `ef40e708`, 943 of 947 passed; the `AddCardsScrollTests` control and one five-second wait failed, and both passed twice when rerun on the same build. At `7b6a57fe`, 944 of 947 passed, 2 were skipped, and one five-second wait (`QuickAddModelTests`) failed; its suite passed twice alone on the same build. Task 6.6 stays open until a full run passes on the merged branch.
+- **`pnpm ios:test`:** at `bebd56fd`, before the review fixes, 936 passed, none failed, and the 2 scale tests were skipped, as they run only on request. At `ef40e708`, 943 of 947 passed; the `AddCardsScrollTests` control and one five-second wait failed, and both passed twice when rerun on the same build. At `7b6a57fe`, 944 of 947 passed, 2 were skipped, and one five-second wait (`QuickAddModelTests`) failed; its suite passed twice alone on the same build. On the merged branch, at `36968efa`, whose files are those of the merge, 945 of 947 passed, none failed, and the 2 scale tests were skipped, which closes task 6.6.
 
 ### Group 7 (12/23/2026)
 
