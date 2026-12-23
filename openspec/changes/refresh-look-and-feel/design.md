@@ -274,3 +274,11 @@ The builder records here: each group's test counts, the generator's output, the 
 ### Group 6: Documents (12/23/2026)
 
 - `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`, and `designSystemGuide.test.ts` (77 tests) passed.
+
+### Whole Change (12/23/2026)
+
+`main` had not moved since the branch started, so there was nothing to merge in.
+
+- `pnpm ios:test` (iPhone 18 Pro Max simulator): all 685 tests passed in one run, at 59fc0ab9. The commit after it changes comments, one test helper's name, and this plan; the whole `GrimoireTests` bundle (220 tests) then passed again.
+- `pnpm validate`, `pnpm test:scripts` included, passed in 10m02s at bed917a1.
+- `pnpm check:naming`, `pnpm check:write-set`, `openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` passed.

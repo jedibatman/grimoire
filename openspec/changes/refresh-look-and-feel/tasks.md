@@ -72,6 +72,6 @@ Review tier: T1.
 
 Review tier: T2 (whole change).
 
-- [ ] 7.1 With the current `main` merged in: `pnpm validate`, `pnpm test:scripts`, `pnpm ios:test`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm exec openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` pass; record them in the Build Record
-- [ ] 7.2 Independent whole-change review at T2 until no material findings remain, recorded in the design's Review Record; the reviewer checks the Review Focus and runs `openspec-verify-change`'s checks (every task done, each requirement and scenario met by the code, the design followed)
+- [x] 7.1 With the current `main` merged in: `pnpm validate`, `pnpm test:scripts`, `pnpm ios:test`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm exec openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` pass; record them in the Build Record
+- [x] 7.2 Independent whole-change review at T2 until no material findings remain, recorded in the design's Review Record; the reviewer checks the Review Focus and runs `openspec-verify-change`'s checks (every task done, each requirement and scenario met by the code, the design followed)
 - [ ] 7.3 With the owner's approval, merge into `main`, archive with spec sync, and ask the owner to check a `main` build on the phone (headings, and a print list with mythic, rare, uncommon, and common rows) and the website's catalog detail; record the result in the Build Record, and hand the deck canvas's one-attribute follow-up to `deck-builder-loop` or a later change (design, Coordination)
