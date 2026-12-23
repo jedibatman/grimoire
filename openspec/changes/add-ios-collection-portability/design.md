@@ -517,7 +517,7 @@ public struct PrintFacts: Sendable, Equatable {
 public protocol PrintCatalog: Sendable {
     // Outside a transaction: catalog plus overlay.
     func prints(ids: Set<UUID>) async throws -> [UUID: PrintFacts]
-    func prints(setCodes: Set<String>) async throws -> [PrintFacts]   // every print of each set; codes compared by TextCase.upper
+    func prints(setCodes: Set<String>) async throws -> [PrintFacts]   // every print of each set; codes compared by TextCase.upper; the ManaBox preview asks for ASCII codes only
     // The backup apply (Decision 6): catalog-only facts read before the write transaction,
     // then the overlay applied synchronously through that transaction's Database.
     func basePrints(ids: Set<UUID>) async throws -> [UUID: PrintFacts]
@@ -654,6 +654,7 @@ public struct PortabilityProgress: Sendable, Equatable {
     public enum Phase: String, Sendable { case reading, saving, exporting }
     public let phase: Phase, done: Int, total: Int
 }
+public struct ExportInProgressError: Error {}   // a second export, or clearExports, while one runs
 public struct BackupExport: Sendable, Equatable { public let fileURL: URL, copyCount: Int, exportedAt: Date }
 public struct BackupPreview: Sendable, Equatable {
     public let plan: BackupPlan, previewedAt: Date
@@ -756,7 +757,8 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 ## Risks / Trade-offs
 
-- **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (30,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
+- **A set code that is not ASCII matches no print by set and number.** The preview asks the catalog only for ASCII codes, because Swift's string sets normalize what they hold and a crafted code of combining marks took minutes. Every set code in the bundled catalog is ASCII; a Scryfall ID still resolves any print.
+- **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (about 20,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
 - **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
@@ -820,6 +822,7 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 | Round 5 (12/23/2026), on Revision 1 | Independent plan reviewer | (1) After file issues 5 to 7 the reader's result had no header or rows, so five phone cases' `copiesRead` of 1 could not be met; (2) task 4.2 kept a `source` of `"Web"`, which the format refuses; (3) `CollectionTests.swift` asserts the empty-state sentence this change edits, and was not in the write set. Eight minor findings | `BackupDocument.copiesRead`; task 4.2 follows the shared case; `CollectionTests.swift` shared and in task 10.3. Minor findings all taken: the escaped-duplicate example, emptying the export folder at launch (task 9.3), the unavailable collection's state, the Bench's keys, wider `Timestamp` tests and its range rule, group 3 at T3, named sentences in task 11.2, and task 6.3's wording |
 | Round 5 confirmation (12/23/2026) | The same reviewer | No further material findings; one wrong issue number, corrected | None |
 | Coordination note (12/22/2026) | `shorten-ios-add-labels`, task 1.5; the Repository Owner approved it with that change's plan on 12/17/2026 | None | Added "Coordination: The Collection Toolbar": where Import And Export goes, and the leading menu on an empty collection |
+| Export limits and build order (12/23/2026) | The group 7 reviewer (tasks 7.1 and 7.2) | None in this text: the no-cap sentence repeats the web's rule in `collection-portability`, one export at a time and the order of groups 6 and 7 change no product behavior, and the owner's gate on group 6 stands |
 
 ## Build Record
 
