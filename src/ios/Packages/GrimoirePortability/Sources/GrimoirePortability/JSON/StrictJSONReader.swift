@@ -66,7 +66,7 @@ private struct Parser {
     struct Frame {
         let container: Container
         var isEmpty = true
-        var names: Set<ExactName> = []   // an object's member names so far
+        var names: Set<ExactText> = []   // an object's member names so far
 
         var isArray: Bool { container == .copies || container == .array }
     }
@@ -146,7 +146,7 @@ private struct Parser {
     private mutating func memberName(_ bytes: Span<UInt8>) throws(StrictJSONError) -> String {
         guard peek(bytes) == UInt8(ascii: "\"") else { throw .malformed }
         let name = try string(bytes, keep: true)
-        guard !name.hasUnpairedSurrogate, open[open.count - 1].names.insert(ExactName(text: name.text)).inserted else {
+        guard !name.hasUnpairedSurrogate, open[open.count - 1].names.insert(ExactText(name.text)).inserted else {
             throw .malformed
         }
         skipWhitespace(bytes)
@@ -345,19 +345,5 @@ private struct Parser {
 
     private mutating func append(_ bytes: Span<UInt8>, _ range: Range<Int>) {
         bytes.extracting(range).withUnsafeBufferPointer { unescaped.append(contentsOf: $0) }
-    }
-}
-
-/// A member name that is equal only to the same scalars; String's own equality and hash take
-/// canonically equivalent names as one. Names here have no unpaired surrogate, so equal UTF-8
-/// is equal scalars.
-private struct ExactName: Hashable {
-    let text: String
-
-    static func == (a: ExactName, b: ExactName) -> Bool { a.text.utf8.elementsEqual(b.text.utf8) }
-
-    func hash(into hasher: inout Hasher) {
-        for byte in text.utf8 { hasher.combine(byte) }
-        hasher.combine(0xFF as UInt8)
     }
 }
