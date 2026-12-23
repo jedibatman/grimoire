@@ -11,13 +11,13 @@ import Testing
 struct PortabilityScaleTests {
     private static let megabyte = 1_048_576.0
 
-    /// Runs `body` and prints what it took; it must stay within `budget`.
-    private static func timed<Value>(_ name: String, budget seconds: Double, _ body: () async throws -> Value) async throws -> Value {
+    /// Runs `body` and prints what it took; it must stay within `budget`, when the design has one.
+    private static func timed<Value>(_ name: String, budget seconds: Double?, _ body: () async throws -> Value) async throws -> Value {
         let start = ContinuousClock.now
         let value = try await body()
         let took = (ContinuousClock.now - start) / .seconds(1)
-        print("SCALE \(name): \(String(format: "%.2f", took)) s of \(seconds) s")
-        #expect(took <= seconds, "\(name)")
+        print("SCALE \(name): \(String(format: "%.2f", took)) s of \(seconds.map { "\($0) s" } ?? "no budget")")
+        if let seconds { #expect(took <= seconds, "\(name)") }
         return value
     }
 
@@ -97,18 +97,25 @@ struct PortabilityScaleTests {
         try await TemporaryFolder.use { folder in
             let prints = try Self.prints()
             let store = try TemporaryCatalog(prints, in: folder).store
-            let catalog = EffectivePrintCatalog(EffectiveCatalog(catalog: store, user: try UserDatabase.inMemory()))
-            // Half the rows resolve by id, half by set code and collector number.
+            let phone = try TestPhone(folder, store: store)
+            let before = Self.copies(0..<25_000, of: prints, notes: "In the binder on the shelf")
+            try phone.store(before, following: TestPhone.marker)
+            // Half the rows resolve by id, half by set code and collector number. They add 25,000 copies, the most a file may.
             let rows = (0..<10_000).map { number in
                 let print = prints[number * 2]
                 let id = number.isMultiple(of: 2) ? CopyID.text(print.id) : ""
-                return "\(print.name),\(print.setCode),\(print.collectorNumber),foil,2,\(id)\n"
+                return "\(print.name),\(print.setCode),\(print.collectorNumber),foil,\(number % 4 < 2 ? 2 : 3),\(id)\n"
             }
             let data = Data(("Name,Set code,Collector number,Foil,Quantity,Scryfall ID\n" + rows.joined()).utf8)
             let preview = try await Self.timed("Preview a 10,000-row ManaBox CSV", budget: 5) {
-                try await ManaBoxImporter.preview(data, catalog: catalog)
+                try await phone.service.previewManaBox(data)
             }
             #expect(preview.totals.importableRows == 10_000)
+            let outcome = try await Self.timed("Apply a 10,000-row ManaBox CSV of 25,000 copies", budget: nil) {
+                try await phone.service.applyManaBox(data, preview: preview)
+            }
+            #expect(outcome == .applied(ManaBoxApplied(copiesAdded: 25_000, groupsTouched: 10_000, rowsSkipped: 0)))
+            #expect(try await phone.user.writer.read { try StoredCopies.count($0) } == 50_000)
         }
     }
 }

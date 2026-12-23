@@ -30,6 +30,17 @@ public enum BackupApplyOutcome: Sendable, Equatable {
     case applied(BackupApplied), stale(BackupPreview), incomplete(BackupPreview), safetyBackupFailed(String)
 }
 
+public struct ManaBoxApplied: Sendable, Equatable {
+    public let copiesAdded: Int
+    public let groupsTouched: Int   // the groups, new or not, that the copies went to
+    public let rowsSkipped: Int
+}
+
+/// How a ManaBox apply ended; only `applied` wrote anything.
+public enum ManaBoxApplyOutcome: Sendable, Equatable {
+    case applied(ManaBoxApplied), stale(ManaBoxPreview), incomplete(ManaBoxPreview)
+}
+
 /// An export is running, so the exports folder is in use.
 public struct ExportInProgressError: Error, Equatable {}
 
@@ -180,8 +191,7 @@ public final class CollectionPortability: Sendable {
         do {
             return try await user.writer.writeWithoutTransaction { db in try apply.run(db) }
         } catch let error as FailedCommitError {
-            // In a task of its own, since the database does nothing for a canceled one.
-            await Task { [user] in try? await user.writer.writeWithoutTransaction(BackupApply.undoFailedCommit) }.value
+            await undoFailedCommit()
             throw error.cause
         }
     }
@@ -191,5 +201,55 @@ public final class CollectionPortability: Sendable {
     private func readForApply(_ data: Data) async throws -> Handoff<(document: BackupDocument, basePrints: [UUID: PrintFacts])> {
         let document = BackupReader.read(data)
         return Handoff((document, try await catalog.basePrints(ids: document.printIDs)))
+    }
+
+    // ManaBox import
+
+    /// What importing the file would add, writing nothing.
+    public func previewManaBox(_ data: Data) async throws -> ManaBoxPreview {
+        try await ManaBoxImporter.preview(data, catalog: catalog)
+    }
+
+    /// Adds the copies `preview` shows through the collection's add path, in one transaction:
+    /// all of them, or none. `data` is the previewed file. When the catalog's answers changed
+    /// since, or the preview is not complete, it adds nothing and answers a preview of the file
+    /// as it is now. After a thrown error, a cancellation included, the collection is as it was,
+    /// with the one exception that `applyBackup` names.
+    public func applyManaBox(_ data: Data, preview: ManaBoxPreview) async throws -> ManaBoxApplyOutcome {
+        let current = try await previewManaBox(data)
+        guard current == preview else { return .stale(current) }
+        guard current.complete else { return .incomplete(current) }
+        do {
+            let added = try await collection.addBatch(Self.addRequests(current))
+            return .applied(ManaBoxApplied(
+                copiesAdded: added.reduce(0) { $0 + $1.addedCopyIDs.count }, groupsTouched: current.totals.groups,
+                rowsSkipped: current.totals.skippedRows))
+        } catch is CollectionError {
+            // The add path refused the batch: a refresh changed a print since it was compared.
+            return .stale(try await previewManaBox(data))
+        } catch {
+            // `addBatch` does not say whether its commit failed, so this runs after any failure.
+            await undoFailedCommit()
+            throw error
+        }
+    }
+
+    /// One request per row to import, with the finish and condition its preview shows.
+    static func addRequests(_ preview: ManaBoxPreview) -> [AddCopiesRequest] {
+        preview.rows.compactMap { row in
+            guard row.status == .importable, let print = row.print, let finish = row.finish, let condition = row.condition,
+                let copies = row.copies
+            else { return nil }
+            return AddCopiesRequest(
+                identity: .print(print.id), finish: .exactly(finish), condition: condition, count: copies, source: .import)
+        }
+    }
+
+    // Failed commits
+
+    /// Runs `BackupApply.undoFailedCommit`, which changes nothing when no commit failed. It has a
+    /// task of its own, since the database does nothing for a canceled one.
+    private func undoFailedCommit() async {
+        await Task { [user] in try? await user.writer.writeWithoutTransaction(BackupApply.undoFailedCommit) }.value
     }
 }

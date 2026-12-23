@@ -16,12 +16,22 @@ struct TestPhone: Sendable {
         _ folder: URL, catalog: (any PrintCatalog)? = nil, now: @escaping @Sendable () -> Date = { TestPhone.now },
         newID: @escaping @Sendable () -> UUID = { UUID() }
     ) throws {
+        let prints: any PrintCatalog = try catalog ?? FixturePrintCatalog(folder: BackupContract.folder)
+        try self.init(folder, store: nil, now: now, newID: newID) { _ in prints }
+    }
+
+    /// The prints come from the catalog file `store`, with this phone's own overlay, for the
+    /// imports and for the collection's adds. `prints` can stand in front of the former.
+    init(
+        _ folder: URL, store: CatalogStore?, now: @escaping @Sendable () -> Date = { TestPhone.now },
+        newID: @escaping @Sendable () -> UUID = { UUID() }, prints: (EffectivePrintCatalog) -> any PrintCatalog = { $0 }
+    ) throws {
         user = try UserDatabase(url: folder.appending(path: "user.sqlite"))
         safetyBackups = folder.appending(path: "Documents/Safety Backups", directoryHint: .isDirectory)
-        let prints: any PrintCatalog = try catalog ?? FixturePrintCatalog(folder: BackupContract.folder)
+        let catalog = EffectiveCatalog(catalog: store, user: user)
         service = CollectionPortability(
-            user: user, catalog: prints,
-            collection: CollectionService(user: user, catalog: EffectiveCatalog(catalog: nil, user: nil)),
+            user: user, catalog: prints(EffectivePrintCatalog(catalog)),
+            collection: CollectionService(user: user, catalog: catalog, now: now, newID: newID),
             safetyBackupDirectory: safetyBackups, exportDirectory: folder.appending(path: "Exports", directoryHint: .isDirectory),
             now: now, newID: newID)
     }
@@ -115,10 +125,14 @@ struct SpyPrintCatalog: PrintCatalog {
     let calls = Recorder<Call>()
     /// Runs as `basePrints` answers, before an apply's transaction.
     var afterBasePrints: @Sendable () throws -> Void = {}
+    /// Runs as `prints(ids:)` answers, with how often that read has been asked.
+    var afterPrints: @Sendable (Int) throws -> Void = { _ in }
 
     func prints(ids: Set<UUID>) async throws -> [UUID: PrintFacts] {
         calls.append(.prints(ids))
-        return try await catalog.prints(ids: ids)
+        let prints = try await catalog.prints(ids: ids)
+        try afterPrints(calls.values.count { if case .prints = $0 { true } else { false } })
+        return prints
     }
 
     func prints(setCodes: Set<String>) async throws -> [PrintFacts] {
