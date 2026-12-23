@@ -156,7 +156,8 @@ final class CardDetailTests: XCTestCase {
         ].map { "legality \($0)" })
         XCTAssertEqual(one(app, "legality modern").label, "Modern, Legal")
         XCTAssertEqual(one(app, "legality standard").label, "Standard, Not legal")
-        XCTAssertTrue(app.staticTexts["Catalog data as of Nov 27, 2026."].exists)
+        // The date is the bundled catalog's, which each refresh changes.
+        XCTAssertTrue(matching(app.staticTexts, "label MATCHES %@", "Catalog data as of [A-Z][a-z]+ [0-9]+, [0-9]{4}\\.").firstMatch.exists)
     }
 
     @MainActor
@@ -207,7 +208,7 @@ final class CardDetailTests: XCTestCase {
     @MainActor
     func testTheTopOfTheScreenFollowsTheShownPrint() {
         let app = openCard("Lightning Bolt")
-        XCTAssertEqual(one(app, "artist").label, "Taurin Clarke")
+        let artist = one(app, "artist").label
         let title = "PLST #CLB-187"
         let show = app.buttons["show \(title)"]
         for _ in 0..<20 where !showButtonsOnScreen(app).contains(where: { $0.identifier == show.identifier }) {
@@ -221,6 +222,7 @@ final class CardDetailTests: XCTestCase {
             scroll(app, up: false)
         }
         XCTAssertEqual(one(app, "artist").label, "Irina Nordsol")
+        XCTAssertNotEqual(artist, "Irina Nordsol", "The first print shown has the same artist, so this tested nothing")
         // Only the form reads the card's name and the print's title together.
         let printing = matching(app.staticTexts, "label BEGINSWITH %@ AND label CONTAINS %@", "Lightning Bolt", title).firstMatch
         XCTAssertFalse(printing.exists, "Something else already reads \(title) after the card's name")

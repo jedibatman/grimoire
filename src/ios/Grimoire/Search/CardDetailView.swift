@@ -112,7 +112,9 @@ struct CardDetailView: View {
     }
 
     private var prints: some View {
-        let shown = model.prints.firstIndex(where: model.isShown)
+        // Read once: a basic land has over 900 prints.
+        let shownID = model.shownPrint?.id
+        let shown = model.prints.firstIndex { $0.id == shownID }
         return VStack(alignment: .leading, spacing: Spacing.md) {
             Text(Self.printsHeading)
                 .font(.typeHeading)
