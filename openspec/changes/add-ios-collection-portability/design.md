@@ -819,6 +819,17 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 - **Open Question 2, Documents in Files:** yes. The app's Documents folder shows in the Files app.
 - The coordinator's decisions recorded under Plan Approval stand (five safety backups kept, a replace always confirmed, backups opened from Files or AirDrop go straight to the preview, the web fixtures move).
 
+### Group 6 (12/23/2026)
+
+Before group 6 merged into the build branch, the Repository Owner picked a direction for each of its four sensitive parts on the page "How Should the iPhone App Import a Backup?" (version 1), and kept every one as built:
+
+- **Replace deletion path:** a replace deletes the copies the backup does not hold.
+- **Safety backup:** before a replace only.
+- **Followed account:** a merge of another account's backup adds all its copies as new.
+- **Kept print links:** a print id the phone's catalog lacks is kept.
+
+The whole change still needs the owner's approval before `main` (tasks.md).
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
