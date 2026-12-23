@@ -3,7 +3,6 @@ using System.Text;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Import.Csv;
 using Grimoire.Server.Features.Collection.Internal.Import.ManaBox;
-using Grimoire.Server.IntegrationTests.Persistence;
 
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
@@ -16,8 +15,7 @@ public sealed class CollectionImportParserTests
     private const string Header =
         "Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Signed,Condition,Language,Proxy,Purchase price currency,Added";
 
-    private static byte[] Fixture(params string[] path) =>
-        File.ReadAllBytes(PostgreSqlFixture.FixturePath(["collection", "manabox", .. path]));
+    private static byte[] Fixture(params string[] path) => ManaBoxContractFixtures.Bytes(string.Join('/', path));
 
     private static CollectionImportParse Parse(string text) => CollectionImportParser.Parse(Encoding.UTF8.GetBytes(text));
 
