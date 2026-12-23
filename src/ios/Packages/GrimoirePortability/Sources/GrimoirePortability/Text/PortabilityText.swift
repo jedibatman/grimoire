@@ -24,6 +24,16 @@ public enum PortabilityText {
         return String(scalars[first...last])
     }
 
+    /// Whether both are nil or hold the same code points. Swift's `==` also takes canonically
+    /// equivalent texts, such as `é` as one code point and as two, as equal; the web never does.
+    static func isSame(_ a: String?, _ b: String?) -> Bool {
+        switch (a, b) {
+        case (nil, nil): true
+        case let (a?, b?): a.utf8.elementsEqual(b.utf8)
+        default: false
+        }
+    }
+
     public static func codePointCount(_ text: String) -> Int { text.unicodeScalars.count }
 
     /// The web's `StringComparer.OrdinalIgnoreCase`: scalar by scalar after the simple upper

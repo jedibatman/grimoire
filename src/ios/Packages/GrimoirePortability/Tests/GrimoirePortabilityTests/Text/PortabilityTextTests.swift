@@ -114,4 +114,14 @@ import Testing
         #expect(scalars(PortabilityText.collectorNumberKey("#\u{301}1")) == [0x301, 0x31])
         #expect(PortabilityText.collectorNumberKey("##").isEmpty)
     }
+
+    @Test func canonicallyEquivalentTextsAreNotTheSame() {
+        #expect(PortabilityText.isSame("\u{E9}", "\u{E9}"))
+        #expect(!PortabilityText.isSame("\u{E9}", "e\u{301}"))
+        #expect(!PortabilityText.isSame("K", "\u{212A}"))
+        #expect(!PortabilityText.isSame("a", "ab"))
+        #expect(PortabilityText.isSame(nil, nil))
+        #expect(!PortabilityText.isSame(nil, ""))
+        #expect(!PortabilityText.isSame("", nil))
+    }
 }
