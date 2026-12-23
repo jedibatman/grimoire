@@ -139,6 +139,71 @@ import Testing
         #expect(steps.values.last == step)
     }
 
+    /// The system's own errors, not a hook's: the file's descriptor is swapped for one that
+    /// cannot be written, or a pipe, which cannot be synchronized.
+    @Test(arguments: [BackupFileStep.write, .synchronize])
+    func anErrorOfTheSystemSurfacesAndLeavesNoFile(_ step: BackupFileStep) throws {
+        let pipe = Pipe()
+        let unwritable = try FileDescriptor.open("/dev/null", .readOnly)
+        defer { try? unwritable.close() }
+        let replacement = step == .write ? unwritable.rawValue : pipe.fileHandleForWriting.fileDescriptor
+        try TemporaryFolder.use { folder in
+            let url = folder.appending(path: "backup")
+            #expect(throws: (any Error).self) {
+                try BackupWriter.write(
+                    to: url, exportedAt: .now, source: "ios", account: nil, progress: nil,
+                    before: { current in
+                        if current == step { dup2(replacement, try #require(OpenFile(url)).descriptor) }
+                    },
+                    copies: { _ in })
+            }
+            let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+            #expect(left.isEmpty)
+        }
+    }
+
+    @Test func aFailureClosesTheFile() throws {
+        try TemporaryFolder.use { folder in
+            let url = folder.appending(path: "backup")
+            let files = Recorder<OpenFile>()
+            #expect(throws: FixtureError.self) {
+                try BackupWriter.write(
+                    to: url, exportedAt: .now, source: "ios", account: nil, progress: nil,
+                    before: { step in
+                        guard step == .write else { return }
+                        files.append(try #require(OpenFile(url)))
+                        throw FixtureError("injected")
+                    },
+                    copies: { _ in })
+            }
+            let file = try #require(files.values.first)
+            #expect(!file.isOpen)
+        }
+    }
+
+    #if os(macOS)
+    /// In a process of its own: closing the descriptor early frees its number, which another
+    /// test could take before the writer closes it.
+    @Test func anErrorOfTheCloseSurfacesAndLeavesNoFile() async {
+        await #expect(processExitsWith: .success) {
+            try TemporaryFolder.use { folder in
+                let url = folder.appending(path: "backup")
+                var thrown: (any Error)?
+                do {
+                    try BackupWriter.write(
+                        to: url, exportedAt: .now, source: "ios", account: nil, progress: nil,
+                        before: { step in
+                            if step == .close, let file = OpenFile(url) { close(file.descriptor) }
+                        },
+                        copies: { _ in })
+                } catch { thrown = error }
+                let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+                guard thrown as? Errno == .badFileDescriptor, left.isEmpty else { exit(EXIT_FAILURE) }
+            }
+        }
+    }
+    #endif
+
     @Test func aFailureToGiveTheCopiesLeavesNoFile() throws {
         try TemporaryFolder.use { folder in
             #expect(throws: FixtureError.self) {

@@ -66,12 +66,12 @@ public enum BackupWriter {
             try before(.synchronize)
             try file.synchronize()
             try before(.close)
-            // A failed close still gives the descriptor up.
+            // A failed close still gives the descriptor up. `FileHandle.close()` hides the error.
             isOpen = false
-            try file.close()
+            try descriptor.close()
             return count
         } catch {
-            if isOpen { try? file.close() }
+            if isOpen { try? descriptor.close() }
             try? FileManager.default.removeItem(at: url)
             throw error
         }

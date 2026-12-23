@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import GrimoireCollection
 import GrimoireData
+import Synchronization
 
 public struct PortabilityProgress: Sendable, Equatable {
     public enum Phase: String, Sendable { case reading, saving, exporting }
@@ -13,6 +14,9 @@ public struct PortabilityProgress: Sendable, Equatable {
 public struct BackupExport: Sendable, Equatable {
     public let fileURL: URL, copyCount: Int, exportedAt: Date
 }
+
+/// An export is running, so the exports folder is in use.
+public struct ExportInProgressError: Error, Equatable {}
 
 public final class CollectionPortability: Sendable {
     /// What this app writes as a backup's `source`.
@@ -25,6 +29,7 @@ public final class CollectionPortability: Sendable {
     let exportDirectory: URL
     let now: @Sendable () -> Date
     let newID: @Sendable () -> UUID
+    private let isExporting = Mutex(false)
 
     /// `newID` gives the ids of copies added under a fresh one, version 4 as `UUID()` makes them.
     public init(
@@ -45,7 +50,8 @@ public final class CollectionPortability: Sendable {
 
     /// Writes every copy and the followed account, as one snapshot has them, to a new file in the
     /// exports folder, which it empties first. A failure or a cancellation leaves the folder
-    /// empty. Exports share that folder, so the caller runs one at a time.
+    /// empty. Throws `ExportInProgressError`, touching nothing, while another export runs.
+    /// Reports 0 copies done at the start, then every 500.
     public func exportBackup(progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupExport {
         try await exportBackup(progress: progress, hooks: ExportHooks())
     }
@@ -58,7 +64,12 @@ public final class CollectionPortability: Sendable {
     }
 
     func exportBackup(progress: (@Sendable (PortabilityProgress) -> Void)?, hooks: ExportHooks) async throws -> BackupExport {
-        try clearExports()
+        try isExporting.withLock { isExporting in
+            guard !isExporting else { throw ExportInProgressError() }
+            isExporting = true
+        }
+        defer { isExporting.withLock { $0 = false } }
+        try emptyExportDirectory()
         try FileManager.default.createDirectory(at: exportDirectory, withIntermediateDirectories: true)
         do {
             let export = try await user.writer.read { [exportDirectory, now] db in
@@ -71,6 +82,7 @@ public final class CollectionPortability: Sendable {
                 let report: @Sendable (Int) -> Void = { done in
                     progress?(PortabilityProgress(phase: .exporting, done: done, total: total))
                 }
+                report(0)
                 let count = try BackupWriter.write(
                     to: url, exportedAt: exportedAt, source: Self.source, account: account,
                     progress: report, before: hooks.beforeFileStep,
@@ -82,13 +94,22 @@ public final class CollectionPortability: Sendable {
             return export
         } catch {
             // The writer removes a file it fails to write, but not one it completed.
-            try? clearExports()
+            try? emptyExportDirectory()
             throw error
         }
     }
 
-    /// Empties the exports folder, at launch and before each export.
+    /// Empties the exports folder, as at launch. Throws `ExportInProgressError`, touching
+    /// nothing, while an export runs.
     public func clearExports() throws {
+        // Held to the end, so that an export that starts meanwhile waits for the empty folder.
+        try isExporting.withLock { isExporting in
+            guard !isExporting else { throw ExportInProgressError() }
+            try emptyExportDirectory()
+        }
+    }
+
+    private func emptyExportDirectory() throws {
         let files: [URL]
         do {
             files = try FileManager.default.contentsOfDirectory(at: exportDirectory, includingPropertiesForKeys: nil)

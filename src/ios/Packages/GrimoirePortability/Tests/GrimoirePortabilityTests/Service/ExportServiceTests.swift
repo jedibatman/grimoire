@@ -149,15 +149,57 @@ import Testing
         }
     }
 
+    /// The one copy always has the followed account's id, and each commit changes both.
+    @Test func theAccountAndTheCopiesAreAlwaysOfOneCommit() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Phone(folder)
+            let template = try Self.copy(1)
+            @Sendable func change() throws {
+                try phone.user.writer.write { db in
+                    var copy = template
+                    copy.id = UUID()
+                    try db.execute(sql: "DELETE FROM copies")
+                    try copy.insert(db)
+                    try FollowedAccount.write(copy.id, in: db)
+                }
+            }
+            try change()
+            let writer = Task.detached {
+                while !Task.isCancelled { try change() }
+            }
+            var accounts = Set<UUID>()
+            for _ in 0..<200 {
+                let document = try Self.document(try await phone.service.exportBackup(progress: nil))
+                let account = try #require(document.header?.account)
+                #expect(document.rows.map(\.copyID) == [account])
+                accounts.insert(account)
+            }
+            writer.cancel()
+            try await writer.value
+            // The writer did commit between exports.
+            #expect(accounts.count > 1)
+        }
+    }
+
     // Progress
 
-    @Test func progressComesEvery500Copies() async throws {
+    @Test func progressStartsAtNoneAndComesEvery500Copies() async throws {
         try await TemporaryFolder.use { folder in
             let phone = try Phone(folder)
             try phone.insert((1...1_700).map { try Self.copy($0) })
             let reports = Recorder<PortabilityProgress>()
             _ = try await phone.service.exportBackup { reports.append($0) }
-            #expect(reports.values == [500, 1_000, 1_500].map { PortabilityProgress(phase: .exporting, done: $0, total: 1_700) })
+            #expect(reports.values == [0, 500, 1_000, 1_500].map { PortabilityProgress(phase: .exporting, done: $0, total: 1_700) })
+        }
+    }
+
+    @Test func aSmallCollectionStillShowsItsTotal() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Phone(folder)
+            try phone.insert([Self.copy(1), Self.copy(2)])
+            let reports = Recorder<PortabilityProgress>()
+            _ = try await phone.service.exportBackup { reports.append($0) }
+            #expect(reports.values == [PortabilityProgress(phase: .exporting, done: 0, total: 2)])
         }
     }
 
@@ -195,6 +237,66 @@ import Testing
             try Data("a file".utf8).write(to: folder.appending(path: "Exports"))
             #expect(throws: (any Error).self) { try phone.service.clearExports() }
             await #expect(throws: (any Error).self) { try await phone.service.exportBackup(progress: nil) }
+        }
+    }
+
+    // One export at a time
+
+    /// How the export that holds the folder ends.
+    enum Ending: CaseIterable { case success, failure, cancellation }
+
+    @Test(arguments: Ending.allCases)
+    func aSecondExportOrAClearIsRefusedUntilTheFirstEnds(_ ending: Ending) async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Phone(folder)
+            try phone.insert([Self.copy(1)])
+            let (reached, continuation) = AsyncStream<Void>.makeStream()
+            let resumed = DispatchSemaphore(value: 0)
+            let hooks = CollectionPortability.ExportHooks(beforeFileStep: { step in
+                guard step == .synchronize else { return }
+                continuation.yield()
+                #expect(resumed.wait(timeout: .now() + 60) == .success)
+                if ending == .failure { throw FixtureError("injected") }
+            })
+            let first = Task { try await phone.service.exportBackup(progress: nil, hooks: hooks) }
+            for await _ in reached { break }
+
+            let names = try phone.exportedNames()
+            #expect(names.count == 1)
+            let reports = Recorder<PortabilityProgress>()
+            for _ in 1...2 {
+                await #expect(throws: ExportInProgressError.self) {
+                    try await phone.service.exportBackup { reports.append($0) }
+                }
+                #expect(throws: ExportInProgressError.self) { try phone.service.clearExports() }
+            }
+            #expect(reports.values.isEmpty)
+            #expect(try phone.exportedNames() == names)
+
+            if ending == .cancellation { first.cancel() }
+            resumed.signal()
+            switch ending {
+            case .success: #expect(try Self.document(try await first.value).rows.count == 1)
+            case .failure: await #expect(throws: FixtureError.self) { try await first.value }
+            case .cancellation: await #expect(throws: CancellationError.self) { try await first.value }
+            }
+            #expect(try phone.exportedNames().count == (ending == .success ? 1 : 0))
+
+            try phone.service.clearExports()
+            #expect(try phone.exportedNames().isEmpty)
+            #expect(try Self.document(try await phone.service.exportBackup(progress: nil)).rows.count == 1)
+        }
+    }
+
+    /// The folder fails before the read starts.
+    @Test func anExportRunsAfterOneThatCouldNotUseItsFolder() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Phone(folder)
+            let file = folder.appending(path: "Exports")
+            try Data("a file".utf8).write(to: file)
+            await #expect(throws: CocoaError.self) { try await phone.service.exportBackup(progress: nil) }
+            try FileManager.default.removeItem(at: file)
+            #expect(try await phone.service.exportBackup(progress: nil).copyCount == 0)
         }
     }
 
@@ -239,7 +341,7 @@ import Testing
     /// Values the table's checks let through that no copy can hold.
     @Test(arguments: [
         ("id", "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz"), ("catalog_print_id", "00000000000000000000000000000000000z"),
-        ("inserted_at", "2026-02-30T00:00:00Z"), ("updated_at", "2026-01-01T24:00:00Z"),
+        ("finish", "shiny"), ("condition", "poor"), ("inserted_at", "2026-02-30T00:00:00Z"), ("updated_at", "2026-01-01T24:00:00Z"),
     ])
     func aStoredValueThatCannotBeReadFailsTheExport(_ column: String, _ value: String) async throws {
         try await TemporaryFolder.use { folder in
