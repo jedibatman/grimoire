@@ -15,7 +15,7 @@ struct BackupContract: FixtureContract, Sendable {
 
     var phoneCases: [BackupCase] { cases.filter(\.runsOnPhone) }
 
-    func marker(_ account: FollowedAccount) -> UUID? {
+    func marker(_ account: ExpectedAccount) -> UUID? {
         switch account {
         case .unbound: nil
         case .owner: ownerMarker
@@ -81,7 +81,7 @@ struct BackupContract: FixtureContract, Sendable {
 }
 
 /// The account the phone follows, as the cases name it.
-enum FollowedAccount: String, Decodable, Sendable { case unbound, owner, otherOwner }
+enum ExpectedAccount: String, Decodable, Sendable { case unbound, owner, otherOwner }
 
 struct ExpectedBackupRow: Decodable, Sendable, Equatable {
     let index: Int
@@ -104,7 +104,7 @@ struct BackupExpectation: Decodable, Sendable {
     let totals: ExpectedBackupTotals
     let after: String?
     let otherOwnerAfter: String?
-    let boundAfter: FollowedAccount?
+    let boundAfter: ExpectedAccount?
     let recordedFreshIds: Bool?
 
     var freshIds: Bool { recordedFreshIds ?? false }
@@ -121,11 +121,11 @@ struct BackupCase: Sendable, CustomTestStringConvertible {
     let mode: String
     let before: String
     let otherOwnerBefore: String?
-    let boundBefore: FollowedAccount
+    let boundBefore: ExpectedAccount
     let expect: BackupExpectation
 
     /// The followed account after the apply; unchanged unless the case says otherwise.
-    var boundAfter: FollowedAccount { expect.boundAfter ?? boundBefore }
+    var boundAfter: ExpectedAccount { expect.boundAfter ?? boundBefore }
 
     var testDescription: String { name }
 
@@ -157,9 +157,9 @@ struct BackupCase: Sendable, CustomTestStringConvertible {
                   expect.otherOwnerAfter == nil
             else { throw FixtureError("\(name): a phone case holds what only the web runs") }
         }
-        let boundBefore: FollowedAccount
+        let boundBefore: ExpectedAccount
         if let token = item["iosBoundBefore"] {
-            guard let account = (token as? String).flatMap(FollowedAccount.init) else { throw FixtureError("\(name): iosBoundBefore") }
+            guard let account = (token as? String).flatMap(ExpectedAccount.init) else { throw FixtureError("\(name): iosBoundBefore") }
             boundBefore = account
         } else {
             boundBefore = .owner
