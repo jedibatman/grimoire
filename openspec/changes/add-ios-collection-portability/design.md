@@ -886,8 +886,9 @@ An independent reviewer (T2) ported the web's import rules to a scratch script a
 
 ### Group 2 Validation (12/23/2026)
 
+- **`pnpm validate` on the reviewed group (`1ec25a5e`):** exit 0. Every lane passed: 8,079 .NET tests with 12 explicit tests not run, the browser lane, and the stack lane.
 This run came before the review fixes above; the coordinator runs the gate again after the re-review.
 
-- **`pnpm validate`, one full run:** exit 1, because of the browser lane. Format, `frontend:check`, the build, the .NET lane (8,070 passed, 0 failed, 12 explicit tests not run), and the stack lane passed. The browser lane had 1,002 passed, 13 skipped, and 9 failed by timeout, in the accessibility matrix, decks, external identities, and glossary specs, while the machine's load average was near 100 on 14 CPUs. This group changes no frontend file. Those tests rerun on their own passed, 26 of 26 with their theme variants. The whole gate has not had a clean run.
+- **`pnpm validate`, first run (`e04bd4fc`):** exit 1, because of the browser lane. Format, `frontend:check`, the build, the .NET lane (8,070 passed, 0 failed, 12 explicit tests not run), and the stack lane passed. The browser lane had 1,002 passed, 13 skipped, and 9 failed by timeout, in the accessibility matrix, decks, external identities, and glossary specs, while the machine's load average was near 100 on 14 CPUs. This group changes no frontend file. Those tests rerun on their own passed, 26 of 26 with their theme variants.
 - **Other checks:** `pnpm test:scripts` (966 of 966), `pnpm run check:docs`, and `pnpm check:naming` pass. `git grep tests/Fixtures/collection/manabox -- docs src tests` finds nothing.
 - **Not run here:** `pnpm ios:test`, which the coordinator runs for this group.
