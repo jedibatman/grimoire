@@ -154,6 +154,7 @@ extension Font {
 }
 enum NavigationTitleStyle {
     @MainActor static func apply()   // unchanged signature; system font, semibold
+    static func titleFont(_ style: UIFont.TextStyle, compatibleWith traits: UITraitCollection? = nil) -> UIFont
 }
 
 // SetSymbol.swift
@@ -222,7 +223,7 @@ None. The owner chose the font and the rarity style on 12/17/2026; the final tin
 
 ## Owner Approval
 
-The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-feedback-plans` (version 4), together with the other three phone feedback changes. The owner chose to commit the plans now and build later, so the build waits for the owner's go-ahead.
+The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-feedback-plans` (version 4), together with the other three phone feedback changes. The owner chose to commit the plans now and build later, so the build waited. It started on 12/23/2026, when the owner approved merging `improve-ios-card-detail` on a request that named this change as the next to start.
 
 ## Review Record
 
@@ -234,6 +235,7 @@ The Repository Owner approved the plan on 12/17/2026 on the plans page `phone-fe
 | Group 4 (12/23/2026) | Independent general-purpose subagent, T1 | None. Minor (2): no test held the code fallback to the badge's text colour; a comment gave a weak reason for ignoring edge pixels | Both applied. **Closed: no further material findings** |
 | Group 5 (12/23/2026) | Two independent general-purpose subagents, T2 (correctness, security, and reach; tests and spec fidelity) | None. Minor (6): a filter that filled its whole box, a dark run that never went dark, a second non-image request, and a late layout shift would each pass or upset the browser test; no test changed a mounted badge's print; the spec delta described the change rather than the behavior | All applied. **Closed: no further material findings** |
 | Group 6 (12/23/2026) | Independent general-purpose subagent, T1 | None. Minor (4): the guide called the tint an extra cue where it is the only one; a date format; a misplaced "instead"; the deck canvas missing from Known Gaps | All applied. **Closed: no further material findings** |
+| Whole change (12/23/2026) | Two independent general-purpose subagents, T2 (correctness, integration, and security; spec fidelity, tests, and evidence, with `openspec-verify-change`'s checks) | None. Minor (3): Firefox and macOS Safari unchecked, which needs the owner's explicit acceptance; new Swift comments in British spelling; an out-of-date approval note and a missing interface line | The last two applied; the first is the owner's to decide. **Closed: no further material findings** |
 
 ## Build Record
 

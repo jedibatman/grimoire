@@ -37,7 +37,7 @@ struct DesignTokensTests {
         #expect(hex(Color.grimoire.scanBoxReady, .dark) == "#dfb467")
     }
 
-    /// The WCAG contrast ratio of two `#rrggbb` colours.
+    /// The WCAG contrast ratio of two `#rrggbb` colors.
     private func contrast(_ first: String, _ second: String) -> Double {
         func luminance(_ hex: String) -> Double {
             let value = Int(hex.dropFirst(), radix: 16) ?? 0

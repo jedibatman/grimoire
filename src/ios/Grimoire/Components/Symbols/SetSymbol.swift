@@ -2,7 +2,7 @@
 // SetBadge on the phone, a 32-point square on the set badge colour with a border, holding the
 // set's bundled image at 70% of the box, tinted by the print's rarity (change
 // refresh-look-and-feel, Decision 5). Without an image it shows the upper-cased set code in the
-// badge's text colour. It is decorative: the row's text beside it names the set.
+// badge's text color. It is decorative: the row's text beside it names the set.
 import GrimoireData
 import SwiftUI
 import UIKit
@@ -23,8 +23,8 @@ struct SetSymbol: View {
         self.rarity = rarity
     }
 
-    /// The symbol's colour for a print's rarity: a tint for uncommon, rare, and mythic, in any
-    /// case, and the badge's text colour for every other rarity and none.
+    /// The symbol's color for a print's rarity: a tint for uncommon, rare, and mythic, in any
+    /// case, and the badge's text color for every other rarity and none.
     static func tint(rarity: String?) -> Color {
         switch rarity.map(TextCase.lower) {
         case "uncommon": Color.grimoire.rarityUncommon
