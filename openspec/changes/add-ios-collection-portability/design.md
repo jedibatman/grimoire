@@ -110,7 +110,7 @@ Change 2 fixes the web writer's layout (first line ending in `"copies":[`, one c
 
 `BackupWriter` escapes as the goldens show; the golden test is the authority. Change 2's web golden `states/escapes.grimoirebackup` is one copy whose name and notes hold U+0001–U+001F, U+007F, `"`, `\`, `<`, `>`, `&`, `'`, `+`, `` ` ``, U+2028, U+2029, a non-ASCII BMP character, and an astral character, as `Utf8JsonWriter` writes them. .NET also escapes what that file does not hold: U+0080–U+00A0 and every other space but U+0020, private-use code points, U+FEFF, and noncharacters. `JSONEscapingTests` pins those, read from .NET 11, so no phone-only golden is needed.
 
-**Unassigned code points stay as themselves.** .NET escapes the 1,398 code points below U+10000 that its Unicode data leaves unassigned, such as U+0378; the phone writes them raw. Both are the same JSON text, so either platform reads either file the same, and copying the list would tie the phone to one .NET Unicode version. The digest of a collection holding such a character would differ between the platforms, but each compares its digest only with its own (Decision 6).
+**Unassigned code points stay as themselves.** .NET escapes the 1,398 code points below U+10000 that its Unicode data leaves unassigned, noncharacters aside, such as U+0378; the phone writes them raw. Both are the same JSON text, so either platform reads either file the same, and copying the list would tie the phone to one .NET Unicode version. The digest of a collection holding such a character would differ between the platforms, but each compares its digest only with its own (Decision 6).
 
 Ids are written as lowercase text and `copies` are sorted by ordinal comparison of that text (Decision 2), which is how change 2's goldens order them.
 
@@ -756,7 +756,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 ## Risks / Trade-offs
 
-- **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a real 100,000-copy file took 156 MB.
+- **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
 - **Two importers of one CSV format can drift.** The shared `cases.json` and `messages.json` hold both to the same outcomes; the `collection-portability` requirement makes the fixtures the place every rule change lands.
@@ -904,3 +904,11 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **Checks:** `swift test` passes in `GrimoireData` (267), `GrimoireCollection` (108), and `GrimoirePortability` (51); `pnpm test:scripts` passes (966).
 - **Speed, release build on a Mac:** 200,000 timestamps parse in 0.02 s (0.84 to 0.94 s before Decision 17); a 100,000-copy file of 31 MB reads in 0.28 to 0.37 s; the digest of 100,000 copies takes 0.34 s.
 - **Review (T3), an independent reviewer:** one material finding, in text only: the Export requirement promised the web's exact escaping, and unassigned code points differ (Decision 4, corrected). Minor findings taken: Decision 4's claim about the golden, missing escape and copy-limit tests, and two risks recorded. The reader agreed with .NET's `JsonDocument` and a strict Python oracle on 239,103 mutated inputs; the text rules with the web's `DeckImportKeys` on 200,000 strings; the escaping with .NET on every scalar but the 1,398; and `Timestamp` round-trips every day from year 1 to 9999.
+- **`pnpm ios:test` (`587b81cb`):** 741 of 742 passed. The failure is `AddCardsScrollTests.aPlainFormJumpsToItsField`, a control test this change does not touch, whose own setup scroll stops 40 points short in full runs. It failed the same way in the full run before any Swift change here (group 2's commits), and passed in three partial runs. Its cause is not known; a separate change is proposed.
+
+### Group 4 (12/23/2026)
+
+- **Cases:** all 70 `ios` cases of the backup `cases.json` (76 in all) pass, with the count asserted and unknown members refused.
+- **Checks:** `swift test` passes in `GrimoirePortability` (126) and `GrimoireData` (267); `pnpm test:scripts` passes (966).
+- **Speed, release build on a loaded Mac:** a 100,000-copy file of 34 MB reads in 0.8 to 1.6 s and plans in 0.16 to 0.36 s.
+- **A resolved print's facts** (name, set code, collector number) are normalized as `Copy` stores them before they are compared and planned, so a planned copy is stored exactly as planned.
