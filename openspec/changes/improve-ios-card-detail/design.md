@@ -343,6 +343,14 @@ All runs on iOS 27.2 simulators at 3x.
 - **`scripts/naming/terms.json`** will conflict with `deck-builder-loop`, which adds to the end of the same list. Whichever merges second keeps both sets of lines.
 - **The iPhone 17e's two failures** stand with `main`'s Add Cards fix merged in. A recording shows the cause: on that short screen the tests' swipe starts on the keyboard, so the list never scrolls. The app is not at fault.
 
+### Acceptance (12/22/2026)
+
+Code at 4c1517cb, with `main` at c7720ff5 merged in:
+
+- `pnpm ios:test`, iPhone 18 Pro Max simulator: 681 passed, none failed.
+- `pnpm validate`: passed in 10m55s (6 .NET tests in each of two assemblies are explicit and did not run).
+- `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `openspec validate improve-ios-card-detail --strict`, and `git diff --check`: passed.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -357,3 +365,4 @@ All runs on iOS 27.2 simulators at 3x.
 | Group 3 (12/22/2026) | Independent subagent, T2, with its own run of the web's rules over the seed | None. Minor (3): a test's name claimed more than it proves; undated prints untested; the quoted failure is 3.2's alone | All applied (the test renamed, the two notes added). **Closed: no further material findings** |
 | Group 4 (12/22/2026) | Independent subagent, T1 | None. Minor (3): the search's representative print unobserved; the pending test could not catch swapped dates; the data date's UTC day barely tested | All applied. **Closed: no further material findings** |
 | Group 5 (12/22/2026) | Independent subagent, T1 | Showing a print could move the tapped row, when the row above lost its Shown tag's line or the artist's name wrapped | `RowHold` keeps the tapped row still, with a test that fails without it. Minor (5): a blank artist drew an icon alone; the Fire // Ice heading check could match the title bar; the form check could match the screen behind it; no test that the artist follows; a long press untested. All applied. Confirmation: no material findings; minor (3): the hold could correct twice at the bottom of the content and could outlive the tap, so it now keeps the row's place on the screen and ends after half a second; stale wording. All applied. **Closed: no further material findings** |
+| Whole change (12/22/2026) | Fresh independent subagent, T2, including `openspec-verify-change`'s checks | Finding the shown row was quadratic in the number of prints, a stall on basic lands | The ID is read once. Minor (3): UI tests pinned values a catalog refresh changes; "symbols only" was wrong for 371 costs; `terms.json` will conflict with `deck-builder-loop`. The first two applied, the third recorded. Confirmed on 4c1517cb. **Closed: no further material findings** |
