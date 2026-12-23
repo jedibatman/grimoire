@@ -234,14 +234,31 @@ public final class CollectionPortability: Sendable {
         }
     }
 
-    /// One request per row to import, with the finish and condition its preview shows.
+    /// The most copies `addBatch` takes in one request. GrimoireCollection keeps its own limit to
+    /// itself, so a test holds the two together.
+    static let copiesPerRequest = 5_000
+
+    /// The rows to import, with the finish and condition the preview shows: one request per print,
+    /// finish, and condition, in the order of their first rows, or several where the copies pass
+    /// what one takes. The add path reads a request's whole group back, so one request per row
+    /// would take minutes for thousands of rows of one group.
     static func addRequests(_ preview: ManaBoxPreview) -> [AddCopiesRequest] {
-        preview.rows.compactMap { row in
-            guard row.status == .importable, let print = row.print, let finish = row.finish, let condition = row.condition,
-                let copies = row.copies
-            else { return nil }
-            return AddCopiesRequest(
-                identity: .print(print.id), finish: .exactly(finish), condition: condition, count: copies, source: .import)
+        struct Group: Hashable { let print: UUID, finish: Finish, condition: Condition }
+        var groups: [Group] = []
+        var copies: [Group: Int] = [:]
+        for row in preview.rows where row.status == .importable {
+            guard let print = row.print, let finish = row.finish, let condition = row.condition, let count = row.copies else { continue }
+            let group = Group(print: print.id, finish: finish, condition: condition)
+            if copies[group] == nil { groups.append(group) }
+            copies[group, default: 0] += count
+        }
+        return groups.flatMap { group in
+            let total = copies[group] ?? 0
+            return stride(from: 0, to: total, by: copiesPerRequest).map { added in
+                AddCopiesRequest(
+                    identity: .print(group.print), finish: .exactly(group.finish), condition: group.condition,
+                    count: min(copiesPerRequest, total - added), source: .import)
+            }
         }
     }
 

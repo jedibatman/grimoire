@@ -118,6 +118,21 @@ struct PortabilityScaleTests {
             #expect(try await phone.user.writer.read { try StoredCopies.count($0) } == 50_000)
         }
     }
+
+    /// The add path reads a request's whole group back, so rows of one group must not be a request each.
+    @Test(arguments: [1_000, 2_000, 10_000]) func manaBoxRowsOfOneGroup(_ count: Int) async throws {
+        try await TemporaryFolder.use { folder in
+            let print = try Self.prints()[0]
+            let phone = try TestPhone(folder, store: TemporaryCatalog([print], in: folder).store)
+            let row = "\(print.name),\(print.setCode),\(print.collectorNumber),foil,2,\(CopyID.text(print.id))\n"
+            let data = Data(("Name,Set code,Collector number,Foil,Quantity,Scryfall ID\n" + String(repeating: row, count: count)).utf8)
+            let preview = try await phone.service.previewManaBox(data)
+            let outcome = try await Self.timed("Apply \(count) ManaBox rows of one group", budget: nil) {
+                try await phone.service.applyManaBox(data, preview: preview)
+            }
+            #expect(outcome == .applied(ManaBoxApplied(copiesAdded: 2 * count, groupsTouched: 1, rowsSkipped: 0)))
+        }
+    }
 }
 
 /// The memory iOS counts against an app.

@@ -39,8 +39,12 @@ import Testing
 
     private static func export() throws -> Data { try ContractFixtures.data("\(ManaBoxContract.folder)/collection-export.csv") }
 
-    private static func file(_ rows: String...) -> Data {
-        Data(("Name,Set code,Collector number,Foil,Quantity,Scryfall ID\n" + rows.map { "\($0)\n" }.joined()).utf8)
+    private static func file(_ rows: String..., columns: String? = nil) -> Data { file(rows, columns: columns) }
+
+    /// `columns` are named after the required ones.
+    private static func file(_ rows: [String], columns: String? = nil) -> Data {
+        let header = ["Name,Set code,Collector number,Foil,Quantity,Scryfall ID", columns].compactMap { $0 }.joined(separator: ",")
+        return Data(([header] + rows).map { "\($0)\n" }.joined().utf8)
     }
 
     /// Previews and applies at once; the import must be applied.
@@ -67,19 +71,91 @@ import Testing
         }
     }
 
-    /// The service stores no source, so this holds the requests to it.
-    @Test func eachImportableRowIsOneRequest() async throws {
+    // The add requests
+
+    private static func request(_ print: UUID, _ finish: Finish, _ condition: Condition, _ count: Int) -> AddCopiesRequest {
+        AddCopiesRequest(identity: .print(print), finish: .exactly(finish), condition: condition, notes: nil, count: count, source: .import)
+    }
+
+    /// The service stores no source, so this holds the requests to it too.
+    @Test func eachGroupIsOneRequestInTheOrderOfItsFirstRow() async throws {
+        try await TemporaryFolder.use { folder in
+            let bolt = "Lightning Bolt,STA,105", snapcaster = "Snapcaster Mage,INR,478"
+            let preview = try await Self.phone(folder).service.previewManaBox(Self.file(
+                "\(snapcaster),normal,1,,good", "\(bolt),foil,2,,", "Nobody,STA,105,foil,100,,", "\(bolt),normal,4,,", "\(snapcaster),normal,8,,good",
+                "\(bolt),foil,16,\(CopyID.text(Self.bolt)),near_mint", "\(bolt),foil,32,,mint", "\(bolt),normal,64,,",
+                "\(bolt),foil,128,,", columns: "Condition"))
+            #expect(preview.complete)
+            #expect(CollectionPortability.addRequests(preview) == [
+                Self.request(Self.snapcaster, .nonfoil, .moderatelyPlayed, 9), Self.request(Self.bolt, .foil, .nearMint, 146),
+                Self.request(Self.bolt, .nonfoil, .nearMint, 68), Self.request(Self.bolt, .foil, .mint, 32),
+            ])
+        }
+    }
+
+    @Test(arguments: [
+        (Array(repeating: 1, count: 3_000), [3_000]), ([2_500, 2_500], [5_000]), ([3_000, 2_001], [5_000, 1]),
+        (Array(repeating: 2_500, count: 10), Array(repeating: 5_000, count: 5)),
+    ])
+    func aGroupIsSplitOnlyAtTheMostARequestTakes(_ rows: [Int], _ requests: [Int]) async throws {
         try await TemporaryFolder.use { folder in
             let phone = try Self.phone(folder)
-            let file = Self.file("Lightning Bolt,STA,105,foil,2,", "Nobody,STA,105,foil,2,", "Snapcaster Mage,INR,478,normal,5000,")
-            let preview = try await phone.service.previewManaBox(file)
-            #expect(CollectionPortability.addRequests(preview) == [
-                AddCopiesRequest(
-                    identity: .print(Self.bolt), finish: .exactly(.foil), condition: .nearMint, notes: nil, count: 2, source: .import),
-                AddCopiesRequest(
-                    identity: .print(Self.snapcaster), finish: .exactly(.nonfoil), condition: .nearMint, notes: nil, count: 5_000,
-                    source: .import),
-            ])
+            // Another group's row between them changes nothing.
+            var lines = rows.map { "Lightning Bolt,STA,105,foil,\($0)," }
+            if rows.reduce(0, +) < 25_000 { lines.insert("Snapcaster Mage,INR,478,normal,1,", at: 1) }
+            let file = Self.file(lines)
+            let sent = CollectionPortability.addRequests(try await phone.service.previewManaBox(file))
+            #expect(sent.filter { $0.identity == .print(Self.bolt) } == requests.map { Self.request(Self.bolt, .foil, .nearMint, $0) })
+            #expect(sent.count == requests.count + lines.count - rows.count)
+
+            let total = rows.reduce(0, +) + lines.count - rows.count
+            #expect(try await Self.apply(file, to: phone)
+                == ManaBoxApplied(copiesAdded: total, groupsTouched: 1 + lines.count - rows.count, rowsSkipped: 0))
+            #expect(try await phone.user.writer.read { try StoredCopies.count($0) } == total)
+        }
+    }
+
+    /// GrimoireCollection does not publish its limit.
+    @Test func aRequestTakesExactlyTheCopiesTheAddPathDoes() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder), most = CollectionPortability.copiesPerRequest
+            await #expect(throws: CollectionError.invalidCount) {
+                try await phone.service.collection.addBatch([Self.request(Self.bolt, .foil, .nearMint, most + 1)])
+            }
+            #expect(try await phone.service.collection.addBatch([Self.request(Self.bolt, .foil, .nearMint, most)])[0].addedCopyIDs.count == most)
+        }
+    }
+
+    /// Random files stored through the service, and through the add path with one request per row.
+    @Test(arguments: 1...12) func joiningRowsStoresWhatOneRequestPerRowWould(_ seed: UInt64) async throws {
+        var random = SeededRandom(seed: seed)
+        let cards = [
+            "Lightning Bolt,STA,105", "Snapcaster Mage,INR,478", "Fire // Ice,UMA,225", "Nobody,STA,105",
+        ].prefix(Int.random(in: 1...4, using: &random))
+        let rows = (0..<Int.random(in: 1...30, using: &random)).map { _ in
+            let count = Int.random(in: 0..<10, using: &random) == 0 ? Int.random(in: 1_500...2_500, using: &random) : Int.random(in: 0...9, using: &random)
+            let finish = ["foil", "normal", "etched"].randomElement(using: &random)!, condition = ["", "mint", "good"].randomElement(using: &random)!
+            return "\(cards.randomElement(using: &random)!),\(finish),\(count),,\(condition)"
+        }
+        // One row that is always there to import.
+        let file = Self.file(["Lightning Bolt,STA,105,foil,3,,"] + rows, columns: "Condition")
+        try await TemporaryFolder.use { folder in
+            try await TemporaryFolder.use { otherFolder in
+                let joined = try Self.phone(folder), rowByRow = try Self.phone(otherFolder)
+                let preview = try await rowByRow.service.previewManaBox(file)
+                try #require(preview.complete)
+                let results = try await rowByRow.service.collection.addBatch(preview.rows.filter { $0.status == .importable }.map { row in
+                    Self.request(try #require(row.print).id, try #require(row.finish), try #require(row.condition), try #require(row.copies))
+                })
+                func stored(_ phone: Phone) throws -> [String] {
+                    try phone.copies().map { "\(Self.shown($0)) \($0.game) \($0.insertedAt) \($0.updatedAt)" }.sorted()
+                }
+                let applied = try await Self.apply(file, to: joined)
+                #expect(try stored(joined) == stored(rowByRow))
+                #expect(applied == ManaBoxApplied(
+                    copiesAdded: results.reduce(0) { $0 + $1.addedCopyIDs.count },
+                    groupsTouched: Set(results.map { Self.shown($0.group.copies[0]) }).count, rowsSkipped: preview.totals.skippedRows))
+            }
         }
     }
 
@@ -310,5 +386,18 @@ import Testing
                 == .applied(ManaBoxApplied(copiesAdded: 8, groupsTouched: 5, rowsSkipped: 0)))
             #expect(!Self.isCleanedUp(statements))
         }
+    }
+}
+
+/// SplitMix64: the same numbers each time for the same seed.
+private struct SeededRandom: RandomNumberGenerator {
+    var seed: UInt64
+
+    mutating func next() -> UInt64 {
+        seed &+= 0x9E37_79B9_7F4A_7C15
+        var value = seed
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
     }
 }
