@@ -118,7 +118,7 @@ Ids are written as lowercase text and `copies` are sorted by ordinal comparison 
 
 ### Decision 5: The export reads one snapshot and streams to a file
 
-`exportBackup` reads every copy and the followed account marker in one GRDB read (a `DatabasePool` snapshot), sorted by lowercase id text, and writes `tmp/Exports/grimoire-YYYY-MM-DD.grimoirebackup` through a `FileHandle` in chunks of 1,000 copies, then the screen hands that file to `fileExporter`. Every column is written as stored, so a `catalog_print_id` this catalog cannot resolve is exported unchanged. `exported_at` is the read instant in whole seconds. A failure removes the partial file. The screen then also offers the same file through a `ShareLink`, for AirDrop to a Mac. The `tmp/Exports/` folder is emptied at launch and before each export.
+`exportBackup` reads every copy and the followed account marker in one GRDB read (a `DatabasePool` snapshot), sorted by lowercase id text, and writes `tmp/Exports/grimoire-YYYY-MM-DD.grimoirebackup` through a `FileHandle` in chunks of 1,000 copies, then the screen hands that file to `fileExporter`. Every column is written as stored, so a `catalog_print_id` this catalog cannot resolve is exported unchanged. `exported_at` is the read instant in whole seconds. A failure removes the partial file. The screen then also offers the same file through a `ShareLink`, for AirDrop to a Mac. The `tmp/Exports/` folder is emptied at launch and before each export, so two exports at once would delete each other's file: while one runs, a second `exportBackup` or a `clearExports` throws `ExportInProgressError` and touches nothing. The screen stops offering the previous file through Share Backup when a new export starts. Progress starts with 0 of the total, so a collection under 500 copies shows its total too. A canceled export throws `CancellationError`, which the screen does not show as a failure.
 
 ### Decision 6: Import previews and applies the same plan; the apply checks the collection digest and the plan under the write lock
 
@@ -237,7 +237,7 @@ A backup import records no `copy_added`, `copy_edited`, or `copy_deleted`: a res
 
 ### Decision 15: One build branch, groups in order, claimed after changes 1 to 3 archive
 
-The change is built on `change/add-ios-collection-portability/a`, groups 2 to 11 in order, each reviewed at its tier before the next. It is claimed only after `add-ios-app-foundation`, `add-collection-backup-format`, and `add-ios-catalog-and-collection` have archived, as change 3 waits for change 1 (its Decision 1): change 1 owns `src/ios/**` while it builds, change 2's fixtures and spec must be on `main`, and change 3 owns `GrimoireCollection`, `src/ios/Grimoire/Collection/**`, the overlay, and the case table while it builds.
+The change is built on `change/add-ios-collection-portability/a`, groups 2 to 11 in order, each reviewed at its tier before the next, except that tasks 7.1 and 7.2 come before group 6, which previews the ManaBox cases (task 6.2), and that group 6 is built on `change/add-ios-collection-portability/b` until the owner approves its merge. It is claimed only after `add-ios-app-foundation`, `add-collection-backup-format`, and `add-ios-catalog-and-collection` have archived, as change 3 waits for change 1 (its Decision 1): change 1 owns `src/ios/**` while it builds, change 2's fixtures and spec must be on `main`, and change 3 owns `GrimoireCollection`, `src/ios/Grimoire/Collection/**`, the overlay, and the case table while it builds.
 
 When it claims, it owns only its own subpaths, listed one by one in `write-set.json`, so change 5 can build alongside:
 
@@ -674,14 +674,14 @@ public final class CollectionPortability: Sendable {
                 safetyBackupDirectory: URL, exportDirectory: URL,
                 now: @escaping @Sendable () -> Date = { Date() },
                 newID: @escaping @Sendable () -> UUID = { UUID() })   // fresh ids, version 4 (Decision 16)
-    public func exportBackup(progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupExport
+    public func exportBackup(progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupExport   // ExportInProgressError while one runs
     public func previewBackup(_ data: Data, mode: BackupMode,
                               progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupPreview
     public func applyBackup(_ data: Data, preview: BackupPreview,
                             progress: (@Sendable (PortabilityProgress) -> Void)?) async throws -> BackupApplyOutcome
     public func previewManaBox(_ data: Data) async throws -> ManaBoxPreview
     public func applyManaBox(_ data: Data, preview: ManaBoxPreview) async throws -> ManaBoxApplyOutcome
-    public func clearExports() throws
+    public func clearExports() throws   // ExportInProgressError while an export runs
 }
 ```
 
@@ -756,6 +756,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 ## Risks / Trade-offs
 
+- **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (30,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
 - **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
@@ -920,4 +921,5 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **Speed and memory, release build on a loaded Mac:** exporting 100,000 copies (32 MB) takes 0.31 to 0.37 s, and the test process's footprint peaks at 21 MB, about 11 MB above where it starts.
 - **Unreadable stored values:** an id, print id, finish, condition, or timestamp in `copies` that no copy can hold, or a `backup_account` that is not a lowercase, non-nil UUID, fails the export; it is never skipped or read as no account.
 - **Cancellation:** a canceled export throws and leaves the exports folder empty, even when its file was complete.
-- **One export at a time:** each export empties the shared folder, so the screen must not start a second while one runs.
+- **Review (T2), an independent reviewer:** no material findings. 19,035 random copies with hostile text were exported, read back with no row error, and planned as `unchanged`; a full disk, a read-only folder, and a folder removed mid-export each threw and left no file. Minor findings taken: a race test for the single snapshot, close errors that `FileHandle` hides, one export at a time (Decision 5), a first progress report, tests for an unreadable finish and condition, and the text for a collection past the import limits.
+- **Order:** task 6.2 previews the ManaBox cases, so 7.1 and 7.2 are built before group 6, and 7.3 after it. No requirement changes.
