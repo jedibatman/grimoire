@@ -163,7 +163,9 @@ import Testing
     @Test func aSharedIDNamesTheFirstRowInFileOrderThatSharesOne() {
         func copy(_ id: String) -> String { BackupText.copy(["id": #""\#(id)""#]) }
         let b = "0d0d00bb-0000-4000-8000-0000000000bb", a = "0d0d00aa-0000-4000-8000-0000000000aa"
-        let document = read(copies: [copy(BackupText.id(1)), copy(b.uppercased()), copy(a), copy(a.uppercased()), copy(b)])
+        let document = read(copies: [
+            copy(BackupText.id(1)), copy("0D0D00BB-0000-4000-8000-0000000000BB"), copy(a), copy("0D0D00AA-0000-4000-8000-0000000000AA"), copy(b),
+        ])
         #expect(document.fileIssue == .duplicateCopyID)
         #expect(document.fileIssueDetails == ["copyId": b])
         #expect(document.header?.copyCount == 5)
