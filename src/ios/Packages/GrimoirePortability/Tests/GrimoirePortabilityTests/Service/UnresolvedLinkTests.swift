@@ -22,7 +22,7 @@ import Testing
             }
 
             // The file writes the id in capitals.
-            let file = BackupText.file(copies: [BackupText.copy(["catalog_print_id": #""\#(print.uppercased())""#])])
+            let file = BackupText.file(copies: [BackupText.copy(["catalog_print_id": #""\#(TextCase.upper(print))""#])])
             let preview = try await first.preview(file, .merge)
             #expect(preview.plan.rows[0].warnings.map(\.warning) == [.printNotInCatalog])
             #expect(try await first.apply(file, .merge).counts == [1, 0, 0, 0, 0, 0])
