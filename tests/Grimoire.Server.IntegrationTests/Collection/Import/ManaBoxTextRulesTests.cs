@@ -58,7 +58,7 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
                 : hostUpper == scalar || !EqualsIgnoringCase(scalar, hostUpper);
             if (!agrees)
             {
-                (IsHostSkew(codePoint, tableFolds: fold != scalar) ? tolerated : failures).Add($"U+{codePoint:X4}");
+                (IsHostSkew(codePoint, onlyTableFolds: fold != scalar && hostUpper == scalar) ? tolerated : failures).Add($"U+{codePoint:X4}");
             }
         }
 
@@ -72,9 +72,9 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
     [InlineData(0x0180, true, false)]
     [InlineData(0x024F, true, false)]
     [InlineData(0x0250, false, true)]
-    public void OnlyKnownHostSkewIsTolerated(int codePoint, bool tableFolds, bool tolerated)
+    public void OnlyKnownHostSkewIsTolerated(int codePoint, bool onlyTableFolds, bool tolerated)
     {
-        Assert.Equal(tolerated, IsHostSkew(codePoint, tableFolds));
+        Assert.Equal(tolerated, IsHostSkew(codePoint, onlyTableFolds));
     }
 
     [Fact]
@@ -108,8 +108,8 @@ public sealed class ManaBoxTextRulesTests(ITestOutputHelper output)
     }
 
     /// <summary>Whether a difference comes from this host's Unicode data, not from a wrong rule.</summary>
-    private static bool IsHostSkew(int codePoint, bool tableFolds) =>
-        codePoint >= HostSkewStart || (codePoint == LambdaWithStroke && tableFolds);
+    private static bool IsHostSkew(int codePoint, bool onlyTableFolds) =>
+        codePoint >= HostSkewStart || (codePoint == LambdaWithStroke && onlyTableFolds);
 
     private static bool EqualsIgnoringCase(Rune left, Rune right) =>
         string.Equals(left.ToString(), right.ToString(), StringComparison.OrdinalIgnoreCase);
