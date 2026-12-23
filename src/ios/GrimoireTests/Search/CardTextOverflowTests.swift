@@ -1,6 +1,6 @@
 // Oracle text never draws over the artist (change improve-ios-card-detail, Decision 3): card
-// detail's text block, hosted in a window at the screen's scale with the artist laid out but not
-// drawn, leaves nothing but background for a whole row below the Oracle text's reported bottom.
+// detail's text, hosted in a window at the screen's scale with no artist, draws nothing but its
+// panel for a whole row below the Oracle text's reported bottom; the artist goes below that.
 // A row drawn past the height the text reports would leave ink there. The cards come from the
 // bundled catalog: the longest Oracle text with a symbol, a long text dense with symbols, a short
 // one that starts with a symbol, and two whose last word the layout once dropped onto a row it
@@ -35,13 +35,14 @@ struct CardTextOverflowTests {
         init(_ table: CatalogSymbolTable) { self.table = table }
     }
 
-    /// Where the text last said it was, in the window.
+    /// Where the text section last said it was, in the window.
     final class Frames {
-        var oracle: CGRect?
-        var artist: CGRect?
+        var section: CGRect?
+        /// The bottom the Oracle text reported: with no artist its panel ends the section.
+        var oracleBottom: CGFloat? { section.map { $0.maxY - Padding.panel } }
     }
 
-    /// Card detail's text block in its nesting. The clear line stands for the card image and Add To
+    /// Card detail's own text in its nesting. The clear line stands for the card image and Add To
     /// Collection, which fill the width: with them the text is offered the whole width and placed
     /// in the narrower one it reported. Without them the stack shrinks to the text and offers it
     /// that width again, which hides a row drawn past the reported height.
@@ -49,6 +50,13 @@ struct CardTextOverflowTests {
         let card: CatalogCard
         let holder: TableHolder
         let frames: Frames
+        var artist: String?
+
+        private var face: CardDetailModel.Face {
+            CardDetailModel.Face(
+                name: card.name, manaCost: card.manaCost, typeLine: card.typeLine,
+                oracleText: CardDetailModel.trimmedOracleText(card.oracleText))
+        }
 
         var body: some View {
             ScrollView {
@@ -56,33 +64,8 @@ struct CardTextOverflowTests {
                     Color.clear
                         .frame(maxWidth: .infinity)
                         .frame(height: 1)
-                    VStack(alignment: .leading, spacing: Spacing.md) {
-                        Text(card.name)
-                            .font(.typeHeading)
-                            .foregroundStyle(Color.grimoire.textStrong)
-                            .accessibilityAddTraits(.isHeader)
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            if let manaCost = card.manaCost, !manaCost.trimmingCharacters(in: .whitespaces).isEmpty {
-                                SymbolText(manaCost, table: holder.table, textStyle: .body)
-                                    .font(.typeBody)
-                            }
-                            if let typeLine = card.typeLine, !typeLine.isEmpty {
-                                Text(typeLine)
-                                    .font(.typeSmall)
-                                    .foregroundStyle(Color.grimoire.muted)
-                            }
-                            if let oracleText = CardDetailModel.trimmedOracleText(card.oracleText) {
-                                SymbolText(oracleText, table: holder.table, textStyle: .body)
-                                    .font(.typeBody)
-                                    .foregroundStyle(Color.grimoire.text)
-                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.oracle = $0 }
-                            }
-                        }
-                        Label(CardTextOverflowTests.artist, systemImage: "paintbrush.pointed")
-                            .font(.typeSmall)
-                            .opacity(0)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.artist = $0 }
-                    }
+                    CardTextSection(card: card, faces: [face], table: holder.table, artist: artist)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.section = $0 }
                 }
                 .padding(Padding.panel)
             }
@@ -143,23 +126,22 @@ struct CardTextOverflowTests {
             window.rootViewController = controller
         }
 
-        /// The failure, or nil when only background lies in the row below the Oracle text.
+        /// The failure, or nil when nothing but the panel and background lies in the row below the
+        /// Oracle text.
         func problem(_ frames: Frames, _ what: String) -> String? {
             settle()
-            guard let laidOut = frames.oracle else { return "\(what): no frames" }
+            guard let laidOut = frames.oracleBottom else { return "\(what): no frame" }
             // Bring the row below the text onto the screen, where the window draws it.
-            let bottom = laidOut.maxY + row + 2 * Spacing.section
+            let bottom = laidOut + row + 2 * Spacing.section
             if let scrollView = PrintThumbnailLoadingTests.scrollView(in: window), bottom > window.bounds.maxY {
                 let y = scrollView.contentOffset.y + bottom - window.bounds.maxY
                 scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
                 settle()
             }
-            guard let oracle = frames.oracle, let artist = frames.artist else { return "\(what): no frames" }
-            guard artist.minY >= oracle.maxY else {
-                return "\(what): the artist starts at \(artist.minY), above the text's bottom, \(oracle.maxY)"
+            guard let oracle = frames.oracleBottom, oracle + row <= window.bounds.maxY else {
+                return "\(what): the row below the text is off the screen"
             }
-            guard oracle.maxY + row <= window.bounds.maxY else { return "\(what): the row below the text is off the screen" }
-            if let ink = firstInk(from: oracle.maxY + 1, to: oracle.maxY + 1 + row) {
+            if let ink = firstInk(from: oracle + 1, to: oracle + 1 + row) {
                 return "\(what): ink \(ink + 1) points below the text's bottom"
             }
             return nil
@@ -175,10 +157,31 @@ struct CardTextOverflowTests {
         /// The first row with a pixel darker than the border color, in points below `top`. A row the
         /// window did not draw stays black, so it counts as ink.
         func firstInk(from top: CGFloat, to bottom: CGFloat) -> CGFloat? {
+            guard let picture = picture(from: top, to: bottom) else { return 0 }
+            for row in 0..<picture.rows {
+                for column in 0..<picture.columns {
+                    let at = (row * picture.columns + column) * 4
+                    let light = Stage.luminance(
+                        Double(picture.pixels[at]) / 255, Double(picture.pixels[at + 1]) / 255,
+                        Double(picture.pixels[at + 2]) / 255)
+                    if light < inkBelow { return CGFloat(row) / window.screen.scale }
+                }
+            }
+            return nil
+        }
+
+        struct Picture: Equatable {
+            let rows: Int
+            let columns: Int
+            let pixels: [UInt8]
+        }
+
+        /// What the window draws between two heights, at the screen's scale; nil when it cannot.
+        func picture(from top: CGFloat, to bottom: CGFloat) -> Picture? {
             let scale = window.screen.scale
             let rows = Int(((bottom - top) * scale).rounded(.down))
             let columns = Int((window.bounds.width * scale).rounded(.down))
-            guard rows > 0 else { return 0 }
+            guard rows > 0 else { return nil }
             var pixels = [UInt8](repeating: 0, count: rows * columns * 4)
             let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
                 guard let context = CGContext(
@@ -192,16 +195,7 @@ struct CardTextOverflowTests {
                 return window.drawHierarchy(
                     in: window.bounds.offsetBy(dx: 0, dy: -top), afterScreenUpdates: true)
             }
-            guard drawn else { return 0 }
-            for row in 0..<rows {
-                for column in 0..<columns {
-                    let at = (row * columns + column) * 4
-                    let light = Stage.luminance(
-                        Double(pixels[at]) / 255, Double(pixels[at + 1]) / 255, Double(pixels[at + 2]) / 255)
-                    if light < inkBelow { return CGFloat(row) / scale }
-                }
-            }
-            return nil
+            return drawn ? Picture(rows: rows, columns: columns, pixels: pixels) : nil
         }
     }
 
@@ -215,8 +209,8 @@ struct CardTextOverflowTests {
             stage.host(Nesting(card: catalog.cards[2], holder: TableHolder(catalog.table), frames: frames),
                        width: Self.phoneWidth, textSize: size)
             #expect(stage.problem(frames, "Prodigal Pyromancer") == nil)
-            let oracle = try #require(frames.oracle)
-            #expect(stage.firstInk(from: oracle.maxY - stage.row, to: oracle.maxY) != nil, "\(size.rawValue)")
+            let oracle = try #require(frames.oracleBottom)
+            #expect(stage.firstInk(from: oracle - stage.row, to: oracle) != nil, "\(size.rawValue)")
             await Task.yield()
         }
     }
@@ -256,22 +250,49 @@ struct CardTextOverflowTests {
         }
     }
 
+    /// The artist is laid out below everything the Oracle text reported.
+    @Test func theArtistIsBelowTheOracleText() async throws {
+        let catalog = try await Catalog.load()
+        let stage = try Stage()
+        defer { stage.window.isHidden = true }
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            for card in catalog.cards {
+                let without = Frames(), with = Frames()
+                stage.host(Nesting(card: card, holder: TableHolder(catalog.table), frames: without),
+                           width: Self.phoneWidth, textSize: size)
+                stage.settle()
+                stage.host(Nesting(card: card, holder: TableHolder(catalog.table), frames: with, artist: Self.artist),
+                           width: Self.phoneWidth, textSize: size)
+                stage.settle()
+                let added = try #require(with.section).height - (try #require(without.section).height)
+                let line = UIFont.preferredFont(
+                    forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)).lineHeight
+                #expect(added >= Spacing.md + line - 1, "\(card.name), \(size.rawValue)")
+                await Task.yield()
+            }
+        }
+    }
+
     @Test func oracleTextNeverReachesTheArtistWhenTheSymbolsArriveLater() async throws {
         let catalog = try await Catalog.load()
         let stage = try Stage()
         defer { stage.window.isHidden = true }
-        var resized = 0
+        var redrawn = 0
         for card in catalog.cards {
             let frames = Frames()
             let holder = TableHolder(.empty)
             stage.host(Nesting(card: card, holder: holder, frames: frames), width: Self.phoneWidth, textSize: .large)
             #expect(stage.problem(frames, "\(card.name), no symbols yet") == nil)
-            let before = frames.oracle?.size
+            let before = stage.picture(from: 0, to: stage.window.bounds.maxY)
             holder.table = catalog.table
             #expect(stage.problem(frames, "\(card.name), symbols arrived") == nil)
-            if frames.oracle?.size != before { resized += 1 }
+            // The section keeps its width, and mostly its height, so the picture shows the change.
+            if card.oracleText?.contains("{") == true {
+                #expect(stage.picture(from: 0, to: stage.window.bounds.maxY) != before, "\(card.name): no symbol arrived")
+                redrawn += 1
+            }
             await Task.yield()
         }
-        #expect(resized > 0, "no text changed size, so the symbols never arrived")
+        #expect(redrawn > 0, "no card with a symbol in its text")
     }
 }

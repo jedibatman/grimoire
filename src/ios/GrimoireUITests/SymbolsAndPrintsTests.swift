@@ -89,13 +89,19 @@ final class SymbolsAndPrintsTests: XCTestCase {
         XCTAssertTrue(element(any, "label BEGINSWITH %@", "tap this permanent").exists, "No Oracle text read with the tap symbol")
 
         let (row, title) = firstPrintRow(app)
-        XCTAssertTrue(row.staticTexts[title].exists)
+        let show = row.buttons["show \(title)"]
+        XCTAssertTrue(show.exists, "No show button for \(title)")
+        XCTAssertTrue(show.label.contains(title), show.label)
+        XCTAssertFalse(show.label.contains("SetIcons"), show.label)
         // The set symbol is not read: UI tests still list views hidden from VoiceOver, but
         // without a label, so no image in the row has one, and nothing reads the set's code or
         // its image name.
         XCTAssertGreaterThan(row.images.count, 0, "No set symbol image in \(row.debugDescription)")
         for index in 0..<row.images.count {
             XCTAssertEqual(row.images.element(boundBy: index).label, "", "A labelled image: \(row.debugDescription)")
+        }
+        for index in 0..<show.images.count {
+            XCTAssertEqual(show.images.element(boundBy: index).label, "", "A labelled image: \(show.debugDescription)")
         }
         let setCode = String(title.prefix { $0 != " " })
         XCTAssertFalse(element(any, "label ==[c] %@", setCode).exists, "An element reads \(setCode)")
