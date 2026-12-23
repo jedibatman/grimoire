@@ -1,0 +1,279 @@
+{
+  "prints": [
+    {
+      "id": "b14fae63-2e82-49c1-8e62-d84a65f27479",
+      "oracle_card_id": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "oracle_name": "Lightning Bolt",
+      "face_names": [],
+      "set_code": "STA",
+      "collector_number": "105",
+      "finishes": ["nonfoil", "foil", "etched"],
+      "synthetic": false
+    },
+    {
+      "id": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe",
+      "oracle_card_id": "2bb2eda7-3b38-4c56-870f-c3218a1056f5",
+      "name": "Snapcaster Mage",
+      "oracle_name": "Snapcaster Mage",
+      "face_names": [],
+      "set_code": "INR",
+      "collector_number": "478",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "3f822331-315e-4297-bb69-f1069032c6c5",
+      "oracle_card_id": "ae92942b-919c-4ea9-b693-85fcef765d5a",
+      "name": "Fire // Ice",
+      "oracle_name": "Fire // Ice",
+      "face_names": ["Fire", "Ice"],
+      "set_code": "UMA",
+      "collector_number": "225",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "a808459c-f086-4cb6-a53e-4b9e196c1000",
+      "oracle_card_id": "edd531b9-f615-4399-8c8c-1c5e18c4acbf",
+      "name": "Delver of Secrets // Insectile Aberration",
+      "oracle_name": "Delver of Secrets // Insectile Aberration",
+      "face_names": ["Delver of Secrets", "Insectile Aberration"],
+      "set_code": "SLD",
+      "collector_number": "2367",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "9a0639a0-c898-4a07-975c-a02bdd53175b",
+      "oracle_card_id": "2dba8d8d-891e-482e-8014-879f701d0619",
+      "name": "Zilortha, Strength Incarnate",
+      "oracle_name": "Zilortha, Strength Incarnate",
+      "face_names": [],
+      "set_code": "IKO",
+      "collector_number": "275",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "6b8f867d-eff5-493f-a881-bcbc4ae06b33",
+      "oracle_card_id": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+      "name": "Brainstorm",
+      "oracle_name": "Brainstorm",
+      "face_names": [],
+      "set_code": "SLD",
+      "collector_number": "2491",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "a844d537-df73-422d-a154-f1c6b92d0469",
+      "oracle_card_id": "5470dcfa-4eff-43da-abf7-19922841f719",
+      "name": "Kitchen Finks",
+      "oracle_name": "Kitchen Finks",
+      "face_names": [],
+      "set_code": "UMA",
+      "collector_number": "216",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000a10",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "10",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000a99",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "123456789012345678901234567890",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000a02",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "2",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000c01",
+      "oracle_card_id": "80000000-0000-4000-8000-000000000002",
+      "name": "Mirror Warden",
+      "oracle_name": "Mirror Warden",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "20",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000c02",
+      "oracle_card_id": "7fffffff-ffff-4fff-bfff-fffffffffffe",
+      "name": "Mirror Warden",
+      "oracle_name": "Mirror Warden",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "21",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000d01",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000003",
+      "name": "\u039F\u0394\u03A5\u03A3\u03A3\u0395\u03A5\u03A3, Who Wandered",
+      "oracle_name": "\u039F\u0394\u03A5\u03A3\u03A3\u0395\u03A5\u03A3, Who Wandered",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "30",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000d02",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000004",
+      "name": "Glyph Oddity",
+      "oracle_name": "Glyph Oddity",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "31",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000d03",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000005",
+      "name": "Lost Etching",
+      "oracle_name": "Lost Etching",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "40",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000d04",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000006",
+      "name": "Partial Portrait",
+      "oracle_name": "Partial Portrait",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "41",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "30000000-0000-0000-0000-000000000004",
+      "oracle_card_id": "20000000-0000-0000-0000-000000000004",
+      "name": "Percent % Mage",
+      "oracle_name": "Percent % Mage",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "50",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "30000000-0000-0000-0000-000000000005",
+      "oracle_card_id": "20000000-0000-0000-0000-000000000005",
+      "name": "Under_score Adept",
+      "oracle_name": "Under_score Adept",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "51",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "30000000-0000-0000-0000-000000000006",
+      "oracle_card_id": "20000000-0000-0000-0000-000000000006",
+      "name": "Back\\slash Familiar",
+      "oracle_name": "Back\\slash Familiar",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "52",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "00000001-0000-4000-8000-0000000000a1",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "01000000-0000-4000-8000-0000000000a2",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "7fffffff-ffff-4fff-bfff-ffffffffffff",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "80000000-0000-4000-8000-000000000001",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000a7a",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7a",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000a75",
+      "oracle_card_id": "60000000-0000-4000-8000-000000000001",
+      "name": "Ledger Clerk",
+      "oracle_name": "Ledger Clerk",
+      "face_names": [],
+      "set_code": "LDG",
+      "collector_number": "7\u2605",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": true
+    }
+  ]
+}

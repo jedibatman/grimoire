@@ -1,0 +1,372 @@
+{
+  "fixtures": "grimoire-manabox-csv-cases",
+  "version": 1,
+  "cases": [
+    {
+      "name": "collection-export",
+      "description": "A current ManaBox collection export resolved by Scryfall ID.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "collection-export.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "foil", "condition": "near_mint", "copies": 2 },
+          { "line": 3, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "light_played", "copies": 1 },
+          { "line": 4, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "foil", "condition": "moderately_played", "copies": 3 },
+          { "line": 5, "status": "importable", "printId": "a808459c-f086-4cb6-a53e-4b9e196c1000", "setCode": "SLD", "collectorNumber": "2367", "finish": "nonfoil", "condition": "mint", "copies": 1 },
+          { "line": 6, "status": "importable", "printId": "9a0639a0-c898-4a07-975c-a02bdd53175b", "setCode": "IKO", "collectorNumber": "275", "finish": "nonfoil", "condition": "damaged", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 5, "details": { "attributes": "Signed, Proxy" } }
+        ],
+        "totals": { "rowsRead": 5, "importableRows": 5, "skippedRows": 0, "copiesToAdd": 8, "groups": 5 }
+      }
+    },
+    {
+      "name": "older-export",
+      "description": "An older list export without the Signed and Proxy columns; a blank condition is near mint.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "older-export.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "near_mint", "copies": 2 },
+          { "line": 3, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [],
+        "totals": { "rowsRead": 2, "importableRows": 2, "skippedRows": 0, "copiesToAdd": 3, "groups": 2 }
+      }
+    },
+    {
+      "name": "list-export",
+      "description": "A list export with an etched row; the light_played and poor grades map by scale.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "list-export.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "etched", "condition": "heavily_played", "copies": 1 },
+          { "line": 3, "status": "importable", "printId": "6b8f867d-eff5-493f-a881-bcbc4ae06b33", "setCode": "SLD", "collectorNumber": "2491", "finish": "foil", "condition": "damaged", "copies": 4 }
+        ],
+        "issues": [],
+        "totals": { "rowsRead": 2, "importableRows": 2, "skippedRows": 0, "copiesToAdd": 5, "groups": 2 }
+      }
+    },
+    {
+      "name": "foreign-rows",
+      "description": "Foreign-language rows: an unknown or blank Scryfall ID falls back to the set code and collector number, with the name check.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "foreign-rows.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 3, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 4, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "foil", "condition": "light_played", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "scryfall_id_not_in_catalog", "line": 2, "details": {} },
+          { "severity": "warning", "code": "language_not_recorded", "line": 2, "details": { "language": "de" } },
+          { "severity": "error", "code": "print_name_mismatch", "line": 3, "details": {} },
+          { "severity": "warning", "code": "language_not_recorded", "line": 4, "details": { "language": "ja" } }
+        ],
+        "totals": { "rowsRead": 3, "importableRows": 2, "skippedRows": 1, "copiesToAdd": 2, "groups": 2 }
+      }
+    },
+    {
+      "name": "flagged-rows",
+      "description": "Misprint, altered, signed, and proxy flags warn and import.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "flagged-rows.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 3, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 2, "details": { "attributes": "Misprint" } },
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 3, "details": { "attributes": "Altered, Signed, Proxy" } }
+        ],
+        "totals": { "rowsRead": 2, "importableRows": 2, "skippedRows": 0, "copiesToAdd": 2, "groups": 1 }
+      }
+    },
+    {
+      "name": "row-errors",
+      "description": "Every row error once, with one importable row; line 7 is ambiguous among invented prints.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "row-errors.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": null, "copies": null },
+          { "line": 3, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 4, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": "near_mint", "copies": 1 },
+          { "line": 5, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": null, "copies": 1 },
+          { "line": 6, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 7, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 8, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 9, "status": "skipped", "setCode": "UMA", "collectorNumber": "225", "finish": "etched", "condition": "near_mint", "copies": 1 },
+          { "line": 10, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "error", "code": "malformed_row", "line": 2, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 3, "details": {} },
+          { "severity": "error", "code": "invalid_finish", "line": 4, "details": {} },
+          { "severity": "error", "code": "invalid_condition", "line": 5, "details": {} },
+          { "severity": "error", "code": "print_not_found", "line": 6, "details": {} },
+          { "severity": "error", "code": "ambiguous_print", "line": 7, "details": {} },
+          { "severity": "error", "code": "print_name_mismatch", "line": 8, "details": {} },
+          { "severity": "error", "code": "finish_unavailable", "line": 9, "details": {} }
+        ],
+        "totals": { "rowsRead": 9, "importableRows": 1, "skippedRows": 8, "copiesToAdd": 1, "groups": 1 }
+      }
+    },
+    {
+      "name": "dragon-shield",
+      "description": "A Dragon Shield export lacks required columns.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "malformed/dragon-shield.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_csv_header",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "unsupported_csv_header", "line": null, "details": { "duplicated": "", "missing": "Name, Collector number, Foil, Scryfall ID" } }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "duplicate-column",
+      "description": "A required column appears twice.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "malformed/duplicate-column.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_csv_header",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "unsupported_csv_header", "line": null, "details": { "duplicated": "Quantity", "missing": "" } }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "header-only",
+      "description": "A header with no rows.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "malformed/header-only.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "empty_import",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "empty_import", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "unterminated-quote",
+      "description": "A quoted field never closes.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "malformed/unterminated-quote.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "malformed_csv",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "malformed_csv", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "invalid-utf8",
+      "description": "A row holds the bytes 0xC3 0x28, which are not UTF-8.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "invalid-utf8.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_encoding",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "invalid_encoding", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "control-character",
+      "description": "A name holds U+0007.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "control-character.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "invalid_encoding",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "invalid_encoding", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "too-many-copies",
+      "description": "Six rows of 5,000 copies pass the 25,000-copy limit.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "too-many-copies.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "import_too_large",
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 3, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 4, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 5, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 6, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 7, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 }
+        ],
+        "issues": [
+          { "severity": "error", "code": "import_too_large", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 6, "importableRows": 6, "skippedRows": 0, "copiesToAdd": 30000, "groups": 1 }
+      }
+    },
+    {
+      "name": "all-rows-skipped",
+      "description": "No row can be imported.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "all-rows-skipped.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "no_importable_rows",
+        "rows": [
+          { "line": 2, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 3, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "error", "code": "no_importable_rows", "line": null, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 2, "details": {} },
+          { "severity": "error", "code": "print_not_found", "line": 3, "details": {} }
+        ],
+        "totals": { "rowsRead": 2, "importableRows": 0, "skippedRows": 2, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "long-s-header",
+      "description": "The Set code header starts with U+017F (long s), which no case-insensitive compare folds to s.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "long-s-header.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "unsupported_csv_header",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "unsupported_csv_header", "line": null, "details": { "duplicated": "", "missing": "Set code" } }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "non-ascii",
+      "description": "One row per text rule, resolved by set code and collector number. In line order: a set code with U+0131 (dotless i); a name with the Kelvin sign, U+212A; a name with U+0130 (dotted capital I); a name with a capital sigma; a slash without spaces; a spaced slash; U+3000 between spaces; a collector number with leading # characters; and a Foil value with U+0130.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "non-ascii.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "22b36ad5-bf4d-436a-9c3c-fa4acd0052fe", "setCode": "INR", "collectorNumber": "478", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 3, "status": "importable", "printId": "a844d537-df73-422d-a154-f1c6b92d0469", "setCode": "UMA", "collectorNumber": "216", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 4, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 5, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 6, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 7, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 8, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 9, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 10, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "error", "code": "print_name_mismatch", "line": 4, "details": {} },
+          { "severity": "error", "code": "print_name_mismatch", "line": 5, "details": {} },
+          { "severity": "error", "code": "print_name_mismatch", "line": 6, "details": {} },
+          { "severity": "error", "code": "print_name_mismatch", "line": 8, "details": {} },
+          { "severity": "error", "code": "invalid_finish", "line": 10, "details": {} }
+        ],
+        "totals": { "rowsRead": 9, "importableRows": 4, "skippedRows": 5, "copiesToAdd": 4, "groups": 3 }
+      }
+    },
+    {
+      "name": "file-too-large",
+      "description": "One byte over the 2 MiB limit.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": { "generate": "file-too-large" },
+      "expect": {
+        "complete": false,
+        "fileIssue": "file_too_large",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "file_too_large", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "too-many-rows",
+      "description": "One data record over the 10,000-row limit.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": { "generate": "too-many-rows" },
+      "expect": {
+        "complete": false,
+        "fileIssue": "too_many_rows",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "too_many_rows", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    },
+    {
+      "name": "catalog-not-synced",
+      "description": "No row can be matched before the catalog is synchronized.",
+      "platforms": ["web"],
+      "catalog": "none",
+      "file": "collection-export.csv",
+      "expect": {
+        "complete": false,
+        "fileIssue": "catalog_not_synced",
+        "rows": [],
+        "issues": [
+          { "severity": "error", "code": "catalog_not_synced", "line": null, "details": {} }
+        ],
+        "totals": { "rowsRead": 0, "importableRows": 0, "skippedRows": 0, "copiesToAdd": 0, "groups": 0 }
+      }
+    }
+  ]
+}

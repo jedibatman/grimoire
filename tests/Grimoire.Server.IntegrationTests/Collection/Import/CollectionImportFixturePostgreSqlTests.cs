@@ -1,9 +1,12 @@
+using System.Text.Json.Nodes;
+using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Catalog.Internal.Persistence;
 using Grimoire.Server.Features.Catalog.Internal.Reading;
 using Grimoire.Server.Features.Collection.Internal.Import;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Persistence;
 using Grimoire.Server.Features.Collection.Internal.Portability;
+using Grimoire.Server.IntegrationTests.Catalog;
 using Grimoire.Server.IntegrationTests.Catalog.DeckSupport;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -117,10 +120,82 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
         $"{preview.Totals.CopiesToAdd}/{preview.Totals.ImportGroups} issues=" +
         string.Join(',', preview.Issues.Select(static issue => $"{issue.LineNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "file"}:{issue.Code}"));
 
-    private async Task<CollectionImportPreview> PreviewAsync(string name)
+    public static TheoryData<string> WebCases => [.. ManaBoxContractFixtures.CasesFor(ManaBoxContractFixtures.Web).Select(static item => item.Name)];
+
+    /// <summary>
+    /// Every <c>cases.json</c> case marked for the web previews with exactly its <c>expect</c>
+    /// member, which a recording run writes from the preview itself.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(WebCases))]
+    public async Task EveryWebCasePreviewsAsRecorded(string name)
+    {
+        var item = Case(name);
+        var actual = Outcome(await PreviewAsync(item.FileBytes(), synced: item.Catalog != ManaBoxContractFixtures.NoCatalog));
+        if (ManaBoxContractFixtures.Writing)
+        {
+            ManaBoxContractFixtures.WriteExpect(name, actual);
+            item = Case(name);
+        }
+
+        var expected = Assert.IsType<JsonObject>(item.Expect);
+        expected.Remove("ios");
+        Assert.Equal(ManaBoxContractFixtures.Render(expected), ManaBoxContractFixtures.Render(actual));
+    }
+
+    private static ManaBoxCase Case(string name) => ManaBoxContractFixtures.Cases.Single(item => item.Name == name);
+
+    /// <summary>
+    /// A preview as <c>cases.json</c> states it. A skipped row has no <c>printId</c>; its set
+    /// code and collector number are its print's, null when it did not resolve.
+    /// </summary>
+    private static JsonObject Outcome(CollectionImportPreview preview) => new()
+    {
+        ["complete"] = preview.Complete,
+        ["fileIssue"] = preview.Issues.SingleOrDefault(static issue => issue.LineNumber is null)?.Code,
+        ["rows"] = new JsonArray([.. preview.Rows.Select(Row)]),
+        ["issues"] = new JsonArray([.. preview.Issues.Select(Issue)]),
+        ["totals"] = new JsonObject
+        {
+            ["rowsRead"] = preview.Totals.RowsRead,
+            ["importableRows"] = preview.Totals.ImportableRows,
+            ["skippedRows"] = preview.Totals.SkippedRows,
+            ["copiesToAdd"] = preview.Totals.CopiesToAdd,
+            ["groups"] = preview.Totals.ImportGroups
+        }
+    };
+
+    private static JsonObject Row(CollectionImportRow row)
+    {
+        var importable = row.Status == CollectionImportRowStatus.Importable;
+        var item = new JsonObject { ["line"] = row.LineNumber, ["status"] = importable ? "importable" : "skipped" };
+        if (importable)
+        {
+            item["printId"] = row.Print!.Id.ToString("D");
+        }
+
+        item["setCode"] = row.Print?.SetCode;
+        item["collectorNumber"] = row.Print?.CollectorNumber;
+        item["finish"] = row.Finish;
+        item["condition"] = row.Condition;
+        item["copies"] = row.Copies;
+        return item;
+    }
+
+    private static JsonObject Issue(CollectionImportIssue issue) => new()
+    {
+        ["severity"] = issue.Severity == CollectionImportIssueSeverity.Error ? "error" : "warning",
+        ["code"] = issue.Code,
+        ["line"] = issue.LineNumber,
+        ["details"] = new JsonObject(issue.Details.Select(static entry => KeyValuePair.Create(entry.Key, (JsonNode?)entry.Value)))
+    };
+
+    private Task<CollectionImportPreview> PreviewAsync(string file) => PreviewAsync(ManaBoxContractFixtures.Bytes(file), synced: true);
+
+    private async Task<CollectionImportPreview> PreviewAsync(byte[] bytes, bool synced)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using var host = await DeckCatalogTestHost.CreateAsync(fixture);
+        await using var host = await DeckCatalogTestHost.CreateAsync(fixture, synced ? null : new FakeCatalogReadiness(CatalogState.NotReady));
         var lookup = new CatalogPrintLookup(UnusedCatalogContexts.Instance, host.Readiness);
         var pipeline = new CollectionImportPipeline(
             new Contexts(fixture.WebConnectionString),
@@ -133,7 +208,6 @@ public sealed class CollectionImportFixturePostgreSqlTests(PostgreSqlFixture fix
         var provider = new ManaBoxCsvImportProvider(
             new CollectionImportPreviewBuilder(new CollectionImportResolver(lookup)),
             NullLogger<ManaBoxCsvImportProvider>.Instance);
-        var bytes = ManaBoxContractFixtures.Bytes(name);
         var plan = await pipeline.PreviewAsync(provider, bytes, ManaBoxCsvImportProvider.AddMode, CollectionImportPlanInput.UseIds, Guid.Empty, cancellationToken);
         return Assert.IsType<ManaBoxCsvImportPlan>(plan).Preview;
     }

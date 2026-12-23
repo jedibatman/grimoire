@@ -823,3 +823,24 @@ Checked by reading the code on `main` at `2bf4e5a1`, with changes 1, 2, and 3 ar
 - **Change 5:** `add-ios-card-scanning` owns only the `ScanRecords/` folders of `GrimoirePortability`.
 
 The differences found, mainly change 2's account marker, went back to plan review as Revision 1 (Review Record), and task 1.1 was rerun.
+
+### Task 2.3: The Web Run That Recorded The ManaBox Outcomes (12/23/2026)
+
+**The run.** Every `web` case of `src/contracts/manabox-csv/v1/cases.json` (19) was previewed through `CollectionImportPipeline`, `ManaBoxCsvImportProvider`, and the production `CatalogPrintLookup`, against PostgreSQL 16 holding the catalog fixture and the deck supplement. No outcome was typed by hand. The database is the test suite's own disposable container, the one `pnpm validate` also uses for these tests, not the `grimoire-validate` Compose stack. Before the run, all 19 cases failed for want of an `expect` member. The command:
+
+```bash
+GRIMOIRE_MANABOX_CONTRACT_WRITE=1 dotnet test --project tests/Grimoire.Server.IntegrationTests -c Release --filter-class Grimoire.Server.IntegrationTests.Collection.Import.CollectionImportFixturePostgreSqlTests
+```
+
+24 of 24 passed: the 19 cases and the 5 existing facts, the C# snapshot and the fingerprint baseline included. The same command without the variable then passed 24 of 24, and again with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true` (production's mode), with the file unchanged.
+
+**The cross-check.** A script compared `cases.json` with the C# snapshot and baseline while both were still in the test. All 39 snapshot entries of the five snapshot files match (lines, statuses, set codes, collector numbers, finishes, conditions, copy counts, issue codes, and completeness), and so do the completeness, five totals, and issue lines and codes of all ten baseline files. No mismatch.
+
+**The review.** Every row, issue, detail, and total was read against the CSV row that caused it and the rules of Decisions 3 and 9. All are as the rules say. Every `non-ascii` row does what Decision 10 expects: the dotless `ı` set code, the Kelvin sign, `Fire  /  Ice`, and `##225` resolve; `İ`, capital `Σ`, `Fire/Ice`, and U+3000 between spaces are `print_name_mismatch`; `FOİL` is `invalid_finish`. `long-s-header` is `unsupported_csv_header` with `Set code` missing.
+
+**What the format leaves open, settled by the run:**
+
+- A row's `setCode` and `collectorNumber` are its resolved print's, null when it did not resolve, as the C# snapshot had them. A `finish_unavailable` row therefore shows both, and no `printId`.
+- Line 5 of `collection-export` is signed and a proxy, so its detail is `Signed, Proxy`; the Interfaces example shows only `Signed`.
+- `catalog-not-synced` runs with a stand-in readiness answer of `not_ready`, as the other catalog tests do, because the test database's catalog is loaded.
+- The seed holds 18 `LDG` prints, not 28. `catalog.json` has all 18, the four numbered `7` that make line 7 of `row-errors` ambiguous among them, beside seven real prints.
