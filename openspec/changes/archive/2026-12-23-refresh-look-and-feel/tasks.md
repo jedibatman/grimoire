@@ -1,4 +1,4 @@
-Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/23/2026; archived; the owner's phone and website check (task 7.3) is open.
+Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/23/2026; archived; checked by the owner on their phone 12/23/2026.
 
 Rules for every group:
 - Every path, name, value, and signature is in the design's Global Constraints and Interfaces. A builder who needs one the design does not give, or finds the code differs from the design's Context, stops and reports it.
@@ -74,4 +74,4 @@ Review tier: T2 (whole change).
 
 - [x] 7.1 With the current `main` merged in: `pnpm validate`, `pnpm test:scripts`, `pnpm ios:test`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm exec openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` pass; record them in the Build Record
 - [x] 7.2 Independent whole-change review at T2 until no material findings remain, recorded in the design's Review Record; the reviewer checks the Review Focus and runs `openspec-verify-change`'s checks (every task done, each requirement and scenario met by the code, the design followed)
-- [ ] 7.3 With the owner's approval, merge into `main`, archive with spec sync, and ask the owner to check a `main` build on the phone (headings, and a print list with mythic, rare, uncommon, and common rows) and the website's catalog detail; record the result in the Build Record, and hand the deck canvas's one-attribute follow-up to `deck-builder-loop` or a later change (design, Coordination)
+- [x] 7.3 With the owner's approval, merge into `main`, archive with spec sync, and ask the owner to check a `main` build on the phone (headings, and a print list with mythic, rare, uncommon, and common rows) and the website's catalog detail; record the result in the Build Record, and hand the deck canvas's one-attribute follow-up to `deck-builder-loop` or a later change (design, Coordination) **Result:** The owner checked the installed `main` build on 12/23/2026: "undo works, all the changes are there it seems", with no single item called out; the website's catalog detail was not part of that check. `DeckCanvas.vue`'s one-attribute follow-up was handed to the coordinating session for `deck-builder-loop`.

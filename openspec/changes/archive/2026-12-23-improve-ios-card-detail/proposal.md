@@ -9,7 +9,7 @@ The Repository Owner installed a `main` build on an iPhone 15 Pro on 12/17/2026 
 
 On the decisions page of 12/17/2026 the owner split the phone feedback into four changes (card detail, image viewer, add buttons, look and feel) and settled this one's choices: a print row tap shows that print on the same screen ("Show That Print"), and Legality lists the web's 13 formats with the web's labels, status words, colors, and release gating (design, Decisions 1 and 2).
 
-**Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/23/2026; archived; the owner's phone check (task 7.3) is open.**
+**Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/23/2026; archived; checked by the owner on their phone 12/23/2026.**
 
 ## What Changes
 

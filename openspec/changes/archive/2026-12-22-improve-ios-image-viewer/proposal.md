@@ -4,7 +4,7 @@ The owner's phone check on 12/17/2026 asked for a better enlarged image: "tappin
 
 Today `src/ios/Grimoire/Search/ImageViewer.swift` is a full-screen sheet that slides up: a navigation bar with the title and a Done button over an opaque background, and an image that cannot zoom. Card detail (its image and each print thumbnail), Choose Printing, and group detail each present it with `.fullScreenCover`. The web's enlarged image, `CatalogImageDialog.vue`, is a dialog panel over the `--backdrop` shade.
 
-**Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/22/2026; archived; the owner's phone check (task 5.3) is open.**
+**Status: approved by the owner 12/17/2026 (plans page version 4); built, reviewed, and merged into `main` 12/22/2026; archived; checked by the owner on their phone 12/23/2026.**
 
 ## What Changes
 

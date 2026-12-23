@@ -283,3 +283,4 @@ The builder records here: each group's test counts, the generator's output, the 
 - `pnpm validate`, `pnpm test:scripts` included, passed in 10m02s at bed917a1.
 - `pnpm check:naming`, `pnpm check:write-set`, `openspec validate refresh-look-and-feel --strict`, and `git diff --check main...HEAD` passed.
 - **Owner decision (12/23/2026):** merge with the website's tint unchecked in Firefox and in Safari on macOS.
+- **Phone check (task 7.3, 12/23/2026).** A Debug build of `main` at 42180574 was installed on the owner's iPhone 15 Pro. The owner checked the installed `main` build on 12/23/2026: "undo works, all the changes are there it seems", with no single item called out. They confirmed their collection was kept. The website's catalog detail was not part of that check. Further design wishes go to a later change.
