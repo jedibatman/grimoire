@@ -654,7 +654,7 @@ public struct PortabilityProgress: Sendable, Equatable {
     public enum Phase: String, Sendable { case reading, saving, exporting }
     public let phase: Phase, done: Int, total: Int
 }
-public struct ExportInProgressError: Error {}   // a second export, or clearExports, while one runs
+public struct ExportInProgressError: Error, Equatable {}   // a second export, or clearExports, while one runs
 public struct BackupExport: Sendable, Equatable { public let fileURL: URL, copyCount: Int, exportedAt: Date }
 public struct BackupPreview: Sendable, Equatable {
     public let plan: BackupPlan, previewedAt: Date
