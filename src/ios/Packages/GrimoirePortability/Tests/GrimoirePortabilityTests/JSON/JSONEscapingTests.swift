@@ -24,6 +24,7 @@ import Testing
         ("", #""""#), ("\u{0}", #""\u0000""#), ("/", #""/""#), ("\u{80}\u{9F}", #""\u0080\u009F""#),
         ("\u{A0}\u{3000}\u{202F}\u{200A}", #""\u00A0\u3000\u202F\u200A""#), ("\u{200B}\u{AD}\u{180E}", "\"\u{200B}\u{AD}\u{180E}\""),
         ("\u{E000}\u{F8FF}\u{FEFF}", #""\uE000\uF8FF\uFEFF""#),
+        ("\u{1680}\u{2000}\u{205F}\u{E001}", #""\u1680\u2000\u205F\uE001""#),
         ("\u{10000}\u{10FFFF}", #""\uD800\uDC00\uDBFF\uDFFF""#), ("e\u{301}\u{FFFD}", "\"e\u{301}\u{FFFD}\""),
     ])
     func theEscapesAreUtf8JsonWriters(_ text: String, _ expected: String) {

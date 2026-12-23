@@ -1,4 +1,5 @@
-// A shell until a later change fills this package (design, Decision 3).
+// Moving a collection in and out of the phone: Grimoire backups and ManaBox CSV files (change
+// add-ios-collection-portability).
 public enum GrimoirePortability {
     public static let moduleVersion = 1
 }

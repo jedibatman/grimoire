@@ -70,7 +70,7 @@ Format version 1 (change 2's design, "Format Version 1") needs facts Foundation'
 
 `JSONSerialization` keeps the last duplicate and turns `1.0` into `1`; `JSONDecoder` does the same and fails the whole file on an unpaired surrogate.
 
-`StrictJSONReader` is a single pass over the bytes (RFC 8259): it validates UTF-8 first (`invalid_encoding`), skips one leading byte-order mark, then tokenizes. It is iterative, with an explicit stack of open containers and their member-name sets, never recursive, so a hostile depth cannot overflow the thread's stack; it stops at depth 65 with `malformed_json`. It keeps each number's source text, marks each string as valid text or invalid text (U+0000 or an unpaired surrogate escape), and refuses a duplicate member name in any object. It does not build a tree for `copies`: each element becomes one `RawCopy` (member name to scalar, or "not a scalar"), so 100,000 copies cost about one string per member. Top-level members may come in any order; the file-level checks run in change 2's order after the parse.
+`StrictJSONReader` is a single pass over the bytes (RFC 8259): it validates UTF-8 first (`invalid_encoding`), skips one leading byte-order mark, then tokenizes. It is iterative, with an explicit stack of open containers and their member-name sets, never recursive, so a hostile depth cannot overflow the thread's stack; it stops at depth 65 with `malformed_json`. It keeps each number's source text, marks each string as valid text or invalid text (U+0000 or an unpaired surrogate escape), and refuses a duplicate member name in any object. It does not build a tree for `copies`: each element becomes one `RawCopy` (member name to scalar, or "not a scalar"), so 100,000 copies cost about one string per member. The caller passes the most copies to keep (`BackupFormat.maxCopies`): copies past it are still checked and counted, but not kept, so a file of millions of tiny copies reports `too_many_copies` without filling memory. Top-level members may come in any order; the file-level checks run in change 2's order after the parse.
 
 **Alternatives considered.** A third-party parser: the design forbids dependencies beyond GRDB without a decision, and none reports all four facts. Two passes (Foundation, then a duplicate scan): two parsers that can disagree.
 
@@ -106,9 +106,13 @@ Change 2 fixes the web writer's layout (first line ending in `"copies":[`, one c
 
 - every web `states/` file is also a phone golden: read it, write its copies back with the same `exported_at` and `account`, and the bytes equal the file's with `"source":"web"` replaced by `"source":"ios"`;
 - every phone state file (`states/<case>.ios.grimoirebackup`, written with `source` `ios`) is matched byte for byte as it stands;
-- a backup round-trips between the platforms byte for byte apart from `exported_at`, `source`, and, while the phone follows no account, `account`.
+- a backup round-trips between the platforms byte for byte apart from `exported_at`, `source`, while the phone follows no account, `account`, and the escaping of unassigned code points (below).
 
-`BackupWriter` escapes as the goldens show; the golden test is the authority. Every escape class is covered by change 2's web golden `states/escapes.grimoirebackup`, one copy whose name and notes hold U+0001–U+001F, U+007F, `"`, `\`, `<`, `>`, `&`, `'`, `+`, `` ` ``, U+2028, U+2029, a non-ASCII BMP character, and an astral character, as `Utf8JsonWriter` writes them. So no phone-only golden and no separate .NET recording run is needed. Ids are written as lowercase text and `copies` are sorted by ordinal comparison of that text (Decision 2), which is how change 2's goldens order them.
+`BackupWriter` escapes as the goldens show; the golden test is the authority. Change 2's web golden `states/escapes.grimoirebackup` is one copy whose name and notes hold U+0001–U+001F, U+007F, `"`, `\`, `<`, `>`, `&`, `'`, `+`, `` ` ``, U+2028, U+2029, a non-ASCII BMP character, and an astral character, as `Utf8JsonWriter` writes them. .NET also escapes what that file does not hold: U+0080–U+00A0 and every other space but U+0020, private-use code points, U+FEFF, and noncharacters. `JSONEscapingTests` pins those, read from .NET 11, so no phone-only golden is needed.
+
+**Unassigned code points stay as themselves.** .NET escapes the 1,398 code points below U+10000 that its Unicode data leaves unassigned, such as U+0378; the phone writes them raw. Both are the same JSON text, so either platform reads either file the same, and copying the list would tie the phone to one .NET Unicode version. The digest of a collection holding such a character would differ between the platforms, but each compares its digest only with its own (Decision 6).
+
+Ids are written as lowercase text and `copies` are sorted by ordinal comparison of that text (Decision 2), which is how change 2's goldens order them.
 
 **Alternatives considered.** `JSONEncoder` with sorted keys: a different member order and escaping, so no shared goldens and no byte round trip.
 
@@ -752,6 +756,8 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 ## Risks / Trade-offs
 
+- **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a real 100,000-copy file took 156 MB.
+- **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
 - **Two importers of one CSV format can drift.** The shared `cases.json` and `messages.json` hold both to the same outcomes; the `collection-portability` requirement makes the fixtures the place every rule change lands.
 - **Moving the web's fixtures** touches three web test files and a guide. The move is mechanical, the web's behavior does not change, and `pnpm validate` proves it (task 2.7).
@@ -892,3 +898,9 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **`pnpm validate`, first run (`e04bd4fc`):** exit 1, because of the browser lane. Format, `frontend:check`, the build, the .NET lane (8,070 passed, 0 failed, 12 explicit tests not run), and the stack lane passed. The browser lane had 1,002 passed, 13 skipped, and 9 failed by timeout, in the accessibility matrix, decks, external identities, and glossary specs, while the machine's load average was near 100 on 14 CPUs. This group changes no frontend file. Those tests rerun on their own passed, 26 of 26 with their theme variants.
 - **Other checks:** `pnpm test:scripts` (966 of 966), `pnpm run check:docs`, and `pnpm check:naming` pass. `git grep tests/Fixtures/collection/manabox -- docs src tests` finds nothing.
 - **Not run here:** `pnpm ios:test`, which the coordinator runs for this group.
+
+### Group 3 (12/23/2026)
+
+- **Checks:** `swift test` passes in `GrimoireData` (267), `GrimoireCollection` (108), and `GrimoirePortability` (51); `pnpm test:scripts` passes (966).
+- **Speed, release build on a Mac:** 200,000 timestamps parse in 0.02 s (0.84 to 0.94 s before Decision 17); a 100,000-copy file of 31 MB reads in 0.28 to 0.37 s; the digest of 100,000 copies takes 0.34 s.
+- **Review (T3), an independent reviewer:** one material finding, in text only: the Export requirement promised the web's exact escaping, and unassigned code points differ (Decision 4, corrected). Minor findings taken: Decision 4's claim about the golden, missing escape and copy-limit tests, and two risks recorded. The reader agreed with .NET's `JsonDocument` and a strict Python oracle on 239,103 mutated inputs; the text rules with the web's `DeckImportKeys` on 200,000 strings; the escaping with .NET on every scalar but the 1,398; and `Timestamp` round-trips every day from year 1 to 9999.

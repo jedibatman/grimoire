@@ -75,10 +75,11 @@ import Testing
     }
 
     @Test func copiesPastTheLimitAreCheckedAndCountedButNotKept() throws {
-        let document = try read(#"{"copies":[{"a":1},2,{"a":3},4]}"#, keepingCopies: 2)
+        let document = try read(#"{"copies":[{"a":1},{"a":"x"},{"a":3},4]}"#, keepingCopies: 2)
         #expect(document.copyCount == 4)
         #expect(document.copies?.count == 2)
         #expect(shown(document.copies?.first?.members?["a"]) == "number 1")
+        #expect(shown(document.copies?.last?.members?["a"]) == "text x")
         #expect(failure(#"{"copies":[{"a":1},2,{"a":3,"a":3}]}"#, keepingCopies: 2) == .malformed)
     }
 
