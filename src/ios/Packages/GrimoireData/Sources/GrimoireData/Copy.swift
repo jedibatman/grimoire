@@ -12,54 +12,109 @@ public enum Condition: String, Codable, Sendable, CaseIterable {
          moderatelyPlayed = "moderately_played", heavilyPlayed = "heavily_played", damaged
 }
 
-/// Timestamps as the web stores them: UTC text `YYYY-MM-DDTHH:MM:SSZ`, whole seconds.
+/// Timestamps as the web stores them: UTC text `YYYY-MM-DDTHH:MM:SSZ`, whole seconds, years
+/// 0001 to 9999 of the proleptic Gregorian calendar (design of
+/// add-ios-collection-portability, Decision 17). The arithmetic is here because Foundation's
+/// calendars switch to Julian dates before 15 October 1582.
 public enum Timestamp {
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }()
+    private static let secondsPerDay = 86_400
+    /// `0001-01-01T00:00:00Z` and `9999-12-31T23:59:59Z`, in seconds from 1970.
+    private static let firstSecond = -62_135_596_800
+    private static let lastSecond = 253_402_300_799
+    /// The days from 1 March of year 0, where `dayNumber` starts, to 1 January 1970.
+    private static let daysTo1970 = 719_468
 
-    /// The date's text, truncated to the whole second.
+    /// The date's text, truncated to the whole second. A date outside years 0001 to 9999 gives
+    /// the nearest end of that range, and one that is not a number gives its start, so
+    /// `date(from:)` reads every text this gives.
     public static func string(from date: Date) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: wholeSeconds(date))
-        return String(
-            format: "%04ld-%02ld-%02ldT%02ld:%02ld:%02ldZ",
-            parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
+        let interval = date.timeIntervalSince1970.rounded(.down)
+        let seconds = if interval >= Double(lastSecond) {
+            lastSecond
+        } else if interval > Double(firstSecond) {
+            Int(interval)
+        } else {
+            firstSecond
+        }
+        let sinceYearZero = seconds + daysTo1970 * secondsPerDay   // positive from year 0001 on
+        let (year, month, day) = civilDate(dayNumber: sinceYearZero / secondsPerDay)
+        let second = sinceYearZero % secondsPerDay
+        return String(unsafeUninitializedCapacity: 20) { text in
+            func write(_ value: Int, width: Int, at start: Int, then separator: Unicode.Scalar) {
+                var rest = value
+                for index in (start..<start + width).reversed() {
+                    text[index] = UInt8(ascii: "0") + UInt8(rest % 10)
+                    rest /= 10
+                }
+                text[start + width] = UInt8(ascii: separator)
+            }
+            write(year, width: 4, at: 0, then: "-")
+            write(month, width: 2, at: 5, then: "-")
+            write(day, width: 2, at: 8, then: "T")
+            write(second / 3_600, width: 2, at: 11, then: ":")
+            write(second / 60 % 60, width: 2, at: 14, then: ":")
+            write(second % 60, width: 2, at: 17, then: "Z")
+            return 20
+        }
     }
 
     /// The date the text names, or nil when the text is not exactly that form or names no real time.
     public static func date(from string: String) -> Date? {
-        let digits = Array(string.utf8)
-        guard digits.count == 20 else { return nil }
-        for (index, byte) in digits.enumerated() {
-            let expected: UInt8? = switch index {
-            case 4, 7: UInt8(ascii: "-")
-            case 10: UInt8(ascii: "T")
-            case 13, 16: UInt8(ascii: ":")
-            case 19: UInt8(ascii: "Z")
-            default: nil
+        let bytes = Array(string.utf8)
+        guard bytes.count == 20 else { return nil }
+        /// The digits of `range`, when the separator follows them.
+        func number(_ range: Range<Int>, then separator: Unicode.Scalar) -> Int? {
+            guard bytes[range.upperBound] == UInt8(ascii: separator) else { return nil }
+            var value = 0
+            for byte in bytes[range] {
+                guard UInt8(ascii: "0")...UInt8(ascii: "9") ~= byte else { return nil }
+                value = value * 10 + Int(byte - UInt8(ascii: "0"))
             }
-            if let expected {
-                guard byte == expected else { return nil }
-            } else {
-                guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) else { return nil }
-            }
+            return value
         }
-        func number(_ range: Range<Int>) -> Int {
-            digits[range].reduce(0) { $0 * 10 + Int($1 - UInt8(ascii: "0")) }
-        }
-        let parts = DateComponents(
-            year: number(0..<4), month: number(5..<7), day: number(8..<10),
-            hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
-        // A field out of range (a 30 February, hour 24) rolls over; the round trip refuses it.
-        guard let date = calendar.date(from: parts), Self.string(from: date) == string else { return nil }
-        return date
+        guard let year = number(0..<4, then: "-"), let month = number(5..<7, then: "-"), let day = number(8..<10, then: "T"),
+              let hour = number(11..<13, then: ":"), let minute = number(14..<16, then: ":"), let second = number(17..<19, then: "Z"),
+              year >= 1, 1...12 ~= month, day >= 1, day <= daysIn(month: month, year: year),
+              hour < 24, minute < 60, second < 60
+        else { return nil }
+        let days = dayNumber(year: year, month: month, day: day) - daysTo1970
+        return Date(timeIntervalSince1970: TimeInterval(days * secondsPerDay + hour * 3_600 + minute * 60 + second))
     }
 
     /// The date with its fraction of a second dropped (toward the earlier second).
     public static func wholeSeconds(_ date: Date) -> Date {
         Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+
+    private static func daysIn(month: Int, year: Int) -> Int {
+        switch month {
+        case 2: year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
+    // Days are counted from 1 March of year 0, and years from March, so that the leap day is
+    // the last day of its year. 400 years hold 146,097 days, 100 hold 36,524, and 4 hold 1,461.
+    // Five months from March, or from August, hold 153 days.
+
+    private static func dayNumber(year: Int, month: Int, day: Int) -> Int {
+        let marchYear = month > 2 ? year : year - 1
+        let monthFromMarch = month > 2 ? month - 3 : month + 9
+        return marchYear * 365 + marchYear / 4 - marchYear / 100 + marchYear / 400
+            + (monthFromMarch * 153 + 2) / 5 + day - 1
+    }
+
+    private static func civilDate(dayNumber: Int) -> (year: Int, month: Int, day: Int) {
+        let cycle = dayNumber / 146_097
+        let dayOfCycle = dayNumber % 146_097
+        // Taking out each leap day, and putting back the century ones, leaves years of 365 days.
+        let yearOfCycle = (dayOfCycle - dayOfCycle / 1_460 + dayOfCycle / 36_524 - dayOfCycle / 146_096) / 365
+        let dayOfYear = dayOfCycle - (yearOfCycle * 365 + yearOfCycle / 4 - yearOfCycle / 100)
+        let monthFromMarch = (dayOfYear * 5 + 2) / 153
+        let day = dayOfYear - (monthFromMarch * 153 + 2) / 5 + 1
+        let month = monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9
+        return (cycle * 400 + yearOfCycle + (month <= 2 ? 1 : 0), month, day)
     }
 }
 
