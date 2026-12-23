@@ -61,10 +61,10 @@ Review tier: T1. Consumes group 4. Produces `SurfacePanel`, `CardNameRow`, and `
 
 Review tier: T0.
 
-- [ ] 6.1 `README.md`'s iPhone row: card detail shows legality and shows a printing when its row is tapped
-- [ ] 6.2 `docs/architecture.md`: the `GrimoireData` row of the iPhone App's package table names the legality rules
-- [ ] 6.3 `docs/development/ios.md`: the Components entry of Where Things Live names `SurfacePanel`, and The UI Test Switch's list of test files that launch with the switch names `CardDetailTests.swift`
-- [ ] 6.4 `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`
+- [x] 6.1 `README.md`'s iPhone row: card detail shows legality and shows a printing when its row is tapped
+- [x] 6.2 `docs/architecture.md`: the `GrimoireData` row of the iPhone App's package table names the legality rules
+- [x] 6.3 `docs/development/ios.md`: the Components entry of Where Things Live names `SurfacePanel`, and The UI Test Switch's list of test files that launch with the switch names `CardDetailTests.swift`
+- [x] 6.4 `pnpm run check:docs`, `pnpm run check:openspec`, `pnpm check:naming`
 
 ## 7. Whole-Change Review And Acceptance (Orchestrator)
 
