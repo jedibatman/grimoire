@@ -7,8 +7,11 @@ import Testing
 
 @Suite struct BackupCasesTests {
     @Test func everyPhoneCaseHasItsExpectedOutcome() async throws {
+        try await Self.checkEveryPhoneCase(with: try FixturePrintCatalog(folder: BackupContract.folder))
+    }
+
+    static func checkEveryPhoneCase(with catalog: some PrintCatalog) async throws {
         let contract = try BackupContract.load()
-        let catalog = try FixturePrintCatalog(folder: BackupContract.folder)
         var ran = 0
         for item in contract.phoneCases {
             do {
@@ -21,7 +24,7 @@ import Testing
         #expect(ran == 70)
     }
 
-    private func check(_ item: BackupCase, of contract: BackupContract, _ catalog: FixturePrintCatalog) async throws {
+    private static func check(_ item: BackupCase, of contract: BackupContract, _ catalog: some PrintCatalog) async throws {
         let expect = item.expect, name = Comment(rawValue: item.name)
         let mode = try #require(BackupMode(rawValue: item.mode), name)
         let before = try BackupContract.copies(item.before)
@@ -55,7 +58,7 @@ import Testing
         }
     }
 
-    private func shown(_ row: BackupPlannedRow) -> ExpectedBackupRow {
+    static func shown(_ row: BackupPlannedRow) -> ExpectedBackupRow {
         let details = row.warnings.filter { !$0.details.isEmpty }.map { ($0.warning.rawValue, $0.details) }
         return ExpectedBackupRow(
             index: row.index, action: row.action.rawValue, restoredCopyId: row.restoredCopyID.map(CopyID.text),
@@ -63,7 +66,7 @@ import Testing
             details: details.isEmpty ? nil : Dictionary(uniqueKeysWithValues: details))
     }
 
-    private func shown(_ totals: BackupTotals) -> ExpectedBackupTotals {
+    static func shown(_ totals: BackupTotals) -> ExpectedBackupTotals {
         ExpectedBackupTotals(
             copiesRead: totals.copiesRead, copiesToCreate: totals.copiesToCreate, copiesToUpdate: totals.copiesToUpdate,
             copiesUnchanged: totals.copiesUnchanged, copiesKeptNewer: totals.copiesKeptNewer, copiesSkipped: totals.copiesSkipped,

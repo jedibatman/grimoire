@@ -6,8 +6,11 @@ import Testing
 
 @Suite struct ManaBoxCasesTests {
     @Test func everyPhoneCaseHasItsExpectedOutcome() async throws {
+        try await Self.checkEveryPhoneCase(with: try FixturePrintCatalog(folder: ManaBoxContract.folder))
+    }
+
+    static func checkEveryPhoneCase(with catalog: some PrintCatalog) async throws {
         let contract = try ManaBoxContract.load()
-        let catalog = try FixturePrintCatalog(folder: ManaBoxContract.folder)
         var ran: [String] = []
         for item in contract.phoneCases {
             do {
@@ -23,7 +26,7 @@ import Testing
         #expect(ran.contains("non-ascii") && ran.contains("long-s-header"))
     }
 
-    private func check(_ preview: ManaBoxPreview, _ expect: ManaBoxExpectation, _ name: Comment) {
+    private static func check(_ preview: ManaBoxPreview, _ expect: ManaBoxExpectation, _ name: Comment) {
         // Every member of an expectation is compared below; a new one must be added here.
         #expect(Set(Mirror(reflecting: expect).children.compactMap(\.label)) == ["complete", "fileIssue", "rows", "issues", "totals"])
         #expect(preview.complete == expect.complete, name)
@@ -44,7 +47,7 @@ import Testing
             copiesToAdd: totals.copiesToAdd, groups: totals.groups) == expect.totals, name)
     }
 
-    private func shown(_ row: ManaBoxRow) -> ExpectedManaBoxRow {
+    private static func shown(_ row: ManaBoxRow) -> ExpectedManaBoxRow {
         ExpectedManaBoxRow(
             line: row.line, status: row.status.rawValue, printId: row.status == .importable ? row.print.map { CopyID.text($0.id) } : nil,
             setCode: row.print?.setCode, collectorNumber: row.print?.collectorNumber, finish: row.finish?.rawValue,
