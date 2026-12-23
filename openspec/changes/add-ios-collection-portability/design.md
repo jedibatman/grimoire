@@ -153,11 +153,18 @@ The digest catches any change to the collection, including one that leaves the p
 
 Per the UX design, a replace first saves the current collection. Inside the apply's write transaction, after the digest and plan checks and before any write, the service:
 
-1. **Creates the file exclusively** (`open` with `O_CREAT | O_EXCL`, through the `System` module's `FileDescriptor` with `.exclusiveCreate`) at `Documents/Safety Backups/grimoire-safety-<UTC yyyyMMddTHHmmssZ>.grimoirebackup`. The stamp has 1-second resolution, so on a name collision it tries `-2`, `-3`, and so on up to `-99` before the extension (`grimoire-safety-20261208T101530Z-2.grimoirebackup`); past `-99` it fails. An existing file is never overwritten.
-2. **Writes** every current copy (the ones the digest covered) as a format version 1 backup with `source` `ios` and `account` the marker the phone follows before the apply, then calls `synchronize()`.
+1. **Creates the file exclusively** (`open` with `O_CREAT | O_EXCL`, through the `System` module's `FileDescriptor` with `.exclusiveCreate`) under an unfinished name, `Documents/Safety Backups/grimoire-safety-<UTC yyyyMMddTHHmmssZ>.unfinished`, so that a file a kill cuts short never counts as a backup.
+2. **Writes** every current copy (the ones the digest covered) as a format version 1 backup with `source` `ios` and `account` the marker the phone follows before the apply, then puts it on the disk itself with `fcntl(F_FULLFSYNC)`, or with `fsync` on a file system that does not support that.
 3. **Verifies** by reading the file back with `BackupReader`: no file issue, no row error, the same `account`, and the read rows' copies equal the current copies member for member, in the same order and number.
+4. **Names** it `grimoire-safety-<UTC yyyyMMddTHHmmssZ>.grimoirebackup`, with `renamex_np` and `RENAME_EXCL`, which never replaces a file. The stamp has 1-second resolution, so on a name collision it tries `-2`, `-3`, and so on up to `-99` before the extension (`grimoire-safety-20261208T101530Z-2.grimoirebackup`); past `-99` it fails. Unfinished names collide by the same rule.
+5. **Puts the name on the disk** by synchronizing the folder, and the one above it, since the folder may be new, as in step 2.
 
-Any failure removes the partial file, rolls back, and answers `safetyBackupFailed`; nothing is replaced. After a committed replace, safety backups beyond the newest 5 are deleted, oldest first, ordered by stamp and then suffix number parsed from the name; a file in the folder whose name does not match the pattern is never deleted.
+Any failure up to there removes the file, rolls back, and answers `safetyBackupFailed`; nothing is replaced. After a committed replace, safety backups beyond the newest 5 are deleted, oldest first, ordered by stamp and then suffix number parsed from the name, but never the one just written, which can look older when the clock was set back or a lower number was free. Unfinished files of exactly the pattern above, which only a kill leaves, are deleted then too. A file in the folder whose name matches neither pattern is never deleted.
+
+**A failure after that.** Until the database's `COMMIT` starts, a failure or a cancellation rolls back and removes the safety backup, which then holds what the collection still is. Once `COMMIT` has started, the safety backup stays whatever happens. SQLite writes the whole transaction to the `-wal` file before it updates the `-shm` index; if the second step fails, as on a disk that fills in between, `COMMIT` throws and the app goes on with the old collection, but the next process to open the database recovers the new one from the `-wal` file. So after a failed `COMMIT` of a merge or a replace, the apply does two things, in a task of its own, because GRDB refuses the statements of a canceled one:
+
+1. It tries a `TRUNCATE` checkpoint, which empties that file. A full disk or a read that holds the file refuses it.
+2. It commits the database's `user_version` as it already is. SQLite writes that page even though nothing changed, as one frame in the place of the failed transaction's first one, so it needs no space. The frames after it no longer follow from the one before them, so recovery stops there. It works even when this commit fails at the `-shm` index as the first did, because its frame is written by then. Nothing gives `user.sqlite`'s `user_version` a meaning: GRDB does not use it, and the app reads only the catalog file's.
 
 The apply writes the followed account (Decision 16) only after the safety backup is verified, in the same transaction, so a failed safety backup leaves it as it was, and a replace with the safety backup restores it.
 
@@ -686,7 +693,7 @@ public final class CollectionPortability: Sendable {
 }
 ```
 
-Names and signatures are fixed; bodies are the builder's. A thrown error means a read or write failed and nothing was written. `Database` is GRDB's; change 1 already declares the GRDB product as a dependency of the `GrimoirePortability` target (its Decision 3, pinned in all four package manifests by its task 5.2), so this change adds nothing to `Package.swift` for it.
+Names and signatures are fixed; bodies are the builder's. A thrown error means a read or write failed and the collection is as it was; only when the database's commit itself failed might the import still take effect at the next launch (Decision 8 and Risks). `Database` is GRDB's; change 1 already declares the GRDB product as a dependency of the `GrimoirePortability` target (its Decision 3, pinned in all four package manifests by its task 5.2), so this change adds nothing to `Package.swift` for it.
 
 ### Produced For Other Changes
 
@@ -751,7 +758,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 | `import_done` | An import's apply commits | `kind`; `mode`; `created_count` int; `updated_count` int; `deleted_count` int; `skipped_count` int; `safety_backup` bool; `elapsed_ms` int |
 | `import_stale` | An apply finds the collection or catalog changed since its preview and writes nothing | `kind`; `mode` |
 | `import_cancelled` | The reader closes a preview without importing | `kind`; `mode`; `complete` bool |
-| `import_failed` | An apply's safety backup or write fails and nothing is written | `kind`; `mode`; `stage` token: `safety_backup`, `write` |
+| `import_failed` | An apply's safety backup or write fails and nothing is written, unless the database's commit itself failed (Decision 8) | `kind`; `mode`; `stage` token: `safety_backup`, `write` |
 
 `item_count` is copies read for a backup and rows read for a CSV. ManaBox imports use `mode` `add`.
 
@@ -759,6 +766,8 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 
 - **A set code that is not ASCII matches no print by set and number.** The preview asks the catalog only for ASCII codes, because Swift's string sets normalize what they hold and a crafted code of combining marks took minutes. Every set code in the bundled catalog is ASCII; a Scryfall ID still resolves any print.
 - **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (about 20,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
+- **An import reported as failed can, rarely, take effect at the next launch.** It takes a `COMMIT` that fails after its transaction reached the `-wal` file, and then an app that ends before the apply has dealt with it (Decision 8), in the same moment, or a disk that refuses even to write over what the `-wal` file holds. A power cut soon after can undo the small commit too, since SQLite does not wait for the disk at each commit in this mode; that is not tested. A replace leaves its safety backup, which brings the old collection back; a merge has none, but it deletes no copy and replaces only older ones; merging another account's file again would then add its copies twice. A ManaBox import runs the same cleanup when its write fails (task 7.3), and importing its file again would likewise add its copies twice. The "Nothing Was Imported" panel would then be wrong.
+- **A safety backup kept after a failed commit counts among the 5.** Several such failures in a row leave several backups of one collection, and the next committed replace then deletes older ones for them.
 - **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
@@ -809,6 +818,17 @@ The Repository Owner approved the plan on 12/8/2026 on the plan approval page (v
 - **Open Question 1, safety backup before merge:** before replace only. A merge never deletes copies, so it saves no safety backup.
 - **Open Question 2, Documents in Files:** yes. The app's Documents folder shows in the Files app.
 - The coordinator's decisions recorded under Plan Approval stand (five safety backups kept, a replace always confirmed, backups opened from Files or AirDrop go straight to the preview, the web fixtures move).
+
+### Group 6 (12/23/2026)
+
+Before group 6 merged into the build branch, the Repository Owner picked a direction for each of its four sensitive parts on the page "How Should the iPhone App Import a Backup?" (version 1), and kept every one as built:
+
+- **Replace deletion path:** a replace deletes the copies the backup does not hold.
+- **Safety backup:** before a replace only.
+- **Followed account:** a merge of another account's backup adds all its copies as new.
+- **Kept print links:** a print id the phone's catalog lacks is kept.
+
+The whole change still needs the owner's approval before `main` (tasks.md).
 
 ## Review Record
 
@@ -936,3 +956,52 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **Against the web's own code:** 200,000 random files (749,331 rows read, 376,329 importable) were previewed by the phone and by the web's parser, header, mapping, resolver, and preview builder, compiled unchanged in invariant mode over an in-memory `catalog.json`: 0 differences in rows, issues, details, messages, totals, or completeness. Every code but `file_too_large`, `too_many_rows`, and `import_too_large`, which tests cover, came up at least 5,000 times.
 - **Speed, release build on a loaded Mac, over the fixture catalog:** 10,000 rows (0.8 MB) preview in 0.03 s by Scryfall ID and 0.04 s by set and number, twice the time of 5,000. Task 6.7 times it again.
 - **One known difference:** .NET reads `0x` or `+` in place of a group's first digits as part of a hyphenated UUID, so the web takes `0x000000-0000-4000-8000-000000000001` for an id. The phone does not; the row then resolves by set and number.
+
+### Group 6 (12/23/2026)
+
+- **Cases:** all 70 `ios` backup cases run through `previewBackup` and `applyBackup` on a real database file and leave the expected copies and followed account. The backup and ManaBox cases also pass over `EffectivePrintCatalog` with a generated catalog file.
+- **Checks:** `swift test` passes in `GrimoirePortability` (243) and `GrimoireData` (270). `BundledCatalogFactsTests` passes in the app on the simulator: the 8 real prints of the ManaBox fixture match the bundled catalog, and none of its 18 synthetic prints is in it.
+- **Failures and cancellation:** a thrown error or a cancellation at each step, a failed commit, a full database, and a write the database drops without an error each leave the copies, the account, and the older safety backups as they were, and no new file (changed for a failed commit after the review below). A cancellation after the commit is still `applied`.
+- **Pruning** runs after the commit, still on the database's writer. A backup it cannot delete stays and does not fail the replace; the next replace tries again. The file just written is never deleted, even when the clock was set back and it looks oldest.
+- **Fresh ids:** an id already stored, named anywhere in the file, or just given is drawn again; after 100 such draws for one copy the apply fails and writes nothing.
+- **Speed and memory, two release-build runs on a loaded Mac (before the review fixes; task 6.7's record is below):** a 100,000-copy replace with 150,000 writes applies in 4.4 to 4.6 s; its previews take 1.0 to 1.1 s, the export 0.3 s, and 10,000 ManaBox rows 0.16 s. The footprint peaks at 261 MB, about 253 MB above idle. One debug run on the simulator: export 2.1 s, previews 8.8 and 9.5 s, apply 21.9 s, ManaBox 0.75 s, and a peak 157 MB above idle.
+- **Mutations:** 38 faults were put in the new code one at a time. Four went unnoticed at first; three got tests (a create that overwrites, an update that brings a copy back, and an unreadable safety backup of an empty collection). The fourth, a transaction that takes the write lock at its first write, went unnoticed until the review asked for a test with a second connection.
+- **Not run here:** `pnpm ios:test` (task 6.6), which the coordinator runs.
+
+### Group 6 Reviews And Fixes (12/23/2026)
+
+Two independent reviewers (T3) checked the group, reported through the coordinator.
+
+- **Database writes:** no material finding. 33,200 random rounds gave 0 differences.
+- **Safety backup, one material finding:** a replace whose `COMMIT` threw deleted its safety backup, though the commit could still take effect. The reviewer reproduced it on a small disk image with 52,000 copies: a new collection and no safety backup.
+- **Reproduced here** in `FailedCommitTests`, without a disk image: a child process puts a SQLite file layer under the app that refuses to grow the `-shm` index once `COMMIT` starts, and then dies by SIGKILL. Before the fix, the next open found the new collection with no safety backup, and a merge reported as failed had taken effect. After it, neither came back under that fault, which refused only the `-shm` index. That was not enough on a disk that is really full: see the rereview below.
+- **Also fixed:** a kill during a save left a file cut short under a name that pruning counted (Decision 8, steps 1 and 4); the file, its folder, and the folder above now reach the disk itself before the first delete (steps 2 and 5); the comment on a refused apply's clock.
+- **Tests added:** a refused apply under a clock that moves at each reading; suffixes in number order, with `-99` used and the next save refused; a second connection refused while the backup is checked; a set code matched by code point.
+- **Mutations:** 22 of 23 faults put in the fixes were caught. `fsync` in place of `F_FULLFSYNC` was not: only a power cut shows the difference.
+- **Not tested then:** a disk that is really full, and a checkpoint refused after a merge. The rereview tested both.
+- **Performance Budgets (task 6.7), all met,** with two release-build runs on the Mac and one debug run on the simulator:
+
+| Operation | Budget | Mac, release | Simulator, debug |
+| --- | --- | --- | --- |
+| Export 100,000 copies | 10 s | 0.31 to 0.35 s | 2.4 s |
+| Preview a 100,000-copy merge | 15 s | 1.2 s | 10.4 s |
+| Preview a 100,000-copy replace | 15 s | 1.2 to 1.3 s | 10.3 s |
+| Apply a 100,000-copy replace | 60 s | 5.3 to 5.6 s | 25.6 s |
+| Preview a 10,000-row ManaBox CSV | 5 s | 0.18 to 0.20 s | 1.1 s |
+| Peak memory above idle | 600 MB | 246 MB | 221 MB |
+
+### Group 6 Rereview (12/23/2026)
+
+- **One material finding:** on a really full disk the checkpoint fails as well, so the failed import still took effect after a kill: 6 of 6 replaces, each with its safety backup, and a 112,000-copy merge. Everything else held, in 110 kills and 150 round trips.
+- **Fixed** with the small commit of Decision 8, which the reviewer proposed. On real `-wal` bytes, committing the same `user_version` changes exactly one frame, the first after the last commit, and the file keeps its length.
+- **On small disk images here,** with SIGKILL and a new process: before the fix, 10 of 10 imports came back (4 on APFS, 6 on HFS+). After it, 26 of 26 did not: 10 on APFS and 16 on HFS+, replaces and merges, with and without a read holding the `-wal` file. `COMMIT` failed for lack of space each time.
+- **`FailedCommitTests` now fills the disk for good:** once the `-shm` index is refused, no file can grow, and the checkpoint fails too. Replace and merge each pass alone, with a read holding the file, with a `-wal` file whose next frame needs the `-shm` index to grow, and with the import canceled as its commit fails. A cancellation leaves an interruption behind that stops the checkpoint; the small commit still works. Without it, or without the task of its own, the tests fail.
+- **A replace that does come back,** because the kill lands before the apply can act, still has its safety backup, which restores the old collection and account.
+- **Also:** a set code spelled with U+017F matches no set.
+- **Not tested:** a full iPhone, and a power cut (Risks).
+
+### Group 6 Second Rereview (12/23/2026)
+
+- **No further material findings,** at `7b6a57fe`. On really full disk images, 32 of 32 failed imports stayed undone after SIGKILL and a new process (16 on APFS, 16 on HFS+; replaces and merges, with and without a read holding the `-wal` file), and all 16 replaces kept a good safety backup. 70 kills gave 38 old collections, 32 new ones, and no mixed one; all 7 mutations were caught.
+- **Minor findings taken:** the ManaBox apply gets the same cleanup (task 7.3), and the risk names the copies that importing again would add twice.
+- **`pnpm ios:test`:** at `bebd56fd`, before the review fixes, 936 passed, none failed, and the 2 scale tests were skipped, as they run only on request. At `ef40e708`, 943 of 947 passed; the `AddCardsScrollTests` control and one five-second wait failed, and both passed twice when rerun on the same build. At `7b6a57fe`, 944 of 947 passed, 2 were skipped, and one five-second wait (`QuickAddModelTests`) failed; its suite passed twice alone on the same build. Task 6.6 stays open until a full run passes on the merged branch.

@@ -33,11 +33,14 @@ public enum BackupWriter {
     }
 
     /// Writes the copies that `copies` hands over, which must come in id order, holding at most
-    /// 1,000 of them encoded. `before` runs ahead of each step on the file, for tests to fail it.
-    /// Returns the number of copies written.
+    /// 1,000 of them encoded. `synchronize` puts the finished file on the disk. `before` runs
+    /// ahead of each step on the file, for tests to fail it. Returns the number of copies written.
     @discardableResult
     static func write(
         to url: URL, exportedAt: Date, source: String, account: UUID?, progress: (@Sendable (Int) -> Void)?,
+        synchronize: (FileDescriptor) throws -> Void = {
+            try FileHandle(fileDescriptor: $0.rawValue, closeOnDealloc: false).synchronize()
+        },
         before: @escaping (BackupFileStep) throws -> Void = { _ in },
         copies: ((Copy) throws -> Void) throws -> Void
     ) throws -> Int {
@@ -64,7 +67,7 @@ public enum BackupWriter {
             appendClosing(hasCopies: count > 0, to: &bytes)
             try flush()
             try before(.synchronize)
-            try file.synchronize()
+            try synchronize(descriptor)
             try before(.close)
             // A failed close still gives the descriptor up. `FileHandle.close()` hides the error.
             isOpen = false

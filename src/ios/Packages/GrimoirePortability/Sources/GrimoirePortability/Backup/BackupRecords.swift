@@ -82,9 +82,9 @@ public struct BackupPlannedRow: Sendable, Equatable {
 
     /// The copy to insert or update, under its restored id, or under a new one when it has none;
     /// nil for a row that writes nothing. A row that has no restored id gets another id each call.
-    func copyToWrite(newID: () -> UUID) -> Copy? {
+    func copyToWrite(newID: () throws -> UUID) rethrows -> Copy? {
         guard var copy = written else { return nil }
-        copy.id = restoredCopyID ?? newID()
+        copy.id = try restoredCopyID ?? newID()
         return copy
     }
 
