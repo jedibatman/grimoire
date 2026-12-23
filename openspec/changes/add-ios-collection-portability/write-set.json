@@ -40,6 +40,7 @@
     "src/ios/Grimoire/Settings/SettingsView.swift",
     "src/ios/Grimoire/Collection/CollectionView.swift",
     "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
+    "src/ios/GrimoireUITests/CollectionTests.swift",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportFixturePostgreSqlTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportPreviewBuilderTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportParserTests.cs",
