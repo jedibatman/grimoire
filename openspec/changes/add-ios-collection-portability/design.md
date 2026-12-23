@@ -950,6 +950,28 @@ This run came before the review fixes above; the coordinator runs the gate again
 - **Failures and cancellation:** a thrown error or a cancellation at each step, a failed commit, a full database, and a write the database drops without an error each leave the copies, the account, and the older safety backups as they were, and no new file (changed for a failed commit after the review below). A cancellation after the commit is still `applied`.
 - **Pruning** runs after the commit, still on the database's writer. A backup it cannot delete stays and does not fail the replace; the next replace tries again. The file just written is never deleted, even when the clock was set back and it looks oldest.
 - **Fresh ids:** an id already stored, named anywhere in the file, or just given is drawn again; after 100 such draws for one copy the apply fails and writes nothing.
-- **Speed and memory, two release-build runs on a loaded Mac (task 6.7's test, not yet its record):** a 100,000-copy replace with 150,000 writes applies in 4.4 to 4.6 s; its previews take 1.0 to 1.1 s, the export 0.3 s, and 10,000 ManaBox rows 0.16 s. The footprint peaks at 261 MB, about 253 MB above idle. One debug run on the simulator: export 2.1 s, previews 8.8 and 9.5 s, apply 21.9 s, ManaBox 0.75 s, and a peak 157 MB above idle.
-- **Mutations:** 38 faults were put in the new code one at a time. Four went unnoticed at first; three got tests (a create that overwrites, an update that brings a copy back, and an unreadable safety backup of an empty collection). The fourth, a transaction that takes the write lock at its first write, cannot be told apart while the app has one writer.
-- **Not run here:** `pnpm ios:test` (task 6.6), and 6.7's measurements for the record, which the coordinator runs.
+- **Speed and memory, two release-build runs on a loaded Mac (before the review fixes; task 6.7's record is below):** a 100,000-copy replace with 150,000 writes applies in 4.4 to 4.6 s; its previews take 1.0 to 1.1 s, the export 0.3 s, and 10,000 ManaBox rows 0.16 s. The footprint peaks at 261 MB, about 253 MB above idle. One debug run on the simulator: export 2.1 s, previews 8.8 and 9.5 s, apply 21.9 s, ManaBox 0.75 s, and a peak 157 MB above idle.
+- **Mutations:** 38 faults were put in the new code one at a time. Four went unnoticed at first; three got tests (a create that overwrites, an update that brings a copy back, and an unreadable safety backup of an empty collection). The fourth, a transaction that takes the write lock at its first write, went unnoticed until the review asked for a test with a second connection.
+- **Not run here:** `pnpm ios:test` (task 6.6), which the coordinator runs.
+
+### Group 6 Reviews And Fixes (12/23/2026)
+
+Two independent reviewers (T3) checked the group, reported through the coordinator.
+
+- **Database writes:** no material finding. 33,200 random rounds gave 0 differences.
+- **Safety backup, one material finding:** a replace whose `COMMIT` threw deleted its safety backup, though the commit could still take effect. The reviewer reproduced it on a small disk image with 52,000 copies: a new collection and no safety backup.
+- **Reproduced here** in `FailedCommitTests`, without a disk image: a child process puts a SQLite file layer under the app that refuses to grow the `-shm` index once `COMMIT` starts, and then dies by SIGKILL. Before the fix, the next open found the new collection with no safety backup, and a merge reported as failed had taken effect. After it, neither comes back; with a read holding the `-wal` file, the replace does come back, and its safety backup restores the old collection and account.
+- **Also fixed:** a kill during a save left a file cut short under a name that pruning counted (Decision 8, steps 1 and 4); the file, its folder, and the folder above now reach the disk itself before the first delete (steps 2 and 5); the comment on a refused apply's clock.
+- **Tests added:** a refused apply under a clock that moves at each reading; suffixes in number order, with `-99` used and the next save refused; a second connection refused while the backup is checked; a set code matched by code point.
+- **Mutations:** 22 of 23 faults put in the fixes were caught. `fsync` in place of `F_FULLFSYNC` was not: only a power cut shows the difference.
+- **Not tested:** a disk that is really full, on the phone or here; a power cut; and the case where the checkpoint is refused after a merge, which has no safety backup (Risks).
+- **Performance Budgets (task 6.7), all met,** with two release-build runs on the Mac and one debug run on the simulator:
+
+| Operation | Budget | Mac, release | Simulator, debug |
+| --- | --- | --- | --- |
+| Export 100,000 copies | 10 s | 0.31 to 0.35 s | 2.4 s |
+| Preview a 100,000-copy merge | 15 s | 1.2 s | 10.4 s |
+| Preview a 100,000-copy replace | 15 s | 1.2 to 1.3 s | 10.3 s |
+| Apply a 100,000-copy replace | 60 s | 5.3 to 5.6 s | 25.6 s |
+| Preview a 10,000-row ManaBox CSV | 5 s | 0.18 to 0.20 s | 1.1 s |
+| Peak memory above idle | 600 MB | 246 MB | 221 MB |
