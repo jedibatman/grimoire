@@ -321,6 +321,144 @@
       }
     },
     {
+      "name": "field-rules",
+      "description": "One row per field, resolution, and row-error rule the other files do not show; the Binder Name column, which the import ignores, says which.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "field-rules.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 3, "status": "importable", "printId": "dc12105d-7536-429b-9510-4f56bfc0c497", "setCode": "SLD", "collectorNumber": "IFIYW-2", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 4, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "foil", "condition": "near_mint", "copies": 1 },
+          { "line": 5, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "etched", "condition": "moderately_played", "copies": 7 },
+          { "line": 6, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 7, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 8, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 9, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 10, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 11, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 12, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 13, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 14, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": "near_mint", "copies": null },
+          { "line": 15, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": null, "copies": 1 },
+          { "line": 16, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": null, "copies": null },
+          { "line": 17, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": null },
+          { "line": 18, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": "near_mint", "copies": 1 },
+          { "line": 19, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": null, "copies": 1 },
+          { "line": 20, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 21, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 22, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 23, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 24, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 25, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 26, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 27, "status": "skipped", "setCode": "UMA", "collectorNumber": "225", "finish": "etched", "condition": "near_mint", "copies": 1 },
+          { "line": 28, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 29, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "language_not_recorded", "line": 5, "details": { "language": "De" } },
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 5, "details": { "attributes": "Misprint" } },
+          { "severity": "error", "code": "invalid_quantity", "line": 8, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 9, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 10, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 11, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 12, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 13, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 14, "details": {} },
+          { "severity": "error", "code": "invalid_finish", "line": 15, "details": {} },
+          { "severity": "error", "code": "malformed_row", "line": 16, "details": {} },
+          { "severity": "error", "code": "invalid_quantity", "line": 17, "details": {} },
+          { "severity": "error", "code": "invalid_finish", "line": 18, "details": {} },
+          { "severity": "error", "code": "invalid_condition", "line": 19, "details": {} },
+          { "severity": "warning", "code": "scryfall_id_not_in_catalog", "line": 20, "details": {} },
+          { "severity": "warning", "code": "scryfall_id_not_in_catalog", "line": 21, "details": {} },
+          { "severity": "warning", "code": "scryfall_id_not_in_catalog", "line": 26, "details": {} },
+          { "severity": "warning", "code": "language_not_recorded", "line": 26, "details": { "language": "de" } },
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 26, "details": { "attributes": "Altered" } },
+          { "severity": "error", "code": "finish_unavailable", "line": 27, "details": {} },
+          { "severity": "error", "code": "print_not_found", "line": 28, "details": {} },
+          { "severity": "error", "code": "print_not_found", "line": 29, "details": {} }
+        ],
+        "totals": { "rowsRead": 28, "importableRows": 13, "skippedRows": 15, "copiesToAdd": 5018, "groups": 5 }
+      }
+    },
+    {
+      "name": "repeated-optional-column",
+      "description": "Header names in any order and case, with spaces around one, and the Condition, Language, and Signed columns twice; each first occurrence counts.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "repeated-optional-column.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "moderately_played", "copies": 1 },
+          { "line": 3, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "language_not_recorded", "line": 3, "details": { "language": "de" } },
+          { "severity": "warning", "code": "attribute_not_recorded", "line": 3, "details": { "attributes": "Signed" } }
+        ],
+        "totals": { "rowsRead": 2, "importableRows": 2, "skippedRows": 0, "copiesToAdd": 2, "groups": 2 }
+      }
+    },
+    {
+      "name": "copies-at-limit",
+      "description": "Exactly 25,000 copies import; a skipped row of 5,000 does not count. The Condition, Language, and flag columns are absent.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "copies-at-limit.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 3, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 4, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 5, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 6, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 5000 },
+          { "line": 7, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": "nonfoil", "condition": "near_mint", "copies": 5000 }
+        ],
+        "issues": [
+          { "severity": "error", "code": "print_not_found", "line": 7, "details": {} }
+        ],
+        "totals": { "rowsRead": 6, "importableRows": 5, "skippedRows": 1, "copiesToAdd": 25000, "groups": 1 }
+      }
+    },
+    {
+      "name": "bom-crlf-quotes",
+      "description": "A byte-order mark before a quoted header name; CRLF, LF, and CR record ends, and none on the last record; a blank line; commas, doubled quotes, and line breaks in quoted fields; quotes and text outside quotes. A row takes the line its record starts on.",
+      "platforms": ["web", "ios"],
+      "catalog": "catalog.json",
+      "file": "bom-crlf-quotes.csv",
+      "expect": {
+        "complete": true,
+        "fileIssue": null,
+        "rows": [
+          { "line": 2, "status": "importable", "printId": "3f822331-315e-4297-bb69-f1069032c6c5", "setCode": "UMA", "collectorNumber": "225", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 4, "status": "importable", "printId": "9a0639a0-c898-4a07-975c-a02bdd53175b", "setCode": "IKO", "collectorNumber": "275", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 6, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 8, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 9, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 },
+          { "line": 10, "status": "skipped", "setCode": null, "collectorNumber": null, "finish": null, "condition": null, "copies": null },
+          { "line": 11, "status": "importable", "printId": "b14fae63-2e82-49c1-8e62-d84a65f27479", "setCode": "STA", "collectorNumber": "105", "finish": "nonfoil", "condition": "near_mint", "copies": 1 }
+        ],
+        "issues": [
+          { "severity": "warning", "code": "language_not_recorded", "line": 4, "details": { "language": "say \"de\"" } },
+          { "severity": "warning", "code": "language_not_recorded", "line": 6, "details": { "language": "two\nlines" } },
+          { "severity": "warning", "code": "language_not_recorded", "line": 8, "details": { "language": "a\"b" } },
+          { "severity": "warning", "code": "language_not_recorded", "line": 9, "details": { "language": "cd" } },
+          { "severity": "error", "code": "malformed_row", "line": 10, "details": {} },
+          { "severity": "warning", "code": "language_not_recorded", "line": 11, "details": { "language": "e" } }
+        ],
+        "totals": { "rowsRead": 7, "importableRows": 6, "skippedRows": 1, "copiesToAdd": 6, "groups": 3 }
+      }
+    },
+    {
       "name": "file-too-large",
       "description": "One byte over the 2 MiB limit.",
       "platforms": ["web", "ios"],

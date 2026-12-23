@@ -1,0 +1,10 @@
+﻿"Name",Set code,Collector number,Foil,Quantity,Scryfall ID,Language
+"Fire //
+Ice",UMA,225,normal,1,,en
+"Zilortha, Strength Incarnate",IKO,275,normal,1,,"say ""de"""
+
+Lightning Bolt,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,"two
+lines"
+Lightning Bolt,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,a"b
+Lightning Bolt,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,"c"d""
+Lightning Bolt,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,"e"

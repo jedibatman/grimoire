@@ -1,0 +1,2 @@
+# These files are read byte for byte: never convert their line endings.
+*.csv -text whitespace=cr-at-eol

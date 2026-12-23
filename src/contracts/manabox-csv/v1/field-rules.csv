@@ -1,0 +1,29 @@
+Binder Name,Name,Set code,Collector number,Foil,Quantity,Scryfall ID,Misprint,Altered,Signed,Condition,Language,Proxy
+Name check accepts a face name,Ice,UMA,225,normal,1,,false,false,false,near_mint,en,false
+Name and collector number ignore case,lightning bolt,sld,ifiyw-2,normal,1,,false,false,false,near_mint,en,false
+Foil and condition and language ignore case,Lightning Bolt,STA,105,Foil,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,Near_Mint,EN,false
+Values are trimmed,Lightning Bolt,STA,105,　etched , 007	, b14fae63-2e82-49c1-8e62-d84a65f27479 , true ,false,false, good , De ,false
+Blank foil and language,Lightning Bolt,STA,105,,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,,false
+Quantity at the row cap,Lightning Bolt,STA,105,normal,5000,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity over the row cap,Lightning Bolt,STA,105,normal,5001,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity with a sign,Lightning Bolt,STA,105,normal,+1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity with a decimal point,Lightning Bolt,STA,105,normal,1.0,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity in full-width digits,Lightning Bolt,STA,105,normal,１,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity blank,Lightning Bolt,STA,105,normal,,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity too long for an integer,Lightning Bolt,STA,105,normal,99999999999999999999,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Quantity error before finish error,Lightning Bolt,STA,105,holo,0,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Finish error before condition error,Lightning Bolt,STA,105,holo,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,NM,en,false
+Field count error before quantity error,Lightning Bolt,STA,105,normal,0,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false,extra
+A skipped row carries no warnings,Lightning Bolt,STA,105,normal,0,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,true,near_mint,de,false
+The collection finish token is not a ManaBox value,Lightning Bolt,STA,105,nonfoil,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+The collection condition token is not a ManaBox value,Lightning Bolt,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,damaged,en,false
+Scryfall ID without hyphens,Lightning Bolt,STA,105,normal,1,b14fae632e8249c18e62d84a65f27479,false,false,false,near_mint,en,false
+Scryfall ID that is not a UUID,Lightning Bolt,STA,105,normal,1,nope,false,false,false,near_mint,en,false
+Scryfall ID in upper case,Lightning Bolt,STA,105,normal,1,B14FAE63-2E82-49C1-8E62-D84A65F27479,false,false,false,near_mint,en,false
+Scryfall ID of spaces only,Lightning Bolt,STA,105,normal,1,  ,false,false,false,near_mint,en,false
+A matching ID skips the name check,Blitzschlag,STA,105,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+A matching ID beats another set code and number,Fire // Ice,UMA,225,normal,1,b14fae63-2e82-49c1-8e62-d84a65f27479,false,false,false,near_mint,en,false
+Every warning in order,Lightning Bolt,STA,105,normal,1,7a1c2d3e-4f50-4617-8899-aabbccddeeff,1,true,yes,near_mint,de,false
+Finish unavailable without an ID,Fire // Ice,UMA,225,etched,1,7a1c2d3e-4f50-4617-8899-aabbccddeeff,false,false,false,near_mint,en,false
+Blank collector number,Lightning Bolt,STA,,normal,1,,false,false,false,near_mint,en,false
+Blank set code,Lightning Bolt,,105,normal,1,,false,false,false,near_mint,en,false

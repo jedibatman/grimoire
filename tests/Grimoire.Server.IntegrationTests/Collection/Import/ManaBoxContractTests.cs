@@ -46,7 +46,13 @@ public sealed class ManaBoxContractTests
     [Fact]
     public void EveryCodeInTheCasesIsKnown()
     {
-        var used = ManaBoxContractFixtures.Cases
+        var cases = ManaBoxContractFixtures.Cases;
+        var unrecorded = cases.Where(static item => item.Expect is null).Select(static item => item.Name).ToList();
+        Assert.True(
+            unrecorded.Count == 0,
+            $"cases.json has no expect for {string.Join(", ", unrecorded)}: record it with {ManaBoxContractFixtures.WriteVariable}=1 and {nameof(CollectionImportFixturePostgreSqlTests)}, then run this class.");
+
+        var used = cases
             .SelectMany(static item => item.Expect!["issues"]!.AsArray()
                 .Select(static issue => issue!["code"])
                 .Append(item.Expect["fileIssue"]))

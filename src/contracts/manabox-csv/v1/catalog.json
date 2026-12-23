@@ -78,6 +78,17 @@
       "synthetic": false
     },
     {
+      "id": "dc12105d-7536-429b-9510-4f56bfc0c497",
+      "oracle_card_id": "4457ed35-7c10-48c8-9776-456485fdf070",
+      "name": "Lightning Bolt",
+      "oracle_name": "Lightning Bolt",
+      "face_names": [],
+      "set_code": "SLD",
+      "collector_number": "IFIYW-2",
+      "finishes": ["nonfoil", "foil"],
+      "synthetic": false
+    },
+    {
       "id": "60000000-0000-4000-8000-000000000a10",
       "oracle_card_id": "60000000-0000-4000-8000-000000000001",
       "name": "Ledger Clerk",
