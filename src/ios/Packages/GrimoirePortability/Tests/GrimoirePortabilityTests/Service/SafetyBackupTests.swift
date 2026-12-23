@@ -3,6 +3,7 @@
 import Foundation
 import GRDB
 import GrimoireData
+import System
 import Testing
 @testable import GrimoirePortability
 
@@ -14,6 +15,11 @@ import Testing
     /// The name of a backup made at that time of 12/8/2026.
     private static func name(_ time: String, _ suffix: Int? = nil) -> String {
         "grimoire-safety-20261208T\(time)Z\(suffix.map { "-\($0)" } ?? "").grimoirebackup"
+    }
+
+    /// The name it has until it is checked.
+    private static func unfinishedName(_ time: String, _ suffix: Int? = nil) -> String {
+        name(time, suffix).replacingOccurrences(of: ".grimoirebackup", with: ".unfinished")
     }
 
     /// Text in several spellings, a print no catalog holds, and values only a restore writes.
@@ -59,9 +65,13 @@ import Testing
             let phone = try Self.phone(folder, following: account)
             let contents = try phone.contents()
             let file = phone.safetyBackups.appending(path: Self.first)
+            let unfinished = phone.safetyBackups.appending(path: Self.unfinishedName("101530"))
             let steps = Recorder<BackupApplyStep>(), saved = Recorder<Data>()
             let outcome = try await Self.replace(phone) { step in
                 steps.append(step)
+                // Until it is checked, the file has no name that counts as a backup.
+                if step == .nameSafetyBackup { #expect(phone.safetyBackupNames() == [unfinished.lastPathComponent]) }
+                if step == .synchronizeSafetyBackup || step == .delete { #expect(phone.safetyBackupNames() == [Self.first]) }
                 if step == .delete {
                     saved.append(try Data(contentsOf: file))
                     #expect(try phone.contents() == contents)
@@ -75,8 +85,8 @@ import Testing
             #expect(steps.values.map { "\($0)" } == [
                 "saveSafetyBackup(GrimoirePortability.BackupFileStep.create)", "saveSafetyBackup(GrimoirePortability.BackupFileStep.write)",
                 "saveSafetyBackup(GrimoirePortability.BackupFileStep.synchronize)",
-                "saveSafetyBackup(GrimoirePortability.BackupFileStep.close)", "\(BackupApplyStep.checkSafetyBackup(file))",
-                "delete", "update", "create", "followAccount", "commit",
+                "saveSafetyBackup(GrimoirePortability.BackupFileStep.close)", "\(BackupApplyStep.checkSafetyBackup(unfinished))",
+                "nameSafetyBackup", "synchronizeSafetyBackup", "delete", "update", "create", "followAccount", "commit",
             ])
             #expect(saved.values == [BackupWriter.encode(Self.before, exportedAt: Phone.now, source: "ios", account: account)])
             #expect(try Data(contentsOf: file) == saved.values.first)
@@ -125,6 +135,26 @@ import Testing
         }
     }
 
+    @Test func nothingElseWritesWhileTheBackupIsChecked() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder)
+            let other = try DatabaseQueue(path: folder.appending(path: "user.sqlite").path(percentEncoded: false))
+            let refused = Recorder<ResultCode?>()
+            let outcome = try await Self.replace(phone) { step in
+                guard case .checkSafetyBackup = step else { return }
+                do {
+                    try other.write { try $0.execute(sql: "UPDATE copies SET notes = 'late'") }
+                    refused.append(nil)
+                } catch let error as DatabaseError { refused.append(error.resultCode) }
+            }
+            #expect(refused.values == [.SQLITE_BUSY])
+            guard case .applied = outcome else {
+                Issue.record("\(outcome)")
+                return
+            }
+        }
+    }
+
     // Names
 
     @Test func aNameInUseGetsTheNextSuffix() async throws {
@@ -156,6 +186,84 @@ import Testing
         }
     }
 
+    @Test func theLastNameOfASecondIsUsedAndNoneAfterIt() throws {
+        try TemporaryFolder.use { folder in
+            let backups = SafetyBackups(directory: folder)
+            for number in 1...98 {
+                try Data("old".utf8).write(to: folder.appending(path: Self.name("101530", number == 1 ? nil : number)))
+            }
+            let names = { try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).count }
+            #expect(try backups.save(Self.before, account: nil, at: Phone.now).lastPathComponent == Self.name("101530", 99))
+            #expect(try names() == 99)
+            #expect(throws: SafetyBackupError.noFreeName) { try backups.save(Self.before, account: nil, at: Phone.now) }
+            #expect(try names() == 99)
+        }
+    }
+
+    /// A name taken between the check and the renaming is left alone too.
+    @Test func aNameTakenAtTheLastMomentIsNotOverwritten() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder)
+            let outcome = try await Self.replace(phone) { if $0 == .nameSafetyBackup { try Self.put([Self.first], in: phone) } }
+            guard case .applied(let applied) = outcome else {
+                Issue.record("\(outcome)")
+                return
+            }
+            #expect(applied.safetyBackupURL?.lastPathComponent == Self.name("101530", 2))
+            #expect(try Data(contentsOf: phone.safetyBackups.appending(path: Self.first)) == Data(Self.first.utf8))
+        }
+    }
+
+    // On the disk itself
+
+    @Test func theFileThenItsFolderReachTheDisk() throws {
+        try TemporaryFolder.use { folder in
+            let directory = folder.appending(path: "Safety Backups", directoryHint: .isDirectory)
+            let synchronized = Recorder<String>()
+            var backups = SafetyBackups(directory: directory)
+            backups.synchronize = { descriptor in
+                var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+                #expect(fcntl(descriptor.rawValue, F_GETPATH, &path) != -1)
+                let url = URL(filePath: String(decoding: path.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+                let names = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
+                synchronized.append("\(url.lastPathComponent): \(names)")
+                // By then the file has every byte.
+                if url.pathExtension == "unfinished" { #expect(BackupReader.read(try Data(contentsOf: url)).rows.count == 4) }
+            }
+            _ = try backups.save(Self.before, account: nil, at: Phone.now)
+            #expect(synchronized.values == [
+                "\(Self.unfinishedName("101530")): [\"\(Self.unfinishedName("101530"))\"]", "Safety Backups: [\"\(Self.first)\"]",
+                "\(folder.lastPathComponent): [\"\(Self.first)\"]",
+            ])
+
+            struct Refused: Error {}
+            backups.synchronize = { _ in throw Refused() }
+            #expect(throws: Refused.self) { try backups.save(Self.before, account: nil, at: Phone.now) }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)) == [Self.first])
+        }
+    }
+
+    /// `fsync` alone leaves the bytes in the drive's own cache.
+    @Test func aDriveThatCannotFlushItsCacheGetsAPlainSynchronize() throws {
+        func calls(_ failure: CInt?, plainFailure: CInt? = nil) -> (calls: [String], error: Errno?) {
+            var calls: [String] = []
+            func answer(_ name: String, _ failure: CInt?) -> CInt {
+                calls.append(name)
+                guard let failure else { return 0 }
+                errno = failure
+                return -1
+            }
+            do {
+                try FileDescriptor(rawValue: -1).synchronizeToDisk(full: { _ in answer("full", failure) }, plain: { _ in answer("plain", plainFailure) })
+                return (calls, nil)
+            } catch { return (calls, error as? Errno) }
+        }
+        #expect(calls(nil) == (["full"], nil))
+        for unsupported in [ENOTSUP, EOPNOTSUPP, ENOTTY, EINVAL] { #expect(calls(unsupported) == (["full", "plain"], nil)) }
+        #expect(calls(ENOTSUP, plainFailure: EIO) == (["full", "plain"], .ioError))
+        for failure in [EIO, ENOSPC] { #expect(calls(failure) == (["full"], Errno(rawValue: failure))) }
+    }
+
     // A backup that cannot be saved, or is not what it should be
 
     private static func isSafetyBackupFailed(_ outcome: BackupApplyOutcome) -> Bool {
@@ -169,6 +277,18 @@ import Testing
             let phone = try Self.phone(folder)
             let contents = try phone.contents()
             let outcome = try await Self.replace(phone) { if $0 == .saveSafetyBackup(failing) { throw FixtureError("injected") } }
+            #expect(outcome == .safetyBackupFailed("injected"))
+            #expect(try phone.contents() == contents)
+            #expect(phone.safetyBackupNames().isEmpty)
+        }
+    }
+
+    @Test(arguments: [BackupApplyStep.nameSafetyBackup, .synchronizeSafetyBackup])
+    func aBackupThatCannotBeNamedOrKeptStopsTheReplace(_ failing: BackupApplyStep) async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder)
+            let contents = try phone.contents()
+            let outcome = try await Self.replace(phone) { if $0 == failing { throw FixtureError("injected") } }
             #expect(outcome == .safetyBackupFailed("injected"))
             #expect(try phone.contents() == contents)
             #expect(phone.safetyBackupNames().isEmpty)
@@ -257,9 +377,9 @@ import Testing
     /// Backups already there, more than are kept.
     private static let older = (1...7).map { name("09000\($0)") }
 
-    private static func expectUntouched(_ phone: Phone, _ contents: [String]) throws {
+    private static func expectUntouched(_ phone: Phone, _ contents: [String], saved: [String] = []) throws {
         #expect(try phone.contents() == contents)
-        #expect(phone.safetyBackupNames() == older)
+        #expect(phone.safetyBackupNames() == older + saved)
         // The writer is free again.
         try phone.execute("UPDATE copies SET notes = notes")
     }
@@ -279,7 +399,10 @@ import Testing
         }
     }
 
-    @Test(arguments: [.saveSafetyBackup(.create), .saveSafetyBackup(.write), .saveSafetyBackup(.close)] + writingSteps)
+    /// Once the commit has started, the safety backup stays: `FailedCommitTests` shows why.
+    @Test(arguments: [
+        .saveSafetyBackup(.create), .saveSafetyBackup(.write), .saveSafetyBackup(.close), .nameSafetyBackup, .synchronizeSafetyBackup,
+    ] + writingSteps)
     func aCancellationAtAnyStepLeavesEverythingAsItWas(_ canceled: BackupApplyStep) async throws {
         try await TemporaryFolder.use { folder in
             let phone = try Self.phone(folder)
@@ -299,7 +422,7 @@ import Testing
             replace.cancel()
             resumed.signal()
             await #expect(throws: CancellationError.self) { try await replace.value }
-            try Self.expectUntouched(phone, contents)
+            try Self.expectUntouched(phone, contents, saved: canceled == .commit ? [Self.first] : [])
         }
     }
 
@@ -316,7 +439,7 @@ import Testing
         func databaseDidRollback(_ db: Database) {}
     }
 
-    @Test func aFailedCommitLeavesEverythingAsItWas() async throws {
+    @Test func aFailedCommitKeepsTheSafetyBackup() async throws {
         try await TemporaryFolder.use { folder in
             let phone = try Self.phone(folder)
             try Self.put(Self.older, in: phone)
@@ -324,7 +447,7 @@ import Testing
             phone.user.writer.add(
                 transactionObserver: CommitObserver(willCommit: { throw FixtureError("injected") }), extent: .nextTransaction)
             await #expect(throws: FixtureError.self) { try await Self.replace(phone) { _ in } }
-            try Self.expectUntouched(phone, contents)
+            try Self.expectUntouched(phone, contents, saved: [Self.first])
         }
     }
 
@@ -417,6 +540,67 @@ import Testing
         }
     }
 
+    /// The new backup takes the first free number, which is not the highest. The five highest stay,
+    /// and the new one with them when it is not among them.
+    @Test(arguments: [([1, 2, 3, 9, 10, 11, 12], 4, [4, 9, 10, 11, 12]), ([2, 3, 9, 10, 11, 12], 1, [1, 3, 9, 10, 11, 12])])
+    func backupsOfOneSecondGoByNumber(_ numbers: [Int], _ new: Int, _ kept: [Int]) async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder)
+            func name(_ number: Int) -> String { Self.name("101530", number == 1 ? nil : number) }
+            try Self.put(numbers.map(name), in: phone)
+            let applied = try await phone.apply(Self.replacement, .replace)
+            #expect(applied.safetyBackupURL?.lastPathComponent == name(new))
+            #expect(Set(phone.safetyBackupNames()).symmetricDifference(kept.map(name)) == [])
+        }
+    }
+
+    /// A kill during a save leaves its file cut short under a name that does not count.
+    @Test func unfinishedBackupsPushOutNoneAndGoAfterACommit() async throws {
+        try await TemporaryFolder.use { folder in
+            let phone = try Self.phone(folder)
+            let good = (1...4).map { Self.name("09000\($0)") }
+            let unfinished = [
+                Self.unfinishedName("090005"), Self.unfinishedName("090006"), Self.unfinishedName("090007", 2),
+                Self.unfinishedName("090008"), Self.unfinishedName("101530"),
+            ]
+            let others = [
+                "notes.unfinished", Self.unfinishedName("090005", 1), Self.unfinishedName("090005", 100), "\(Self.unfinishedName("090005")).txt",
+                "Grimoire-safety-20261208T090005Z-3.unfinished",
+            ]
+            try Self.put(good + unfinished + others, in: phone)
+            await #expect(throws: FixtureError.self) {
+                try await Self.replace(phone) { if $0 == .delete { throw FixtureError("injected") } }
+            }
+            #expect(phone.safetyBackupNames() == (good + unfinished + others).sorted())
+            try await phone.apply(Self.replacement, .merge)
+            #expect(phone.safetyBackupNames() == (good + unfinished + others).sorted())
+
+            try await phone.apply(Self.replacement, .replace)
+            #expect(phone.safetyBackupNames() == (good + [Self.first] + others).sorted())
+        }
+    }
+
+    #if os(macOS)
+    @Test(arguments: [1, 2, 3])
+    func aKillDuringASaveLeavesNoBackupThatCounts(_ step: Int) async throws {
+        try await TemporaryFolder.use { folder in
+            await #expect(processExitsWith: .signal(SIGKILL)) { [folder = folder as URL, step = step as Int] in
+                _ = try await Self.replace(try Self.phone(folder)) { reached in
+                    switch (step, reached) {
+                    case (1, .saveSafetyBackup(.synchronize)), (2, .checkSafetyBackup), (3, .nameSafetyBackup): dieAsIfKilled()
+                    default: break
+                    }
+                }
+            }
+            let phone = try Phone(folder)
+            #expect(phone.safetyBackupNames() == [Self.unfinishedName("101530")])
+            #expect(try phone.copies().count == 4)
+            try await phone.apply(Self.replacement, .replace)
+            #expect(phone.safetyBackupNames() == [Self.first])
+        }
+    }
+    #endif
+
     /// The clock was set back, so the new backup looks like the oldest.
     @Test func theBackupJustSavedIsNeverDeleted() async throws {
         try await TemporaryFolder.use { folder in
@@ -447,9 +631,10 @@ import Testing
             let phone = try Self.phone(folder)
             try Self.put(Self.older, in: phone)
             let path = phone.safetyBackups.path(percentEncoded: false)
-            try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: path)
             defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path) }
-            try await phone.apply(Self.replacement, .replace)
+            _ = try await Self.replace(phone) {
+                if $0 == .commit { try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: path) }
+            }
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
             #expect(phone.safetyBackupNames() == Self.older + [Self.first])
         }

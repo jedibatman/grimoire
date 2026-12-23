@@ -8,7 +8,8 @@ import Synchronization
 
 /// What an apply is about to do.
 enum BackupApplyStep: Sendable, Equatable {
-    case saveSafetyBackup(BackupFileStep), checkSafetyBackup(URL), delete, update, create, followAccount, commit
+    case saveSafetyBackup(BackupFileStep), checkSafetyBackup(URL), nameSafetyBackup, synchronizeSafetyBackup
+    case delete, update, create, followAccount, commit
 }
 
 enum BackupApplyError: Error, Equatable {
@@ -38,6 +39,7 @@ struct BackupApply: Sendable {
     func run(_ db: Database) throws -> BackupApplyOutcome {
         var outcome: BackupApplyOutcome?
         var safetyBackup: URL?
+        var commitStarted = false
         do {
             // Takes the write lock at its start, so that nothing changes between the checks and the writes.
             try db.inTransaction(.immediate) {
@@ -58,11 +60,19 @@ struct BackupApply: Sendable {
                 try write(replacing: current, db)
                 try before(.commit)
                 outcome = .applied(applied(safetyBackup))
+                commitStarted = true
                 return .commit
             }
         } catch {
-            // Rolled back: the collection still is what the backup holds.
-            if let safetyBackup { safetyBackups.discard(safetyBackup) }
+            if commitStarted {
+                // The whole transaction may be in the -wal file even so, and then the next launch
+                // would apply it. Emptying that file prevents it, unless a read still holds the
+                // file or the disk fails again; so the safety backup stays in any case.
+                _ = try? db.checkpoint(.truncate)
+            } else if let safetyBackup {
+                // Rolled back: the collection still is what the backup holds.
+                safetyBackups.discard(safetyBackup)
+            }
             throw error
         }
         // Committed: from here on nothing may fail the import.

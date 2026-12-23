@@ -57,6 +57,15 @@ import Testing
             // Each is compared by its upper case: the dotless ı is an I, and the Kelvin sign no K.
             try await check(["\u{131}ko", "I\u{212A}O", "", "NOPE", "sta"])
             #expect(try await prints.catalog.prints(setCodes: []).isEmpty)
+
+            // The two spellings of É are equal to Swift, but not to the catalog.
+            let accented = PrintFacts(
+                id: TestPhone.id(1), oracleID: TestPhone.id(2), name: "Print", oracleName: "Print", faceNames: [], setCode: "\u{E9}x",
+                collectorNumber: "1", finishes: [.foil])
+            let store = try TemporaryCatalog([accented], in: folder, name: "accented", sha256: "b").store
+            let catalog = EffectivePrintCatalog(EffectiveCatalog(catalog: store, user: nil))
+            #expect(try await catalog.prints(setCodes: ["E\u{301}X"]).isEmpty)
+            #expect(try await catalog.prints(setCodes: ["\u{C9}X"]).map(\.id) == [accented.id])
         }
     }
 

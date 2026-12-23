@@ -166,6 +166,38 @@ import Testing
         }
     }
 
+    /// The clock moves an hour each time it is read, with a copy half an hour past what
+    /// `future_timestamp` allows at the first reading.
+    @Test func aRefusedApplyKeepsThePreviewsClock() async throws {
+        try await TemporaryFolder.use { folder in
+            let hours = Recorder<Int>()
+            let phone = try Phone(folder, now: {
+                hours.append(1)
+                return Phone.now.addingTimeInterval(Double(hours.values.count) * 3_600)
+            })
+            try phone.store([Phone.copy(2)], following: nil)
+            var future = Phone.copy(1)
+            future.updatedAt = Timestamp.wholeSeconds(Phone.now.addingTimeInterval(25.5 * 3_600))
+            let file = Phone.file([future], account: nil)
+            let preview = try await phone.preview(file, .replace)
+            #expect(preview.plan.rows[0].warnings.map(\.warning) == [.futureTimestamp])
+
+            try phone.execute("UPDATE copies SET notes = 'edited'")
+            guard case .stale(let fresh) = try await phone.service.applyBackup(file, preview: preview, progress: nil) else {
+                Issue.record("not stale")
+                return
+            }
+            #expect(fresh.previewedAt == preview.previewedAt)
+            #expect(fresh.plan.rows[0].warnings.map(\.warning) == [.futureTimestamp])
+            #expect(fresh.collectionDigest != preview.collectionDigest)
+            guard case .applied = try await phone.service.applyBackup(file, preview: fresh, progress: nil) else {
+                Issue.record("The clock alone made the preview stale")
+                return
+            }
+            #expect(try phone.copies() == [future])
+        }
+    }
+
     // What can never delete
 
     /// Files a replace must refuse, over a phone whose every copy they lack.

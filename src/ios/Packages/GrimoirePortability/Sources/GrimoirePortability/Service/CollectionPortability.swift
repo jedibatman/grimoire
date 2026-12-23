@@ -156,9 +156,12 @@ public final class CollectionPortability: Sendable {
 
     /// Does what `preview` shows, in one transaction: all of it, or nothing. `data` is the
     /// previewed file. When the collection, the followed account, or a print's finishes changed
-    /// since, or the plan is not complete, it writes nothing and answers a preview made now. A
-    /// replace first saves the collection to a safety backup and checks it, or writes nothing.
-    /// A thrown error, a cancellation included, also means that nothing was written.
+    /// since, or the plan is not complete, it writes nothing and answers a preview of what is
+    /// there now, made with the given preview's clock reading. A replace first saves the
+    /// collection to a safety backup and checks it, or writes nothing. After a thrown error, a
+    /// cancellation included, the collection is as it was. Only when the database's commit itself
+    /// failed can the import still take effect, at the next launch; a replace's safety backup
+    /// then stays in its folder.
     public func applyBackup(
         _ data: Data, preview: BackupPreview, progress: (@Sendable (PortabilityProgress) -> Void)?
     ) async throws -> BackupApplyOutcome {
