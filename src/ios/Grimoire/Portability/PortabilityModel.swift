@@ -49,7 +49,7 @@ final class PortabilityModel {
     @ObservationIgnored private let files: ImportFileReader
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var backupReading: Task<Void, Never>?
-    /// The last backup opened while an import was being saved.
+    /// The last backup opened while an import was being saved. It waits until the sheet is closed.
     @ObservationIgnored private var waitingBackup: URL?
 
     /// `Documents/Safety Backups/`, which Files shows; under the UI test switch, a temporary folder.
@@ -93,12 +93,17 @@ final class PortabilityModel {
     /// Reads the file, whatever its name, and shows its merge preview. It imports nothing and
     /// leaves the file as it is. A file opened while another is being read or previewed takes its
     /// place, so what is on screen is always the last file opened; one opened while an import is
-    /// being saved waits for its end.
+    /// being saved waits until the sheet that shows the import's result is closed.
     func openBackup(_ url: URL) {
         guard !isImporting else {
             waitingBackup = url
             return
         }
+        waitingBackup = nil
+        read(url)
+    }
+
+    private func read(_ url: URL) {
         backupReading?.cancel()
         guard let portability, importUnavailable == nil else {
             backupImport = BackupImport(url: url, stage: .unavailable(importUnavailable ?? AppTab.collectionUnavailable))
@@ -122,8 +127,8 @@ final class PortabilityModel {
 
     /// Try Again: reads the file on screen once more, inside a new security scope.
     func retryBackupImport() {
-        guard let url = backupImport?.url else { return }
-        openBackup(url)
+        guard let url = backupImport?.url, !isImporting else { return }
+        read(url)
     }
 
     private static func preview(
@@ -146,16 +151,22 @@ final class PortabilityModel {
         backupImport = nil
     }
 
-    /// Runs `work`, which saves an import. A backup opened meanwhile leaves the sheet alone and
-    /// is shown when `work` ends; of several, the last.
+    /// The Import Backup sheet has left the screen.
+    func backupImportClosed() { showWaitingBackup() }
+
+    private func showWaitingBackup() {
+        guard backupImport == nil, let url = waitingBackup else { return }
+        openBackup(url)                                      // waits on while an import is being saved
+    }
+
+    /// Runs `work`, which saves an import. A backup opened meanwhile leaves the sheet alone: it
+    /// is shown when `work` ends if `work` closed the sheet, as after a success, and otherwise
+    /// once the reader has closed the failure or the new preview. Of several, the last is shown.
     func whileImporting<Answer>(_ work: () async throws -> Answer) async rethrows -> Answer {
         isImporting = true
         defer {
             isImporting = false
-            if let url = waitingBackup {
-                waitingBackup = nil
-                openBackup(url)
-            }
+            showWaitingBackup()
         }
         return try await work()
     }

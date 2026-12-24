@@ -98,7 +98,7 @@ struct FileOpeningTests {
 
         setup.model.openFile(file)
         #expect(Self.isReading(setup.model))
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
 
         let shown = try #require(Self.previewed(setup.model))
         let copies = BackupReader.read(backup).copiesRead
@@ -120,7 +120,7 @@ struct FileOpeningTests {
         let steps = FileSteps()
         let setup = try Setup(files: .spy(steps, grantsScope: grantsScope))
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         let read: [FileSteps.Step] = [.start, .facts, .coordinate, .read(maxBytes: 67_108_865, onMainThread: false)]
         #expect(steps.all == read + (grantsScope ? [.stop] : []))
     }
@@ -133,7 +133,7 @@ struct FileOpeningTests {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
 
         setup.model.openFile(file)
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         setup.model.closeBackupImport()
 
         #expect(try Data(contentsOf: file) == backup)
@@ -157,7 +157,7 @@ struct FileOpeningTests {
     func aRenamedBackupThatTheReaderChoosesIsPreviewed(_ name: String) async throws {
         let setup = try Setup()
         setup.model.openBackup(try setup.file(name, holding: BackupFixture.data("merge-before")))
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         #expect(Self.previewed(setup.model)?.preview.plan.fileIssue == nil)
     }
 
@@ -176,7 +176,7 @@ struct FileOpeningTests {
         let steps = FileSteps()
         let setup = try Setup(files: .spy(steps, facts: .init(size: 67_108_865, isDownloaded: isDownloaded)))
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { Self.problem(setup.model) != nil }
+        try await waitAtLength { Self.problem(setup.model) != nil }
         #expect(Self.problem(setup.model) == .tooLarge)
         #expect(steps.all == [.start, .facts, .stop])
     }
@@ -187,9 +187,9 @@ struct FileOpeningTests {
         let file = try setup.file("a.grimoirebackup", holding: backup)
         let writer = await HoldingWriter(file)
         setup.model.openFile(file)
-        try await waitUntil { Self.isDownloading(setup.model) }
+        try await waitAtLength { Self.isDownloading(setup.model) }
         writer.release()
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         #expect(Self.previewed(setup.model)?.data == backup)
     }
 
@@ -207,14 +207,14 @@ struct FileOpeningTests {
         let writer = await HoldingWriter(file)
         defer { writer.release() }
         setup.model.openFile(file)
-        try await waitUntil { Self.isDownloading(setup.model) && steps.all.contains(.coordinate) }
+        try await waitAtLength { Self.isDownloading(setup.model) && steps.all.contains(.coordinate) }
         if closes { setup.model.closeBackupImport() } else { setup.model.openFile(other) }
-        try await waitUntil { ended.withLock { $0 } }        // while the writer still holds the file
+        try await waitAtLength { ended.withLock { $0 } }        // while the writer still holds the file
         if closes {
             try await Task.sleep(for: .milliseconds(100))
             #expect(setup.model.backupImport == nil)
         } else {
-            try await waitUntil { Self.previewed(setup.model) != nil }
+            try await waitAtLength { Self.previewed(setup.model) != nil }
         }
     }
 
@@ -232,7 +232,7 @@ struct FileOpeningTests {
         #expect(setup.model.backupImport == nil)
 
         setup.model.openFile(file)
-        try await waitUntil { Self.problem(setup.model) != nil }
+        try await waitAtLength { Self.problem(setup.model) != nil }
         guard case .downloadFailed = Self.problem(setup.model) else {
             Issue.record("\(String(describing: setup.model.backupImport))")
             return
@@ -240,7 +240,7 @@ struct FileOpeningTests {
         #expect(setup.model.backupImport?.url == file)
         offline.withLock { $0 = false }
         setup.model.retryBackupImport()
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         #expect(Self.previewed(setup.model)?.data == backup)
         #expect(steps.all.count { $0 == .start } == 2)
         #expect(steps.all.count { $0 == .stop } == 2)
@@ -250,7 +250,7 @@ struct FileOpeningTests {
         let setup = try Setup()
         try setup.database.writer.close()
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("merge-before")))
-        try await waitUntil { !Self.isReading(setup.model) }
+        try await waitAtLength { !Self.isReading(setup.model) }
         guard case .failed(let details) = setup.model.backupImport?.stage else {
             Issue.record("\(String(describing: setup.model.backupImport))")
             return
@@ -280,14 +280,14 @@ struct FileOpeningTests {
         let setup = try Setup(files: held.reader)
         let second = try BackupFixture.data("merge-before")
         setup.model.openFile(try setup.file("first.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { held.started }
+        try await waitAtLength { held.started }
         let firstID = setup.model.backupImport?.id
 
         setup.model.openFile(try setup.file("second.grimoirebackup", holding: second))
         #expect(setup.model.backupImport?.id != firstID)
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         held.release()
-        try await waitUntil { held.ended }
+        try await waitAtLength { held.ended }
         #expect(held.canceled)
         try await Task.sleep(for: .milliseconds(300))        // time for the first file to do harm
         #expect(Self.previewed(setup.model)?.data == second)
@@ -297,13 +297,13 @@ struct FileOpeningTests {
         let setup = try Setup()
         let second = try BackupFixture.data("merge-before")
         setup.model.openFile(try setup.file("first.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         let firstID = setup.model.backupImport?.id
 
         setup.model.openFile(try setup.file("second.grimoirebackup", holding: second))
         #expect(Self.isReading(setup.model))                 // the first preview is gone at once
         #expect(setup.model.backupImport?.id != firstID)
-        try await waitUntil { Self.previewed(setup.model) != nil }
+        try await waitAtLength { Self.previewed(setup.model) != nil }
         #expect(Self.previewed(setup.model)?.data == second)
         #expect(try await setup.copyCount() == 0)
     }
@@ -312,52 +312,92 @@ struct FileOpeningTests {
         let held = HeldRead("a.grimoirebackup")
         let setup = try Setup(files: held.reader)
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { held.started }
+        try await waitAtLength { held.started }
         setup.model.closeBackupImport()
         held.release()
-        try await waitUntil { held.ended }
+        try await waitAtLength { held.ended }
         #expect(held.canceled)
         try await Task.sleep(for: .milliseconds(300))
         #expect(setup.model.backupImport == nil)
     }
 
-    @Test func aFileOpenedWhileAnImportIsSavedWaitsForItsEnd() async throws {
-        let steps = FileSteps()
+    /// A model that shows one preview, and the files that `whileImporting` tests open.
+    private static func importing(_ steps: FileSteps) async throws -> (setup: Setup, second: URL, third: URL, last: Data) {
         let setup = try Setup(files: .spy(steps))
         let last = try BackupFixture.data("merge-before")
         setup.model.openFile(try setup.file("first.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { Self.previewed(setup.model) != nil }
-        let firstID = setup.model.backupImport?.id
+        try await waitAtLength { previewed(setup.model) != nil }
+        return (
+            setup, try setup.file("second.grimoirebackup", holding: BackupFixture.data("empty")),
+            try setup.file("third.grimoirebackup", holding: last), last
+        )
+    }
 
-        let answer = try await setup.model.whileImporting {
-            setup.model.openFile(try setup.file("second.grimoirebackup", holding: BackupFixture.data("empty")))
-            setup.model.openFile(try setup.file("third.grimoirebackup", holding: last))
-            try await Task.sleep(for: .milliseconds(100))
-            #expect(setup.model.backupImport?.id == firstID)
-            #expect(steps.reads == 1)
-            #expect(setup.model.isImporting)
-            setup.model.closeBackupImport()                  // as after a committed import
+    @Test func aFileOpenedWhileAnImportIsSavedShowsAfterASuccess() async throws {
+        let steps = FileSteps()
+        let (setup, second, third, last) = try await Self.importing(steps)
+        let model = setup.model
+        let firstID = model.backupImport?.id
+        let answer = await model.whileImporting {
+            model.openFile(second)
+            model.openFile(third)
+            #expect(model.backupImport?.id == firstID)
+            #expect(model.isImporting)
+            model.closeBackupImport()                        // as after a committed import
+            model.backupImportClosed()
+            #expect(model.backupImport == nil)
             return 7
         }
         #expect(answer == 7)
-        #expect(!setup.model.isImporting)
-        try await waitUntil { Self.previewed(setup.model) != nil }
-        #expect(Self.previewed(setup.model)?.data == last)
-        #expect(steps.reads == 2)
+        #expect(!model.isImporting)
+        try await waitAtLength { Self.previewed(model) != nil }
+        #expect(Self.previewed(model)?.data == last)
+        #expect(steps.reads == 2)                            // the second was never read
 
-        // A failed import lets a waiting file through as well, and none waits twice.
+        model.closeBackupImport()
+        model.backupImportClosed()
+        #expect(model.backupImport == nil)                   // none waits twice
+    }
+
+    @Test(arguments: [true, false])
+    func aFailedOrStaleImportStaysOnScreenUntilItIsClosed(_ fails: Bool) async throws {
+        let steps = FileSteps()
+        let (setup, _, third, last) = try await Self.importing(steps)
+        let model = setup.model
+        let firstID = model.backupImport?.id
         do {
-            try await setup.model.whileImporting {
-                setup.model.openFile(try setup.file("fourth.grimoirebackup", holding: last))
-                throw Fixture.Failure()
+            try await model.whileImporting {
+                model.openFile(third)
+                if fails { throw Fixture.Failure() }
             }
-            Issue.record("The import did not fail")
+            #expect(!fails)
         } catch is Fixture.Failure {}
-        try await waitUntil { Self.previewed(setup.model) != nil }
-        #expect(steps.reads == 3)
-        await setup.model.whileImporting {}
-        #expect(Self.previewed(setup.model) != nil)
-        #expect(steps.reads == 3)
+        #expect(model.backupImport?.id == firstID)           // where its result shows
+        #expect(steps.reads == 1)
+
+        // Trying again leaves the other file waiting.
+        await model.whileImporting {}
+        model.retryBackupImport()
+        try await waitAtLength { Self.previewed(model) != nil }
+        #expect(model.backupImport?.url.lastPathComponent == "first.grimoirebackup")
+
+        model.closeBackupImport()
+        #expect(model.backupImport == nil)                   // the sheet is still leaving
+        model.backupImportClosed()
+        try await waitAtLength { Self.previewed(model) != nil }
+        #expect(Self.previewed(model)?.data == last)
+    }
+
+    @Test func aFileOpenedOverAResultReplacesTheOneThatWaited() async throws {
+        let steps = FileSteps()
+        let (setup, second, third, last) = try await Self.importing(steps)
+        let model = setup.model
+        await model.whileImporting { model.openFile(second) }
+        model.openFile(third)
+        try await waitAtLength { Self.previewed(model)?.data == last }
+        model.closeBackupImport()
+        model.backupImportClosed()
+        #expect(model.backupImport == nil)
     }
 
     // MARK: Folders and launch
@@ -387,45 +427,88 @@ struct FileOpeningTests {
         #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
     }
 
-    /// Shows a tab with the modifier in a window of its own.
-    private static func window(_ model: PortabilityModel) throws -> (UIWindow, UIViewController) {
+    /// Shows `content` with the modifier in a window of its own.
+    private static func window(_ model: PortabilityModel, _ content: some View = Text("Tab")) throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let host = UIHostingController(rootView: Text("Tab").portabilityFileOpening(model))
-        window.rootViewController = host
+        window.rootViewController = UIHostingController(rootView: content.portabilityFileOpening(model))
         window.makeKeyAndVisible()
-        return (window, host)
+        return window
     }
 
-    @Test func theModifierClearsExportsAndPresentsAnOpenedBackup() async throws {
+    private static func importWindows() -> [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .filter { $0 is BackupImportWindow && !$0.isHidden }
+    }
+
+    /// The Import Backup sheets on screen that are not on their way out.
+    private static func importSheets() -> [UIViewController] {
+        importWindows().compactMap { $0.rootViewController?.presentedViewController }.filter { !$0.isBeingDismissed }
+    }
+
+    // One test, since two that show windows at once would see each other's.
+    @Test func theModifierShowsAnOpenedBackupInAWindowOfItsOwn() async throws {
         let setup = try Setup()
         let model = setup.model
         try FileManager.default.createDirectory(at: setup.exports, withIntermediateDirectories: true)
         let left = setup.exports.appending(path: "grimoire-2026-12-08.grimoirebackup")
         try Data("x".utf8).write(to: left)
-
-        let (window, host) = try Self.window(model)
+        let sheet = Binding.constant(true)
+        let window = try Self.window(model, Text("Tab").sheet(isPresented: sheet) { Text("Form") })
         defer { window.isHidden = true }
-        try await waitUntil { !FileManager.default.fileExists(atPath: left.path) }
-        #expect(host.presentedViewController == nil)
+        try await waitAtLength { !FileManager.default.fileExists(atPath: left.path) }
+        try await waitAtLength { window.rootViewController?.presentedViewController != nil }
+        let form = window.rootViewController?.presentedViewController
 
-        model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("merge-before")))
-        try await waitUntil { host.presentedViewController != nil && Self.previewed(model) != nil }
-        #expect(try await setup.copyCount() == 0)
+        let first = try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty"))
+        let second = try setup.file("b.grimoirebackup", holding: BackupFixture.data("merge-before"))
+        model.openFile(first)
+        try await waitAtLength { Self.importSheets().count == 1 && Self.previewed(model) != nil }
+        #expect(window.rootViewController?.presentedViewController === form)
+
+        // A file opened at any moment while the sheet closes shows as well, in one window at a time.
+        var mostWindows = 0
+        for delay in [0, 50, 150, 300, 450, 600] {
+            model.closeBackupImport()
+            if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+            model.openFile(second)
+            try await waitAtLength {
+                mostWindows = max(mostWindows, Self.importWindows().count)
+                return Self.importSheets().count == 1 && Self.previewed(model) != nil
+            }
+            #expect(model.backupImport?.url == second)
+            #expect(window.rootViewController?.presentedViewController === form)
+        }
+
+        #expect(mostWindows == 1)
+
+        // One that waited for an import that failed shows once that import's sheet has closed.
+        await model.whileImporting { model.openFile(first) }
+        #expect(model.backupImport?.url == second)
         model.closeBackupImport()
-        try await waitUntil { host.presentedViewController == nil }
-    }
+        try await waitAtLength {
+            model.backupImport?.url == first && Self.previewed(model) != nil && Self.importSheets().count == 1
+        }
 
-    @Test func aLaterWindowKeepsThisRunsExport() async throws {
-        let setup = try Setup()
-        let (first, _) = try Self.window(setup.model)
-        try await Task.sleep(for: .milliseconds(200))
-        first.isHidden = true
-        let export = try await #require(setup.model.portability).exportBackup(progress: nil)
+        model.closeBackupImport()
+        try await waitAtLength { Self.importWindows().isEmpty }
+        #expect(window.rootViewController?.presentedViewController === form)
+        #expect(form?.isBeingDismissed == false)
+        #expect(try await setup.copyCount() == 0)
 
-        let (second, _) = try Self.window(setup.model)
-        defer { second.isHidden = true }
-        try await Task.sleep(for: .milliseconds(200))
+        // Nothing is left of that window, and the next file gets a new one.
+        model.openFile(first)
+        try await waitAtLength { Self.importSheets().count == 1 && Self.previewed(model) != nil }
+        model.closeBackupImport()
+        try await waitAtLength { Self.importWindows().isEmpty }
+
+        // A window that appears later clears nothing: this run's export may be on offer.
+        let export = try await #require(model.portability).exportBackup(progress: nil)
+        var appeared = false
+        let later = try Self.window(model, Text("Tab").onAppear { appeared = true })
+        defer { later.isHidden = true }
+        try await waitAtLength { appeared }
+        try await Task.sleep(for: .milliseconds(100))
         #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
     }
 }
