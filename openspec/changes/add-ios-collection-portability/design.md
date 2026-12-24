@@ -1152,7 +1152,7 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 | Collection, after leaving the screen | No exporter and no toast; Share Backup was there on return, and a later export was offered | Unchanged |
 
 - **Also seen:** a backup opened while the exporter is already up covers it, takes taps, and leaves the exporter as it was.
-- **Checks:** the three portability unit suites (76 tests) passed three times in a row, and the 9 UI tests passed. `GrimoireTests` (331 tests) passed in two of four runs; the other two each failed one test in `AddCardsScrollTests`, a different one each time. That suite passed three times alone, and also failed in one of four runs with the portability suites left out, so they are not the cause. `pnpm test:scripts` (966 tests) and the naming, docs, OpenSpec, and write-set checks passed.
+- **Checks:** the three portability unit suites (76 tests) passed three times in a row, and the 9 UI tests passed. `GrimoireTests` (331 tests) passed in two of four runs; the other two each failed one test in `AddCardsScrollTests`, a different one each time. That suite passed three times alone, and also failed in one of four runs with the portability suites left out. Group 13 found the main cause, the import window. `pnpm test:scripts` (966 tests) and the naming, docs, OpenSpec, and write-set checks passed.
 
 ### Group 11 (12/23/2026)
 
@@ -1160,3 +1160,13 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Also corrected:** the architecture guide said that every surface adds copies through one add path, and that every write to `copies` moves `updated_at`. A backup import does neither, as the guide now says.
 - **From this record, not the code:** that iOS leaves copies in the app's `Inbox` folder was seen only on the simulator (Group 9). Moving a backup by AirDrop or iCloud Drive waits for task 12.2.
 - **Checks:** `pnpm run check:docs` and `pnpm check:naming` pass.
+
+### Group 13, Tasks 13.3 To 13.6 (12/23/2026)
+
+- **A crash, found while fixing the tests (13.5).** The app could abort with "Fatal access conflict detected" when the Import Backup sheet closed over a form that was being typed in, or when the next backup showed then. The window closed, and made another window key, inside SwiftUI's own dismissal call; the keyboard moved with the key window and entered that call again. It closes in a turn of its own now. The window test's form has a focused field: the app crashed in three of three runs before the fix and in none of eight after, and the field still has the focus once the sheet is gone.
+- **`AddCardsScrollTests` (13.5).** The import window also took the key window from it. Both now take `KeyWindowTurn`, a test trait with one shared lock: the whole of `AddCardsScrollTests`, and the one test in `FileOpeningTests` that shows windows. The two suites passed together six times in a row, and then the whole `GrimoireTests` target (336 tests) ten times in a row.
+- **A backup that could not be saved (13.3).** On the simulator, iOS first clears the file exporter's `isPresented`, and a few milliseconds later reports the saved file or a cancel; a swipe is a cancel. So the result, not the closing, decides between the toast and the failure panel. A cancel keeps the toast, because the backup is written and Share Backup offers it. Share Backup also stays beside the failure panel. The panel, Details, and Try Again were seen on the simulator with a failure put in by hand.
+- **iOS can save an empty backup and report success.** That happened when the app's own file was gone, or could not be handed over, as the exporter opened. The app offers the file right after writing it, so this is not expected, and it is not handled.
+- **One export at a time (13.3).** While the usage log is written or shared, Export Backup, both import rows, and Share Backup are off, and they come back when the share sheet is closed or swiped away.
+- **Text from a ManaBox file (13.4).** Each detail has a line of its own under the message, as on the web. The language comes from the file too, so it gets the same cleaning and the same limit of 255 code points as a skipped row's name.
+- **Checks:** `PortabilityUITests`, `CollectionTests`, and `ShellTests` (17 UI tests) passed. ManaBox details and a long skipped name were looked at in the default size and at AX5. `pnpm test:scripts` (966 tests) and the naming, docs, OpenSpec, and write-set checks passed.

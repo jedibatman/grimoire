@@ -463,7 +463,7 @@ struct FileOpeningTests {
     }
 
     // One test, since two that show windows at once would see each other's.
-    @Test func theModifierShowsAnOpenedBackupInAWindowOfItsOwn() async throws {
+    @Test(.keyWindow) func theModifierShowsAnOpenedBackupInAWindowOfItsOwn() async throws {
         let setup = try Setup()
         let model = setup.model
         try FileManager.default.createDirectory(at: setup.exports, withIntermediateDirectories: true)
