@@ -55,7 +55,7 @@ Rejected:
 
 ## Owner Approval
 
-Not yet given.
+The Repository Owner approved the plan on 12/24/2026, and the merge into local `main` once a full `pnpm ios:test` run and `pnpm validate` pass.
 
 ## Review Record
 
