@@ -158,6 +158,18 @@ export function toWrite(values: CardFormValues, print: PrintSummary | null): Col
   }
 }
 
+/** How many of an entry's copies a save with this quantity removes. A quantity the server refuses removes none. */
+export function copiesRemoved(quantity: CollectionCardWrite['quantity'], copyCount: number): number {
+  return typeof quantity === 'number' && Number.isInteger(quantity) && quantity >= 1 && quantity < copyCount
+    ? copyCount - quantity
+    : 0
+}
+
+/** True when the request gives the entry any detail, other than its quantity, that it does not have now. */
+export function detailsChanged(body: CollectionCardWrite, card: CollectionCardSummary): boolean {
+  return (Object.keys(body) as (keyof CollectionCardWrite)[]).some((key) => key !== 'quantity' && body[key] !== card[key])
+}
+
 export function sameValues(left: CardFormValues, right: CardFormValues): boolean {
   return (Object.keys(left) as (keyof CardFormValues)[]).every((key) => left[key] === right[key])
 }

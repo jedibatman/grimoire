@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { collectionCard } from '@/app/collectionFixtures'
 import type { CollectionPricing, CollectionStats } from '@/api'
 
 import {
@@ -11,7 +12,11 @@ import {
   formSubtitle,
   importSkipNotice,
   printingLabel,
+  removeDetail,
+  removeLabel,
+  removeQuestion,
   rows,
+  savedMessage,
   sourceLabel,
   valueCaption,
   valueLabel,
@@ -65,6 +70,46 @@ describe('collection presentation', () => {
     expect(importSkipNotice(1_234)).toBe('Save will skip 1,234 rows.')
     expect(deleteQuestion({ name: 'Wastes', copy_count: 1_000 })).toBe('Delete all 1,000 copies of Wastes?')
     expect(deletedMessage({ name: 'Wastes', copy_count: 1_000 })).toBe('Deleted 1,000 copies of Wastes.')
+  })
+
+  it('asks before an edit removes copies, and names the number on the button', () => {
+    expect(removeQuestion('Lightning Bolt', 3, 2)).toBe('Remove 2 of 3 copies of Lightning Bolt?')
+    expect(removeQuestion('Wastes', 2_000, 1_999)).toBe('Remove 1,999 of 2,000 copies of Wastes?')
+    expect([removeLabel(1), removeLabel(2), removeLabel(1_999)]).toEqual(['Remove 1 Copy', 'Remove 2 Copies', 'Remove 1,999 Copies'])
+  })
+
+  it('says what stays, what changes, and what goes', () => {
+    expect(removeDetail(1, 2, false)).toBe('1 copy stays as it is. This cannot be undone.')
+    expect(removeDetail(2, 1, false)).toBe('2 copies stay as they are. This cannot be undone.')
+    expect(removeDetail(1_000, 1, false)).toBe('1,000 copies stay as they are. This cannot be undone.')
+    expect(removeDetail(1, 1, true)).toBe(
+      '1 copy stays, with the details on this form. The other 1 is removed, not kept as it was. This cannot be undone.',
+    )
+    expect(removeDetail(1, 2, true)).toBe(
+      '1 copy stays, with the details on this form. The other 2 are removed, not kept as they were. This cannot be undone.',
+    )
+    expect(removeDetail(2, 1, true)).toBe(
+      '2 copies stay, with the details on this form. The other 1 is removed, not kept as it was. This cannot be undone.',
+    )
+    expect(removeDetail(1_000, 1_234, true)).toBe(
+      '1,000 copies stay, with the details on this form. The other 1,234 are removed, not kept as they were. This cannot be undone.',
+    )
+  })
+
+  it('says what a saved edit removed and combined', () => {
+    const saved = (copy_count: number) => collectionCard({ copy_count })
+    expect(savedMessage(saved(3), 3, 0)).toBe('Card updated successfully.')
+    expect(savedMessage(saved(1), 1, 1)).toBe('Updated Lightning Bolt and removed 1 copy.')
+    expect(savedMessage(saved(1), 1, 1_000)).toBe('Updated Lightning Bolt and removed 1,000 copies.')
+    expect(savedMessage(saved(3), 2, 0)).toBe(
+      'Updated Lightning Bolt. Combined with 1 matching copy you already had, for 3 copies in all.',
+    )
+    expect(savedMessage(saved(2_001), 1, 0)).toBe(
+      'Updated Lightning Bolt. Combined with 2,000 matching copies you already had, for 2,001 copies in all.',
+    )
+    expect(savedMessage(saved(3), 1, 2)).toBe(
+      'Updated Lightning Bolt and removed 2 copies. Combined with 2 matching copies you already had, for 3 copies in all.',
+    )
   })
 
   it('labels printing, source, and value', () => {

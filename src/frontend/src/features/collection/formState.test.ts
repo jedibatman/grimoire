@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { print as catalogPrint } from '@/app/catalogFixtures'
 import { collectionPrint } from '@/app/collectionFixtures'
-import type { CollectionCardSummary } from '@/api'
+import type { CollectionCardSummary, CollectionCardWrite } from '@/api'
 
 import {
   catalogCreateValues,
+  copiesRemoved,
+  detailsChanged,
   editValues,
   finishChoices,
   manualCreateValues,
@@ -104,6 +106,43 @@ describe('collection form state', () => {
       notes: null,
     })
     expect(toWrite({ ...manualCreateValues(null), quantity: '' }, null).quantity).toBeNull()
+  })
+
+  it('counts the copies a save would remove, and none for a quantity that is not a whole number below the count', () => {
+    expect(copiesRemoved(1, 3)).toBe(2)
+    expect(copiesRemoved(2, 3)).toBe(1)
+    const typed = (quantity: string) => toWrite({ ...manualCreateValues(null), quantity }, null).quantity
+    expect(copiesRemoved(typed(' 1 '), 3)).toBe(2)
+    for (const quantity of ['', '0', '-1', '1.5', '1e0', '3', '4']) {
+      expect(copiesRemoved(typed(quantity), 3), `quantity "${quantity}"`).toBe(0)
+    }
+    expect(copiesRemoved(undefined, 3)).toBe(0)
+    expect(copiesRemoved(1.5, 3)).toBe(0)
+    expect(copiesRemoved(1, 1)).toBe(0)
+  })
+
+  it('says whether a request changes any detail of the entry other than the quantity', () => {
+    const printBacked = toWrite(editValues(group, foilPrint, false), foilPrint)
+    expect(detailsChanged(printBacked, group)).toBe(false)
+    expect(detailsChanged({ ...printBacked, quantity: 1 }, group)).toBe(false)
+    expect(detailsChanged(toWrite(editValues(group, nonfoilPrint, false), nonfoilPrint), group)).toBe(true)
+
+    const manualGroup: CollectionCardSummary = { ...group, catalog_print_id: null, game: 'pokemon' }
+    const manual = toWrite(editValues(manualGroup, null, false), null)
+    expect(detailsChanged({ ...manual, quantity: 1 }, manualGroup)).toBe(false)
+    const changes: CollectionCardWrite[] = [
+      { catalog_print_id: nonfoilPrint.id },
+      { game: 'lorcana' },
+      { name: 'Raichu' },
+      { set_code: 'SVP' },
+      { collector_number: null },
+      { finish: 'nonfoil' },
+      { condition: 'damaged' },
+      { notes: null },
+    ]
+    for (const change of changes) {
+      expect(detailsChanged({ ...manual, ...change }, manualGroup), JSON.stringify(change)).toBe(true)
+    }
   })
 
   it('compares every value', () => {

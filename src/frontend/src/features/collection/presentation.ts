@@ -115,6 +115,43 @@ export function deletedMessage(card: Pick<CollectionCardSummary, 'name' | 'copy_
   return `Deleted ${copyCount(card.copy_count)} of ${card.name}.`
 }
 
+/** "Remove 2 of 3 copies of Lightning Bolt?" */
+export function removeQuestion(name: string, copyCount: number, removed: number): string {
+  return `Remove ${formatCount(removed)} of ${formatCount(copyCount)} copies of ${name}?`
+}
+
+/** What happens to the copies an edit keeps and to the ones it removes. */
+export function removeDetail(kept: number, removed: number, detailsChanged: boolean): string {
+  if (!detailsChanged) {
+    return `${copyCount(kept)} ${kept === 1 ? 'stays as it is' : 'stay as they are'}. This cannot be undone.`
+  }
+  const stays = `${copyCount(kept)} ${kept === 1 ? 'stays' : 'stay'}, with the details on this form.`
+  const goes = removed === 1 ? 'is removed, not kept as it was' : 'are removed, not kept as they were'
+  return `${stays} The other ${formatCount(removed)} ${goes}. This cannot be undone.`
+}
+
+/** "Remove 2 Copies" */
+export function removeLabel(removed: number): string {
+  return `Remove ${formatCount(removed)} ${removed === 1 ? 'Copy' : 'Copies'}`
+}
+
+/**
+ * The notice after a saved edit. An answered count above the quantity sent means the entry now
+ * includes matching copies the owner already had.
+ */
+export function savedMessage(saved: CollectionCardSummary, sentQuantity: number, removed: number): string {
+  const combined = saved.copy_count - sentQuantity
+  if (removed === 0 && combined <= 0) {
+    return 'Card updated successfully.'
+  }
+  const updated = removed > 0 ? `Updated ${saved.name} and removed ${copyCount(removed)}.` : `Updated ${saved.name}.`
+  if (combined <= 0) {
+    return updated
+  }
+  const matching = `${formatCount(combined)} matching ${combined === 1 ? 'copy' : 'copies'}`
+  return `${updated} Combined with ${matching} you already had, for ${copyCount(saved.copy_count)} in all.`
+}
+
 export const conflictMessage = 'Someone else changed this collection at the same moment. Try again.'
 
 export type EntryContext = 'single_card' | 'pack' | 'manual'
