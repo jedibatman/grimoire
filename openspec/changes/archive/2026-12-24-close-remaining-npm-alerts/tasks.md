@@ -21,5 +21,5 @@ Rules:
 
 - [x] 3.1 `pnpm validate`, `pnpm check:naming`, and `pnpm check:write-set` pass; record them in the design
 - [x] 3.2 Independent implementation review until no material findings remain, recorded in the design
-- [ ] 3.3 With the owner's approval, merge into `main` with `--no-ff` and upload `main`; Dependabot then lists none of alerts 51, 54, 62, 64, and 65 as open; record it in the design
-- [ ] 3.4 Archive with spec sync on `main`
+- [x] 3.3 With the owner's approval, merge into `main` with `--no-ff` and upload `main`; Dependabot then lists none of alerts 51, 54, 62, 64, and 65 as open; record it in the design
+- [x] 3.4 Archive with spec sync on `main`
