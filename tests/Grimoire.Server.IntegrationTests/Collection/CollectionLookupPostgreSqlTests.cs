@@ -68,7 +68,7 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
             Assert.Equal(all.Cards.Where(static card => card.Name.Contains("Bolt", StringComparison.Ordinal)).ToList(), found.Cards);
             Assert.Equal(3, found.Cards.Count);
             Assert.Equal(all.Meta, found.Meta);
-            Assert.Equal(4, found.Meta.Stats.UniqueCards);
+            Assert.Equal((4, 3), (found.Meta.Stats.UniqueCards, found.Meta.Stats.DifferentCards));
         }
 
         var byName = await reads.SearchAsync(owner, CollectionSort.NameIdentity, "BOLT", Locale, Cancellation);
@@ -93,7 +93,7 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
         Assert.Equal(["Alpha", "Beta"], bySet.Cards.Select(static card => card.Name));
         Assert.Equal(["Beta", "Gamma"], byNotes.Cards.Select(static card => card.Name));
         Assert.Empty(none.Cards);
-        Assert.Equal(4, none.Meta.Stats.UniqueCards);
+        Assert.Equal((4, 4), (none.Meta.Stats.UniqueCards, none.Meta.Stats.DifferentCards));
     }
 
     /// <summary>A group with no set code and no notes is matched on its name and never throws.</summary>
@@ -149,7 +149,7 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
     /// <summary>
     /// The browser list without <c>q</c>, with an empty <c>q</c>, and with a <c>q</c> of
     /// spaces answers the same bytes it answered before search existed, recorded here from the
-    /// unchanged route; a searched answer has the same shape and <c>meta</c> with fewer groups.
+    /// unchanged route, and <c>different_cards</c>, added since; a searched answer has the same shape and <c>meta</c> with fewer groups.
     /// </summary>
     [Fact]
     public async Task TheUnsearchedListAnswersTheSameBytesAsBeforeSearch()
@@ -882,10 +882,10 @@ public sealed partial class CollectionLookupPostgreSqlTests(PostgreSqlFixture fi
         await command.ExecuteNonQueryAsync(Cancellation);
     }
 
-    /// <summary>The browser list of <see cref="SeedFixedGroupsAsync"/>'s groups, recorded from the route before search was added.</summary>
+    /// <summary>The browser list of <see cref="SeedFixedGroupsAsync"/>'s groups, recorded from the route before search was added, with the later <c>different_cards</c>.</summary>
     private const string UnsearchedListBeforeSearch =
         """
-        {"data":[{"id":"52000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Bolt Bend","set_code":null,"collector_number":null,"copy_count":1,"quantity":1,"finish":"foil","condition":"light_played","notes":null,"unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"53000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Counterspell","set_code":"LDG","collector_number":"55","copy_count":1,"quantity":1,"finish":"unknown","condition":"mint","notes":"binder 3 shelf","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"51000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Lightning Bolt","set_code":"M10","collector_number":"146","copy_count":2,"quantity":2,"finish":"nonfoil","condition":"near_mint","notes":"Binder 3","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"}],"meta":{"sort":"name_identity","stats":{"total_value_usd":"0","total_value_usd_display":"$0.00","total_copies":4,"unique_cards":3,"priced_groups":0,"missing_finish_groups":0,"missing_price_groups":3},"pricing":{"status":"missing","refreshed_at":null,"refreshed_at_display":null}}}
+        {"data":[{"id":"52000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Bolt Bend","set_code":null,"collector_number":null,"copy_count":1,"quantity":1,"finish":"foil","condition":"light_played","notes":null,"unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"53000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Counterspell","set_code":"LDG","collector_number":"55","copy_count":1,"quantity":1,"finish":"unknown","condition":"mint","notes":"binder 3 shelf","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"},{"id":"51000000-0000-4000-8000-000000000001","catalog_print_id":null,"game":"other","name":"Lightning Bolt","set_code":"M10","collector_number":"146","copy_count":2,"quantity":2,"finish":"nonfoil","condition":"near_mint","notes":"Binder 3","unit_price_usd":null,"unit_price_usd_display":null,"estimated_value_usd":null,"estimated_value_usd_display":null,"valuation_status":"missing_price"}],"meta":{"sort":"name_identity","stats":{"total_value_usd":"0","total_value_usd_display":"$0.00","total_copies":4,"unique_cards":3,"different_cards":3,"priced_groups":0,"missing_finish_groups":0,"missing_price_groups":3},"pricing":{"status":"missing","refreshed_at":null,"refreshed_at_display":null}}}
         """;
 
     /// <summary>

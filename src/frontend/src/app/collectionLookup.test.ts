@@ -107,6 +107,8 @@ let events: Record<string, unknown>[] = []
 let groups: CollectionCardSummary[] = []
 /** The whole collection's group count, which the stats report whatever the search. */
 let total = 0
+/** The whole collection's copy count, reported the same way. */
+let copies = 0
 /** While set, an unsearched list request waits for it before answering. */
 let holdUnsearched: Promise<void> | null = null
 
@@ -117,7 +119,9 @@ function matches(group: CollectionCardSummary, q: string): boolean {
 }
 
 function stats(): CollectionListMeta['stats'] {
-  return { ...listMeta().stats, unique_cards: total }
+  // Like the server, never more different cards than entries.
+  const { different_cards: different, ...rest } = listMeta().stats
+  return { ...rest, total_copies: copies, unique_cards: total, different_cards: Math.min(different, total) }
 }
 
 const server = setupServer(
@@ -214,7 +218,7 @@ const histories: RouterHistory[] = []
 
 // Every lazy module these tests render, loaded while Vitest collects this file, outside every test
 // and hook time budget (see loadRouteViews).
-await loadRouteViews(['collection', 'home', 'catalog', 'catalog-card', 'catalog-print', 'log-in'])
+await loadRouteViews(['collection', 'home', 'catalog', 'catalog-card', 'catalog-print', 'collection-quick-add', 'log-in'])
 await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
@@ -230,6 +234,7 @@ beforeEach(() => {
     wastesCard(),
   ]
   total = groups.length
+  copies = listMeta().stats.total_copies
   listRequests = []
   events = []
   holdUnsearched = null
@@ -294,10 +299,11 @@ async function pause(ms: number): Promise<void> {
 
 describe('collection search', () => {
   it('searches the collection: the URL by replace, the matching groups marked, and the whole collection in the tiles', async () => {
-    total = 412
+    total = 5_412
+    copies = 11_718
     await renderApp('/cards')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
-    expect(collectionStatus()).toBe('Showing 5 groups, by name.')
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
+    expect(collectionStatus()).toBe('Showing 5 entries, by name.')
     const historyLength = window.history.length
 
     const field = searchField()
@@ -308,21 +314,21 @@ describe('collection search', () => {
 
     await fireEvent.update(field, 'bolt')
     await waitFor(() => expect(currentUrl()).toBe('/cards?q=bolt'))
-    await waitFor(() => expect(collectionStatus()).toBe('3 of 412 groups match “bolt”, by name.'))
+    await waitFor(() => expect(collectionStatus()).toBe('3 of 5,412 entries match “bolt”, by name.'))
     expect(window.history.length).toBe(historyLength)
     expect(rowNames()).toEqual(['Lightning Bolt', 'Bolt Bend', 'Chain Lightning'])
     expect(marks()).toEqual(['Bolt', 'Bolt', 'bolt'])
     expect(listRequests).toEqual(['', 'q=bolt'])
 
     const tiles = screen.getByRole('region', { name: 'Collection summary' })
-    expect(within(tiles).getByText('412')).toBeTruthy()
+    expect([...tiles.querySelectorAll('.stat-value')].map((value) => value.textContent?.trim())).toEqual(['$2.50', '11,718', '2'])
   })
 
-  it('marks matches in the set code and the notes, and says when one of one group matches', async () => {
+  it('marks matches in the set code and the notes, and says when one of one entry matches', async () => {
     groups = [wastesCard()]
     total = 1
     await renderApp('/cards?q=fin')
-    await waitFor(() => expect(collectionStatus()).toBe('1 of 1 group matches “fin”, by name.'))
+    await waitFor(() => expect(collectionStatus()).toBe('1 of 1 entry matches “fin”, by name.'))
     expect(marks()).toEqual(['FIN'])
     expect(document.querySelector('.card-row-printing')?.textContent?.trim()).toBe('FIN • 309')
 
@@ -346,7 +352,7 @@ describe('collection search', () => {
     groups = [collectionCard({ name: 'İstanbul Bolt' })]
     total = 1
     await renderApp('/cards?q=bolt')
-    await waitFor(() => expect(collectionStatus()).toBe('1 of 1 group matches “bolt”, by name.'))
+    await waitFor(() => expect(collectionStatus()).toBe('1 of 1 entry matches “bolt”, by name.'))
     expect(rowNames()).toEqual(['İstanbul Bolt'])
     expect(marks()).toEqual([])
   })
@@ -360,7 +366,7 @@ describe('collection search', () => {
 
   it('writes the URL 300 milliseconds after the last keystroke, not 299, and sends one request', async () => {
     const { router } = await renderApp('/cards')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     const replace = vi.spyOn(router, 'replace')
     const field = searchField()
 
@@ -384,7 +390,7 @@ describe('collection search', () => {
 
   it('applies the search at once on Enter, by replace', async () => {
     await renderApp('/cards')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     const historyLength = window.history.length
     const field = searchField()
     await fireEvent.update(field, 'wastes')
@@ -399,7 +405,7 @@ describe('collection search', () => {
 
   it('carries text typed inside the debounce into a sort change, with no later replace', async () => {
     const { router } = await renderApp('/cards')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     const historyLength = window.history.length
     const replace = vi.spyOn(router, 'replace')
 
@@ -419,7 +425,7 @@ describe('collection search', () => {
     await waitFor(() => expect(rowNames()).toHaveLength(3))
     await fireEvent.update(searchField(), '')
     await waitFor(() => expect(currentUrl()).toBe('/cards?sort=value_desc'))
-    await waitFor(() => expect(collectionStatus()).toBe('Showing 5 groups, highest value first.'))
+    await waitFor(() => expect(collectionStatus()).toBe('Showing 5 entries, highest value first.'))
   })
 
   it('sends no request for a search over 200 code points and says why', async () => {
@@ -431,7 +437,7 @@ describe('collection search', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true')
     await pause(50)
     expect(listRequests).toEqual([])
-    expect(screen.queryByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Your Cards' })).toBeNull()
   })
 
   it('counts code points, not UTF-16 units, so 200 characters outside the basic plane are sent', async () => {
@@ -439,13 +445,13 @@ describe('collection search', () => {
     await renderApp(`/cards?q=${encodeURIComponent(astral)}`)
     await waitFor(() => expect(listRequests).toHaveLength(1))
     expect(new URLSearchParams(listRequests[0]).get('q')).toBe(astral)
-    await waitFor(() => expect(collectionStatus()).toBe(`No groups match “${astral}”.`))
+    await waitFor(() => expect(collectionStatus()).toBe(`No entries match “${astral}”.`))
   })
 
   it('shows No Matching Cards for a collection with groups but no match, and Clear Search restores every group and focuses the field', async () => {
     await renderApp('/cards?q=zzz&sort=value_desc')
     const panel = await screen.findByRole('heading', { level: 2, name: 'No Matching Cards' })
-    expect(collectionStatus()).toBe('No groups match “zzz”.')
+    expect(collectionStatus()).toBe('No entries match “zzz”.')
     expect(screen.queryByRole('heading', { level: 2, name: 'No Cards Yet' })).toBeNull()
     const clear = within(panel.closest('section') as HTMLElement).getByRole('button', { name: 'Clear Search' })
     expect(clear.classList.contains('button-secondary')).toBe(true)
@@ -503,7 +509,7 @@ describe('collection search', () => {
 
     await fireEvent.click(screen.getByRole('radio', { name: 'Highest value' }))
     await waitFor(() => expect(currentUrl()).toBe('/cards?q=bolt&sort=value_desc'))
-    await waitFor(() => expect(collectionStatus()).toBe('3 of 5 groups match “bolt”, highest value first.'))
+    await waitFor(() => expect(collectionStatus()).toBe('3 of 5 entries match “bolt”, highest value first.'))
     expect(searchField().value).toBe('bolt')
     expect(listRequests).toContain('sort=value_desc&q=bolt')
 
@@ -518,7 +524,7 @@ describe('collection search', () => {
 
   it('keeps Home’s list key for the unsearched list and appends the search to a searched one', async () => {
     const { router, queryClient } = await renderApp('/cards')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     const keys = () =>
       queryClient
         .getQueryCache()
@@ -625,6 +631,34 @@ describe('catalog owned counts', () => {
     expect((items.at(-1) as HTMLElement).querySelector('.result-extras')).toBeNull()
 
     expect(ownedRequests).toEqual([catalogResults().flatMap((result) => (result.display_print_id ? [result.id] : []))])
+  })
+
+  it('separates thousands in a held count, shown and spoken', async () => {
+    held = { [m10PrintId]: 1_233, [boltPrintId]: 1 }
+    await renderApp('/catalog/mtg/cards?q=bolt')
+    const [boltItem] = await catalogItems()
+    const owned = await within(boltItem as HTMLElement).findByRole('link', { name: 'Owned: 1,234, Lightning Bolt in your collection' })
+    expect(owned.textContent?.trim()).toBe('Owned: 1,234')
+  })
+
+  it('separates thousands in Quick Add: the owned count, the added row, and what is announced', async () => {
+    held = { [m10PrintId]: 1_234 }
+    server.use(
+      http.get('/app-api/catalog/mtg/cards', () =>
+        HttpResponse.json(searchPage([summary({ display_print_id: m10PrintId, display_print: m10Print })])),
+      ),
+    )
+    await renderApp('/cards/quick-add')
+    const input = await screen.findByRole('combobox', { name: 'Card Name' })
+    await fireEvent.update(input, 'bolt')
+    await waitFor(() => expect(document.querySelector('.option-owned')?.textContent?.trim()).toBe('Owned: 1,234'))
+
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('.log-result')?.textContent?.trim()).toBe('Now 1,235 owned'))
+    await waitFor(() =>
+      expect(screen.getByTestId('app-announcer').textContent?.trim()).toBe('Added Lightning Bolt (M10 #146). Now 1,235 owned.'),
+    )
+    expect(document.querySelector('.log-summary')?.textContent?.trim()).toBe('1 copy added')
   })
 
   it('opens the collection search for the card from a held count', async () => {
@@ -774,6 +808,15 @@ describe('Add One from catalog detail', () => {
     await waitFor(() => expect(noticeTexts()).toEqual([text]))
     await pause(50)
     expect(events.map((event) => event['eventName'])).toEqual(['collection_card_created'])
+  })
+
+  it('separates thousands in how many the owner now has', async () => {
+    held = { [m10PrintId]: 1_233 }
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await addOne(await printsRegion(), m10PrintId, 'M10 #146')
+    await waitFor(() =>
+      expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (M10 #146). You now own 1,234. [Undo]']),
+    )
   })
 
   it('offers Undo for the last Add One only', async () => {

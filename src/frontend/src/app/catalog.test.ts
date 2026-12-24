@@ -369,7 +369,7 @@ describe('catalog list route', () => {
     const results = await screen.findByRole('list', { name: '' })
     expect(screen.getByRole('heading', { level: 1, name: 'MTG Catalog' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 2, name: 'Results For “bolt”' })).toBeTruthy()
-    expect(screen.getByText('42 Oracle-card matches · Page 2 of 3')).toBeTruthy()
+    expect(screen.getByText('42 cards · Page 2 of 3')).toBeTruthy()
     expect(catalogStatus()).toBe('Showing 2 cards for “bolt” on page 2.')
     expect(within(results).getByRole('link', { name: 'Lightning Bolt' }).getAttribute('href')).toBe(
       `/catalog/mtg/cards/${boltId}?q=bolt&page=2`,
@@ -677,13 +677,24 @@ describe('catalog list route', () => {
     expect(catalogStatus()).toBe('Showing 1 card on page 1.')
   })
 
+  it.each([
+    [1, '1 card · Page 1 of 1'],
+    [31_402, '31,402 cards · Page 1 of 1'],
+  ])('counts %i matches as cards, with a thousands separator', async (total, text) => {
+    serveList(() => HttpResponse.json(searchPage([bolt], { total_entries: total, total_pages: 1 })))
+
+    await renderApp('/catalog/mtg/cards')
+
+    expect(await screen.findByText(text)).toBeTruthy()
+  })
+
   it('renders an empty result as empty, not as unavailable', async () => {
     serveList(() => HttpResponse.json(searchPage([], { mode: 'search' })))
 
     await renderApp('/catalog/mtg/cards?q=zzz')
 
     expect(await screen.findByRole('heading', { level: 2, name: 'No Cards Found' })).toBeTruthy()
-    expect(screen.getByText('No Oracle cards matched that search. Adjust the text or filters.')).toBeTruthy()
+    expect(screen.getByText('No cards matched that search. Adjust the text or filters.')).toBeTruthy()
     expect(screen.queryByRole('navigation', { name: 'Catalog pages' })).toBeNull()
   })
 

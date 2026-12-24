@@ -16,12 +16,13 @@ import {
   type QuickAddCondition,
   type QuickAddFinish,
 } from '@/shared/collectionUrlContext'
+import { formatCount } from '@/shared/numbers'
 import { useOwner } from '@/shared/ownerQueries'
 
 import { useAddOne, type AddedEntry, type AddOneSettings } from './addOne'
 import { summaryFromCatalogPrint, type PrintSummary } from './formState'
 import { ownedCountsQuery } from './ownedCounts'
-import { conditionLabel, conditions, finishLabel } from './presentation'
+import { conditionLabel, conditions, copyCount, finishLabel } from './presentation'
 import { catalogSetOptionsQuery } from './queries'
 import { sameQuery } from './urlState'
 
@@ -244,7 +245,7 @@ function ownedText(card: CardOption): string {
   if (owner.value === '' || outcome?.ok !== true) {
     return ''
   }
-  return outcome.data.copies > 0 ? `Owned: ${String(outcome.data.copies)}` : 'Not Owned'
+  return outcome.data.copies > 0 ? `Owned: ${formatCount(outcome.data.copies)}` : 'Not Owned'
 }
 
 /** "{SET} #{number}", as every Quick Add string names a print. */
@@ -385,7 +386,7 @@ async function save(print: PrintSummary, pressedText: string, pressedSettings: A
   switch (outcome.kind) {
     case 'added': {
       log.value.unshift({ id: nextRow++, entry: outcome.entry, state: 'added', undoing: false })
-      void announce(`Added ${subject}. Now ${String(outcome.entry.printCopyCount ?? 1)} owned.`)
+      void announce(`Added ${subject}. Now ${formatCount(outcome.entry.printCopyCount ?? 1)} owned.`)
       await focusField(text.value === pressedText)
       return
     }
@@ -701,7 +702,7 @@ async function undo(row: LogRow): Promise<void> {
         Added This Visit
       </h2>
       <p class="log-summary">
-        {{ copiesAdded }} {{ copiesAdded === 1 ? 'copy' : 'copies' }} added
+        {{ copyCount(copiesAdded) }} added
       </p>
       <p v-if="log.length === 0">
         Nothing added yet.
@@ -718,7 +719,7 @@ async function undo(row: LogRow): Promise<void> {
           <template v-if="row.state === 'added'">
             <span class="log-print">{{ row.entry.print.name }} · {{ printLabel(row.entry.print) }} · {{ finishLabel(row.entry.finish) }} · {{ conditionLabel(row.entry.condition) }}</span>
             {{ ' ' }}
-            <span class="log-result">Now {{ row.entry.printCopyCount ?? 1 }} owned</span>
+            <span class="log-result">Now {{ formatCount(row.entry.printCopyCount ?? 1) }} owned</span>
             {{ ' ' }}
             <button
               type="button"

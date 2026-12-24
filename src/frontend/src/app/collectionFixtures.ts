@@ -94,6 +94,7 @@ export function listMeta(overrides: Partial<CollectionListMeta> = {}): Collectio
       total_value_usd_display: '$2.50',
       total_copies: 5,
       unique_cards: 3,
+      different_cards: 2,
       priced_groups: 1,
       missing_finish_groups: 0,
       missing_price_groups: 1,

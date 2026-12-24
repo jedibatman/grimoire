@@ -1,6 +1,8 @@
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Contracts;
+using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Reading;
+using Grimoire.Server.Infrastructure.Diagnostics;
 using Grimoire.Server.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -52,10 +54,59 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(CollectionSort.ValueDesc, byValue.Meta.Sort);
 
         var stats = byName.Meta.Stats;
-        Assert.Equal((7.4000m, 7, 5, 2, 1, 2), (stats.TotalValueUsd!.Value, stats.TotalCopies, stats.UniqueCards, stats.PricedGroups, stats.MissingFinishGroups, stats.MissingPriceGroups));
+        Assert.Equal((7.4000m, 7, 5, 2, 2, 1, 2), (stats.TotalValueUsd!.Value, stats.TotalCopies, stats.UniqueCards, stats.DifferentCards, stats.PricedGroups, stats.MissingFinishGroups, stats.MissingPriceGroups));
         Assert.NotNull(stats.TotalValueUsdDisplay);
         Assert.Equal(CollectionPricingStatus.Missing, byName.Meta.Pricing.Status);
         Assert.Null(byName.Meta.Pricing.RefreshedAt);
+    }
+
+    /// <summary>
+    /// One Oracle card in two prints, one of them in foil and nonfoil, and a manual Pokemon card
+    /// in two conditions under two spellings: five groups, two cards, from the list's one
+    /// collection statement.
+    /// </summary>
+    [Fact]
+    public async Task CountDifferentCards()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        var other = await database.AddOwnerAsync(Cancellation);
+        await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1, finish: "foil");
+        await database.InsertCopiesAsync(owner, 1, Cancellation, collectorNumber: "162", printId: P2);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, game: "pokemon", name: "Abra", setCode: null, collectorNumber: null);
+        await database.InsertCopiesAsync(owner, 1, Cancellation, game: "pokemon", name: "abra", setCode: null, collectorNumber: null, condition: "damaged");
+        await database.InsertCopiesAsync(other, 1, Cancellation, name: "Counterspell", collectorNumber: "55", printId: P3);
+        database.ClearStatements();
+
+        var stats = (await database.Reads().ListAsync(owner, CollectionSort.NameIdentity, Locale, Cancellation)).Meta.Stats;
+
+        Assert.Equal((5, 2), (stats.UniqueCards, stats.DifferentCards));
+        Assert.Single(database.Statements);
+    }
+
+    /// <summary>A corrected condition joins a group to another of the same print: one group fewer, the same cards.</summary>
+    [Fact]
+    public async Task KeepTheCountOfDifferentCardsWhenAConditionIsCorrected()
+    {
+        await using var database = await CreateAsync(fixture, Cancellation);
+        var owner = await database.AddOwnerAsync(Cancellation);
+        await database.InsertCopiesAsync(owner, 2, Cancellation, printId: P1);
+        var damaged = await database.InsertCopiesAsync(owner, 1, Cancellation, printId: P1, condition: "damaged");
+        await database.InsertCopiesAsync(owner, 1, Cancellation, name: "Counterspell", collectorNumber: "55", printId: P3);
+        var before = (await database.Reads().ListAsync(owner, CollectionSort.NameIdentity, Locale, Cancellation)).Meta.Stats;
+
+        Assert.IsType<CollectionMutationOutcome.Succeeded>(await database.Mutations().UpdateAsync(
+            owner,
+            damaged[0],
+            CollectionTestDatabase.Json("""{"condition":"near_mint"}"""),
+            DiagnosticEvents.CollectionBrowserTransport,
+            Locale,
+            Cancellation));
+        var after = (await database.Reads().ListAsync(owner, CollectionSort.NameIdentity, Locale, Cancellation)).Meta.Stats;
+
+        Assert.Equal((3, 2), (before.UniqueCards, before.DifferentCards));
+        Assert.Equal((2, 2), (after.UniqueCards, after.DifferentCards));
     }
 
     [Fact]
@@ -79,7 +130,7 @@ public sealed class CollectionReadPostgreSqlTests(PostgreSqlFixture fixture)
         Assert.Equal(Seconds(now.AddHours(-1).AddMinutes(1)), fresh.RefreshedAt);
         Assert.Equal((CollectionPricingStatus.Fresh, fresh.RefreshedAt), (meta.Pricing.Status, meta.Pricing.RefreshedAt));
         Assert.NotNull(meta.Pricing.RefreshedAtDisplay);
-        Assert.Equal((0m, 0), (meta.Stats.TotalValueUsd!.Value, meta.Stats.UniqueCards));
+        Assert.Equal((0m, 0, 0), (meta.Stats.TotalValueUsd!.Value, meta.Stats.UniqueCards, meta.Stats.DifferentCards));
     }
 
     [Fact]

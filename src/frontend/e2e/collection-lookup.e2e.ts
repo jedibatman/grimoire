@@ -30,7 +30,7 @@ test.describe('collection search, seeded fixture owner (read only)', () => {
     await searchField(page).fill('bolt')
     await expect(page).toHaveURL(/\/cards\?q=bolt$/u)
     await expect(rowNames(page)).toHaveText(['Lightning Bolt'])
-    await expect(collectionStatus(page)).toHaveText('1 of 5 groups match “bolt”, by name.')
+    await expect(collectionStatus(page)).toHaveText('1 of 5 entries match “bolt”, by name.')
     await expect(page.locator('mark.search-match')).toHaveText(['Bolt'])
 
     // By set code, applied at once with Enter.
@@ -50,13 +50,13 @@ test.describe('collection search, seeded fixture owner (read only)', () => {
     await page.reload()
     await expect(searchField(page)).toHaveValue('binder')
     await expect(rowNames(page)).toHaveText(['Wastes'])
-    await expect(collectionStatus(page)).toHaveText('1 of 5 groups match “binder”, by name.')
+    await expect(collectionStatus(page)).toHaveText('1 of 5 entries match “binder”, by name.')
 
     // No match, then Clear Search restores every group and focuses the field.
     await searchField(page).fill('no such card')
     await searchField(page).press('Enter')
     await expect(page.getByRole('heading', { level: 2, name: 'No Matching Cards' })).toBeVisible()
-    await expect(collectionStatus(page)).toHaveText('No groups match “no such card”.')
+    await expect(collectionStatus(page)).toHaveText('No entries match “no such card”.')
     await page.getByRole('button', { name: 'Clear Search' }).click()
     await expect(page).toHaveURL(/\/cards$/u)
     await expect(rowNames(page)).toHaveCount(5)

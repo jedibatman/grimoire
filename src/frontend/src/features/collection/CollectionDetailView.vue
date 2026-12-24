@@ -7,8 +7,10 @@ import type { ApiProblem } from '@/api'
 import { collectionCardActionsSlotKey } from '@/shared/collectionExtensions'
 import { normalizeUuid } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { formatCount } from '@/shared/numbers'
 
 import CollectionProblem from './CollectionProblem.vue'
+import { listReturn } from './listReturn'
 import { conditionLabel, finishLabel, gameLabel, sourceLabel, valueLabel } from './presentation'
 import { emitProductEvent } from './productEvents'
 import { collectionItemQuery, useOwner } from './queries'
@@ -22,6 +24,8 @@ const cardActions = inject(collectionCardActionsSlotKey, [])
 const rawId = computed(() => String(route.params['id'] ?? ''))
 /** Only the hyphenated UUID form reaches the server; anything else is not found here. */
 const id = computed(() => normalizeUuid(rawId.value))
+/** The list this card was opened from, else the plain list. */
+const backTo = computed(() => listReturn(owner.value, id.value ?? ''))
 
 // The detail route takes no parameters.
 watch(
@@ -99,7 +103,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
     <header class="collection-header">
       <RouterLink
         class="text-link"
-        :to="{ name: 'collection' }"
+        :to="backTo"
       >
         Back To Collection
       </RouterLink>
@@ -110,12 +114,6 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
       >
         {{ heading }}
       </h1>
-      <p
-        v-if="card"
-        class="lede"
-      >
-        {{ gameLabel(card.game) }} entry owned by your internal Grimoire account.
-      </p>
     </header>
 
     <p
@@ -130,6 +128,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
       v-if="problem"
       :problem="problem.problem"
       :retrying="item.isFetching.value"
+      :back-to="backTo"
       @retry="item.refetch()"
     />
 
@@ -164,9 +163,9 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
           <dt>Game</dt>
           <dd>{{ gameLabel(card.game) }}</dd>
         </div>
-        <div>
+        <div v-if="sourceLabel(card)">
           <dt>Source</dt>
-          <dd>{{ sourceLabel(card, true) }}</dd>
+          <dd>{{ sourceLabel(card) }}</dd>
         </div>
         <div>
           <dt>Set code</dt>
@@ -178,7 +177,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
         </div>
         <div>
           <dt>Copies</dt>
-          <dd>{{ card.copy_count }}</dd>
+          <dd>{{ formatCount(card.copy_count) }}</dd>
         </div>
         <div>
           <dt>Finish</dt>
@@ -199,14 +198,6 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
         <div>
           <dt>Notes</dt>
           <dd>{{ card.notes || '—' }}</dd>
-        </div>
-        <div v-if="card.catalog_print_id">
-          <dt>Catalog print ID</dt>
-          <dd><code>{{ card.catalog_print_id }}</code></dd>
-        </div>
-        <div>
-          <dt>Record ID</dt>
-          <dd><code>{{ card.id }}</code></dd>
         </div>
       </dl>
     </template>

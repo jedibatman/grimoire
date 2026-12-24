@@ -179,7 +179,7 @@ const highestValue = {
 /** Opens `/cards`, sorts by highest value, then creates a card through Manual add and saves it. */
 async function sortThenCreate() {
   const router = await renderApp('/cards')
-  await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+  await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
   await fireEvent.click(screen.getByRole('radio', { name: 'Highest value' }))
   await waitFor(() => expect(currentUrl()).toBe('/cards?sort=value_desc'))
 
@@ -189,7 +189,7 @@ async function sortThenCreate() {
   await fireEvent.update(screen.getByRole('combobox', { name: 'Finish' }), 'nonfoil')
   await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
   await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
-  await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+  await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
   await waitFor(() => expect(announcement()).toBe('Card created successfully. View Card is available in Notices.'))
   const link = within(await shownNotice('Card created successfully.')).getByRole('link', { name: 'View Card' })
   expect(link.getAttribute('href')).toBe(`/cards/${createdId}`)
@@ -200,7 +200,7 @@ async function sortThenCreate() {
 describe('collection index events', () => {
   it('records entering the route once, not its query changes, and the highest-value sort', async () => {
     await renderApp('/cards?sort=bogus')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(events).toEqual([overview]))
 
@@ -297,8 +297,10 @@ describe('collection card events', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection-card'))
     await waitFor(() => expect(events).toHaveLength(2))
-    await waitFor(() => expect(announcement()).toBe('Card updated successfully.'))
-    expect(within(await shownNotice('Card updated successfully.')).queryByRole('link')).toBeNull()
+    // The answer holds three more copies than were sent, so the edit combined with them.
+    const updated = 'Updated Lightning Bolt. Combined with 3 matching copies you already had, for 6 copies in all.'
+    await waitFor(() => expect(announcement()).toBe(updated))
+    expect(within(await shownNotice(updated)).queryByRole('link')).toBeNull()
 
     expect(events[0]).toEqual({
       eventName: 'repeat_maintenance_saved',
@@ -435,24 +437,24 @@ describe('event delivery', () => {
   })
 })
 
-describe('premium analytics panel', () => {
+describe('analytics panel', () => {
   it('tells an entitled user analytics are available, with a link to the dashboard and no lock', async () => {
     premium = true
     await renderApp('/cards')
-    const panel = await screen.findByRole('region', { name: 'Premium analytics' })
+    const panel = await screen.findByRole('region', { name: 'Analytics' })
 
-    expect(within(panel).getByText('Your account can open the premium analytics dashboard right now.')).toBeTruthy()
+    expect(within(panel).getByText("See how your collection's value changes from day to day.")).toBeTruthy()
     expect(within(panel).queryByText('Locked for this account')).toBeNull()
     expect(within(panel).getByRole('link', { name: 'Open analytics' }).getAttribute('href')).toBe('/analytics')
   })
 
   it('tells a free user analytics are locked, without a control or a link to the dashboard', async () => {
     await renderApp('/cards')
-    const panel = await screen.findByRole('region', { name: 'Premium analytics' })
+    const panel = await screen.findByRole('region', { name: 'Analytics' })
 
     expect(
       within(panel).getByText(
-        'Analytics access is granted manually per account. Ask an operator to grant access to unlock the paid analytics surface.',
+        'Analytics is not enabled for your account. Ask an administrator to turn it on.',
       ),
     ).toBeTruthy()
     expect(within(panel).getByText('Locked for this account')).toBeTruthy()

@@ -7,17 +7,20 @@ import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
 import { normalizeCollectionQuery, normalizeSearch, type CollectionSort } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { notify } from '@/shared/notices'
+import { formatCount } from '@/shared/numbers'
 
 import AnalyticsPanel from './AnalyticsPanel.vue'
-import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
+import CollectionConfirmDialog from './CollectionConfirmDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import HighlightedText from './HighlightedText.vue'
+import { findReturnedRow, rememberListVisit, takeListReturn } from './listReturn'
 import {
   conditionLabel,
   conflictMessage,
   copyCount,
   deletedMessage,
   deleteQuestion,
+  entryCount,
   finishLabel,
   printingLabel,
   sourceLabel,
@@ -143,15 +146,15 @@ const statusText = computed(() => {
     return 'Your collection is empty.'
   }
   if (noMatch.value) {
-    return `No groups match “${search.value}”.`
+    return `No entries match “${search.value}”.`
   }
   const order = sort.value === 'value_desc' ? 'highest value first' : 'by name'
   if (search.value !== '') {
     const total = result.value?.meta.stats.unique_cards ?? groups
-    const verb = total === 1 ? 'group matches' : 'groups match'
-    return `${String(groups)} of ${String(total)} ${verb} “${search.value}”, ${order}.`
+    const verb = total === 1 ? 'matches' : 'match'
+    return `${formatCount(groups)} of ${entryCount(total)} ${verb} “${search.value}”, ${order}.`
   }
-  return `Showing ${String(groups)} ${groups === 1 ? 'group' : 'groups'}, ${order}.`
+  return `Showing ${entryCount(groups)}, ${order}.`
 })
 
 function setSort(next: 'name_identity' | 'value_desc'): void {
@@ -174,7 +177,7 @@ function retry(): void {
 
 // Delete: the dialog names the group's copy count, and a confirmed delete moves focus to a named
 // fallback because the Delete control that opened the dialog leaves with its row.
-const deleteDialog = useTemplateRef<InstanceType<typeof CollectionDeleteDialog>>('delete-dialog')
+const deleteDialog = useTemplateRef<InstanceType<typeof CollectionConfirmDialog>>('delete-dialog')
 const deleting = shallowRef<CollectionCardSummary | null>(null)
 const deleteBusy = ref(false)
 const deleteMessage = ref<string | null>(null)
@@ -230,6 +233,53 @@ function rowLinkId(id: string): string {
   return `collection-card-${id}`
 }
 
+/** Remembers this list for the way back from the card page or form that a row's link opens. */
+function rememberVisit(card: CollectionCardSummary, event: MouseEvent): void {
+  // The router has taken the click by now, unless it opens another tab or window.
+  if (event.defaultPrevented) {
+    // A search still waiting would replace the address, and cancel the click while its page loads.
+    clearTimeout(searchTimer)
+    rememberListVisit(owner.value, listQuery(draft.value, sort.value), card)
+  }
+}
+
+// Back from a card page or form: once the list is loaded and no refetch is running, focus goes to
+// that card's link, once, unless the owner has moved on. Until then it is on the page heading,
+// where the router puts it on every page change.
+const heading = useTemplateRef<HTMLElement>('heading')
+let returned = takeListReturn(owner.value, router.options.history.state['collectionReturn'])
+let returnTimer: ReturnType<typeof setTimeout> | undefined
+const settled = computed(() => result.value !== null && !showProblem.value && !list.isFetching.value)
+
+function focusReturnedRow(): void {
+  const row = returned === null ? null : findReturnedRow(cards.value, returned)
+  returned = null
+  const active = document.activeElement
+  if (row === null || (active !== null && active !== document.body && active !== heading.value)) {
+    return
+  }
+  const link = document.getElementById(rowLinkId(row.id))
+  link?.focus({ preventScroll: true, focusVisible: true })
+  link?.scrollIntoView({ block: 'center' })
+}
+
+watch(
+  settled,
+  (now) => {
+    clearTimeout(returnTimer)
+    if (now && returned !== null) {
+      // After the router's own focus and scroll, which run in microtasks.
+      returnTimer = setTimeout(focusReturnedRow)
+    }
+  },
+  { immediate: true },
+)
+// Another search or order is no longer the list the owner came back to.
+watch([search, sort], () => {
+  returned = null
+})
+onBeforeUnmount(() => clearTimeout(returnTimer))
+
 const addActions = [
   {
     key: 'single',
@@ -250,8 +300,8 @@ const addActions = [
   {
     key: 'manual',
     title: 'Manual add',
-    lead: 'Capture a fallback record.',
-    body: 'Use the manual form for non-MTG entries or unsupported catalog cases.',
+    lead: 'Type the details yourself.',
+    body: 'For other games, or a card the catalog does not have.',
     to: { name: 'collection-new', query: { game: 'other', acquisition_context: 'manual' } },
     context: 'manual',
   },
@@ -271,12 +321,13 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
     <header class="collection-header">
       <h1
         id="collection-title"
+        ref="heading"
         tabindex="-1"
       >
         Collection
       </h1>
       <p class="lede">
-        Manage your personal card inventory with internal ownership and API-backed automation.
+        Every card you own, with its condition, notes, and value.
       </p>
     </header>
 
@@ -353,21 +404,21 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
             Total copies
           </h2>
           <p class="stat-value">
-            {{ result.meta.stats.total_copies }}
+            {{ formatCount(result.meta.stats.total_copies) }}
           </p>
           <p class="stat-caption">
-            All physical copies saved right now.
+            Every copy you own.
           </p>
         </article>
         <article class="stat-tile">
           <h2 class="stat-label">
-            Unique cards
+            Different cards
           </h2>
           <p class="stat-value">
-            {{ result.meta.stats.unique_cards }}
+            {{ formatCount(result.meta.stats.different_cards) }}
           </p>
           <p class="stat-caption">
-            Grouped rows split by print, finish, condition, and notes.
+            Each card counted once, whatever its printing, finish, or condition.
           </p>
         </article>
       </section>
@@ -461,17 +512,12 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
           aria-labelledby="collection-list-title"
         >
           <div class="list-header">
-            <div>
-              <h2
-                id="collection-list-title"
-                tabindex="-1"
-              >
-                Grouped Collection
-              </h2>
-              <p class="field-hint">
-                Default order stays anchored on card identity, with value as an optional secondary view.
-              </p>
-            </div>
+            <h2
+              id="collection-list-title"
+              tabindex="-1"
+            >
+              Your Cards
+            </h2>
             <!-- A native radio group: the checked radio is the current order. -->
             <fieldset class="segmented">
               <legend>Sort</legend>
@@ -512,6 +558,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   <RouterLink
                     :id="rowLinkId(card.id)"
                     :to="{ name: 'collection-card', params: { id: card.id } }"
+                    @click="rememberVisit(card, $event)"
                   >
                     <HighlightedText
                       :text="card.name"
@@ -542,7 +589,9 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   <li>{{ copyCount(card.copy_count) }}</li>
                   <li>{{ finishLabel(card.finish) }}</li>
                   <li>{{ conditionLabel(card.condition) }}</li>
-                  <li>{{ sourceLabel(card) }}</li>
+                  <li v-if="sourceLabel(card)">
+                    {{ sourceLabel(card) }}
+                  </li>
                 </ul>
                 <p
                   v-if="card.notes"
@@ -563,6 +612,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   class="button button-secondary"
                   :to="{ name: 'collection-edit', params: { id: card.id } }"
                   :aria-label="`Edit ${card.name}`"
+                  @click="rememberVisit(card, $event)"
                 >
                   Edit
                 </RouterLink>
@@ -582,9 +632,11 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
       </div>
     </template>
 
-    <CollectionDeleteDialog
+    <CollectionConfirmDialog
       ref="delete-dialog"
       :question="deleting ? deleteQuestion(deleting) : ''"
+      detail="Every copy in this entry is removed. This cannot be undone."
+      confirm-label="Confirm Delete"
       :message="deleteMessage"
       :busy="deleteBusy"
       @confirm="confirmDelete"

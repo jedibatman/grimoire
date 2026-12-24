@@ -15,7 +15,7 @@ export const analyticsRoutes: RouteRecordRaw[] = [
     path: '/analytics',
     name: 'analytics',
     component: () => import('./AnalyticsDashboardView.vue'),
-    meta: { title: 'Premium Analytics', requiresSession: true, requiresAnalytics: true },
+    meta: { title: 'Analytics', requiresSession: true, requiresAnalytics: true },
   },
 ]
 

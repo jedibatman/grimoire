@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 import { currentSession } from '@/shared/session'
 
 /**
- * The premium analytics entry on the collection index. It reads only the session flag, which
+ * The analytics entry on the collection index. It reads only the session flag, which
  * routes the user; the server authorizes every analytics call.
  */
 const entitled = computed(() => {
@@ -24,7 +24,7 @@ const entitled = computed(() => {
         id="analytics-panel-title"
         class="analytics-panel-title"
       >
-        Premium analytics
+        Analytics
       </h2>
       <p class="analytics-panel-lead">
         Daily snapshot history, movers, losers, and concentration.
@@ -33,14 +33,13 @@ const entitled = computed(() => {
         v-if="entitled"
         class="analytics-panel-message"
       >
-        Your account can open the premium analytics dashboard right now.
+        See how your collection's value changes from day to day.
       </p>
       <p
         v-else
         class="analytics-panel-message"
       >
-        Analytics access is granted manually per account. Ask an operator to grant access to unlock
-        the paid analytics surface.
+        Analytics is not enabled for your account. Ask an administrator to turn it on.
       </p>
     </div>
     <RouterLink

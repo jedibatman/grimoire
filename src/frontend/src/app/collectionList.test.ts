@@ -97,6 +97,11 @@ function currentUrl() {
   return decodeURI(`${window.location.pathname}${window.location.search}`)
 }
 
+/** An element's words, with each run of white space as one space. */
+function tileText(element: Element): string {
+  return element.textContent?.replace(/\s+/gu, ' ').trim() ?? ''
+}
+
 function collectionStatus() {
   return document.querySelector('.collection-status')?.textContent?.trim() ?? ''
 }
@@ -105,15 +110,21 @@ describe('collection list', () => {
   it('shows the stats, the add actions, and one row per group with its links', async () => {
     await renderApp('/cards')
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Your Cards' })).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Collection' })).toBeTruthy()
     expect(document.title).toBe('Collection · Grimoire')
-    expect(collectionStatus()).toBe('Showing 3 groups, by name.')
+    expect(collectionStatus()).toBe('Showing 3 entries, by name.')
 
     const stats = screen.getByRole('region', { name: 'Collection summary' })
     expect(within(stats).getByText('$2.50')).toBeTruthy()
     expect(within(stats).getByText('Based on MTG prices refreshed Nov 20, 2026.')).toBeTruthy()
     expect(within(stats).getByText('5')).toBeTruthy()
+    expect([...stats.querySelectorAll('.stat-tile')].slice(1).map(tileText)).toEqual([
+      'Total copies 5 Every copy you own.',
+      'Different cards 2 Each card counted once, whatever its printing, finish, or condition.',
+    ])
+    expect(screen.getByText('Every card you own, with its condition, notes, and value.')).toBeTruthy()
+    expect(document.querySelector('.list-header .field-hint')).toBeNull()
 
     const adds = screen.getByRole('region', { name: 'Add cards' })
     const links = within(adds).getAllByRole('link').map((link) => link.getAttribute('href'))
@@ -124,6 +135,9 @@ describe('collection list', () => {
       '/cards/quick-add',
       '/cards/import-export',
     ])
+    expect(tileText(within(adds).getByRole('link', { name: /^Manual add/u }))).toBe(
+      'Manual add Type the details yourself. For other games, or a card the catalog does not have.',
+    )
     const importExport = within(adds).getByRole('link', { name: /^Import And Export/u })
     expect(importExport.textContent?.replace(/\s+/gu, ' ').trim()).toBe(
       'Import And Export Move cards in and out with files. Bring in a ManaBox CSV or a Grimoire backup, or download your collection as either.',
@@ -135,8 +149,35 @@ describe('collection list', () => {
     expect(screen.getByText('Trade binder')).toBeTruthy()
     expect(screen.getByText('3 copies')).toBeTruthy()
     expect(screen.getByText('Unavailable')).toBeTruthy()
-    expect(screen.getAllByText('Manual')).toHaveLength(1)
+    // Only the entry added by hand is marked; one with a catalog print carries no mark.
+    expect([...document.querySelectorAll('.card-row .chips')].map((chips) => [...chips.children].map(tileText))).toEqual([
+      ['1 copy', 'Foil', 'Near Mint'],
+      ['1 copy', 'Nonfoil', 'Near Mint', 'Manual'],
+      ['3 copies', 'Nonfoil', 'Near Mint'],
+    ])
   })
+
+  it('reads the summary with thousands separators, and different cards rather than entries', async () => {
+    const entries = Array.from({ length: 5_552 }, (_, index) =>
+      collectionCard({ id: `71000000-0000-4000-8000-${String(index).padStart(12, '0')}`, copy_count: index === 0 ? 1_000 : 1 }),
+    )
+    server.use(
+      http.get(cardsUrl, () =>
+        HttpResponse.json(
+          listResponse(entries, {
+            stats: { ...listMeta().stats, total_copies: 11_718, unique_cards: 5_552, different_cards: 3_958 },
+          }),
+        ),
+      ),
+    )
+    await renderApp('/cards')
+
+    const stats = await screen.findByRole('region', { name: 'Collection summary' }, { timeout: 20_000 })
+    expect([...stats.querySelectorAll('.stat-label')].map(tileText)).toEqual(['Collection value', 'Total copies', 'Different cards'])
+    expect([...stats.querySelectorAll('.stat-value')].map(tileText)).toEqual(['$2.50', '11,718', '3,958'])
+    expect(collectionStatus()).toBe('Showing 5,552 entries, by name.')
+    expect(document.querySelector('.card-row .chips li')?.textContent?.trim()).toBe('1,000 copies')
+  }, 30_000)
 
   it('shows the empty state with its own heading', async () => {
     server.use(
@@ -148,6 +189,7 @@ describe('collection list', () => {
               total_value_usd_display: null,
               total_copies: 0,
               unique_cards: 0,
+              different_cards: 0,
               priced_groups: 0,
               missing_finish_groups: 0,
               missing_price_groups: 0,
@@ -165,20 +207,20 @@ describe('collection list', () => {
       'Your collection is empty. Use Single-card add or Pack add to find a print in the MTG catalog, Import And Export to bring in a ManaBox export or a Grimoire backup, or Manual add for other games.',
     )
     expect(
-      screen.getByText('No priced groups yet. Add catalog-backed cards with finish and price data to build a collection value.'),
+      screen.getByText('No prices yet. Add cards from the catalog, with a finish, to see what your collection is worth.'),
     ).toBeTruthy()
   })
 
   it('canonicalizes the address and sorts with the radio group', async () => {
     const router = await renderApp('/cards?sort=bogus&page=2')
-    await screen.findByRole('heading', { level: 2, name: 'Grouped Collection' })
+    await screen.findByRole('heading', { level: 2, name: 'Your Cards' })
     expect(currentUrl()).toBe('/cards')
 
     const sort = screen.getByRole('group', { name: 'Sort' })
     expect(within(sort).getByRole('radio', { name: 'Name' })).toHaveProperty('checked', true)
     await fireEvent.click(within(sort).getByRole('radio', { name: 'Highest value' }))
     await waitFor(() => expect(currentUrl()).toBe('/cards?sort=value_desc'))
-    await waitFor(() => expect(collectionStatus()).toBe('Showing 3 groups, highest value first.'))
+    await waitFor(() => expect(collectionStatus()).toBe('Showing 3 entries, highest value first.'))
     expect(calls.some((call) => call.method === 'GET' && call.search === '?sort=value_desc')).toBe(true)
     // A history replace: Back leaves the page rather than undoing the order.
     expect(router.currentRoute.value.query).toEqual({ sort: 'value_desc' })
@@ -193,7 +235,7 @@ describe('collection list', () => {
       http.get(cardsUrl, () =>
         unavailable
           ? problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
-          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0 } })),
+          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0, different_cards: 0 } })),
       ),
     )
     await renderApp('/cards')

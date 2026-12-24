@@ -246,8 +246,8 @@ test.describe('collection, fresh users (data-changing)', () => {
 
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page).toHaveURL(/\/cards$/u)
-    await expect(appAnnouncer(page)).toHaveText('Imported 5 copies into 2 groups and skipped 1 row.')
-    await expect(noticeStack(page)).toContainText('Imported 5 copies into 2 groups and skipped 1 row.')
+    await expect(appAnnouncer(page)).toHaveText('Imported 5 copies into 2 entries and skipped 1 row.')
+    await expect(noticeStack(page)).toContainText('Imported 5 copies into 2 entries and skipped 1 row.')
     await expect(rowLink(page, 'Lightning Bolt')).toBeVisible()
     await expect(rowLink(page, 'Fire // Ice')).toBeVisible()
     await expect(page.getByText('2 copies')).toBeVisible()
