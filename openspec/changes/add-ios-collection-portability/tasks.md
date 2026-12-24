@@ -117,6 +117,17 @@ Review tier: T1. Every statement is true on the build branch. Merge `main` first
 - [x] 11.2 `docs/architecture.md`: the Repository Layout's `src/contracts/` entry names `manabox-csv/v1/`; the iPhone App section replaces "the phone's export and import come in the later `add-ios-collection-portability` change" and the `GrimoirePortability` row's "A shell with no code yet" with what this change built, and gains the rule that the phone keeps unresolved print links. `README.md`: the iPhone row says backup export and import and ManaBox import exist, and Known Gaps drops them from what the app lacks
 - [x] 11.3 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass
 
+## 13. Fixes From The Whole-Change Review
+
+Review tier: T3 for 13.1 and 13.2, T1 for the rest. Done before group 12 closes.
+
+- [ ] 13.1 `GrimoireCollection` (Decision 18): `expecting` on `updateGroup` and `deleteGroup`, checked inside the write transaction, and `CollectionError.groupChanged`; tests in `UpdateTests` and `DeleteTests` for more, fewer, and swapped copies, and that nothing is written
+- [ ] 13.2 The app (Decision 18): `EditGroupSheet`, `EditDraft`, and `GroupDetailModel` compare with the group the form opened with and pass its copies; the refused save and delete; tests in `GroupDetailModelTests` for each scenario of "Imports And Open Forms", and a UI test that merges a backup over an open Edit Group form and then saves it
+- [ ] 13.3 A failed save in the system's file exporter shows the export failure and no toast; Export Backup and Export Usage Log are never both running
+- [ ] 13.4 ManaBox issues show their details, and a skipped row's name shows as Messages says
+- [ ] 13.5 `AddCardsScrollTests` and the tests that open the import window never run at the same time, and the `GrimoireTests` target passes 10 times in a row
+- [ ] 13.6 Documentation: `docs/development/ios.md` says that backup exports also use `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY`; decision record 0009 and the iOS row of `docs/README.md` match what exists
+
 ## 12. Acceptance, Review, And Integration
 
 Review tier: T3 for the whole change.
@@ -125,7 +136,7 @@ Review tier: T3 for the whole change.
 - [ ] 12.2 The owner, with the builder, on the owner's iPhone: export a backup and save it to Files; AirDrop a web export of the owner's own account to the phone (which the owner downloads from their own Grimoire website, never from the `grimoire-validate` stack, because importing it makes the phone follow that account) and open it with Grimoire, checking the account note; merge it; replace with it and find the safety backup in Files; open a backup from iCloud Drive that is not downloaded yet, seeing the download and then the preview; import a ManaBox CSV; time the large cases against the Performance Budgets with the owner's own collection size. Record the results, with no device id or card data, in the Build Record
 - [ ] 12.3 Round trip. Precondition: the `grimoire-validate` stack's web catalog and the simulator's bundled catalog are built from the same committed seed bundle (`src/catalog-seed/mtg` at the build branch's commit), checked by equal source dates in the web's catalog readiness and the phone's `catalog-manifest.json`; otherwise prints one side lacks give `print_not_in_catalog` or `identity_from_catalog` and the check is void. Then: export from a web account on the `grimoire-validate` stack (never `grimoire-app`), replace into an empty simulator collection, export from the simulator, and replace that file into the same web account; the preview is all `unchanged`, and a second web export equals the first apart from `exported_at`. (Another web account's file would be `other` there: its copies would come in under new ids.) Record it in the Build Record
 - [ ] 12.4 Independent whole-change review at tier T3 against the design's Review Focus until no material findings remain; the owner's approval of the replace path, the safety backup, the followed account, and the kept print links; record both in the Review Record
-- [ ] 12.5 Merge the build branch into `main` with `--no-ff`; archive the change on `main` with spec sync; run `node node_modules/@fission-ai/openspec/bin/openspec.js validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
+- [ ] 12.5 Merge the build branch into `main` with `--no-ff`; archive the change on `main` with spec sync, and in the same commit bring the `ios-application` Purpose and the `collection-portability` Purpose, which says the iPhone app "will run" the fixtures, up to date; run `node node_modules/@fission-ai/openspec/bin/openspec.js validate --all --strict`, `pnpm run check:openspec`, and `pnpm run check:docs`
 - [ ] 12.6 Ask the owner before any upload of `main` or any retirement of the change's branch
 
 ## Acceptance

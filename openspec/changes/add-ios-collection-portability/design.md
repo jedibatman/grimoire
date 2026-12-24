@@ -285,6 +285,18 @@ Format version 1's Timestamp is proleptic Gregorian. Change 1's `Timestamp` (in 
 
 **Alternative considered.** A second timestamp parser in `GrimoirePortability`: `Copy` holds `Date`s and its record reads and writes them through `Timestamp`, so the two would still disagree in the database.
 
+### Decision 18: A form left open under an import never undoes it
+
+An opened backup leaves any open form as it was (Decision 11), so an import can change a group while its Edit Group form is open. The form compares its values with the group as it is at Save, so a form opened on 4 copies, left at 4, and saved after a merge brought the group to 14 sets the count to 4 and deletes the 10 imported copies. A merge has no safety backup. An untouched note, condition, or finish that the import changed goes back to its old value the same way, in Edit Copy too. (Found by the whole-change review, 12/23/2026.)
+
+- **Only what the owner changed is sent.** Edit Group and Edit Copy keep the group they opened with and compare the form with that, not with the live group.
+- **An edit or a delete of a group names the copies it was shown for.** `updateGroup` and `deleteGroup` take `expecting: Set<UUID>? = nil`. Inside the write transaction, before any write, a group whose copy ids are not exactly that set throws `CollectionError.groupChanged`, and nothing is written. Edit Group passes the copies it opened with; the Delete Group confirmation passes the copies it was shown for.
+- **A refused save keeps the form open** with a toast (Messages). The form then takes the group as it is now: fields the owner did not touch and Copies show its values, everything else keeps what was typed, and the next Save compares with this group. A refused delete closes its alert and shows a toast.
+
+Choose Printing on the group screen passes no set: it deletes nothing, and it gives the whole group its print, whatever joined it. Edit Copy and Delete Copy name one copy, which is all they change.
+
+**Alternatives considered.** Comparing only the count misses a replace that swaps copies one for one. Checking in the form before the call leaves a gap between the check and the write. Closing forms when a backup is opened loses what was typed, which Decision 11 exists to prevent.
+
 ### Plan Approval
 
 The owner approved the plan on 12/8/2026 and answered Open Questions 1 and 2 (Owner Approval). Revision 1 (12/23/2026) brings it up to date with changes 1 to 3 as built; the Review Record lists what changed.
@@ -459,19 +471,21 @@ When the collection could not be opened (`AppModel.collection` is nil), Export B
 
 Change 2's wording ("The copy is restored without a print") describes the web's outcome, which the phone does not have (Decision 7). Every other code uses change 2's text, so the web and the phone show the same sentence for the same problem.
 
-**ManaBox messages:** the web's, verbatim, from `src/contracts/manabox-csv/v1/messages.json`; a row issue reads "Line {n}: {message}". A file-level problem shows the panel title "This File Can't Be Imported", the message, and "Choose Another File".
+**ManaBox messages:** the web's, verbatim, from `src/contracts/manabox-csv/v1/messages.json`; a row issue reads "Line {n}: {message}". An issue that has details shows them after its message, in the web's words (`importIssueDetails` in `src/frontend/src/features/collection/presentation.ts`), such as "Missing columns: …". A file-level problem shows the panel title "This File Can't Be Imported", the message, and "Choose Another File". A skipped row's name comes from the file, so line breaks, control characters, and bidirectional controls in it show as spaces, on at most three lines.
 
 **Results and failures:**
 
 | When | Text |
 | --- | --- |
 | Export written | Toast "Exported {n} copies.", once the system's file exporter, which covers a toast, has closed |
-| Export failed | Panel "Couldn't Export Your Collection", body "The backup file could not be written.", action "Try Again", plus "Details" |
+| Export failed, or the system's file exporter could not save the file | Panel "Couldn't Export Your Collection", body "The backup file could not be written.", action "Try Again", plus "Details" |
 | Merge applied | Toast "Backup merged: {created} added, {updated} updated." |
 | Replace applied | Toast "Collection replaced: {created} added, {updated} updated, {deleted} deleted." |
 | CSV applied | Toast "Imported {n} copies." |
 | Stale, backup | The new preview replaces the old, with the notice "Your collection or its card details changed since the preview. Check the new preview, then import again." |
 | Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because a catalog refresh causes it (Risks names one other cause, which no card in the catalog reaches) |
+| Edit Group saved after the group's copies changed | Toast "This group changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
+| Delete Group confirmed after the group's copies changed | Toast "This group changed, so nothing was deleted. Check it, then delete it again." (Decision 18) |
 | Safety backup failed | Panel "Nothing Was Replaced", body "Grimoire couldn't save a backup of your current collection, so it didn't replace anything.", action "Try Again", plus "Details" |
 | Write failed | Panel "Nothing Was Imported", body "The import couldn't be saved. Your collection is unchanged.", action "Try Again", plus "Details" |
 | Waiting for a file to download | Status line "Downloading the file…" |
@@ -767,7 +781,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 | --- | --- | --- |
 | `import_previewed` | A backup or ManaBox preview is shown, including after a mode change or a stale apply | `kind` token: `backup`, `manabox_csv`; `mode` token: `merge`, `replace`, `add`; `complete` bool; `item_count` int; `file_issue` token: one of the phone's backup or ManaBox file-level codes, or `none` |
 | `import_done` | An import's apply commits | `kind`; `mode`; `created_count` int; `updated_count` int; `deleted_count` int; `skipped_count` int; `safety_backup` bool; `elapsed_ms` int |
-| `import_stale` | An apply finds the collection or catalog changed since its preview and writes nothing | `kind`; `mode` |
+| `import_stale` | An apply finds the collection, the followed account, or the catalog changed since its preview and writes nothing | `kind`; `mode` |
 | `import_cancelled` | The reader closes a preview without importing | `kind`; `mode`; `complete` bool |
 | `import_failed` | An apply's safety backup or write fails and nothing is written, unless the database's commit itself failed (Decision 8) | `kind`; `mode`; `stage` token: `safety_backup`, `write` |
 
@@ -779,7 +793,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 - **A collection past the import limits cannot be restored or replaced.** Over 100,000 copies, or 64 MiB (about 20,000 copies with the longest emoji notes), the export writes a file every import refuses, as change 2 accepted for the web. A replace then stops at the safety backup's read-back with `safetyBackupFailed` and changes nothing, though the message's advice to try again cannot help. No known collection comes near either limit.
 - **An import reported as failed can, rarely, take effect at the next launch.** It takes a `COMMIT` that fails after its transaction reached the `-wal` file, and then an app that ends before the apply has dealt with it (Decision 8), in the same moment, or a disk that refuses even to write over what the `-wal` file holds. A power cut soon after can undo the small commit too, since SQLite does not wait for the disk at each commit in this mode; that is not tested. A replace leaves its safety backup, which brings the old collection back; a merge has none, but it deletes no copy and replaces only older ones; merging another account's file again would then add its copies twice. A ManaBox import runs the same cleanup when its write fails (task 7.3), and importing its file again would likewise add its copies twice. The "Nothing Was Imported" panel would then be wrong.
 - **A safety backup kept after a failed commit counts among the 5.** Several such failures in a row leave several backups of one collection, and the next committed replace then deletes older ones for them.
-- **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
+- **A hostile backup can use much memory.** The reader bounds copies, not members: a 64 MiB file whose one copy has millions of unknown members peaked at 944 MB on a Mac, one with 6.9 million top-level members at 1,347 MB, and iOS could end the app while reading it. Nothing has been written by then, and a realistic generated 100,000-copy file took 156 MB.
 - **A copy added in the last second of year 9999 cannot be edited.** The format allows `9999-12-31T23:59:59Z`, and change 3's edit asks SQLite for one second later, which has no answer. No real copy has that date; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **The phone and the web store an unresolved print differently.** The web stores no print; the phone keeps the id (binding print-link rule). A phone backup carrying such an id restores on the web with `print_not_in_catalog` and no print, which is the web's rule; the phone's own copy keeps its link. The shared case states both outcomes (`expect.ios`).
 - **Two importers of one CSV format can drift.** The shared `cases.json` and `messages.json` hold both to the same outcomes; the `collection-portability` requirement makes the fixtures the place every rule change lands.
@@ -793,6 +807,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 - **A card whose name passes 255 characters cannot be imported from a ManaBox file.** `addBatch` refuses it while the preview shows it as importable, so every apply answers `stale` with the same preview. The longest name in the seed catalog has 141 characters.
 - **`addBatch` reads each request's whole group back.** One request per row therefore took 333 s for 10,000 rows of one group. The apply joins the rows of a group (Decision 9), so a file makes at most 5 requests for one group and the same file takes 0.6 s. A caller that sent many requests for one group would be slow again; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **A backup apply reads the base catalog outside its transaction.** That is safe only because the catalog file is immutable while the app runs (change 1 swaps it at launch). If a later change swapped the catalog while the app runs, it must invalidate held previews.
+- **An export can finish behind something opened elsewhere.** The rows of the Import And Export screen are off during an export, but the owner can switch tabs during a slow one and open a sheet there. iOS may then drop the file exporter, and its toast with it. The file is written: Share Backup offers it, and the next export works.
 - **Documents is visible in Files.** Safety backups are reachable without the app, which is the point; the owner could also delete them there.
 - **Opened copies pile up.** The app never deletes a copy that iOS hands over (its one exception is its own safety backups, Decision 11), so these stay in the app's `Documents/Inbox/` folder, which Files shows, until the owner deletes them.
 - **The type identifier's domain** is not owned (change 2's Decision 3).
@@ -865,6 +880,7 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 | Coordination note (12/22/2026) | `shorten-ios-add-labels`, task 1.5; the Repository Owner approved it with that change's plan on 12/17/2026 | None | Added "Coordination: The Collection Toolbar": where Import And Export goes, and the leading menu on an empty collection |
 | Export limits and build order (12/23/2026) | The group 7 reviewer (tasks 7.1 and 7.2) | None in this text: the no-cap sentence repeats the web's rule in `collection-portability`, one export at a time and the order of groups 6 and 7 change no product behavior, and the owner's gate on group 6 stands |
 | Group 10 implementation (12/23/2026), at `a56a1920` | Independent implementation reviewer, via the coordinator | No further material findings. Minor: (1) no status text at the start of a backup save; (2) a backup that waited for a successful import also waited for an open ManaBox preview; (3) no test for a backup's `skipped_count` or for the mode of an `import_cancelled` during a mode change; (4) an export that ends while something else is on screen may never be offered | All four fixed (Build Record, Group 10 Review) |
+| Whole-change review (12/23/2026), at `be045402` | Six independent reviewers, tier T3, via the coordinator: replacing and deleting; web and phone meaning; ManaBox; the app; hostile files and privacy; plan, specs, and documents | One material: saving an Edit Group form that was open during a merge deletes the imported copies. Eleven minor, among them a failed file exporter save that still showed "Exported {n} copies." (raised by two reviewers), ManaBox details that were never shown, and a skipped row's name shown raw | Decision 18, the requirement "Imports And Open Forms", and task group 13; wording in Messages, Risks, and the delta |
 
 ## Build Record
 
