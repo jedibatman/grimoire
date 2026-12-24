@@ -23,6 +23,6 @@ Review tier: T1 for the whole change (one style and the buttons that use it).
 ## 3. Review And Acceptance
 
 - [x] 3.1 Independent review of the implementation and evidence at T1 until no material findings remain, recorded in the Review Record
-- [ ] 3.2 `pnpm ios:test`, `pnpm test:scripts`, `pnpm check:naming`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate readable-ios-filled-buttons --strict`, and `git diff --check` pass; record each in the Build Record
+- [x] 3.2 `pnpm ios:test`, `pnpm test:scripts`, `pnpm check:naming`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate readable-ios-filled-buttons --strict`, and `git diff --check` pass; record each in the Build Record
 - [ ] 3.3 After the claim, `pnpm validate` and `pnpm check:write-set` pass with the current `main` merged in
 - [ ] 3.4 With the owner's OK, merge into `main` and archive with spec sync
