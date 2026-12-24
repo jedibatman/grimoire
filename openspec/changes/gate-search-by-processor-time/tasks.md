@@ -8,7 +8,7 @@ Rules:
 
 - [x] 1.1 Run `pnpm exec openspec validate gate-search-by-processor-time --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check`
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design
-- [ ] 1.3 The owner approves the plan, and with it the move from elapsed time to processor time, which relaxes the archived budget; land it on `main`, set `write-set.json` to `building`, and claim it with `pnpm change:claim gate-search-by-processor-time`
+- [x] 1.3 The owner approves the plan, and with it the move from elapsed time to processor time, which relaxes the archived budget; land it on `main`, set `write-set.json` to `building`, and claim it with `pnpm change:claim gate-search-by-processor-time`
 
 ## 2. Fix
 
@@ -21,5 +21,5 @@ Rules:
 - [x] 3.2 Each test fails when search is made slower on purpose, in SQL and in Swift
 - [x] 3.3 A full `pnpm ios:test` passes, and `pnpm check:naming` passes
 - [x] 3.4 Independent implementation review until no material findings remain, recorded in the design
-- [ ] 3.5 Once the claim is on `main`, `pnpm check:write-set --change gate-search-by-processor-time` passes
+- [x] 3.5 Once the claim is on `main`, `pnpm check:write-set --change gate-search-by-processor-time` passes
 - [ ] 3.6 After the owner approves, merge into `main` and archive with spec sync
