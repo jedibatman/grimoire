@@ -810,6 +810,15 @@ describe('Add One from catalog detail', () => {
     expect(events.map((event) => event['eventName'])).toEqual(['collection_card_created'])
   })
 
+  it('separates thousands in how many the owner now has', async () => {
+    held = { [m10PrintId]: 1_233 }
+    await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
+    await addOne(await printsRegion(), m10PrintId, 'M10 #146')
+    await waitFor(() =>
+      expect(noticeTexts()).toEqual(['success: Added 1 Lightning Bolt (M10 #146). You now own 1,234. [Undo]']),
+    )
+  })
+
   it('offers Undo for the last Add One only', async () => {
     await renderApp(`/catalog/mtg/cards/${boltOracleId}`)
     const prints = await printsRegion()
