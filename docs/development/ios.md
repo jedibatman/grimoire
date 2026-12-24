@@ -150,7 +150,7 @@ The unit tests run at once and share one main actor, and the UI tests run on pho
 
 ### What Validate And CI Run
 
-`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the symbol images, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
+`pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the symbol images, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, the filled button style, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
 
 ### The Search Speed Gate
 

@@ -90,10 +90,11 @@ struct EditGroupSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save)
-                        .buttonStyle(.borderedProminent)
+                    Button(action: save) { Text("Save").padding(.horizontal, Spacing.xxs) }
+                        .buttonStyle(.filled)
                         .disabled(saving || !draft.canSave)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .sheet(isPresented: $choosingPrint) {
                 ChoosePrintingSheet(appModel: appModel, name: draft.group.name) { print in

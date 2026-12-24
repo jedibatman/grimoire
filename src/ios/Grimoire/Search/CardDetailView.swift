@@ -50,8 +50,7 @@ struct CardDetailView: View {
                             Text(Self.addToCollection)
                                 .frame(maxWidth: .infinity, minHeight: Size.controlHeight)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color.grimoire.accent)
+                        .buttonStyle(.filled)
                     }
                     if let legality = model.legality {
                         CardLegalityView(section: legality)
