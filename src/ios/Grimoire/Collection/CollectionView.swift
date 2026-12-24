@@ -2,9 +2,10 @@
 // Global Constraints, "App Strings"): the Value, Copies, and Unique Cards tiles and the value
 // caption, which always describe the whole collection; the search, the sort menu, the filter
 // sheet and its removable chips; one row per group with no image, which opens group detail;
-// the Add Cards screen; and the loading, empty, no-match, and error states. Without the user
-// database the tab says the collection could not be opened; without the catalog it lists every
-// group unpriced under the catalog problem, and offers no Add.
+// the Add Cards screen; Import And Export, in the menu and on the empty collection (change
+// add-ios-collection-portability, Decision 12); and the loading, empty, no-match, and error
+// states. Without the user database the tab says the collection could not be opened; without the
+// catalog it lists every group unpriced under the catalog problem, and offers no Add.
 import GrimoireCollection
 import GrimoireData
 import SwiftUI
@@ -21,6 +22,7 @@ struct CollectionView: View {
     @State private var showingFilters = false
     @State private var showingQuickAdd = false
     @State private var showingDetails = false
+    @State private var showingImportExport = false
 
     init(appModel: AppModel, searchCards: @escaping () -> Void) {
         self.appModel = appModel
@@ -50,6 +52,7 @@ struct CollectionView: View {
             .navigationDestination(for: CardRoute.self) { route in
                 CardDetailView(appModel: appModel, route: route)
             }
+            .navigationDestination(isPresented: $showingImportExport) { ImportExportView() }
             .toolbar { toolbar }
             .sheet(isPresented: $showingFilters) {
                 CollectionFilterSheet(model: model)
@@ -64,20 +67,10 @@ struct CollectionView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if model.phase == .ready {
+            ToolbarItem(placement: .topBarLeading) { menu }
+        }
         if model.phase == .ready, !model.isEmpty {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Picker(selection: Binding(get: { model.sort }, set: { sort in Task { await model.setSort(sort) } })) {
-                        ForEach([CollectionSort.name, .value, .recent], id: \.self) { sort in
-                            Text(CollectionModel.sortLabel(sort)).tag(sort)
-                        }
-                    } label: {
-                        Text("Sort")
-                    }
-                } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingFilters = true
@@ -105,6 +98,31 @@ struct CollectionView: View {
         }
     }
 
+    /// Sort and Import And Export. An empty collection has nothing to sort, so there the menu is
+    /// named for what it holds.
+    private var menu: some View {
+        Menu {
+            if !model.isEmpty {
+                Picker(selection: Binding(get: { model.sort }, set: { sort in Task { await model.setSort(sort) } })) {
+                    ForEach([CollectionSort.name, .value, .recent], id: \.self) { sort in
+                        Text(CollectionModel.sortLabel(sort)).tag(sort)
+                    }
+                } label: {
+                    Text("Sort")
+                }
+            }
+            Section {
+                Button(PortabilityStrings.title) { showingImportExport = true }
+            }
+        } label: {
+            if model.isEmpty {
+                Label(PortabilityStrings.title, systemImage: "square.and.arrow.down")
+            } else {
+                Label("Sort", systemImage: "arrow.up.arrow.down")
+            }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch model.phase {
@@ -128,7 +146,7 @@ struct CollectionView: View {
             if model.isEmpty {
                 VStack(spacing: Spacing.lg) {
                     catalogProblem
-                    CollectionEmptyState(action: searchCards)
+                    CollectionEmptyState(action: searchCards) { showingImportExport = true }
                 }
             } else {
                 list

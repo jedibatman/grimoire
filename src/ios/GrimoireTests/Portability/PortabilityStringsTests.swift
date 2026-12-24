@@ -7,7 +7,7 @@ import Testing
 @testable import Grimoire
 
 struct PortabilityStringsTests {
-    @Test func theScreenSaysWhatTheDesignSays() {
+    @MainActor @Test func theScreenSaysWhatTheDesignSays() {
         #expect(PortabilityStrings.title == "Import And Export")
         #expect(PortabilityStrings.backupSection == "Backup")
         #expect(PortabilityStrings.exportBackup == "Export Backup")
@@ -27,6 +27,8 @@ struct PortabilityStringsTests {
             PortabilityStrings.labFooter
                 == "Usage events stay on this iPhone unless you export them. They hold no card names or notes.")
         #expect(PortabilityStrings.downloading == "Downloading the file…")
+        #expect(CollectionEmptyState.message == "Add cards from Search, or import a backup or a ManaBox export.")
+        #expect(CollectionEmptyState.importTitle == "Import Cards")
     }
 
     @Test(arguments: [

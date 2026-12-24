@@ -1,7 +1,8 @@
 // Settings (design, Decision 12 and Global Constraints, "App Strings"): the bundled catalog's
 // facts from its manifest, catalog refresh and the image cache (change
-// add-ios-catalog-and-collection, Decision 19), the Usage Log, and About. It opens whatever
-// state the stores are in.
+// add-ios-catalog-and-collection, Decision 19), the Usage Log, the Import And Export screen
+// (change add-ios-collection-portability, Decision 12), and About. It opens whatever state the
+// stores are in.
 import GrimoireData
 import SwiftUI
 
@@ -54,6 +55,12 @@ struct SettingsView: View {
             }
 
             UsageLogSection()
+
+            Section {
+                NavigationLink(PortabilityStrings.title) { ImportExportView() }
+            } header: {
+                Text("Data").textCase(nil)
+            }
 
             Section {
                 NavigationLink("About Grimoire") { AboutView() }

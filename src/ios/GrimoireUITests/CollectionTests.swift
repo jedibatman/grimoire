@@ -75,7 +75,8 @@ final class CollectionTests: XCTestCase {
     func testAnEmptyCollectionShowsNoCardsYet() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["No Cards Yet"].waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Add cards from Search."].exists)
+        XCTAssertTrue(app.staticTexts["Add cards from Search, or import a backup or a ManaBox export."].exists)
+        XCTAssertTrue(app.buttons["Import Cards"].exists)
         let searchCards = app.buttons["Search Cards"]
         XCTAssertTrue(searchCards.exists)
         searchCards.tap()
