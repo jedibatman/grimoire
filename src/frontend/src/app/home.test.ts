@@ -259,10 +259,10 @@ describe('home page, signed in', () => {
     const collection = section('Collection')
     expect([...collection.querySelectorAll('dt')].map((label) => label.textContent?.trim())).toEqual([
       'Total Copies',
-      'Unique Cards',
+      'Different Cards',
       'Collection Value',
     ])
-    expect([...collection.querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '3', '$2.50'])
+    expect([...collection.querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '2', '$2.50'])
     expect(within(collection).getByRole('link', { name: 'Open Collection' }).getAttribute('href')).toBe('/cards')
 
     const decks = section('Your Decks')
@@ -289,7 +289,7 @@ describe('home page, signed in', () => {
       )
     await renderHome()
 
-    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '1', '—'])
   })
 
   it('shows the formatted value for a collection with a priced card', async () => {
@@ -301,7 +301,19 @@ describe('home page, signed in', () => {
       )
     await renderHome()
 
-    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '$12.00'])
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '1', '$12.00'])
+  })
+
+  it('separates thousands in the copy and card totals', async () => {
+    answerCards = () =>
+      HttpResponse.json(
+        listResponse([collectionCard()], {
+          stats: { ...emptyStats, total_copies: 11_718, unique_cards: 5_552, different_cards: 3_958, total_value_usd: '12.00', total_value_usd_display: '$12.00', priced_groups: 1 },
+        }),
+      )
+    await renderHome()
+
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['11,718', '3,958', '$12.00'])
   })
 
   it('shows a dash when the server sends no formatted value', async () => {
@@ -309,7 +321,7 @@ describe('home page, signed in', () => {
       HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2, different_cards: 1, priced_groups: 1 } }))
     await renderHome()
 
-    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '1', '—'])
   })
 
   it('does not read again when the window regains focus', async () => {
@@ -667,7 +679,7 @@ describe('home page and the lists share their reads', () => {
 
     await waitFor(() => expect(reads(cardsUrl)).toBe(2))
     expect(screen.getByRole('region', { name: 'Collection summary' })).toBeTruthy()
-    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('Showing 1 group, by name.')
+    expect(document.querySelector('.collection-status')?.textContent?.trim()).toBe('Showing 1 entry, by name.')
 
     again.release()
     await waitFor(() => expect(queryClient.isFetching({ queryKey: ['collection'] })).toBe(0))
@@ -706,7 +718,7 @@ describe('home page and the lists share their reads', () => {
     // Both second reads are out and unanswered; the tiles and rows are there, and the line is empty.
     await waitFor(() => expect(reads(cardsUrl)).toBe(cardReads + 1))
     await waitFor(() => expect(reads(decksUrl)).toBe(deckReads + 1))
-    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '3', '$2.50'])
+    expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['5', '2', '$2.50'])
     expect(within(section('Your Decks')).getAllByRole('listitem')).toHaveLength(5)
     expect(homeStatus()).toBe('')
 
