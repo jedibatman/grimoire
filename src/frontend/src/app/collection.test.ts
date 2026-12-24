@@ -930,7 +930,10 @@ describe('collection unsaved work', () => {
     })
     server.use(
       http.get(cardUrl, async ({ params }) => {
-        await held
+        // The read before the save answers at once.
+        if (writes().length > 0) {
+          await held
+        }
         const found = groups.find((group) => group.id === params['id'])
         return found ? HttpResponse.json(itemResponse(found, prints[found.id])) : notFound()
       }),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import {
@@ -43,13 +43,20 @@ import {
   savedMessage,
 } from './presentation'
 import { emitProductEvent, savedGroup } from './productEvents'
-import { catalogPrintQuery, collectionItemQuery, useInvalidateCollection, useOwner } from './queries'
+import {
+  catalogPrintQuery,
+  collectionItemQuery,
+  useInvalidateCollection,
+  useOwner,
+  useReadCollectionItem,
+} from './queries'
 import { reidentifyQuery, sameQuery } from './urlState'
 
 const route = useRoute()
 const router = useRouter()
 const owner = useOwner()
 const invalidate = useInvalidateCollection()
+const readItem = useReadCollectionItem()
 
 const editing = computed(() => route.name === 'collection-edit')
 const routeName = computed(() => (editing.value ? 'collection-edit' : 'collection-new'))
@@ -258,19 +265,57 @@ watch(removed, (count) => {
   }
 })
 
-/** Every save from the form starts here: one that removes copies asks first, any other is sent. */
-function save(mode: SaveMode): void {
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
+
+/** The entry and print a save was pressed for; `null` once the form is gone. */
+function saveSubject(): string | null {
+  return left || !ready.value ? null : [owner.value, id.value, print.value?.id].join(' ')
+}
+
+/** The control that has focus. Safari leaves focus on the page body when a button is clicked. */
+function focusedControl(): HTMLElement | null {
+  const active = document.activeElement
+  const control = active === document.body ? pageRoot.value?.querySelector('button[type="submit"]') : active
+  return control instanceof HTMLElement ? control : null
+}
+
+/**
+ * Every save from the form starts here. An edit reads the entry again and decides from that
+ * answer: one that removes copies asks first, any other is sent.
+ */
+async function save(mode: SaveMode): Promise<void> {
   if (saving.value) {
     return
   }
-  if (removed.value === 0) {
-    void send(mode)
+  if (!editing.value || id.value === null) {
+    await send(mode)
     return
   }
-  const active = document.activeElement
-  // Safari leaves focus on the page body when a button is clicked.
-  const from = active === document.body ? pageRoot.value?.querySelector('button[type="submit"]') : active
-  removeDialog.value?.open(from instanceof HTMLElement ? from : null)
+  const from = focusedControl()
+  const subject = saveSubject()
+  saving.value = true
+  errors.value = {}
+  summaryMessage.value = null
+  const read = await readItem(owner.value, id.value)
+  // An answer with another print starts the form again on this tick.
+  await nextTick()
+  saving.value = false
+  // The owner left, or the form now shows another entry or print: this save is no longer theirs.
+  if (saveSubject() !== subject) {
+    return
+  }
+  if (!read.ok) {
+    await showSaveProblem(read.problem)
+    return
+  }
+  if (removed.value > 0) {
+    removeDialog.value?.open(from)
+    return
+  }
+  await send(mode)
 }
 
 /** The owner chose the button that names the copies removed. */
@@ -292,9 +337,8 @@ async function send(mode: SaveMode): Promise<void> {
   const removedCopies = removed.value
   const edited = editing.value
   const outcome = edited && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
-  // A saved edit stays busy until the page changes. The entry may have combined with another one,
-  // and until the refetch lands a second press would cut it back to this quantity unasked.
-  saving.value = edited && outcome.ok
+  // A saved form stays busy until the page changes, so a second press cannot save again.
+  saving.value = outcome.ok
 
   if (outcome.ok) {
     saved.value = true
@@ -326,10 +370,15 @@ async function send(mode: SaveMode): Promise<void> {
     }
     return
   }
-  switch (outcome.problem.kind) {
+  await showSaveProblem(outcome.problem)
+}
+
+/** Shows why nothing was saved: in the form's summary, or in place of a form that cannot be saved. */
+async function showSaveProblem(failure: ApiProblem): Promise<void> {
+  switch (failure.kind) {
     case 'validation':
-      errors.value = outcome.problem.errors
-      if (Object.keys(outcome.problem.errors).length === 0) {
+      errors.value = failure.errors
+      if (Object.keys(failure.errors).length === 0) {
         summaryMessage.value = 'The card could not be saved. Check the form and try again.'
       }
       break
@@ -338,7 +387,7 @@ async function send(mode: SaveMode): Promise<void> {
       break
     case 'not-found':
     case 'collection-unavailable':
-      saveProblem.value = outcome.problem
+      saveProblem.value = failure
       return
     default:
       summaryMessage.value = 'The card could not be saved. Check your connection, then try again.'

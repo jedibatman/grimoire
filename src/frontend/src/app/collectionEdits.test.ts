@@ -14,6 +14,7 @@ import {
   boltGroupId,
   boltPrintId,
   collectionCard,
+  createResponse,
   itemResponse,
   listResponse,
   manualCard,
@@ -29,6 +30,8 @@ const m10PrintId = '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b22'
 let groups: CollectionCardSummary[] = []
 /** The body of every write, in order. */
 let writes: unknown[] = []
+/** How many times an item was read. */
+let reads = 0
 /** While set, an item read waits for it before answering. */
 let holdItem: Promise<void> | null = null
 /** While set, an update waits for it before answering. */
@@ -70,9 +73,14 @@ const server = setupServer(
   ),
   http.get(cardsUrl, () => HttpResponse.json(listResponse(groups))),
   http.get(cardUrl, async ({ params }) => {
+    reads += 1
     await holdItem
     const found = groups.find((group) => group.id === params['id'])
     return found ? HttpResponse.json(itemResponse(found)) : problem(404, 'collection-card-not-found')
+  }),
+  http.post(cardsUrl, async ({ request }) => {
+    writes.push(await request.json())
+    return HttpResponse.json(createResponse(manualCard()), { status: 201 })
   }),
   http.patch(cardUrl, async ({ request, params }) => {
     const body = (await request.json()) as { card: CollectionCardWrite }
@@ -106,6 +114,7 @@ beforeAll(() => {
 beforeEach(() => {
   groups = [bolts()]
   writes = []
+  reads = 0
   holdItem = null
   holdUpdate = null
 })
@@ -154,7 +163,7 @@ async function pressSave(): Promise<void> {
 /** Presses Save Card and answers the dialog it opens. */
 async function saveAndAsk(name: string): Promise<HTMLElement> {
   await pressSave()
-  return screen.getByRole('dialog', { name })
+  return screen.findByRole('dialog', { name })
 }
 
 const detail = (dialog: HTMLElement) =>
@@ -168,8 +177,11 @@ async function pressEscape(dialog: HTMLElement): Promise<void> {
   }
 }
 
-/** The window regains focus, which refetches the item. */
-function refocusWindow(): void {
+/**
+ * This tab becomes visible again, which refetches the item. A window beside another one stays
+ * visible, so returning to it refetches nothing.
+ */
+function showTab(): void {
   window.dispatchEvent(new Event('visibilitychange'))
 }
 
@@ -280,7 +292,7 @@ describe('asking before an edit removes copies', () => {
     quantity().focus()
     // Enter in a field submits the form.
     await fireEvent.submit(quantity().form as HTMLFormElement)
-    const dialog = screen.getByRole('dialog', { name: 'Remove 2 of 3 copies of Lightning Bolt?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Remove 2 of 3 copies of Lightning Bolt?' })
     await pressEscape(dialog)
     expect(document.activeElement).toBe(quantity())
     await pause()
@@ -293,7 +305,7 @@ describe('asking before an edit removes copies', () => {
     expect(document.activeElement).not.toBe(saveButton())
     ;(document.activeElement as HTMLElement | null)?.blur()
     await fireEvent.click(saveButton())
-    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep Editing' }))
+    await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep Editing' }))
     expect(document.activeElement).toBe(saveButton())
   })
 
@@ -314,28 +326,75 @@ describe('asking before an edit removes copies', () => {
 })
 
 describe('an entry that changes in another window', () => {
-  it('compares with the count refetched after the form opened', async () => {
+  it('follows the count while the form is open', async () => {
     await openEdit()
     groups = [bolts({ copy_count: 5 })]
-    refocusWindow()
-    await screen.findByText('Changes here apply to all 5 copies.')
+    showTab()
+    expect(await screen.findByText('Changes here apply to all 5 copies.')).toBeTruthy()
     // The form still holds the three copies it opened with.
     expect(quantity().value).toBe('3')
-    await saveAndAsk('Remove 2 of 5 copies of Lightning Bolt?')
+  })
+
+  it.each([
+    ['with no event here at all', () => {}],
+    ['and this window only regains focus', () => window.dispatchEvent(new Event('focus'))],
+  ])('compares with what the entry holds when Save is pressed, %s', async (_, comeBack) => {
+    await openEdit()
+    groups = [bolts({ copy_count: 5 })]
+    comeBack()
+    await pause()
+    expect(reads).toBe(1)
+    const dialog = await saveAndAsk('Remove 2 of 5 copies of Lightning Bolt?')
+    expect(detail(dialog)).toBe('3 copies stay as they are. This cannot be undone.')
+    expect(screen.getByText('Changes here apply to all 5 copies.')).toBeTruthy()
     await pause()
     expect(writes).toEqual([])
   })
 
   it('says that the kept copies take the form’s details when the entry’s own changed', async () => {
     await openEdit()
-    groups = [bolts({ condition: 'damaged', copy_count: 4 })]
-    refocusWindow()
-    await screen.findByText('Changes here apply to all 4 copies.')
+    groups = [bolts({ condition: 'damaged' })]
     await fireEvent.update(quantity(), '1')
-    const dialog = await saveAndAsk('Remove 3 of 4 copies of Lightning Bolt?')
+    const dialog = await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
     expect(detail(dialog)).toBe(
-      '1 copy stays, with the details on this form. The other 3 are removed, not kept as they were. This cannot be undone.',
+      '1 copy stays, with the details on this form. The other 2 are removed, not kept as they were. This cannot be undone.',
     )
+  })
+
+  it('does not decide on, or fall back to, a refetch that was already running', async () => {
+    await openEdit()
+    const older = held()
+    let itemReads = 0
+    server.use(
+      http.get(cardUrl, async () => {
+        itemReads += 1
+        const answer = itemResponse(groups[0] as CollectionCardSummary)
+        if (itemReads === 1) {
+          await older.promise
+        }
+        return HttpResponse.json(answer)
+      }),
+    )
+    showTab()
+    await waitFor(() => expect(itemReads).toBe(1))
+    groups = [bolts({ copy_count: 5 })]
+    const dialog = await saveAndAsk('Remove 2 of 5 copies of Lightning Bolt?')
+    older.release()
+    await pause()
+    expect(screen.getByRole('dialog', { name: 'Remove 2 of 5 copies of Lightning Bolt?' })).toBe(dialog)
+    expect(writes).toEqual([])
+  })
+
+  it('starts the form again and sends nothing when the entry has another print', async () => {
+    await openEdit()
+    await fireEvent.update(quantity(), '1')
+    groups = [bolts({ catalog_print_id: m10PrintId, copy_count: 4 })]
+    await pressSave()
+    await waitFor(() => expect(quantity().value).toBe('4'))
+    await pause()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(saveButton().textContent?.trim()).toBe('Save Card')
+    expect(writes).toEqual([])
   })
 
   it('follows a refetch while it is open, and the notice counts what was last shown', async () => {
@@ -345,7 +404,7 @@ describe('an entry that changes in another window', () => {
     expect(detail(dialog)).toBe('1 copy stays as it is. This cannot be undone.')
 
     groups = [bolts({ copy_count: 5, condition: 'damaged' })]
-    refocusWindow()
+    showTab()
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Remove 4 of 5 copies of Lightning Bolt?' })).toBe(dialog))
     expect(detail(dialog)).toBe(
       '1 copy stays, with the details on this form. The other 4 are removed, not kept as they were. This cannot be undone.',
@@ -361,7 +420,7 @@ describe('an entry that changes in another window', () => {
     await fireEvent.update(quantity(), '1')
     await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
     groups = [bolts({ copy_count: 1 })]
-    refocusWindow()
+    showTab()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(saveButton())
     expect(quantity().value).toBe('1')
@@ -374,11 +433,185 @@ describe('an entry that changes in another window', () => {
     await fireEvent.update(quantity(), '1')
     await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
     groups = []
-    refocusWindow()
+    showTab()
     const heading = await screen.findByRole('heading', { level: 1, name: 'Card Not Found' })
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(writes).toEqual([])
+  })
+})
+
+describe('the read before an edit is sent', () => {
+  const notSent = 'The card could not be saved. Check your connection, then try again.'
+
+  it.each([
+    ['no answer', () => HttpResponse.error()],
+    ['a server error', () => problem(500, 'server-error')],
+  ])('sends nothing on %s, keeps the values, and reads again on the next press', async (_, answer) => {
+    await openEdit()
+    await fireEvent.update(condition(), 'damaged')
+    server.use(http.get(cardUrl, answer, { once: true }))
+    await pressSave()
+    const summary = await screen.findByRole('group', { name: 'Card Not Saved' })
+    expect(within(summary).getByText(notSent)).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(summary))
+    expect([quantity().value, condition().value]).toEqual(['3', 'damaged'])
+    expect(writes).toEqual([])
+
+    await pressSave()
+    await waitFor(() => expect(noticeTexts()).toEqual(['Card updated successfully.']))
+    expect(writes).toHaveLength(1)
+  })
+
+  it('shows Card Not Found when the entry is gone', async () => {
+    await openEdit()
+    groups = []
+    await pressSave()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Card Not Found' })).toBeTruthy()
+    expect(writes).toEqual([])
+  })
+
+  it('shows the collection’s own problem when it is unavailable', async () => {
+    await openEdit()
+    server.use(http.get(cardUrl, () => problem(503, 'collection-unavailable', { collectionState: 'absent' })))
+    await pressSave()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Collection Not Set Up' })).toBeTruthy()
+    expect(writes).toEqual([])
+  })
+
+  it.each([
+    ['the list', '/cards'],
+    ['another entry’s form', `/cards/${pikachuGroupId}/edit`],
+    ['another print for the same entry', `/cards/${boltGroupId}/edit?catalog_print_id=${m10PrintId}`],
+  ])('sends nothing when the owner has gone to %s before the answer', async (_, path) => {
+    groups = [bolts(), manualCard()]
+    const router = await openEdit()
+    await fireEvent.update(condition(), 'damaged')
+    const reading = held()
+    holdItem = reading.promise
+    await pressSave()
+    await waitFor(() => expect(reads).toBe(2))
+    await router.push(path)
+    reading.release()
+    await pause(100)
+    expect(writes).toEqual([])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(noticeTexts()).toEqual([])
+    expect(router.currentRoute.value.fullPath).toBe(path)
+  })
+
+  it('does not show one entry’s failed read on another entry’s form', async () => {
+    groups = [bolts(), manualCard()]
+    const router = await openEdit()
+    const reading = held()
+    server.use(
+      http.get(
+        cardUrl,
+        async () => {
+          reads += 1
+          await reading.promise
+          return problem(404, 'collection-card-not-found')
+        },
+        { once: true },
+      ),
+    )
+    await pressSave()
+    await waitFor(() => expect(reads).toBe(2))
+    await router.push(`/cards/${pikachuGroupId}/edit`)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Card name' })).toHaveProperty('value', 'Pikachu'))
+    reading.release()
+    await pause(100)
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit Card' })).toBeTruthy()
+    expect(saveButton().textContent?.trim()).toBe('Save Card')
+    expect(writes).toEqual([])
+  })
+
+  it('ignores a second press', async () => {
+    await openEdit()
+    await fireEvent.update(condition(), 'damaged')
+    const reading = held()
+    holdItem = reading.promise
+    await pressSave()
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true')
+    await pressSave()
+    await waitFor(() => expect(reads).toBe(2))
+    await pause()
+    expect(reads).toBe(2)
+    reading.release()
+    await waitFor(() => expect(noticeTexts()).toEqual(['Card updated successfully.']))
+    expect(writes).toHaveLength(1)
+  })
+})
+
+describe('trying again', () => {
+  it('asks after a save that combined entries lost its answer', async () => {
+    groups = [bolts({ copy_count: 2 }), bolts({ id: pikachuGroupId, copy_count: 1, condition: 'damaged' })]
+    server.use(
+      http.patch(
+        cardUrl,
+        async ({ request }) => {
+          const body = (await request.json()) as { card: CollectionCardWrite }
+          writes.push(body)
+          update(groups[0] as CollectionCardSummary, body.card)
+          return HttpResponse.error()
+        },
+        { once: true },
+      ),
+    )
+    await openEdit()
+    await fireEvent.update(condition(), 'damaged')
+    await pressSave()
+    await screen.findByRole('group', { name: 'Card Not Saved' })
+    expect(groups.map((group) => group.copy_count)).toEqual([3])
+
+    const dialog = await saveAndAsk('Remove 1 of 3 copies of Lightning Bolt?')
+    expect(detail(dialog)).toBe('2 copies stay as they are. This cannot be undone.')
+    expect(screen.queryByRole('group', { name: 'Card Not Saved' })).toBeNull()
+    await pause()
+    expect(writes).toHaveLength(1)
+  })
+
+  it('asks after a conflict with a change that added copies', async () => {
+    server.use(
+      http.patch(
+        cardUrl,
+        async ({ request }) => {
+          writes.push(await request.json())
+          groups = [bolts({ copy_count: 5 })]
+          return problem(409, 'collection-conflict')
+        },
+        { once: true },
+      ),
+    )
+    await openEdit()
+    await fireEvent.update(condition(), 'damaged')
+    await pressSave()
+    await screen.findByRole('group', { name: 'Card Not Saved' })
+    await saveAndAsk('Remove 2 of 5 copies of Lightning Bolt?')
+    await pause()
+    expect(writes).toHaveLength(1)
+  })
+})
+
+describe('the new-card form', () => {
+  it('creates once when Save Card is pressed again before the page changes', async () => {
+    const router = await renderApp('/cards/new?game=other')
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    const leaving = held()
+    router.beforeEach(async (to) => {
+      if (to.name === 'collection') {
+        await leaving.promise
+      }
+    })
+    await pressSave()
+    await waitFor(() => expect(noticeTexts()).toEqual(['Card created successfully.']))
+    await pressSave()
+    await pause()
+    expect(writes).toHaveLength(1)
+    // A create has no entry to read.
+    expect(reads).toBe(0)
+    leaving.release()
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
   })
 })
 
@@ -388,7 +621,7 @@ describe('a refetch that fails while the dialog is open', () => {
     await fireEvent.update(quantity(), '1')
     await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
     server.use(http.get(cardUrl, () => problem(500, 'server-error'), { once: true }))
-    refocusWindow()
+    showTab()
     const retry = await screen.findByRole('button', { name: 'Try Again' })
     expect(screen.queryByRole('dialog')).toBeNull()
     await fireEvent.click(retry)
