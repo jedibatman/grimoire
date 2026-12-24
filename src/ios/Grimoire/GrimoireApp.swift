@@ -52,6 +52,7 @@ struct GrimoireApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView()
+                .portabilityFileOpening()
                 .environment(appModel)
                 .task { await appModel.launch() }
                 .onChange(of: scenePhase, initial: true) { _, phase in
