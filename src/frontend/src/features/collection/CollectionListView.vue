@@ -237,6 +237,8 @@ function rowLinkId(id: string): string {
 function rememberVisit(card: CollectionCardSummary, event: MouseEvent): void {
   // The router has taken the click by now, unless it opens another tab or window.
   if (event.defaultPrevented) {
+    // A search still waiting would replace the address, and cancel the click while its page loads.
+    clearTimeout(searchTimer)
     rememberListVisit(owner.value, listQuery(draft.value, sort.value), card)
   }
 }

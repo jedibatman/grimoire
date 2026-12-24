@@ -7,6 +7,7 @@ import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CollectionCardSummary, CollectionCardWrite } from '@/api'
 import { clearNotices, notices } from '@/shared/notices'
+import { hasUnsavedWork } from '@/shared/unsavedWork'
 
 import AppShell from './AppShell.vue'
 import { filterOptions, individualPrint, print, searchPage, summary } from './catalogFixtures'
@@ -1160,5 +1161,104 @@ describe('returning to the list', () => {
     await pause()
     expect(router.currentRoute.value.fullPath).toBe(list)
     expect(document.activeElement).toBe(rowLink(fireboltId))
+  })
+
+  describe('when browser history leads from one entry’s form straight to another’s', () => {
+    /** Leaves Firebolt’s save waiting for its answer, on Boltwave’s form. */
+    async function leaveSaveForAnotherForm() {
+      const router = await openList()
+      await openEditFromList('Boltwave')
+      await follow(cancelLink())
+      await atList()
+      await waitFor(() => expect(document.activeElement).toBe(rowLink(boltwaveId)))
+      await openEditFromList()
+      await fireEvent.update(condition(), 'damaged')
+      const updating = held()
+      holdUpdate = updating.promise
+      await pressSave()
+      await waitFor(() => expect(writes).toHaveLength(1))
+      router.go(-2)
+      await waitFor(() => expect(address()).toBe(`/cards/${boltwaveId}/edit`))
+      await waitFor(() => expect(condition().value).toBe('near_mint'))
+      return updating
+    }
+
+    async function expectBoltwaveFormUntouched(): Promise<void> {
+      await pause(100)
+      expect(address()).toBe(`/cards/${boltwaveId}/edit`)
+      expect(screen.getByRole('heading', { level: 1, name: 'Edit Card' })).toBeTruthy()
+      expect(screen.queryByRole('group', { name: 'Card Not Saved' })).toBeNull()
+      expect(saveButton().getAttribute('aria-disabled')).toBeNull()
+      expect(condition().value).toBe('light_played')
+      expect(hasUnsavedWork()).toBe(true)
+    }
+
+    it('stays there when the answer comes, and that form can be saved', async () => {
+      const updating = await leaveSaveForAnotherForm()
+      // The other entry’s save does not hold this form.
+      expect(saveButton().textContent?.trim()).toBe('Save Card')
+      await fireEvent.update(condition(), 'light_played')
+      updating.release()
+      await waitFor(() => expect(noticeTexts()).toEqual(['Card updated successfully.']))
+      await expectBoltwaveFormUntouched()
+      await pressSave()
+      await waitFor(() => expect(writes).toHaveLength(2))
+      await waitFor(() => expect(window.location.pathname).toBe('/cards'))
+    })
+
+    it.each([
+      ['a conflict', () => problem(409, 'collection-conflict')],
+      ['a field error', () => problem(422, 'validation', { errors: { quantity: ['must be greater than 0'] } })],
+      ['a missing entry', () => problem(404, 'collection-card-not-found')],
+    ])('does not show %s from the first form', async (_, answer) => {
+      server.use(
+        http.patch(cardUrl, async ({ request }) => {
+          writes.push(await request.json())
+          await holdUpdate
+          return answer()
+        }),
+      )
+      const updating = await leaveSaveForAnotherForm()
+      await fireEvent.update(condition(), 'light_played')
+      updating.release()
+      await expectBoltwaveFormUntouched()
+    })
+
+    it('does not let the first form’s answer free a save of the second', async () => {
+      const updating = await leaveSaveForAnotherForm()
+      const second = held()
+      holdUpdate = second.promise
+      await fireEvent.update(condition(), 'light_played')
+      await pressSave()
+      await waitFor(() => expect(writes).toHaveLength(2))
+      updating.release()
+      await waitFor(() => expect(noticeTexts()).toHaveLength(1))
+      await pause()
+      expect(saveButton().getAttribute('aria-disabled')).toBe('true')
+      second.release()
+      await waitFor(() => expect(window.location.pathname).toBe('/cards'))
+    })
+  })
+
+  it.each([
+    ['form', () => screen.getByRole('link', { name: 'Edit Firebolt' }), `/cards/${fireboltId}/edit`],
+    ['card page', () => rowLink(fireboltId), `/cards/${fireboltId}`],
+  ])('opens the %s when a search typed just before is still waiting and the page is slow to load', async (_, link, path) => {
+    const router = await openList('/cards?sort=value_desc')
+    const loading = held()
+    router.beforeResolve(async (to) => {
+      if (to.path === path) {
+        await loading.promise
+      }
+    })
+    await fireEvent.update(screen.getByRole('searchbox', { name: 'Search Your Collection' }), 'bolt')
+    await follow(link())
+    // Longer than typing waits before it replaces the address.
+    await pause(400)
+    loading.release()
+    await waitFor(() => expect(address()).toBe(path))
+    const back = await screen.findByRole('link', { name: /^(Cancel|Back To Collection)$/u })
+    // The way back keeps the typed search.
+    expect(back.getAttribute('href')).toBe('/cards?q=bolt&sort=value_desc')
   })
 })

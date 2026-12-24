@@ -269,14 +269,31 @@ watch(removed, (count) => {
   }
 })
 
-let left = false
+/**
+ * Counts the pages this form has been. Browser history can lead from one entry's form straight to
+ * another's, which reuses this component, so a save compares it to tell whether the owner is still
+ * where they pressed Save. Nothing of a save stays behind for the next page.
+ */
+let page = 0
+watch(
+  () => route.path,
+  () => {
+    page += 1
+    saving.value = false
+    saved.value = false
+    errors.value = {}
+    summaryMessage.value = null
+    saveProblem.value = null
+  },
+  { flush: 'sync' },
+)
 onBeforeUnmount(() => {
-  left = true
+  page += 1
 })
 
-/** The entry and print a save was pressed for; `null` once the form is gone. */
+/** The entry and print a save was pressed for; `null` while the form is not shown. */
 function saveSubject(): string | null {
-  return left || !ready.value ? null : [owner.value, id.value, print.value?.id].join(' ')
+  return !ready.value ? null : [owner.value, id.value, print.value?.id].join(' ')
 }
 
 /** The control that has focus. Safari leaves focus on the page body when a button is clicked. */
@@ -298,6 +315,7 @@ async function save(mode: SaveMode): Promise<void> {
     await send(mode)
     return
   }
+  const from = page
   const subject = saveSubject()
   saving.value = true
   errors.value = {}
@@ -305,8 +323,11 @@ async function save(mode: SaveMode): Promise<void> {
   const read = await readItem(owner.value, id.value)
   // An answer with another print starts the form again on this tick.
   await nextTick()
+  if (page !== from) {
+    return
+  }
   saving.value = false
-  // The owner left, or the form now shows another entry or print: this save is no longer theirs.
+  // The form now shows another print, or none: this save is no longer the owner's.
   if (saveSubject() !== subject) {
     return
   }
@@ -340,12 +361,15 @@ async function send(mode: SaveMode): Promise<void> {
   const body = write.value
   const removedCopies = removed.value
   const edited = editing.value
+  const from = page
   const outcome = edited && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
-  // A saved form stays busy until the page changes, so a second press cannot save again.
-  saving.value = outcome.ok
+  if (page === from) {
+    // A saved form stays busy until the page changes, so a second press cannot save again.
+    saving.value = outcome.ok
+    saved.value = outcome.ok
+  }
 
   if (outcome.ok) {
-    saved.value = true
     if (edited) {
       rememberSavedCard(owner.value, outcome.data)
     }
@@ -373,16 +397,20 @@ async function send(mode: SaveMode): Promise<void> {
       )
       if (!edited) {
         await router.push({ name: 'collection' })
-      } else if (!left) {
+      } else if (page === from) {
         // An owner who cancelled or went elsewhere before the answer stays there.
         await router.push(afterEdit(outcome.data))
       }
     } finally {
-      saving.value = false
+      if (page === from) {
+        saving.value = false
+      }
     }
     return
   }
-  await showSaveProblem(outcome.problem)
+  if (page === from) {
+    await showSaveProblem(outcome.problem)
+  }
 }
 
 /** Shows why nothing was saved: in the form's summary, or in place of a form that cannot be saved. */
