@@ -245,7 +245,7 @@ function leaveAdministratorRoute(controller: SessionController): Promise<void> {
 
 /** Said when an analytics route turns away a signed-in user without the analytics capability. */
 export const analyticsDeniedMessage =
-  'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.'
+  'Analytics is not enabled for your account yet. Ask an administrator to turn it on.'
 
 /** Whether `route` is an analytics route (`meta.requiresAnalytics`). */
 export function requiresAnalytics(route: Pick<RouteLocationNormalizedGeneric, 'matched'>): boolean {

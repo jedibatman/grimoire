@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import type { AnalyticsProblem } from '@/api'
 import { notify } from '@/shared/notices'
+import { formatCount } from '@/shared/numbers'
 import { refreshSession, reportAnalyticsDenied } from '@/shared/session'
 
 import AnalyticsMovementTable from './AnalyticsMovementTable.vue'
@@ -122,10 +123,10 @@ watch(
           id="analytics-title"
           tabindex="-1"
         >
-          Premium Analytics
+          Analytics
         </h1>
         <p class="lede">
-          Snapshot-backed collection history, movers, losers, and concentration for entitled accounts.
+          How your collection's value changes from day to day.
         </p>
       </div>
       <RouterLink
@@ -184,10 +185,10 @@ watch(
           >
             <h3>Snapshot Window</h3>
             <p class="tile-value">
-              {{ dashboard.history.length }}
+              {{ formatCount(dashboard.history.length) }}
             </p>
             <p class="tile-copy">
-              Showing the most recent persisted daily snapshots.
+              The most recent days with a saved value.
             </p>
           </li>
           <li
@@ -196,10 +197,10 @@ watch(
           >
             <h3>Pricing Coverage</h3>
             <p class="tile-value">
-              {{ dashboard.latestSnapshot.pricedGroups }}
+              {{ formatCount(dashboard.latestSnapshot.pricedGroups) }}
             </p>
             <p class="tile-copy">
-              Priced groups in the latest snapshot.
+              Entries with a price in the latest snapshot.
             </p>
           </li>
           <li
@@ -226,7 +227,7 @@ watch(
           Recent Daily Value
         </h2>
         <p class="section-lede">
-          Bounded server-side history from persisted daily collection snapshots.
+          Your collection's value on each saved day.
         </p>
         <p
           v-if="historyRows.length === 0"
@@ -251,7 +252,7 @@ watch(
                 Total copies
               </th>
               <th scope="col">
-                Unique cards
+                Entries
               </th>
               <th scope="col">
                 Missing pricing
@@ -267,9 +268,9 @@ watch(
                 {{ snapshot.snapshotDateDisplay }}
               </th>
               <td>{{ snapshot.totalValueUsdDisplay }}</td>
-              <td>{{ snapshot.totalCopies }}</td>
-              <td>{{ snapshot.uniqueCards }}</td>
-              <td>{{ missingPricing(snapshot) }}</td>
+              <td>{{ formatCount(snapshot.totalCopies) }}</td>
+              <td>{{ formatCount(snapshot.uniqueCards) }}</td>
+              <td>{{ formatCount(missingPricing(snapshot)) }}</td>
             </tr>
           </tbody>
         </table>
@@ -279,7 +280,7 @@ watch(
         <AnalyticsMovementTable
           id-prefix="analytics-movers"
           title="Top Movers"
-          lede="Biggest priced gains across the latest two stable daily snapshots."
+          lede="Biggest gains between the latest two snapshots."
           caption="Largest priced gains since the prior snapshot"
           :rows="dashboard.movers"
           :empty-message="movementEmptyMessage(dashboard.comparisonWindowReady)"
@@ -287,7 +288,7 @@ watch(
         <AnalyticsMovementTable
           id-prefix="analytics-losers"
           title="Top Losers"
-          lede="Biggest priced drops without fabricating deltas from unpriced rows."
+          lede="Biggest drops between the latest two snapshots."
           caption="Largest priced drops since the prior snapshot"
           :rows="dashboard.losers"
           :empty-message="movementEmptyMessage(dashboard.comparisonWindowReady)"

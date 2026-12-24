@@ -11,9 +11,9 @@ import type {
 
 /** Announced on the collection page when the dashboard answers `503` or fails unexpectedly. */
 export const analyticsLoadFailureMessage =
-  'Premium analytics could not be loaded right now. Please try again from your collection page.'
+  'Analytics could not be loaded right now. Try again from your collection page.'
 
-export const loadingMessage = 'Loading premium analytics…'
+export const loadingMessage = 'Loading analytics…'
 
 const statusLabels: Readonly<Record<AnalyticsSnapshotStatus, string>> = {
   captured: 'Captured now',
@@ -22,9 +22,9 @@ const statusLabels: Readonly<Record<AnalyticsSnapshotStatus, string>> = {
 }
 
 const statusCopy: Readonly<Record<AnalyticsSnapshotStatus, string>> = {
-  captured: 'Today was missing, so analytics captured a fresh snapshot on page load.',
-  deduplicated: 'Today already existed, so analytics refreshed the same daily snapshot in place.',
-  present: 'A current-day snapshot was already available before this page rendered.',
+  captured: "Today's value was saved when you opened this page.",
+  deduplicated: "Today's value was already saved, and was updated just now.",
+  present: "Today's value was already saved.",
 }
 
 /** Today's snapshot tile: this load's own outcome. */
@@ -38,13 +38,13 @@ export function snapshotStatusCopy(status: AnalyticsSnapshotStatus): string {
 
 /** The page's polite status once the dashboard has loaded. */
 export function loadedMessage(status: AnalyticsSnapshotStatus): string {
-  return `Premium analytics loaded. Today's snapshot: ${snapshotStatusLabel(status)}.`
+  return `Analytics loaded. Today's snapshot: ${snapshotStatusLabel(status)}.`
 }
 
 /** The latest-value tile's first caption line. */
 export function latestSnapshotCopy(snapshot: AnalyticsDashboardSnapshot): string {
   const dated = `Latest snapshot from ${snapshot.snapshotDateDisplay}.`
-  return snapshot.pricedGroups === 0 ? `${dated} No priced groups were captured in that snapshot.` : dated
+  return snapshot.pricedGroups === 0 ? `${dated} Nothing in that snapshot had a price.` : dated
 }
 
 /** The latest-value tile's pricing caption, from the catalog pricing freshness. */

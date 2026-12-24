@@ -163,7 +163,7 @@ describe('analytics route', () => {
     const [route] = analyticsRoutes
     expect(route?.path).toBe('/analytics')
     expect(route?.name).toBe('analytics')
-    expect(route?.meta).toEqual({ title: 'Premium Analytics', requiresSession: true, requiresAnalytics: true })
+    expect(route?.meta).toEqual({ title: 'Analytics', requiresSession: true, requiresAnalytics: true })
     expect(typeof route?.component).toBe('function')
   })
 })
@@ -172,35 +172,51 @@ describe('analytics dashboard', () => {
   it('announces loading, then the four overview tiles with today’s snapshot status', async () => {
     await renderDashboard()
 
-    const heading = screen.getByRole('heading', { level: 1, name: 'Premium Analytics' })
+    const heading = screen.getByRole('heading', { level: 1, name: 'Analytics' })
     expect(heading.getAttribute('tabindex')).toBe('-1')
-    expect(screen.getByRole('status').textContent?.trim()).toBe('Loading premium analytics…')
+    expect(screen.getByRole('status').textContent?.trim()).toBe('Loading analytics…')
     await loaded()
-    expect(status()).toBe("Premium analytics loaded. Today's snapshot: Already current.")
+    expect(status()).toBe("Analytics loaded. Today's snapshot: Already current.")
 
     expect(text(tile('latest-value'))).toBe(
       'Latest Value $25.42 Latest snapshot from Nov 25, 2026. MTG prices refreshed Nov 25, 2026, 6:00 AM UTC.',
     )
-    expect(text(tile('snapshot-window'))).toBe('Snapshot Window 4 Showing the most recent persisted daily snapshots.')
-    expect(text(tile('pricing-coverage'))).toBe('Pricing Coverage 3 Priced groups in the latest snapshot.')
+    expect(text(tile('snapshot-window'))).toBe('Snapshot Window 4 The most recent days with a saved value.')
+    expect(text(tile('pricing-coverage'))).toBe('Pricing Coverage 3 Entries with a price in the latest snapshot.')
     expect(text(tile('todays-snapshot'))).toBe(
-      "Today's Snapshot Already current A current-day snapshot was already available before this page rendered.",
+      "Today's Snapshot Already current Today's value was already saved.",
     )
     expect(screen.queryByText('Prices were refreshed after this snapshot was captured.')).toBeNull()
     expect(dashboardPosts).toBe(1)
+
+    expect(screen.getByText("How your collection's value changes from day to day.")).toBeTruthy()
+    expect(within(region('Recent Daily Value')).getByText("Your collection's value on each saved day.")).toBeTruthy()
+    expect(within(region('Top Movers')).getByText('Biggest gains between the latest two snapshots.')).toBeTruthy()
+    expect(within(region('Top Losers')).getByText('Biggest drops between the latest two snapshots.')).toBeTruthy()
+  })
+
+  it('separates thousands in the pricing coverage and the history counts', async () => {
+    const large = snapshot({ totalCopies: 11_718, uniqueCards: 5_552, pricedGroups: 5_001, missingFinishGroups: 1_000, missingPriceGroups: 234 })
+    serve(historyDashboard({ history: [large], latestSnapshot: large }))
+    await renderDashboard()
+    await loaded()
+
+    expect(text(tile('pricing-coverage'))).toBe('Pricing Coverage 5,001 Entries with a price in the latest snapshot.')
+    const table = within(region('Recent Daily Value')).getByRole('table')
+    expect(bodyRows(table)[0]?.slice(2)).toEqual(['11,718', '5,552', '1,234'])
   })
 
   it.each([
-    ['captured', 'Captured now', 'Today was missing, so analytics captured a fresh snapshot on page load.'],
-    ['deduplicated', 'Refreshed now', 'Today already existed, so analytics refreshed the same daily snapshot in place.'],
-    ['present', 'Already current', 'A current-day snapshot was already available before this page rendered.'],
+    ['captured', 'Captured now', "Today's value was saved when you opened this page."],
+    ['deduplicated', 'Refreshed now', "Today's value was already saved, and was updated just now."],
+    ['present', 'Already current', "Today's value was already saved."],
   ] as const)('labels a %s snapshot status “%s”', async (snapshotStatus, label, copy) => {
     serve(historyDashboard({ snapshotStatus }))
     await renderDashboard()
     await loaded()
 
     expect(text(tile('todays-snapshot'))).toBe(`Today's Snapshot ${label} ${copy}`)
-    expect(status()).toBe(`Premium analytics loaded. Today's snapshot: ${label}.`)
+    expect(status()).toBe(`Analytics loaded. Today's snapshot: ${label}.`)
   })
 
   it('adds the valuation-freshness line when prices were refreshed after the capture', async () => {
@@ -239,7 +255,7 @@ describe('analytics dashboard', () => {
       'Snapshot',
       'Total value',
       'Total copies',
-      'Unique cards',
+      'Entries',
       'Missing pricing',
     ])
     expect(bodyRows(table)).toEqual([
@@ -320,10 +336,10 @@ describe('analytics dashboard', () => {
     await loaded()
 
     expect(text(tile('latest-value'))).toBe(
-      'Latest Value $0.00 Latest snapshot from Nov 25, 2026. No priced groups were captured in that snapshot. ' +
+      'Latest Value $0.00 Latest snapshot from Nov 25, 2026. Nothing in that snapshot had a price. ' +
         'No successful pricing refresh has completed yet.',
     )
-    expect(text(tile('pricing-coverage'))).toBe('Pricing Coverage 0 Priced groups in the latest snapshot.')
+    expect(text(tile('pricing-coverage'))).toBe('Pricing Coverage 0 Entries with a price in the latest snapshot.')
     expect(text(tile('todays-snapshot'))).toContain('Captured now')
     expect(
       within(region('Concentration')).getByText('Add priced positions to see concentration share instead of an empty state.'),
@@ -363,7 +379,7 @@ describe('analytics dashboard denial and load failure', () => {
     await renderDashboard()
     await waitFor(() => expect(sessionReads).toBeGreaterThan(0))
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Premium Analytics' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeTruthy()
     expect(status()).toBe('')
     expect(screen.queryByTestId('analytics-overview')).toBeNull()
     expect(dashboardPosts).toBe(0)
@@ -378,7 +394,7 @@ describe('analytics dashboard denial and load failure', () => {
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcement.value).toBe(analyticsDeniedMessage))
     expect(sessionReads).toBeGreaterThan(readsBefore)
-    expect(screen.queryByText('Premium Analytics')).toBeNull()
+    expect(screen.queryByText('Analytics')).toBeNull()
     expect(dashboardPosts).toBe(1)
   })
 
@@ -403,7 +419,7 @@ describe('analytics dashboard denial and load failure', () => {
     await waitFor(() => expect(currentUrl()).toBe('/cards'))
     await waitFor(() => expect(announcement.value).toBe(analyticsLoadFailureMessage))
     expect(announcement.value).toBe(
-      'Premium analytics could not be loaded right now. Please try again from your collection page.',
+      'Analytics could not be loaded right now. Try again from your collection page.',
     )
     // The collection page does not say why the reader is on it: a failure notice does, and stays.
     expect(notices.value.map(({ tone, text, timed }) => ({ tone, text, timed }))).toEqual([
