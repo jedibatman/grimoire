@@ -2,14 +2,14 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWebHistory, type RouterHistory } from 'vue-router'
 
 import type { CollectionCardSummary, CollectionCardWrite } from '@/api'
 import { clearNotices, notices } from '@/shared/notices'
 
 import AppShell from './AppShell.vue'
-import { individualPrint, print } from './catalogFixtures'
+import { filterOptions, individualPrint, print, searchPage, summary } from './catalogFixtures'
 import {
   boltGroupId,
   boltPrintId,
@@ -18,6 +18,7 @@ import {
   itemResponse,
   listResponse,
   manualCard,
+  ownedCountsHandler,
   pikachuGroupId,
 } from './collectionFixtures'
 import { createAppRouter } from './router'
@@ -104,7 +105,7 @@ const server = setupServer(
 )
 const histories: RouterHistory[] = []
 
-await loadRouteViews(['collection', 'collection-card', 'collection-new'])
+await loadRouteViews(['catalog', 'collection', 'collection-card', 'collection-new'])
 await loadShellSlots()
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' })
@@ -763,5 +764,401 @@ describe('a confirmed save', () => {
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
     expect(writes).toHaveLength(1)
     expect(groups[0]?.copy_count).toBe(3)
+  })
+})
+
+describe('returning to the list', () => {
+  const list = '/cards?q=bolt&sort=value_desc'
+  const fireboltId = '71000000-0000-4000-8000-000000000011'
+  const boltwaveId = '71000000-0000-4000-8000-000000000012'
+  /** The search and order of every list read. */
+  let listReads: string[] = []
+  /** While set, a list read waits for it before answering. */
+  let holdList: Promise<void> | null = null
+  /** Every element scrolled into view, with how. */
+  let scrolled: { id: string; options: unknown }[] = []
+  /** The id of everything that took focus, in order. */
+  let focused: string[] = []
+  const trackFocus = (event: FocusEvent) => focused.push((event.target as HTMLElement).id)
+
+  const rowLink = (id: string) => document.getElementById(`collection-card-${id}`) as HTMLAnchorElement
+  const pageHeading = () => screen.getByRole('heading', { level: 1 })
+  const address = () => `${window.location.pathname}${window.location.search}`
+  const cancelLink = () => screen.getByRole('link', { name: 'Cancel' })
+  const backLinks = () => screen.getAllByRole('link', { name: 'Back To Collection' })
+
+  beforeEach(() => {
+    groups = [
+      bolts(),
+      collectionCard({ id: boltwaveId, name: 'Boltwave', collector_number: '162' }),
+      collectionCard({ id: fireboltId, name: 'Firebolt', collector_number: '163' }),
+      manualCard(),
+    ]
+    listReads = []
+    holdList = null
+    scrolled = []
+    focused = []
+    document.addEventListener('focusin', trackFocus)
+    // jsdom does not implement scrolling.
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      scrolled.push({ id: this.id, options })
+    }
+    server.use(
+      http.get(cardsUrl, async ({ request }) => {
+        const query = new URL(request.url).searchParams
+        listReads.push(query.toString())
+        await holdList
+        const q = (query.get('q') ?? '').toLowerCase()
+        return HttpResponse.json(listResponse(groups.filter((group) => group.name.toLowerCase().includes(q))))
+      }),
+      http.delete(cardUrl, ({ params }) => {
+        groups = groups.filter((group) => group.id !== params['id'])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+  })
+  afterEach(() => {
+    document.removeEventListener('focusin', trackFocus)
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    vi.restoreAllMocks()
+  })
+
+  async function openList(path = list) {
+    const router = await renderApp(path)
+    await waitFor(() => expect(rowLink(fireboltId)).toBeTruthy())
+    return router
+  }
+
+  /** Follows a link as the keyboard does: it has focus first. */
+  async function follow(link: HTMLElement): Promise<void> {
+    link.focus()
+    await fireEvent.click(link)
+  }
+
+  async function openEditFromList(name = 'Firebolt'): Promise<void> {
+    await follow(screen.getByRole('link', { name: `Edit ${name}` }))
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    await waitFor(() => expect(document.activeElement).toBe(pageHeading()))
+  }
+
+  async function openCardFromList(id = fireboltId): Promise<void> {
+    await follow(rowLink(id))
+    await screen.findByRole('link', { name: 'Edit card' })
+    await waitFor(() => expect(document.activeElement).toBe(pageHeading()))
+  }
+
+  async function atList(path = list): Promise<void> {
+    await waitFor(() => expect(address()).toBe(path))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Collection' })).toBeTruthy())
+  }
+
+  /** The list is loaded and settled, and focus is where any page change puts it. */
+  async function expectOrdinaryArrival(path: string): Promise<void> {
+    await atList(path)
+    await pause(100)
+    expect(document.activeElement).toBe(pageHeading())
+    expect(scrolled).toEqual([])
+  }
+
+  it.each(['saving', 'cancelling'])('focuses the entry in the same search and order after %s', async (way) => {
+    const router = await openList()
+    await openEditFromList()
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    focused = []
+    if (way === 'saving') {
+      await fireEvent.update(screen.getByRole('textbox', { name: 'Notes' }), 'Signed')
+      await pressSave()
+    } else {
+      await follow(cancelLink())
+    }
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+    expect(scrolled).toEqual([{ id: `collection-card-${fireboltId}`, options: { block: 'center' } }])
+    // The page heading takes focus first, as on any page change, and the link shows its ring.
+    expect(focused.slice(-2)).toEqual(['collection-title', `collection-card-${fireboltId}`])
+    expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true, focusVisible: true }])
+    expect(document.title).toBe('Collection · Grimoire')
+    expect(noticeTexts()).toEqual(way === 'saving' ? ['Card updated successfully.'] : [])
+    expect(router.currentRoute.value.query).toEqual({ q: 'bolt', sort: 'value_desc' })
+  })
+
+  it('keeps nothing in the browser but the visit’s key, in history state', async () => {
+    await openList()
+    await openEditFromList()
+    expect(address()).toBe(`/cards/${fireboltId}/edit`)
+    expect(JSON.stringify(window.history.state)).not.toContain('collectionReturn')
+    await follow(cancelLink())
+    await atList()
+    const state = window.history.state as Record<string, unknown>
+    expect(state['collectionReturn']).toMatch(/^\d+-\d+$/u)
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0])
+  })
+
+  it('returns by way of the card page, after an edit there', async () => {
+    await openList()
+    await openCardFromList()
+    expect(backLinks().map((link) => link.getAttribute('href'))).toEqual([list])
+    await follow(screen.getByRole('link', { name: 'Edit card' }))
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    // An edit opened from the card page returns there, saved or cancelled.
+    expect(cancelLink().getAttribute('href')).toBe(`/cards/${fireboltId}`)
+    await fireEvent.update(condition(), 'damaged')
+    await pressSave()
+    await waitFor(() => expect(address()).toBe(`/cards/${fireboltId}`))
+    await screen.findByRole('link', { name: 'Edit card' })
+    await follow(backLinks()[0] as HTMLElement)
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+  })
+
+  it('focuses the entry it was combined with, listed under the other’s id', async () => {
+    groups.push(collectionCard({ id: '71000000-0000-4000-8000-000000000013', name: 'Firebolt', collector_number: '163', condition: 'damaged' }))
+    await openList()
+    server.use(
+      http.patch(cardUrl, () => {
+        const merged = { ...(groups.pop() as CollectionCardSummary), copy_count: 2, quantity: 2 }
+        groups = [...groups.filter((group) => group.id !== fireboltId), merged]
+        return HttpResponse.json({ ...merged, id: fireboltId })
+      }),
+    )
+    await follow(screen.getAllByRole('link', { name: 'Edit Firebolt' })[0] as HTMLElement)
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    await fireEvent.update(condition(), 'damaged')
+    await pressSave()
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink('71000000-0000-4000-8000-000000000013')))
+    expect(rowLink(fireboltId)).toBeNull()
+  })
+
+  it('returns after the catalog was used to choose a print', async () => {
+    groups = [...groups.slice(0, 2), collectionCard({ id: fireboltId, name: 'Firebolt', catalog_print_id: null })]
+    server.use(
+      http.get('/app-api/catalog/mtg/cards', () => HttpResponse.json(searchPage([summary()]))),
+      http.get('/app-api/catalog/mtg/filter-options', () => HttpResponse.json({ data: filterOptions() })),
+      ownedCountsHandler(),
+    )
+    const router = await openList()
+    await follow(screen.getByRole('link', { name: 'Edit Firebolt' }))
+    await waitFor(() => expect(router.currentRoute.value.name).toBe('catalog'))
+    // What a print's own action on the catalog card page opens.
+    await router.push(`/cards/${fireboltId}/edit?catalog_print_id=${m10PrintId}`)
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    expect(cancelLink().getAttribute('href')).toBe(list)
+    await pressSave()
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+  })
+
+  it('keeps text typed but not yet in the address', async () => {
+    await openList('/cards?sort=value_desc')
+    await fireEvent.update(screen.getByRole('searchbox', { name: 'Search Your Collection' }), ' bolt ')
+    await openEditFromList()
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+    expect(listReads.at(-1)).toBe('sort=value_desc&q=bolt')
+  })
+
+  it.each([
+    ['card page', () => rowLink(fireboltId), 2],
+    ['form', () => screen.getByRole('link', { name: 'Edit Firebolt' }), 1],
+  ])('goes back to the list from the %s of an entry that is gone, which focuses no row', async (_, link, links) => {
+    await openList()
+    groups = groups.filter((group) => group.id !== fireboltId)
+    await follow(link())
+    await screen.findByRole('heading', { level: 1, name: 'Card Not Found' })
+    expect(backLinks().map((back) => back.getAttribute('href'))).toEqual(Array(links).fill(list))
+    await follow(backLinks().at(-1) as HTMLElement)
+    await expectOrdinaryArrival(list)
+  })
+
+  it('leaves focus on the heading when the saved entry no longer matches the search', async () => {
+    groups = [...groups.slice(0, 2), manualCard({ id: fireboltId, name: 'Firebolt' })]
+    await openList()
+    await openEditFromList()
+    await fireEvent.update(screen.getByRole('textbox', { name: 'Card name' }), 'Fire')
+    await pressSave()
+    await expectOrdinaryArrival(list)
+  })
+
+  it('waits for the refetch, then acts once', async () => {
+    await openList()
+    await openEditFromList()
+    const reading = held()
+    holdList = reading.promise
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(rowLink(fireboltId)).toBeTruthy())
+    await pause()
+    expect(document.activeElement).toBe(pageHeading())
+    // The refetch moves the row.
+    groups = [...groups].reverse()
+    reading.release()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+
+    rowLink(fireboltId).blur()
+    const before = listReads.length
+    showTab()
+    await waitFor(() => expect(listReads.length).toBe(before + 1))
+    await pause()
+    expect(document.activeElement).toBe(document.body)
+    expect(scrolled).toHaveLength(1)
+  })
+
+  it('does not take back focus the owner moved during the refetch', async () => {
+    await openList()
+    await openEditFromList()
+    const reading = held()
+    holdList = reading.promise
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(rowLink(boltGroupId)).toBeTruthy())
+    rowLink(boltGroupId).focus()
+    reading.release()
+    await pause(100)
+    expect(document.activeElement).toBe(rowLink(boltGroupId))
+    // Nor later, when focus is free again.
+    rowLink(boltGroupId).blur()
+    showTab()
+    await pause(100)
+    expect(document.activeElement).toBe(document.body)
+    expect(scrolled).toEqual([])
+  })
+
+  it('does not follow the owner into another order, chosen where a click leaves focus on the page', async () => {
+    await openList()
+    await openEditFromList()
+    const reading = held()
+    holdList = reading.promise
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(rowLink(fireboltId)).toBeTruthy())
+    await fireEvent.click(screen.getByRole('radio', { name: 'Name' }))
+    await waitFor(() => expect(address()).toBe('/cards?q=bolt'))
+    reading.release()
+    await pause(100)
+    expect(document.activeElement).toBe(pageHeading())
+    expect(scrolled).toEqual([])
+  })
+
+  it('leaves focus to a delete confirmed during the refetch', async () => {
+    await openList()
+    await openEditFromList()
+    const reading = held()
+    holdList = reading.promise
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(rowLink(boltGroupId)).toBeTruthy())
+    await follow(screen.getByRole('button', { name: 'Delete Lightning Bolt' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }))
+    await waitFor(() => expect(groups).toHaveLength(3))
+    reading.release()
+    await waitFor(() => expect(noticeTexts()).toHaveLength(1))
+    await pause()
+    expect(document.activeElement).toBe(rowLink(boltwaveId))
+    expect(scrolled).toEqual([])
+  })
+
+  it('waits through a failed refetch, and focuses the entry once a retry shows the list', async () => {
+    await openList()
+    await openEditFromList()
+    server.use(http.get(cardsUrl, () => problem(500, 'server-error'), { once: true }))
+    await follow(cancelLink())
+    await atList()
+    const retry = await screen.findByRole('button', { name: 'Try Again' })
+    await pause()
+    expect(document.activeElement).toBe(pageHeading())
+    await follow(retry)
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+  })
+
+  it('treats browser Back after a return as any page change, and forgets the second entry', async () => {
+    const router = await openList()
+    await openEditFromList()
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+    await openCardFromList(boltGroupId)
+    scrolled = []
+    router.back()
+    await expectOrdinaryArrival(list)
+    // Forward to the card page: the way back is now the plain list.
+    router.forward()
+    await screen.findByRole('link', { name: 'Edit card' })
+    expect(backLinks()[0]?.getAttribute('href')).toBe('/cards')
+  })
+
+  it('treats browser Back from the form as any page change', async () => {
+    const router = await openList()
+    await openEditFromList()
+    router.back()
+    await expectOrdinaryArrival(list)
+  })
+
+  it('opens the plain list from the primary links, and forgets the place', async () => {
+    const router = await openList()
+    await openCardFromList()
+    await follow(within(screen.getByRole('navigation', { name: 'Primary Navigation' })).getByRole('link', { name: 'Collection' }))
+    await expectOrdinaryArrival('/cards')
+    router.back()
+    await screen.findByRole('link', { name: 'Edit card' })
+    expect(backLinks()[0]?.getAttribute('href')).toBe('/cards')
+  })
+
+  it('remembers nothing for a click that opens another tab', async () => {
+    const router = await openList()
+    // jsdom would follow the link the app leaves to the browser.
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true })
+    await fireEvent.click(rowLink(fireboltId), { metaKey: true })
+    expect(address()).toBe(list)
+    await router.push(`/cards/${fireboltId}`)
+    await screen.findByRole('link', { name: 'Edit card' })
+    expect(backLinks()[0]?.getAttribute('href')).toBe('/cards')
+  })
+
+  it('gives another signed-in user the plain list', async () => {
+    await openList()
+    await openEditFromList()
+    expect(cancelLink().getAttribute('href')).toBe(list)
+    server.use(
+      http.get('/app-api/account/session', () =>
+        HttpResponse.json({
+          authenticated: true,
+          userId: '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5b',
+          email: 'other@example.test',
+          recentAuthenticationExpiresAt: null,
+          providers: [],
+        }),
+      ),
+    )
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(cancelLink().getAttribute('href')).toBe('/cards'))
+    await follow(cancelLink())
+    await expectOrdinaryArrival('/cards')
+  })
+
+  it('keeps the pack context’s cancel', async () => {
+    const router = await openList()
+    await openEditFromList()
+    await router.push(`/cards/${fireboltId}/edit?acquisition_context=pack`)
+    await waitFor(() => expect(cancelLink().getAttribute('href')).toBe('/catalog/mtg/cards?acquisition_context=pack'))
+  })
+
+  it('stays where the owner went when the save’s answer comes after they cancelled', async () => {
+    const router = await openList()
+    await openEditFromList()
+    await fireEvent.update(condition(), 'damaged')
+    const updating = held()
+    holdUpdate = updating.promise
+    await pressSave()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    await follow(cancelLink())
+    await atList()
+    await waitFor(() => expect(document.activeElement).toBe(rowLink(fireboltId)))
+    updating.release()
+    await waitFor(() => expect(noticeTexts()).toEqual(['Card updated successfully.']))
+    await pause()
+    expect(router.currentRoute.value.fullPath).toBe(list)
+    expect(document.activeElement).toBe(rowLink(fireboltId))
   })
 })

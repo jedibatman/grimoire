@@ -32,6 +32,7 @@ import {
   type CardFormValues,
   type PrintSummary,
 } from './formState'
+import { listReturn, rememberSavedCard } from './listReturn'
 import {
   conflictMessage,
   entryContextCopy,
@@ -209,8 +210,11 @@ const form = useTemplateRef<InstanceType<typeof CollectionCardForm>>('form')
 
 const returnTo = computed(() => params.value.return_to ?? 'index')
 
+/** The list this entry was opened from, else the plain list. */
+const backTo = computed(() => listReturn(owner.value, id.value ?? ''))
+
 function afterEdit(saved: CollectionCardSummary): RouteLocationRaw {
-  return returnTo.value === 'show' ? { name: 'collection-card', params: { id: saved.id } } : { name: 'collection' }
+  return returnTo.value === 'show' ? { name: 'collection-card', params: { id: saved.id } } : backTo.value
 }
 
 /**
@@ -223,7 +227,7 @@ const cancelTo = computed<RouteLocationRaw>(() => {
   }
   return editing.value && returnTo.value === 'show' && id.value
     ? { name: 'collection-card', params: { id: id.value } }
-    : { name: 'collection' }
+    : backTo.value
 })
 
 const changePrintTo = computed<RouteLocationRaw | null>(() =>
@@ -342,6 +346,9 @@ async function send(mode: SaveMode): Promise<void> {
 
   if (outcome.ok) {
     saved.value = true
+    if (edited) {
+      rememberSavedCard(owner.value, outcome.data)
+    }
     const acquisitionContext = params.value.acquisition_context
     emitProductEvent(
       edited
@@ -364,7 +371,12 @@ async function send(mode: SaveMode): Promise<void> {
               action: { kind: 'link', label: 'View Card', to: { name: 'collection-card', params: { id: outcome.data.id } } },
             },
       )
-      await router.push(edited ? afterEdit(outcome.data) : { name: 'collection' })
+      if (!edited) {
+        await router.push({ name: 'collection' })
+      } else if (!left) {
+        // An owner who cancelled or went elsewhere before the answer stays there.
+        await router.push(afterEdit(outcome.data))
+      }
     } finally {
       saving.value = false
     }
@@ -445,6 +457,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
       :retryable="problem.retry !== null"
       :retrying="item.isFetching.value || chosenPrint.isFetching.value"
       :subject="problem.subject ?? 'card'"
+      :back-to="backTo"
       @retry="problem.retry?.()"
     />
 

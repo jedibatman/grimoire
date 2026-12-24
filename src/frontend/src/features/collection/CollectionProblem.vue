@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import type { ApiProblem } from '@/api'
 
@@ -17,8 +17,10 @@ const props = withDefaults(
     subject?: 'card' | 'print'
     /** False where a link away to the collection makes no sense, such as inside the add-print dialog. */
     backLink?: boolean
+    /** Where Back To Collection goes. */
+    backTo?: RouteLocationRaw
   }>(),
-  { retrying: false, retryable: true, level: 2, subject: 'card', backLink: true },
+  { retrying: false, retryable: true, level: 2, subject: 'card', backLink: true, backTo: () => ({ name: 'collection' }) },
 )
 
 const emit = defineEmits<{ retry: [] }>()
@@ -115,7 +117,7 @@ const copy = computed<ProblemCopy>(() => {
       <RouterLink
         v-if="copy.backToCollection && backLink"
         class="text-link"
-        :to="{ name: 'collection' }"
+        :to="backTo"
       >
         Back To Collection
       </RouterLink>

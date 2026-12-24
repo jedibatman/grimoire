@@ -10,6 +10,7 @@ import { useFocusRecovery } from '@/shared/focusRecovery'
 import { formatCount } from '@/shared/numbers'
 
 import CollectionProblem from './CollectionProblem.vue'
+import { listReturn } from './listReturn'
 import { conditionLabel, finishLabel, gameLabel, sourceLabel, valueLabel } from './presentation'
 import { emitProductEvent } from './productEvents'
 import { collectionItemQuery, useOwner } from './queries'
@@ -23,6 +24,8 @@ const cardActions = inject(collectionCardActionsSlotKey, [])
 const rawId = computed(() => String(route.params['id'] ?? ''))
 /** Only the hyphenated UUID form reaches the server; anything else is not found here. */
 const id = computed(() => normalizeUuid(rawId.value))
+/** The list this card was opened from, else the plain list. */
+const backTo = computed(() => listReturn(owner.value, id.value ?? ''))
 
 // The detail route takes no parameters.
 watch(
@@ -100,7 +103,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
     <header class="collection-header">
       <RouterLink
         class="text-link"
-        :to="{ name: 'collection' }"
+        :to="backTo"
       >
         Back To Collection
       </RouterLink>
@@ -125,6 +128,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
       v-if="problem"
       :problem="problem.problem"
       :retrying="item.isFetching.value"
+      :back-to="backTo"
       @retry="item.refetch()"
     />
 

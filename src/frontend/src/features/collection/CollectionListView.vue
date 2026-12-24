@@ -13,6 +13,7 @@ import AnalyticsPanel from './AnalyticsPanel.vue'
 import CollectionConfirmDialog from './CollectionConfirmDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import HighlightedText from './HighlightedText.vue'
+import { findReturnedRow, rememberListVisit, takeListReturn } from './listReturn'
 import {
   conditionLabel,
   conflictMessage,
@@ -232,6 +233,51 @@ function rowLinkId(id: string): string {
   return `collection-card-${id}`
 }
 
+/** Remembers this list for the way back from the card page or form that a row's link opens. */
+function rememberVisit(card: CollectionCardSummary, event: MouseEvent): void {
+  // The router has taken the click by now, unless it opens another tab or window.
+  if (event.defaultPrevented) {
+    rememberListVisit(owner.value, listQuery(draft.value, sort.value), card)
+  }
+}
+
+// Back from a card page or form: once the list is loaded and no refetch is running, focus goes to
+// that card's link, once, unless the owner has moved on. Until then it is on the page heading,
+// where the router puts it on every page change.
+const heading = useTemplateRef<HTMLElement>('heading')
+let returned = takeListReturn(owner.value, router.options.history.state['collectionReturn'])
+let returnTimer: ReturnType<typeof setTimeout> | undefined
+const settled = computed(() => result.value !== null && !showProblem.value && !list.isFetching.value)
+
+function focusReturnedRow(): void {
+  const row = returned === null ? null : findReturnedRow(cards.value, returned)
+  returned = null
+  const active = document.activeElement
+  if (row === null || (active !== null && active !== document.body && active !== heading.value)) {
+    return
+  }
+  const link = document.getElementById(rowLinkId(row.id))
+  link?.focus({ preventScroll: true, focusVisible: true })
+  link?.scrollIntoView({ block: 'center' })
+}
+
+watch(
+  settled,
+  (now) => {
+    clearTimeout(returnTimer)
+    if (now && returned !== null) {
+      // After the router's own focus and scroll, which run in microtasks.
+      returnTimer = setTimeout(focusReturnedRow)
+    }
+  },
+  { immediate: true },
+)
+// Another search or order is no longer the list the owner came back to.
+watch([search, sort], () => {
+  returned = null
+})
+onBeforeUnmount(() => clearTimeout(returnTimer))
+
 const addActions = [
   {
     key: 'single',
@@ -273,6 +319,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
     <header class="collection-header">
       <h1
         id="collection-title"
+        ref="heading"
         tabindex="-1"
       >
         Collection
@@ -509,6 +556,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   <RouterLink
                     :id="rowLinkId(card.id)"
                     :to="{ name: 'collection-card', params: { id: card.id } }"
+                    @click="rememberVisit(card, $event)"
                   >
                     <HighlightedText
                       :text="card.name"
@@ -562,6 +610,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   class="button button-secondary"
                   :to="{ name: 'collection-edit', params: { id: card.id } }"
                   :aria-label="`Edit ${card.name}`"
+                  @click="rememberVisit(card, $event)"
                 >
                   Edit
                 </RouterLink>
