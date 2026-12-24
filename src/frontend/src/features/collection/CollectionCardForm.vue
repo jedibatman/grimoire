@@ -6,7 +6,7 @@ import type { CollectionFinish } from '@/api'
 import SetBadge from '@/shared/cards/SetBadge.vue'
 
 import { finishChoices, summaryErrors, type CardFormValues, type FormMode, type PrintSummary } from './formState'
-import { conditions, finishLabel, manualGames } from './presentation'
+import { conditions, copyCount, finishLabel, manualGames } from './presentation'
 
 export type SaveMode = 'save' | 'save_and_add_another'
 
@@ -19,6 +19,8 @@ const props = withDefaults(
     print: PrintSummary | null
     /** The existing group's finish is `unknown`, so "Unknown" stays selectable. */
     keepUnknown?: boolean
+    /** How many copies the edited entry holds; above one, the form says that it changes them all. */
+    copies?: number
     errors?: Readonly<Record<string, readonly string[]>>
     /** A form-level message with no field, such as the conflict retry message. */
     summaryMessage?: string | null
@@ -32,6 +34,7 @@ const props = withDefaults(
   }>(),
   {
     keepUnknown: false,
+    copies: 0,
     errors: () => ({}),
     summaryMessage: null,
     saving: false,
@@ -173,6 +176,13 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
         </li>
       </ul>
     </div>
+
+    <p
+      v-if="copies > 1"
+      class="field-hint copies-hint"
+    >
+      Changes here apply to all {{ copyCount(copies) }}.
+    </p>
 
     <section
       v-if="print"
@@ -557,6 +567,10 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
 .error-summary a {
   color: var(--danger-text);
   font-weight: var(--weight-label);
+}
+
+.copies-hint {
+  margin-top: var(--space-xxl);
 }
 
 .print-summary {

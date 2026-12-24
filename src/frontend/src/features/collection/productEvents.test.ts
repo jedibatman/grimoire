@@ -297,8 +297,10 @@ describe('collection card events', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save Card' }))
     await waitFor(() => expect(router.currentRoute.value.name).toBe('collection-card'))
     await waitFor(() => expect(events).toHaveLength(2))
-    await waitFor(() => expect(announcement()).toBe('Card updated successfully.'))
-    expect(within(await shownNotice('Card updated successfully.')).queryByRole('link')).toBeNull()
+    // The answer holds three more copies than were sent, so the edit combined with them.
+    const updated = 'Updated Lightning Bolt. Combined with 3 matching copies you already had, for 6 copies in all.'
+    await waitFor(() => expect(announcement()).toBe(updated))
+    expect(within(await shownNotice(updated)).queryByRole('link')).toBeNull()
 
     expect(events[0]).toEqual({
       eventName: 'repeat_maintenance_saved',

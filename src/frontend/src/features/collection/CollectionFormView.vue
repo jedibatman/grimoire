@@ -18,8 +18,11 @@ import { notify } from '@/shared/notices'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import CollectionCardForm, { type SaveMode } from './CollectionCardForm.vue'
+import CollectionConfirmDialog from './CollectionConfirmDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import {
+  copiesRemoved,
+  detailsChanged,
   editValues,
   manualCreateValues,
   sameValues,
@@ -29,7 +32,16 @@ import {
   type CardFormValues,
   type PrintSummary,
 } from './formState'
-import { conflictMessage, entryContextCopy, entryContextTitles, formSubtitle } from './presentation'
+import {
+  conflictMessage,
+  entryContextCopy,
+  entryContextTitles,
+  formSubtitle,
+  removeDetail,
+  removeLabel,
+  removeQuestion,
+  savedMessage,
+} from './presentation'
 import { emitProductEvent, savedGroup } from './productEvents'
 import { catalogPrintQuery, collectionItemQuery, useInvalidateCollection, useOwner } from './queries'
 import { reidentifyQuery, sameQuery } from './urlState'
@@ -219,22 +231,76 @@ async function createGroup(body: CollectionCardWrite): Promise<ApiOutcome<Collec
   return created.ok ? { ok: true, data: created.data.data } : created
 }
 
-async function save(mode: SaveMode): Promise<void> {
+/** The request a save sends now. */
+const write = computed(() => toWrite(values.value, print.value))
+/** How many copies that request removes, by the entry's count as last read, not as the form opened. */
+const removed = computed(() =>
+  editing.value && card.value ? copiesRemoved(write.value.quantity, card.value.copy_count) : 0,
+)
+/** The confirmation's text. It follows the item query, so it stays true while the dialog is open. */
+const removal = computed(() =>
+  card.value && removed.value > 0
+    ? {
+        question: removeQuestion(card.value.name, card.value.copy_count, removed.value),
+        detail: removeDetail(card.value.copy_count - removed.value, removed.value, detailsChanged(write.value, card.value)),
+        confirmLabel: removeLabel(removed.value),
+      }
+    : { question: '', detail: '', confirmLabel: '' },
+)
+
+const pageRoot = useTemplateRef<HTMLElement>('page-root')
+const removeDialog = useTemplateRef<InstanceType<typeof CollectionConfirmDialog>>('remove-dialog')
+
+// A refetch can leave nothing to remove while the dialog is open; the owner then saves again.
+watch(removed, (count) => {
+  if (count === 0) {
+    removeDialog.value?.close()
+  }
+})
+
+/** Every save from the form starts here: one that removes copies asks first, any other is sent. */
+function save(mode: SaveMode): void {
   if (saving.value) {
     return
   }
+  if (removed.value === 0) {
+    void send(mode)
+    return
+  }
+  const active = document.activeElement
+  // Safari leaves focus on the page body when a button is clicked.
+  const from = active === document.body ? pageRoot.value?.querySelector('button[type="submit"]') : active
+  removeDialog.value?.open(from instanceof HTMLElement ? from : null)
+}
+
+/** The owner chose the button that names the copies removed. */
+function confirmRemoval(): void {
+  if (saving.value || removed.value === 0) {
+    return
+  }
+  // Closed first, so a failed save shows in the form's own summary.
+  removeDialog.value?.close()
+  void send('save')
+}
+
+async function send(mode: SaveMode): Promise<void> {
   saving.value = true
   errors.value = {}
   summaryMessage.value = null
-  const body = toWrite(values.value, print.value)
-  const outcome = editing.value && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
-  saving.value = false
+  // Read before the request: the refetch after a save changes the count, and the owner may leave the page.
+  const body = write.value
+  const removedCopies = removed.value
+  const edited = editing.value
+  const outcome = edited && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
+  // A saved edit stays busy until the page changes. The entry may have combined with another one,
+  // and until the refetch lands a second press would cut it back to this quantity unasked.
+  saving.value = edited && outcome.ok
 
   if (outcome.ok) {
     saved.value = true
     const acquisitionContext = params.value.acquisition_context
     emitProductEvent(
-      editing.value
+      edited
         ? { eventName: 'repeat_maintenance_saved', surface: 'card_form', acquisitionContext, metadata: savedGroup(outcome.data) }
         : {
             eventName: 'collection_card_created',
@@ -243,17 +309,21 @@ async function save(mode: SaveMode): Promise<void> {
             metadata: { ...savedGroup(outcome.data), saveMode: mode },
           },
     )
-    await invalidate()
-    notify(
-      editing.value
-        ? { tone: 'success', text: 'Card updated successfully.' }
-        : {
-            tone: 'success',
-            text: 'Card created successfully.',
-            action: { kind: 'link', label: 'View Card', to: { name: 'collection-card', params: { id: outcome.data.id } } },
-          },
-    )
-    await router.push(editing.value ? afterEdit(outcome.data) : { name: 'collection' })
+    try {
+      await invalidate()
+      notify(
+        edited
+          ? { tone: 'success', text: savedMessage(outcome.data, body.quantity ?? outcome.data.copy_count, removedCopies) }
+          : {
+              tone: 'success',
+              text: 'Card created successfully.',
+              action: { kind: 'link', label: 'View Card', to: { name: 'collection-card', params: { id: outcome.data.id } } },
+            },
+      )
+      await router.push(edited ? afterEdit(outcome.data) : { name: 'collection' })
+    } finally {
+      saving.value = false
+    }
     return
   }
   switch (outcome.problem.kind) {
@@ -289,7 +359,6 @@ const statusText = computed(() => {
   return ready.value ? '' : 'Loading card…'
 })
 
-const pageRoot = useTemplateRef<HTMLElement>('page-root')
 const heading = useTemplateRef<HTMLElement>('heading')
 useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
 </script>
@@ -349,12 +418,25 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
         :mode="editing ? 'edit' : 'manual-create'"
         :print="print"
         :keep-unknown="editing && card?.finish === 'unknown'"
+        :copies="card?.copy_count ?? 0"
         :errors="errors"
         :summary-message="summaryMessage"
         :saving="saving"
         :change-print-to="changePrintTo"
         :cancel-to="cancelTo"
         @submit="save"
+      />
+
+      <CollectionConfirmDialog
+        v-if="editing"
+        ref="remove-dialog"
+        :question="removal.question"
+        :detail="removal.detail"
+        :confirm-label="removal.confirmLabel"
+        cancel-label="Keep Editing"
+        :message="null"
+        :busy="saving"
+        @confirm="confirmRemoval"
       />
     </template>
   </section>
