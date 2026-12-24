@@ -871,6 +871,10 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 - **Account note:** an outlined panel with a person icon, not plain text. The drawing's blue, on the outline and the icon, is the `info` token.
 - **Import from an empty collection:** the toolbar menu's icon plus an "Import Cards" button under "Search Cards", not the icon alone.
 
+### Merge Into `main` (12/24/2026)
+
+After the check on their iPhone, the Repository Owner approved in chat the merge into the local `main`, and with it the four sensitive parts as built: a replace deletes the copies the backup does not hold, after asking; a safety backup before a replace only, the newest five kept; the followed account; and kept print links. The approval covers the archive and the removal of this change's local branches, worktrees, and simulator. It does not cover an upload to GitHub or an install over the owner's own app.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -891,6 +895,7 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 | Fixes 13.1 and 13.2 (12/24/2026), at `33056a7f` | The reviewer who found the bug, via the coordinator | No further material findings, after 2,880 random rounds against the real services, about 930 with a commit between a save's first read and its write. Minor: no test for that race; the import's result toast replaced when a form's group is gone; Delete Copy's message for a copy that is gone; a note with trailing invisible text counted as edited; an untouched finish the print lacks refused with "Try again" until the form is reopened | Task 13.7 |
 | Fixes 13.3 to 13.6 (12/24/2026), at `83fb3073` | Independent implementation reviewer, via the coordinator | No further material findings, the crash fix and the merge included. Minor: two older tests that take the key window did not take turns; Try Again stayed enabled while the usage log was written | Task 13.7 |
 | Task 13.7 (12/24/2026), at `b83610d1` | The reviewer who found the bug, via the coordinator | No further material findings, with 2,880 random rounds rerun on the new code. Minor: two Messages rows left out a case | Both rows name it |
+| Whole-change review, closed (12/24/2026), at `b83610d1` | The reviewers above, via the coordinator | No further material findings open. Human approval was required (tier T3) and given: Owner Approval, Merge Into `main`. Later commits change only this record, `tasks.md`, and one troubleshooting row in the iOS guide | None |
 
 ## Build Record
 
