@@ -62,7 +62,7 @@ Review tier: T1.
 
 - [x] 6.1 `e2e/collection-edits.e2e.ts`, new, with a fresh user on the `accounts` server, as `collection-journeys.e2e.ts` does. Journeys: three copies, Quantity 1 and Condition Damaged, Escape, save again, Remove 2 Copies, the notice, and one Damaged copy left; two entries combined by a condition change, with the notice; a searched and value-sorted list long enough to scroll, edited, saved, and cancelled, with the row focused and in view each time; the same by way of the card page
 - [x] 6.2 `e2e/accessibility-matrix.e2e.ts`: a row for the edit confirmation open, with the focus checks its delete row makes
-- [ ] 6.3 `docs/architecture.md`: Collection Routes (`different_cards`, the return, the confirmation), the Collection rules list, and the analytics Browser app paragraph's strings. `docs/design/design-system.md`: the count and list of dialogs, and any sentence the copy changes make untrue
+- [x] 6.3 `docs/architecture.md`: Collection Routes (`different_cards`, the return, the confirmation), the Collection rules list, and the analytics Browser app paragraph's strings. `docs/design/design-system.md`: the count and list of dialogs, and any sentence the copy changes make untrue
 - [ ] 6.4 Evidence: the changed journeys pass in a `pnpm validate` run
 
 ## 7. Review And Acceptance
