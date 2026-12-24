@@ -193,7 +193,7 @@ New tests go in this change's own files, `collectionEdits.test.ts` and `collecti
 - **The catalog's filters dialog still says "Oracle cards".** `CatalogFiltersDialog.vue` is outside this change's write set; the later catalog search piece rewrites that dialog.
 - **A click counts as leaving only once its page opens.** A save answered while a slow page is still loading can override that click, and Cancel pressed while a save is reading the entry does not stop the save. Neither removes copies unasked. Accepted.
 - **An edit that fails after the owner left its form says nothing.** So it was before this change; the edit is not saved, and no copies are lost. Deferred.
-- **`docs/operations/operations.md` quotes the old "Premium analytics" message.** The file is outside this change's write set; the sentence is corrected on `main` when this change merges.
+- **`docs/operations/operations.md` quotes the old "Premium analytics" message.** The file is outside this change's write set; the sentence was corrected on `main` right after the merge (`7699299f`).
 - **An entry that loses its print in another window sends its open form to the catalog to choose one,** as before, and what was typed is lost. Accepted: the form cannot be saved without a print.
 - **On a phone, two stacked notices can cover the Cancel button at the end of the next form** until one leaves or is dismissed. So it was before this change. Deferred.
 - **An open dialog can close without a reason shown,** when the form's address names the entry's old print, that print is not cached, and a refetch brings a new one. Nothing is sent and what was typed stays. Accepted.
@@ -203,6 +203,8 @@ New tests go in this change's own files, `collectionEdits.test.ts` and `collecti
 ## Owner Approval
 
 The Repository Owner approved this plan on 12/24/2026 and chose to build it now. The approval covers building before `deck-builder-loop` archives, not splitting the shared test files, and adding the merge step to that change's plan (Decision 7). Merging the finished work into `main`, archiving, and any push each need a new approval.
+
+The owner approved the merge into local `main` and the archive on 12/24/2026; the merge is `4462ecc1`. On the branch at `66c604aa`, with that `main` merged in, `pnpm validate` passed in 10m39s: browser suite 1,021 passed, 13 skipped by viewport; frontend 2,570 of 2,570; .NET integration 5,913, server 461, and game rules 1,710 passed, none failed, 12 explicit tests not run. A push still needs its own approval.
 
 ## Review Record
 
