@@ -1043,3 +1043,10 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **No further material findings,** at `859594fe`. 500 random files matched the reviewer's own oracle: 479 applied (1,108,226 copies, 35 files with a split group, 10 at exactly 25,000 copies) and 21 were refused with nothing written. 1,500 cancellations timed around the commit gave 678 errors and 822 imports, none partial, and 150 failed applies among 2,000 other writes lost none of them. All 14 mutations were caught.
 - **Minor findings taken:** the ManaBox stale notice has its own text (Messages), and Risks names the 255-character limit.
 - **`pnpm ios:test`** at `859594fe`: 959 of 964 passed and 3 on-request tests were skipped. The `AddCardsScrollTests` control and a five-second wait in `QuickAddModelTests` failed; both suites passed twice when rerun on the same build.
+
+### Group 9 (12/23/2026)
+
+**Task 9.1, the file type.**
+
+- **Build settings:** `xcodebuild -project src/ios/Grimoire.xcodeproj -showBuildSettings`, run for each target in Debug and Release, lists `INFOPLIST_FILE = Config/Grimoire-Info.plist` for `Grimoire` only, in both. `GrimoireTests` and `GrimoireUITests` have no `INFOPLIST_FILE`, and all three keep `GENERATE_INFOPLIST_FILE = YES`. `src/ios/Config/Shared.xcconfig` is unchanged.
+- **The built app:** the Info.plist inside `Grimoire.app`, compared with the one built before the change, gains exactly the file's four keys and loses or changes none, in Debug and in Release. The display name, orientation, launch screen, and scene manifest are all still there. No test bundle's Info.plist declares a type or a document type.
