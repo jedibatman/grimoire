@@ -290,10 +290,12 @@ Format version 1's Timestamp is proleptic Gregorian. Change 1's `Timestamp` (in 
 An opened backup leaves any open form as it was (Decision 11), so an import can change a group while its Edit Group form is open. The form compares its values with the group as it is at Save, so a form opened on 4 copies, left at 4, and saved after a merge brought the group to 14 sets the count to 4 and deletes the 10 imported copies. A merge has no safety backup. An untouched note, condition, or finish that the import changed goes back to its old value the same way, in Edit Copy too. (Found by the whole-change review, 12/23/2026.)
 
 - **Only what the owner changed is sent.** Edit Group and Edit Copy keep the group they opened with and compare the form with that, not with the live group.
-- **An edit or a delete of a group names the copies it was shown for.** `updateGroup` and `deleteGroup` take `expecting: Set<UUID>? = nil`. Inside the write transaction, before any write, a group whose copy ids are not exactly that set throws `CollectionError.groupChanged`, and nothing is written. Edit Group passes the copies it opened with; the Delete Group confirmation passes the copies it was shown for.
-- **A refused save keeps the form open** with a toast (Messages). The form then takes the group as it is now: fields the owner did not touch and Copies show its values, everything else keeps what was typed, and the next Save compares with this group. A refused delete closes its alert and shows a toast.
+- **Every change to a group names the copies and the print it was shown for.** `updateGroup`, `updateCopy`, and `deleteGroup` take `expecting: ShownCopies? = nil`, a value of the copy ids and the print id as stored on the copies (`catalogPrintID`), never the id of the print the catalog resolved, which an unresolved link does not have. Inside the write transaction, before any write, the copies about to change must be exactly those ids, and the addressed copy must have that print; otherwise the call throws `CollectionError.groupChanged` and writes nothing. Edit Group and Choose Printing pass the group their sheet opened with, Edit Copy its one copy and that copy's print, and the Delete Group confirmation the group it was shown for; its title counts those copies too. Delete Copy names one copy and deletes only that.
+- **A refused save keeps the form open** with a toast (Messages). The form then takes the group as it is now, read again by a copy it edits: for Edit Copy that is `group(containing:)` of its own copy, since an import can move that copy away from the group on the screen. Fields the owner did not touch and Copies show its values, everything else keeps what was typed, and the next Save compares with this group. A printing the owner chose stays chosen. A finish that the form's printing does not offer is cleared, with the notice the form already has for that, naming the finish that was cleared, so Save waits for a finish.
+- **A refused Choose Printing** closes its sheet, and **a refused delete** its alert, each with a toast on the group screen.
+- **When the group, or Edit Copy's copy, is no longer in the collection,** nothing can be saved: the form, sheet, or confirmation closes with a toast that outlives the group screen, which closes too when no copy it showed is left.
 
-Choose Printing on the group screen passes no set: it deletes nothing, and it gives the whole group its print, whatever joined it. Edit Copy and Delete Copy name one copy, which is all they change.
+The print is part of the check because an import can link the addressed copy to a print whose group the owner already has: Choose Printing would then change that whole group, copies that were never on its screen (found by the plan's review).
 
 **Alternatives considered.** Comparing only the count misses a replace that swaps copies one for one. Checking in the form before the call leaves a gap between the check and the write. Closing forms when a backup is opened loses what was typed, which Decision 11 exists to prevent.
 
@@ -484,8 +486,11 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | CSV applied | Toast "Imported {n} copies." |
 | Stale, backup | The new preview replaces the old, with the notice "Your collection or its card details changed since the preview. Check the new preview, then import again." |
 | Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because a catalog refresh causes it (Risks names one other cause, which no card in the catalog reaches) |
-| Edit Group saved after the group's copies changed | Toast "This group changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
-| Delete Group confirmed after the group's copies changed | Toast "This group changed, so nothing was deleted. Check it, then delete it again." (Decision 18) |
+| Edit Group saved after the group's copies or print changed | Toast "This group changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
+| Edit Copy saved after the copy's print changed | Toast "This copy changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
+| Choose Printing answered after the group changed | Toast "This group changed, so its printing didn't. Check it, then choose again."; the sheet closes (Decision 18) |
+| The group, or Edit Copy's copy, is gone | Toast "{name} is no longer in your collection.", or "This copy is no longer in your collection."; what was open closes (Decision 18) |
+| Delete Group confirmed after the group changed | Toast "This group changed, so nothing was deleted. Check it, then delete it again." (Decision 18) |
 | Safety backup failed | Panel "Nothing Was Replaced", body "Grimoire couldn't save a backup of your current collection, so it didn't replace anything.", action "Try Again", plus "Details" |
 | Write failed | Panel "Nothing Was Imported", body "The import couldn't be saved. Your collection is unchanged.", action "Try Again", plus "Details" |
 | Waiting for a file to download | Status line "Downloading the file…" |
@@ -881,6 +886,8 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 | Export limits and build order (12/23/2026) | The group 7 reviewer (tasks 7.1 and 7.2) | None in this text: the no-cap sentence repeats the web's rule in `collection-portability`, one export at a time and the order of groups 6 and 7 change no product behavior, and the owner's gate on group 6 stands |
 | Group 10 implementation (12/23/2026), at `a56a1920` | Independent implementation reviewer, via the coordinator | No further material findings. Minor: (1) no status text at the start of a backup save; (2) a backup that waited for a successful import also waited for an open ManaBox preview; (3) no test for a backup's `skipped_count` or for the mode of an `import_cancelled` during a mode change; (4) an export that ends while something else is on screen may never be offered | All four fixed (Build Record, Group 10 Review) |
 | Whole-change review (12/23/2026), at `be045402` | Six independent reviewers, tier T3, via the coordinator: replacing and deleting; web and phone meaning; ManaBox; the app; hostile files and privacy; plan, specs, and documents | One material: saving an Edit Group form that was open during a merge deletes the imported copies. Eleven minor, among them a failed file exporter save that still showed "Exported {n} copies." (raised by two reviewers), ManaBox details that were never shown, and a skipped row's name shown raw | Decision 18, the requirement "Imports And Open Forms", and task group 13; wording in Messages, Risks, and the delta |
+| Fix plan (12/23/2026), at `7467c9bf` | The reviewer who found the bug, via the coordinator | One material: Choose Printing passed no copies, so a merge that moved the addressed copy into another group let it change copies never shown. Minor: no outcome for an emptied group; no rule for a finish the new print lacks; the proposal omitted the new files | Decision 18 checks the print as well, covers Choose Printing and Edit Copy, and states both outcomes; the requirement, Messages, 13.1, 13.2, and the proposal follow |
+| Fix plan confirmation (12/23/2026), at `41c1f655` | The same reviewer | The first finding is closed. One material: a refused Edit Copy took the values of the group on the screen, which its copy may have left, so every later save was refused too. Minor: use the stored print id; name the cleared finish | Decision 18 and 13.2 say all three |
 
 ## Build Record
 
@@ -1160,6 +1167,17 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Also corrected:** the architecture guide said that every surface adds copies through one add path, and that every write to `copies` moves `updated_at`. A backup import does neither, as the guide now says.
 - **From this record, not the code:** that iOS leaves copies in the app's `Inbox` folder was seen only on the simulator (Group 9). Moving a backup by AirDrop or iCloud Drive waits for task 12.2.
 - **Checks:** `pnpm run check:docs` and `pnpm check:naming` pass.
+
+### Fixes 13.1 And 13.2 (12/23/2026)
+
+- **Package:** a change that names `ShownCopies` is checked first thing after its copies are read inside the write transaction, so `groupChanged` also comes before any other refusal of the same edit.
+- **App:** `GroupDetailModel` holds the open form or sheet with the group it opened on, and the delete confirmation holds the group it names. The form's draft holds the group it compares with, and takes the new one after a refused save.
+- **Closing without a save:** the screen reads the group again after an import, so what is open closes as soon as its group, or Edit Copy's copy, is gone. Its toast then replaces the import's own result toast, because the newest toast wins.
+- **A print this catalog lacks** offers only the stored finish, so another finish that the owner had chosen is cleared there too, with the same notice.
+- **Usage events:** `copy_edited` no longer counts a finish, condition, or note that an import changed as the owner's edit.
+- **Left as it was:** if an import gives the same copies a finish that their print does not offer, an open form that leaves the finish alone fails with "Couldn't save the changes to {name}. Try again." until it is opened again. Nothing is written.
+- **Faults:** all 28 put in the code were caught: 8 in the package, 19 in the model and the form's draft, and 1 that hid the notice under the sheet.
+- **Checks:** `swift test` passes in `GrimoireCollection` (113) and `GrimoirePortability` (272), `GrimoireTests` passes on the simulator (350), as do the UI suites `PortabilityUITests` (8) and `CollectionTests` (3), and `pnpm test:scripts` passes (966). `pnpm ios:test` was not run.
 
 ### Group 13, Tasks 13.3 To 13.6 (12/23/2026)
 

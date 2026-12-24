@@ -4,8 +4,10 @@
 // for a group, Copies from 1 to 5,000. A finish the print no longer offers is not preselected,
 // and the form says why; a group with no print saves only with one chosen; a print this
 // catalog lacks, or an unavailable catalog, keeps the finish as written. Save sends only what
-// changed. A failed save keeps the form open with its toast inside the sheet, which covers the
-// tab's own toast host.
+// changed since the form opened, whatever an import does to the group meanwhile. A failed or
+// refused save keeps the form open with its toast inside the sheet, which covers the tab's own
+// toast host; after a refused one the form goes on from the group as it is now (change
+// add-ios-collection-portability, Decision 18).
 import GrimoireCollection
 import GrimoireData
 import SwiftUI
@@ -13,7 +15,6 @@ import SwiftUI
 struct EditGroupSheet: View {
     let appModel: AppModel
     let model: GroupDetailModel
-    let group: CollectionGroup
     /// The copy Edit Copy edits; nil for Edit Group.
     let copyID: UUID?
 
@@ -25,7 +26,6 @@ struct EditGroupSheet: View {
     init(appModel: AppModel, model: GroupDetailModel, group: CollectionGroup, copyID: UUID?) {
         self.appModel = appModel
         self.model = model
-        self.group = group
         self.copyID = copyID
         _draft = State(initialValue: EditDraft(group: group))
     }
@@ -35,10 +35,10 @@ struct EditGroupSheet: View {
     /// The printing as the form shows it: the chosen or current print, or the group's state.
     private var printingText: String {
         if let print = draft.print { return "\(print.base.title) · \(print.base.setName)" }
-        switch group.printState {
+        switch draft.group.printState {
         case .noPrint: return "No Printing"
         case .notInCatalog: return "Print Not In This Catalog"
-        default: return CollectionModel.printText(group) ?? ""
+        default: return CollectionModel.printText(draft.group) ?? ""
         }
     }
 
@@ -96,7 +96,7 @@ struct EditGroupSheet: View {
                 }
             }
             .sheet(isPresented: $choosingPrint) {
-                ChoosePrintingSheet(appModel: appModel, name: group.name) { print in
+                ChoosePrintingSheet(appModel: appModel, name: draft.group.name) { print in
                     draft.choose(print)
                     return true
                 }
@@ -107,14 +107,17 @@ struct EditGroupSheet: View {
     private func save() {
         saving = true
         Task {
-            let saved: Bool
-            if let copyID {
-                saved = await model.saveCopy(copyID, draft.copyChanges(from: group))
+            let outcome = if let copyID {
+                await model.saveCopy(copyID, draft.copyChanges, shown: draft.group)
             } else {
-                saved = await model.saveGroup(draft.groupChanges(from: group))
+                await model.saveGroup(draft.groupChanges, shown: draft.group)
             }
             saving = false
-            if saved { dismiss() }
+            switch outcome {
+            case .saved: dismiss()
+            case let .changed(group): draft.take(group)
+            case .failed, .gone: break        // the model closes a form whose copies are gone
+            }
         }
     }
 }
