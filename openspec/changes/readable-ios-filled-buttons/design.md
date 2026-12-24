@@ -82,3 +82,12 @@ All runs on 12/24/2026, iPhone 18 Pro simulators, iOS 27.2, made for this change
 **Largest text size.** On the running app in dark, Add To Collection wraps to two centered lines and reads clearly; Search Cards, in light, grows and stays on one line. VoiceOver was not tried.
 
 A disabled Save in a toolbar and the import button, enabled and disabled, were drawn in a test window in both appearances and looked right. The two Try Again buttons use the same style and were not seen on screen, because a UI test cannot make the read fail.
+
+**Acceptance (3.2), so far**
+
+| Check | Result |
+| --- | --- |
+| `pnpm ios:test` on the final code | One failure. All 1,074 unit and package tests passed, and 48 of 49 UI tests |
+| `pnpm test:scripts`, `pnpm check:naming`, `pnpm run check:openspec`, `pnpm run check:docs`, strict `openspec validate`, `git diff --check` | pass |
+
+The failure is `PortabilityUITests/testABackupOpenedOverAnAlertKeepsTheAlert`, where the simulator timed out opening the backup file ("Timed out while opening the default app for a URL"). Repeated 6 times on two simulators, it failed 2 times with this change and 2 times on the code before it (`575a287e`), with the same error, while other test runs kept the Mac busy. This change does not cause it. Task 3.2 stays open for a full run on a quieter Mac.
