@@ -789,6 +789,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 - **`addBatch` reads each request's whole group back.** One request per row therefore took 333 s for 10,000 rows of one group. The apply joins the rows of a group (Decision 9), so a file makes at most 5 requests for one group and the same file takes 0.6 s. A caller that sent many requests for one group would be slow again; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **A backup apply reads the base catalog outside its transaction.** That is safe only because the catalog file is immutable while the app runs (change 1 swaps it at launch). If a later change swapped the catalog while the app runs, it must invalidate held previews.
 - **Documents is visible in Files.** Safety backups are reachable without the app, which is the point; the owner could also delete them there.
+- **Opened copies pile up.** The app never deletes a file it was given, so the copies that iOS hands over stay in the app's `Documents/Inbox/` folder, which Files shows, until the owner deletes them.
 - **The type identifier's domain** is not owned (change 2's Decision 3).
 
 ## Review Focus
