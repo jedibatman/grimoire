@@ -327,7 +327,7 @@ struct PortabilityModelTests {
     /// Also when the older plan does not notice that it was canceled.
     @Test func aPlanThatEndsAfterItsModeWasLeftNeverShows() async throws {
         struct Plain: ImportPreview {
-            static let fileKind = ImportFileKind.backup
+            static let fileKind = ImportFileKind.backup, readingStatus: String? = nil
             let mode: ImportMode
             let isComplete = true, itemCount = 0, issueToken = ImportPreviewed.FileIssue?.some(.noIssue)
         }
@@ -838,7 +838,7 @@ struct PortabilityModelTests {
         if result == "stale" { setup.prints.hide([try #require(shown.preview.rows.first?.print?.id)]) }
         let first = Task { await model.importManaBox(version) }
         try await waitAtLength { gate.isWaiting }
-        #expect(model.manaBoxImport?.progress.text == "Saving 0 of 8 copies")
+        #expect(model.manaBoxImport?.progress.text == "Saving 8 copies…")
         await model.importManaBox(version)                   // a second tap
         model.cancelManaBoxImport()
         #expect(model.manaBoxImport?.version == version)
@@ -913,6 +913,20 @@ struct PortabilityModelTests {
         gate.open()
         try await waitAtLength { setup.model.backupImport?.preview != nil }
         #expect(setup.model.backupImport?.progress.text == nil)
+    }
+
+    /// Its service reports no progress, so no count is shown that would never move.
+    @Test func aManaBoxFileSaysThatItIsBeingReadWithoutACount() async throws {
+        let setup = try Setup()
+        let gate = Gate()
+        setup.prints.beforeRead { _ in await gate.wait() }
+        setup.model.openManaBox(try setup.manaBox("collection-export"))
+        #expect(setup.model.manaBoxImport?.progress.text == "Reading the file…")
+        try await waitAtLength { gate.isWaiting }
+        #expect(setup.model.manaBoxImport?.progress.text == "Reading the file…")
+        gate.open()
+        try await waitAtLength { setup.model.manaBoxImport?.preview != nil }
+        #expect(setup.model.manaBoxImport?.progress.text == nil)
     }
 
     // MARK: The source

@@ -24,6 +24,10 @@ enum PortabilityStrings {
     // Status lines
 
     static let downloading = "Downloading the file…"
+    /// A ManaBox file's two status lines. Its service reports no progress, so they hold no count
+    /// that would never move.
+    static let readingFile = "Reading the file…"
+    static func savingAll(_ count: Int) -> String { "Saving \(copies(count))…" }
 
     static func status(_ progress: PortabilityProgress) -> String {
         switch progress.phase {

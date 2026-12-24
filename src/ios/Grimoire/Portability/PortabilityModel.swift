@@ -330,8 +330,7 @@ final class PortabilityModel {
         shown.failure = nil
         await whileImporting {
             let started = ContinuousClock.now
-            // The service reports nothing here: all the copies are added at once.
-            _ = shown.progress.start(PortabilityStrings.saving(0, of: preview.preview.totals.copiesToAdd))
+            _ = shown.progress.start(PortabilityStrings.savingAll(preview.preview.totals.copiesToAdd))
             defer { shown.progress.end() }
             do {
                 let outcome = try await portability.applyManaBox(data, preview: preview.preview)

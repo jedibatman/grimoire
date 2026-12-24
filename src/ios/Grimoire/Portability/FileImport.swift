@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
 /// What a preview says, whichever kind of file it is of.
 protocol ImportPreview: Sendable {
     static var fileKind: ImportFileKind { get }
+    /// The status line while the file is read and planned, until a report takes its place.
+    static var readingStatus: String? { get }
     /// Whether nothing stops the import.
     var isComplete: Bool { get }
     /// Copies read for a backup, rows read for a ManaBox file.
@@ -127,7 +129,7 @@ final class FileImport<Preview: ImportPreview>: Identifiable {
         stop()
         if let mode { self.mode = mode }
         stage = .reading
-        let version = version, report = progress.start()
+        let version = version, report = progress.start(Preview.readingStatus)
         work = Task { [data, plan, mode = self.mode] in
             do {
                 let data = if let data { data } else { try await read(version) }
@@ -237,6 +239,7 @@ struct BackupImportPreview: ImportPreview {
     }
 
     static let fileKind = ImportFileKind.backup
+    static let readingStatus: String? = nil                  // the service counts the copies
 
     let preview: BackupPreview
     /// Every error, then every warning, each in copy order.
@@ -304,6 +307,7 @@ struct ManaBoxImportPreview: ImportPreview {
     }
 
     static let fileKind = ImportFileKind.manaBoxCSV
+    static let readingStatus: String? = PortabilityStrings.readingFile
     /// The code points of a skipped row's name that show. One field of a file can hold megabytes.
     private static let maxNameLength = 255
 

@@ -183,7 +183,7 @@ The iPhone app SHALL export the type `app.grimoire.collection-backup`, conformin
 
 ### Requirement: Import And Export Screen
 
-The iPhone app SHALL offer one Import And Export screen, reached from a Data section in Settings, from the Collection toolbar's menu, and, while the collection is empty, from its Import Cards button, with three sections: Backup (Export Backup, Import Backup, and, after an export, Share Backup), ManaBox (Import ManaBox CSV), and For The Recognition Lab (Export Usage Log, and the exports other changes add there). While a task runs, its row SHALL keep its label and a status line SHALL show its progress. When the catalog cannot be opened, the import rows SHALL be disabled. Every import SHALL show its preview before anything changes, and SHALL show the result as a toast.
+The iPhone app SHALL offer one Import And Export screen, reached from a Data section in Settings, from the Collection toolbar's menu, and, while the collection is empty, from its Import Cards button, with three sections: Backup (Export Backup, Import Backup, and, after an export, Share Backup), ManaBox (Import ManaBox CSV), and For The Recognition Lab (Export Usage Log, and the exports other changes add there). While a task runs, its row SHALL keep its label and a status line SHALL say what it is doing. For a backup's export, preview, and import, the status line SHALL count the copies done out of the total. For a ManaBox file it SHALL hold no progress count. When the catalog cannot be opened, the import rows SHALL be disabled. Every import SHALL show its preview before anything changes, and SHALL show the result as a toast.
 
 #### Scenario: Reach the screen
 
@@ -194,6 +194,11 @@ The iPhone app SHALL offer one Import And Export screen, reached from a Data sec
 
 - **WHEN** a 10,000-row backup is being read
 - **THEN** the Import Backup row keeps its label and the status line reads "Reading 3,200 of 10,000 copies" as it advances
+
+#### Scenario: Status of a ManaBox import
+
+- **WHEN** a ManaBox file is being read, and then its 8 copies are being saved
+- **THEN** the Import ManaBox CSV row keeps its label and the status line reads "Reading the file…", then "Saving 8 copies…"
 
 ### Requirement: Portability Usage Events
 

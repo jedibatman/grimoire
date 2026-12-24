@@ -105,6 +105,9 @@ struct PortabilityStringsTests {
                 == "Collection replaced: 2 added, 1,001 updated, 40 deleted.")
         #expect(PortabilityStrings.saving(0, of: 412) == "Saving 0 of 412 copies")
         #expect(PortabilityStrings.saving(0, of: 1) == "Saving 0 of 1 copy")
+        #expect(PortabilityStrings.readingFile == "Reading the file…")
+        #expect(PortabilityStrings.savingAll(1) == "Saving 1 copy…")
+        #expect(PortabilityStrings.savingAll(2_500) == "Saving 2,500 copies…")
         #expect(
             PortabilityStrings.staleBackup
                 == "Your collection or its card details changed since the preview. Check the new preview, then import again.")
