@@ -125,6 +125,28 @@ export function editValues(card: CollectionCardSummary, print: PrintSummary | nu
   }
 }
 
+/**
+ * What the owner changed since `initial`, carried onto a fresh `start` for the same entry with
+ * another print. A changed finish is kept only when the new print offers it.
+ */
+export function keepChanges(
+  values: CardFormValues,
+  initial: CardFormValues,
+  start: CardFormValues,
+  print: PrintSummary | null,
+): CardFormValues {
+  const kept = { ...start }
+  for (const key of ['quantity', 'condition', 'notes'] as const) {
+    if (values[key] !== initial[key]) {
+      kept[key] = values[key]
+    }
+  }
+  if (values.finish !== initial.finish && (finishChoices(print) as readonly string[]).includes(values.finish)) {
+    kept.finish = values.finish
+  }
+  return kept
+}
+
 function text(value: string): string | null {
   return value.trim() === '' ? null : value
 }
@@ -156,6 +178,18 @@ export function toWrite(values: CardFormValues, print: PrintSummary | null): Col
     collector_number: text(values.collectorNumber),
     ...owned,
   }
+}
+
+/** How many of an entry's copies a save with this quantity removes. A quantity the server refuses removes none. */
+export function copiesRemoved(quantity: CollectionCardWrite['quantity'], copyCount: number): number {
+  return typeof quantity === 'number' && Number.isInteger(quantity) && quantity >= 1 && quantity < copyCount
+    ? copyCount - quantity
+    : 0
+}
+
+/** True when the request gives the entry any detail, other than its quantity, that it does not have now. */
+export function detailsChanged(body: CollectionCardWrite, card: CollectionCardSummary): boolean {
+  return (Object.keys(body) as (keyof CollectionCardWrite)[]).some((key) => key !== 'quantity' && body[key] !== card[key])
 }
 
 export function sameValues(left: CardFormValues, right: CardFormValues): boolean {

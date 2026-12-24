@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/Grimoire/Components/FilledButtonStyle.swift",
     "src/ios/GrimoireTests/Components/FilledButtonStyleTests.swift",

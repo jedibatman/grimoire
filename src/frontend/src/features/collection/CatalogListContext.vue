@@ -74,7 +74,7 @@ function chooseSet(event: Event): void {
     <div class="context-heading">
       <div>
         <p class="eyebrow">
-          Acquisition context
+          Adding Cards
         </p>
         <h2 id="collection-context-title">
           {{ pack ? 'Pack add' : 'Single-card add' }}

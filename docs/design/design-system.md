@@ -346,11 +346,11 @@ The app has no shared component library. The global classes below live in `src/f
 
 ### Dialogs
 
-- A dialog is a native `dialog` element opened with `showModal()`, so the browser traps focus, closes on Escape, and dims the page with `--backdrop`.
+- A dialog is a native `dialog` element opened with `showModal()`, so the browser traps focus, closes on Escape, and dims the page with `--backdrop`. Everything outside an open dialog is hidden from screen readers, so text that changes while it is open is announced by a `role="status"` line inside it, as in `CollectionConfirmDialog.vue`.
 - It is labelled by its heading through `aria-labelledby`, and focus moves into it when it opens.
-- When it closes, focus returns to the control that opened it, with the focus ring showing.
-- A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, or Go Back in the admin dialog).
-- Eight dialogs exist: the catalog's image viewer and filters, the collection's add-print dialog and delete confirmation, the backup import's replace and another-account confirmations, the deck confirmation, and the admin confirmation. Each component carries its own shell styles; the two backup import confirmations share one component, `BackupReplaceDialog.vue`.
+- When it closes, focus returns to the control that opened it, or that had focus when a save opened it, with the focus ring showing.
+- A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, Keep Editing in the edit confirmation, or Go Back in the admin dialog).
+- Nine dialogs exist: the catalog's image viewer and filters, the collection's add-print dialog, delete confirmation, and edit confirmation (asked when an edit would remove copies), the backup import's replace and another-account confirmations, the deck confirmation, and the admin confirmation. Each component carries its own shell styles; the delete and edit confirmations share one component, `CollectionConfirmDialog.vue`, and the two backup import confirmations share another, `BackupReplaceDialog.vue`.
 
 ### State Panels
 
@@ -387,11 +387,11 @@ An action notice is a short message the shell shows in a stack fixed to the bott
 ## Interaction Rules
 
 - **Focus ring.** Every focusable element shows the global ring on `:focus-visible`: `--focus-width` of solid `--focus`, offset by `--focus-offset`. A focusable region, such as a results list, uses `--focus-offset-region`. The ring is visible on every interactive element, which the `vue-frontend-application` spec's Accessible Responsive Baseline requires. Where a control shows it somewhere else, the same ring is drawn there, as the theme control does on its label.
-- **Focus management.** When the path changes, focus moves to the new view's `h1`, or to `main` when there is none. A query-only change leaves focus alone. When content holding the focused control is replaced, `useFocusRecovery` in `src/frontend/src/shared/focusRecovery.ts` moves focus to a named target instead of letting it fall to the page body. Dialogs return focus to their opener.
+- **Focus management.** When the path changes, focus moves to the new view's `h1`, or to `main` when there is none. A return to the collection list from an entry's card page or edit form then moves it on to that entry's link, scrolled into view. A query-only change leaves focus alone. When content holding the focused control is replaced, `useFocusRecovery` in `src/frontend/src/shared/focusRecovery.ts` moves focus to a named target instead of letting it fall to the page body. Dialogs return focus to their opener.
 - **Skip link.** The first element on every page is a Skip To Main Content link, hidden until focused, that jumps to `main`.
 - **URL as state.** Search text, filters, sort order, and page number live in the route's query, so a view can be reloaded, shared, and stepped through with Back. Views read their state from the route and write changes with the router.
 - **Page titles.** The document title is the route's title followed by the app name. The catalog, collection, glossary, and engine coverage detail views put the loaded item's name first.
-- **Preview before commit.** An import shows a preview of what it would change and saves only when the reader confirms: a ManaBox CSV import's preview shows what it would add, and a backup import's preview also shows what it would update and delete. The server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first, and so do a backup replace that deletes copies and adding the copies of another account's backup.
+- **Preview before commit.** An import shows a preview of what it would change and saves only when the reader confirms: a ManaBox CSV import's preview shows what it would add, and a backup import's preview also shows what it would update and delete. The server rebuilds the preview at save time and refuses a stale one. A delete asks in a confirm dialog first, and so do an edit that removes copies, a backup replace that deletes copies, and adding the copies of another account's backup.
 - **Reduced motion.** A transition either sits inside `prefers-reduced-motion: no-preference` or is switched off under `prefers-reduced-motion: reduce`.
 - **Announcements.** There are two paths to the shell's polite live region. `announce()` in `src/frontend/src/shared/announcer.ts` speaks a message the page already shows, or that only assistive technology needs; views may also announce in their own `role="status"` region. `notify()` in `src/frontend/src/shared/notices.ts` shows a visible action notice and speaks it once through the same region. A message that must outlive the view, such as the outcome of a save that redirects, goes through `notify()` ([Action Notices](#action-notices)).
 - **Entry text size.** Entry controls never set a font size below 16 pixels, because a smaller one makes iOS zoom the page on focus. The `frontend-design-system` spec governs this.
@@ -431,7 +431,7 @@ Each item is something the app does not do today.
 **Components**
 
 - There is no shared problem panel. Ten components carry their own copy of the panel styles, and the copies behave in two ways.
-- There is no shared dialog shell or confirm dialog. The eight dialogs use two different backgrounds, four of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
+- There is no shared dialog shell or confirm dialog. The nine dialogs use two different backgrounds, four of them are separate confirm components, and unlinking a sign-in method in settings asks through the browser's own prompt.
 - There is no shared segmented control. The five copies differ in markup and size.
 - There is no shared badge. About fourteen badge, chip, and tag styles exist.
 - The deck canvas's set badge does not show rarity.
@@ -472,14 +472,14 @@ Each item is something the app does not do today.
 **Copy**
 
 - Not every label is in Title Case. Stat labels, some table headers, some buttons, and some field labels are in sentence case.
-- Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure. Three action notices carry it too: the two analytics denials say "Ask an operator to grant analytics access." and the external approval says "The external identity was linked and you are now signed in."
+- Operator wording is inline. Problem panels name commands, database states, and trace identifiers in their main message, with no Details disclosure. One action notice carries it too: the external approval says "The external identity was linked and you are now signed in."
 - The engine coverage problem text still names the rules support manifest, which is the artifact's name.
 - The engine coverage region's tier label and the format page's status links read "Not supported", while the badge reads "Engine: Not Supported".
 - Several views hold more than one filled action.
 - Retry, save, and dismiss each go by more than one label (Retry, Try Again, Check Again).
 - Buttons show an ellipsis while they work (Saving…, Checking…).
 - The sign-in heading is spelled two ways (Sign In Required, Sign-In Required).
-- Dates and numbers are formatted by separate helpers in each feature, not by one formatter that follows the account locale.
+- Dates and numbers are formatted by several helpers, not by one formatter that follows the account locale. Most counts on the collection, Home, catalog list, and analytics pages share `formatCount` in `src/frontend/src/shared/numbers.ts`, which always writes them the US English way (11,718).
 
 **Scope Of The Checks**
 

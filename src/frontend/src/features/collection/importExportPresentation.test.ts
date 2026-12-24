@@ -85,11 +85,88 @@ describe('the ManaBox CSV import text', () => {
 
   it('names what a save imported, and the stale message', () => {
     expect(importedMessage({ copiesAdded: 5, groupsTouched: 2, rowsSkipped: 1 })).toBe(
-      'Imported 5 copies into 2 groups and skipped 1 row.',
+      'Imported 5 copies into 2 entries and skipped 1 row.',
     )
-    expect(importedMessage({ copiesAdded: 1, groupsTouched: 1, rowsSkipped: 0 })).toBe('Imported 1 copy into 1 group.')
+    expect(importedMessage({ copiesAdded: 1, groupsTouched: 1, rowsSkipped: 0 })).toBe('Imported 1 copy into 1 entry.')
     expect(staleImportMessage).toBe(
       'The catalog changed since this preview, so nothing was saved. Choose the file again to preview it with the current catalog.',
+    )
+  })
+})
+
+describe('counts above 999', () => {
+  it('separates thousands in the ManaBox CSV import text', () => {
+    expect(importPageText(10, 2_500)).toBe('Showing rows 1,001 to 1,100 of 2,500.')
+    expect(importedMessage({ copiesAdded: 11_718, groupsTouched: 5_552, rowsSkipped: 1_000 })).toBe(
+      'Imported 11,718 copies into 5,552 entries and skipped 1,000 rows.',
+    )
+  })
+
+  it('separates thousands in the backup preview, spoken and saved text, but not in a position in the file', () => {
+    expect(
+      backupTotalsText(
+        totals({
+          copiesRead: 9_000,
+          copiesToCreate: 1_001,
+          copiesToUpdate: 1_002,
+          copiesUnchanged: 1_003,
+          copiesKeptNewer: 1_004,
+          copiesSkipped: 1_005,
+          copiesToDelete: 1_006,
+        }),
+      ),
+    ).toEqual([
+      '9,000 copies in the backup',
+      '1,001 to add',
+      '1,002 to update',
+      '1,003 unchanged',
+      '1,004 newer here, kept',
+      '1,005 skipped',
+      '1,006 to delete',
+    ])
+    expect(changeGroupCells(change({ copies: 1_000 })).at(-1)).toBe('1,000')
+    expect(changesPageText(10, 2_000)).toBe('Showing changes 1,001 to 1,100 of 2,000.')
+    expect(backupIssueCountLine({ severity: 'error', code: 'invalid_name', count: 1_000 })).toBe(
+      'Error: invalid_name, 1,000 copies',
+    )
+    expect(backupIssueLine(issue({ index: 1_233, message: 'The name is missing.' }))).toBe(
+      'Error: copy 1234: The name is missing.',
+    )
+    expect(
+      backupPreviewSpoken('ready', totals({ copiesToCreate: 1_001, copiesToUpdate: 1_002, copiesToDelete: 1_003 })),
+    ).toBe('Preview ready: 1,001 to add, 1,002 to update, 1,003 to delete. Nothing has been saved.')
+    const applied = { copiesCreated: 1_001, copiesUpdated: 1_002, copiesDeleted: 1_003, copiesUnchanged: 0, copiesKeptNewer: 0, copiesSkipped: 0 }
+    expect(backupAppliedMessage('merge', applied)).toBe('Backup merged: 1,001 added, 1,002 updated.')
+    expect(backupAppliedMessage('replace', applied)).toBe('Collection replaced: 1,001 added, 1,002 updated, 1,003 deleted.')
+  })
+
+  it('separates thousands in the replace and another-account dialogs', () => {
+    expect(replaceDialogText(1_200)).toBe("This deletes 1,200 copies that are not in the backup. It can't be undone.")
+    expect(replaceDialogConfirm(1_200)).toBe('Delete 1,200 Copies And Replace')
+    expect(anotherAccountReplaceDialogText(11_718)).toBe(
+      "This deletes all 11,718 copies in your collection and adds the backup's copies as new copies. It can't be undone.",
+    )
+    expect(anotherAccountDialogText('replace', 11_718)).toBe(
+      'This backup came from another Grimoire account. 11,718 of its copies will be added as new copies.',
+    )
+    expect(anotherAccountDialogConfirm(11_718)).toBe('Add 11,718 Copies')
+  })
+
+  it('separates thousands in the export summary', () => {
+    expect(exportSummaryText(summary({ copiesIncluded: 11_718 }))).toBe('11,718 copies go into this file.')
+    expect(
+      exportLeftOutText(
+        summary({
+          leftOut: [
+            { reason: 'not_magic', copies: 1_001 },
+            { reason: 'no_print', copies: 1_002 },
+            { reason: 'unknown_finish', copies: 1_003 },
+            { reason: 'unsupported_value', copies: 1_004 },
+          ],
+        }),
+      ),
+    ).toBe(
+      "4,010 copies are left out: 1,001 not Magic cards, 1,002 without a catalog print, 1,003 with an unknown finish, 1,004 with a value ManaBox CSV can't hold.",
     )
   })
 })

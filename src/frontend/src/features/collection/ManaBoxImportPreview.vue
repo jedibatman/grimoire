@@ -10,6 +10,7 @@ import {
 } from '@/api'
 import { announce } from '@/shared/announcer'
 import { notify } from '@/shared/notices'
+import { formatCount } from '@/shared/numbers'
 import { useUnsavedWork } from '@/shared/unsavedWork'
 
 import { importedMessage, importPageSize, importPageText, staleImportMessage } from './importExportPresentation'
@@ -357,23 +358,23 @@ function turnPage(step: -1 | 1): void {
       <dl class="import-totals">
         <div>
           <dt>Rows read</dt>
-          <dd>{{ held.totals.rowsRead }}</dd>
+          <dd>{{ formatCount(held.totals.rowsRead) }}</dd>
         </div>
         <div>
           <dt>Rows to import</dt>
-          <dd>{{ held.totals.importableRows }}</dd>
+          <dd>{{ formatCount(held.totals.importableRows) }}</dd>
         </div>
         <div>
           <dt>Rows skipped</dt>
-          <dd>{{ held.totals.skippedRows }}</dd>
+          <dd>{{ formatCount(held.totals.skippedRows) }}</dd>
         </div>
         <div>
           <dt>Copies to add</dt>
-          <dd>{{ held.totals.copiesToAdd }}</dd>
+          <dd>{{ formatCount(held.totals.copiesToAdd) }}</dd>
         </div>
         <div>
-          <dt>Groups</dt>
-          <dd>{{ held.totals.importGroups }}</dd>
+          <dt>Entries</dt>
+          <dd>{{ formatCount(held.totals.importGroups) }}</dd>
         </div>
       </dl>
 
@@ -460,7 +461,7 @@ function turnPage(step: -1 | 1): void {
               <td>{{ row.print?.collectorNumber ?? (row.sourceCollectorNumber || '—') }}</td>
               <td>{{ importFinishLabel(row.finish) }}</td>
               <td>{{ importConditionLabel(row.condition) }}</td>
-              <td>{{ row.copies ?? '—' }}</td>
+              <td>{{ row.copies === null ? '—' : formatCount(row.copies) }}</td>
               <td>
                 {{ row.status === 'importable' ? 'Import' : 'Skipped' }}
                 <ul

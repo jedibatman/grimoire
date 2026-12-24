@@ -12,6 +12,7 @@ import {
   catalogUrlContextKey,
 } from '@/shared/catalogExtensions'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { formatCount } from '@/shared/numbers'
 
 import CatalogFiltersDialog from './CatalogFiltersDialog.vue'
 import CatalogProblem from './CatalogProblem.vue'
@@ -250,7 +251,7 @@ const resultsHeading = computed(() =>
 )
 const matchCount = computed(() => {
   const total = result.value?.meta.total_entries ?? 0
-  return `${total} Oracle-card ${total === 1 ? 'match' : 'matches'}`
+  return `${formatCount(total)} ${total === 1 ? 'card' : 'cards'}`
 })
 
 const hasStartOver = computed(() => state.value.page > 1 || state.value.q !== '' || filterCount.value > 0)
@@ -491,7 +492,7 @@ const catalogNotReady = computed(() => problem.value?.kind === 'unavailable')
           This page is past the end of the results.
         </p>
         <p v-else-if="state.q || filterCount > 0">
-          No Oracle cards matched that search. Adjust the text or filters.
+          No cards matched that search. Adjust the text or filters.
         </p>
         <p v-else>
           No cards are available in the local catalog yet.

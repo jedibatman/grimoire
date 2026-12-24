@@ -130,10 +130,10 @@ test.describe('product access and usage, administrator', () => {
       const userPage = await user.newPage()
       await signIn(userPage, server('accounts'), { email })
       await userPage.goto(at('/analytics'))
-      await expect(userPage.getByRole('heading', { level: 1 })).toHaveText('Premium Analytics')
+      await expect(userPage.getByRole('heading', { level: 1 })).toHaveText('Analytics')
       await expect(userPage.getByRole('table', { name: 'Daily snapshots, newest first' })).toBeVisible()
       // The first load today captures the snapshot.
-      await expect(userPage.locator('.analytics-status')).toHaveText("Premium analytics loaded. Today's snapshot: Captured now.")
+      await expect(userPage.locator('.analytics-status')).toHaveText("Analytics loaded. Today's snapshot: Captured now.")
       await expect(userPage).toHaveURL(at('/analytics'))
     } finally {
       await user.close()

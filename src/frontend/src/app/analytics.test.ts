@@ -151,6 +151,7 @@ describe('analytics routing', () => {
     await renderApp('/analytics')
 
     await waitFor(() => expect(announcer().textContent).toBe(analyticsDeniedMessage))
+    expect(analyticsDeniedMessage).toBe('Analytics is not enabled for your account yet. Ask an administrator to turn it on.')
     await expectNotice(analyticsDeniedMessage, 'failure', 'stays')
     expect(currentUrl()).toBe('/cards')
     expect(screen.queryByText('Analytics Stand-In')).toBeNull()

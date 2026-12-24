@@ -4,7 +4,7 @@
 
 The collection edit form changes every copy of the entry it was opened for. While that entry holds more than one copy, the form SHALL say so above its fields: "Changes here apply to all {n} copies."
 
-Saving an edit whose quantity is a whole number of at least one and below the entry's current copy count MUST NOT send at once. It MUST first open a modal confirmation dialog with an accessible name that asks "Remove {r} of {n} copies of {name}?", says how many copies stay, says when the kept copies take details that differ from the entry's current ones and the removed ones are not kept as they were, and says that this cannot be undone. What the dialog says MUST follow the entry's current copy count and details while it is open; when a refreshed count leaves nothing to remove, the dialog closes and nothing is sent. Its confirming button MUST name the number of copies removed. Escape or Keep Editing MUST close it, return focus to the control that had it, keep every value in the form, and send nothing. Any other save MUST send with no dialog.
+Every save of an edit MUST first read the entry's current copy count and details; when that read fails, nothing is sent and the form says so with its values kept, except that a missing entry or an unavailable collection shows its problem state in the form's place. Saving an edit whose quantity is a whole number of at least one and below that count MUST NOT send at once. It MUST first open a modal confirmation dialog with an accessible name that asks "Remove {r} of {n} copies of {name}?", says how many copies stay, says when the kept copies take details that differ from the entry's current ones and the removed ones are not kept as they were, and says that this cannot be undone. What the dialog says MUST follow the entry's current copy count and details while it is open; when a refreshed count leaves nothing to remove, the dialog closes and nothing is sent. Its confirming button MUST name the number of copies removed. Escape or Keep Editing MUST close it, return focus to the control that had it, keep every value in the form, and send nothing. Any other save MUST send with no dialog. When that read finds that the entry's printing has changed, and the owner has not chosen one in the catalog, nothing is sent: the form shows the new printing, keeps what the owner had typed where the new printing allows it, and says that nothing was saved and why. A number that changes while the dialog is open MUST be announced.
 
 After a save, the success notice MUST state what the edit did beyond changing details: how many copies it removed, and, when the answered copy count is higher than the quantity sent, how many matching copies the owner already had and how many there are in all. An edit that did neither keeps "Card updated successfully."
 
@@ -25,8 +25,18 @@ After a save, the success notice MUST state what the edit did beyond changing de
 
 #### Scenario: The entry changed in another window
 
-- **WHEN** another window sets an entry's three copies to Damaged while this form holds Near Mint, the form's window regains focus, and the owner sets only Quantity to 1 and saves
+- **WHEN** another window sets an entry's three copies to Damaged while this form holds Near Mint, and the owner sets only Quantity to 1 here and saves
 - **THEN** the dialog says that 1 copy stays with the details on the form, not that it stays as it is
+
+#### Scenario: Retry a save whose answer was lost
+
+- **WHEN** an owner changes the condition of two copies so that they join an entry that holds one, the server applies it, the answer is lost, and the owner saves again
+- **THEN** the form reads the entry, finds three copies, and asks "Remove 1 of 3 copies of {name}?" before sending anything
+
+#### Scenario: Save after the printing changed elsewhere
+
+- **WHEN** an owner types notes and presses Save after another window has changed the entry's printing
+- **THEN** nothing is sent, the notes are still in the form, the new printing shows, and the form says nothing was saved because the printing changed in another window
 
 #### Scenario: Save without a question
 
@@ -40,7 +50,7 @@ After a save, the success notice MUST state what the edit did beyond changing de
 
 ### Requirement: Return To The Collection List
 
-When an owner opens an entry's card page or edit form from the collection list, the application SHALL return them to the same list. Saving or cancelling an edit that returns to the list, and Back To Collection on the card page, MUST open `/cards` with the search and sort the list had. Once the list has loaded, focus MUST move to the link of the entry they left, scrolled into view, found by its identifier or, when a save combined it with another entry, by its saved details. If the list no longer shows that entry, focus stays on the page heading. If the owner has already moved focus elsewhere, it MUST NOT be moved.
+When an owner opens an entry's card page or edit form from the collection list, the application SHALL return them to the same list. Saving or cancelling an edit that returns to the list, and Back To Collection on the card page, MUST open `/cards` with the search and sort the list had. Once the list has loaded, focus MUST move to the link of the entry they left, scrolled into view, found by its identifier or, when a save combined it with another entry, by its saved details. If the list no longer shows that entry, focus stays on the page heading. If the owner has already moved focus elsewhere, or changed the search or order, it MUST NOT be moved. An edit answered after the owner has left its form MUST NOT navigate; a saved edit's notice still shows.
 
 The place is held in memory, for the signed-in owner and that one card only. It MUST NOT appear in the address or be stored in the browser, and opening the collection any other way, browser Back and Forward included, MUST show the list its address names, treat focus and scroll as any page change does, and forget the place. The pack context's cancel, and an edit opened from the card page, which returns there, are unchanged.
 

@@ -1098,6 +1098,7 @@ for (const scheme of schemes) {
 // | Import, preview                       | available | fixture owner  | `/cards/import-export`, then a ManaBox export chosen    |
 // | Import, file refused                  | available | fixture owner  | `/cards/import-export`, then another app's CSV chosen   |
 // | Delete dialog open (focus checks)     | available | fixture owner  | Delete Wastes, then Tab, Escape, and Cancel             |
+// | Edit confirmation open (focus checks) | available | fixture owner  | Wastes' form, Quantity 1, then Tab, Escape, Keep Editing |
 // | Add-print dialog open (focus checks)  | available | fixture owner  | Add this print on the Lightning Bolt detail, then Escape |
 // | Form, field errors and summary        | available | stored (fresh) | Save Card on the blank form (the server refuses it)     |
 // | List, empty                           | available | stored (fresh) | `/cards` for the cached catalog session's new user      |
@@ -1127,7 +1128,7 @@ const fixtureCollectionRows: Row[] = [
   {
     name: 'collection list',
     heading: 'Collection',
-    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeVisible()),
+    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'Your Cards' })).toBeVisible()),
   },
   {
     name: 'collection list, value-sorted',
@@ -1210,7 +1211,7 @@ const fixtureCollectionRows: Row[] = [
     name: 'collection list, analytics panel locked',
     heading: 'Collection',
     open: openAt('/cards', (page) =>
-      expect(page.getByRole('region', { name: 'Premium analytics' }).getByText('Locked for this account')).toBeVisible(),
+      expect(page.getByRole('region', { name: 'Analytics' }).getByText('Locked for this account')).toBeVisible(),
     ),
   },
 ]
@@ -1308,7 +1309,7 @@ for (const scheme of schemes) {
     test.describe('fixture owner, catalog available', () => {
       test.use({ catalogServer: 'available', catalogAccount: 'collection-owner' })
 
-      test('fixture owner: the read-only collection rows, the delete dialog, and the add-print dialog', async ({ page }) => {
+      test('fixture owner: the read-only collection rows, the delete and edit confirmations, and the add-print dialog', async ({ page }) => {
         test.slow()
         for (const row of fixtureCollectionRows) {
           await test.step(row.name, async () => {
@@ -1338,6 +1339,30 @@ for (const scheme of schemes) {
           await page.keyboard.press('Enter')
           await expect(dialog).toBeHidden()
           await expectVisibleFocus(remove)
+        })
+
+        await test.step('edit confirmation open, with focus on open, Tab, Escape, and Keep Editing', async () => {
+          await page.goto(at('available', `/cards/${collectionFixture.groups.threeCopies}/edit`))
+          const quantity = page.getByRole('spinbutton', { name: 'Quantity' })
+          await quantity.fill('1')
+          await quantity.press('Enter')
+          const dialog = page.getByRole('dialog', { name: 'Remove 2 of 3 copies of Wastes?' })
+          await expect(dialog).toBeVisible()
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await expectRow(page, { name: 'edit confirmation', heading: 'Edit Card', open: async () => undefined }, scheme)
+          await page.keyboard.press('Tab')
+          await expectVisibleFocus(page.locator(':focus'))
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(quantity)
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeVisible()
+          await dialog.getByRole('button', { name: 'Keep Editing' }).focus()
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(quantity)
+          await expect(quantity).toHaveValue('1')
         })
 
         await test.step('add-print dialog open, with focus on open, Tab, and Escape', async () => {
@@ -1478,7 +1503,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', async (page) => {
           await expect(page.getByRole('table', { name: 'Largest priced gains since the prior snapshot' })).toBeVisible()
           await expect(page.getByRole('table', { name: 'Largest positions by share of the latest priced total' })).toBeVisible()
@@ -1488,17 +1513,17 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
         name: 'collection list, analytics panel entitled',
         heading: 'Collection',
         open: openAt('/cards', (page) =>
-          expect(page.getByRole('region', { name: 'Premium analytics' }).getByRole('link', { name: 'Open analytics' })).toBeVisible(),
+          expect(page.getByRole('region', { name: 'Analytics' }).getByRole('link', { name: 'Open analytics' })).toBeVisible(),
         ),
       },
       {
         name: 'analytics dashboard, loading',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: async (page) => {
           // Held for the rest of the test; the page is discarded after the checks.
           await page.route((url) => url.pathname === analyticsDashboardPath, () => new Promise<void>(() => undefined))
           await page.goto(at('available', '/analytics'))
-          await expect(page.locator('.analytics-status')).toHaveText('Loading premium analytics…')
+          await expect(page.locator('.analytics-status')).toHaveText('Loading analytics…')
         },
       },
       {
@@ -1518,7 +1543,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
           await page.goto(at('available', '/analytics'))
           await expect(page).toHaveURL(at('available', '/cards'))
           await expect(appAnnouncer(page)).toHaveText(
-            'Premium analytics could not be loaded right now. Please try again from your collection page.',
+            'Analytics could not be loaded right now. Try again from your collection page.',
           )
         },
       },
@@ -1529,7 +1554,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, single snapshot',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByRole('region', { name: 'Top Movers' }).getByText(analyticsWaitingMessage)).toBeVisible(),
         ),
@@ -1541,7 +1566,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, unpriced only',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByText('Add priced positions to see concentration share instead of an empty state.')).toBeVisible(),
         ),
@@ -1553,7 +1578,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, empty history',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByRole('table', { name: 'Daily snapshots, newest first' })).toBeVisible(),
         ),
@@ -1570,10 +1595,10 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
           await page.goto(at('available', '/analytics'))
           await expect(page).toHaveURL(at('available', '/cards'))
           await expect(appAnnouncer(page)).toHaveText(
-            'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.',
+            'Analytics is not enabled for your account yet. Ask an administrator to turn it on.',
           )
           // The row's checks run with the failure notice showing.
-          await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/Premium analytics are not enabled/u)
+          await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/Analytics is not enabled/u)
         },
       },
     ],

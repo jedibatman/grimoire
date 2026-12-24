@@ -11,6 +11,7 @@ import { RouterLink } from 'vue-router'
 import type { ApiProblem } from '@/api'
 import { dateLabel, formatLabel } from '@/shared/deckLabels'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { formatCount } from '@/shared/numbers'
 import { collectionListQuery, deckListQuery, useOwner } from '@/shared/ownerQueries'
 
 // The start page reads what the collection list and the deck list read, under their cache keys, so
@@ -208,11 +209,11 @@ function retryDecks(): void {
       >
         <div class="home-stat">
           <dt>Total Copies</dt>
-          <dd>{{ stats.total_copies }}</dd>
+          <dd>{{ formatCount(stats.total_copies) }}</dd>
         </div>
         <div class="home-stat">
-          <dt>Unique Cards</dt>
-          <dd>{{ stats.unique_cards }}</dd>
+          <dt>Different Cards</dt>
+          <dd>{{ formatCount(stats.different_cards) }}</dd>
         </div>
         <div class="home-stat">
           <dt>Collection Value</dt>

@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { listCatalogCardPrints, type CatalogPrint } from '@/api'
 import { normalize } from '@/shared/collectionUrlContext'
 import { notices, notify, type NoticeOptions } from '@/shared/notices'
+import { formatCount } from '@/shared/numbers'
 import { useOwner } from '@/shared/ownerQueries'
 
 import { useAddOne, type AddedEntry } from './addOne'
@@ -84,7 +85,7 @@ async function add(): Promise<void> {
       const noticeId: number = notify({
         tone: 'success',
         key: noticeKey,
-        text: `Added 1 ${subject}. You now own ${outcome.entry.printCopyCount ?? 1}.`,
+        text: `Added 1 ${subject}. You now own ${formatCount(outcome.entry.printCopyCount ?? 1)}.`,
         action: { kind: 'undo', run: () => undo(outcome.entry, subject, noticeId) },
       })
       return

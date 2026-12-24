@@ -139,9 +139,22 @@ In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts th
 
 Tests do not reach Scryfall. Every request goes through a `ScryfallTransport`, and every wait through an injected clock and sleep: the package tests in `Refresh/` and `Images/` pass stub transports that answer from fixtures. In `GrimoireTests`, `Fixture.appModel(...)` builds each `AppModel` with a stub transport that fails the test on any request, a network that reads as unavailable, and a scratch image folder, unless the test passes its own transport or network. Every UI test, `LaunchTests.swift` included, launches under the switch above. Nothing in `src/ios` uses `URLSession.shared`. The app that hosts `GrimoireTests` runs without it and opens the simulator's own stores, but a Debug build that finds `XCTestConfigurationFilePath` in its environment gives it the same offline transport and a network that reads as unavailable, so it sends nothing even when that simulator's collection holds cards. A Release build has neither branch.
 
+### Tests On A Busy Simulator
+
+The unit tests run at once and share one main actor, and the UI tests run on phones of every size. So:
+
+- **Wait with `waitUntil`** (`AppModelTests.swift`), which counts its looks at the condition. A limit in seconds also counts the other tests' work: in a full run, one look can take a second.
+- **Take `.keyWindow`** for a test that needs the key window, or shows a window that takes it. If it measures how a list moves, it also keeps the on-screen keyboard down, as `AddCardsScrollTests` does, because that keyboard can come up seconds late and move the list.
+- **Scroll by where the rows are** when several must show together. A drag can end in a fling and move much further than the finger, so a loop of equal drags can step past a row. `CardDetailTests` aims its rows at the middle of the screen, with a slow drag, which does not fling.
+- **Drag on the list, not the keyboard.** `swipeUp()` starts at a set share of the screen's height, which can be on the keyboard. `QuickAddTests` drags between the title bar and the keyboard.
+
 ### What Validate And CI Run
 
 `pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the symbol images, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, the filled button style, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
+
+### The Search Speed Gate
+
+`SearchPerformanceTests.swift` holds four catalog searches to 500 ms of processor time each: the work the search does, not the time that passes. The unit tests all run at once, so elapsed time also counts other tests' turns, and a search that works for 0.15 seconds can take 0.65. Each search prints both times (`SearchPerformanceTests: … work …, elapsed …`). The gate does not see a search that waits (a sleep, a lock, a slow disk) or work it hands to a detached task or another queue, so look at the elapsed time on a quiet Mac when a change adds either.
 
 ## User Database Migrations
 

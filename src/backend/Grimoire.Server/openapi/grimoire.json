@@ -12254,6 +12254,7 @@
           "total_value_usd_display",
           "total_copies",
           "unique_cards",
+          "different_cards",
           "priced_groups",
           "missing_finish_groups",
           "missing_price_groups"
@@ -12279,6 +12280,10 @@
             "format": "int32"
           },
           "unique_cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "different_cards": {
             "type": "integer",
             "format": "int32"
           },

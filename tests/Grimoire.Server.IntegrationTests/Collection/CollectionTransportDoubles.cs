@@ -6,6 +6,7 @@ using Grimoire.Server.Features.Collection.Internal.Backup;
 using Grimoire.Server.Features.Collection.Internal.Mutation;
 using Grimoire.Server.Features.Collection.Internal.Portability;
 using Grimoire.Server.Features.Collection.Internal.Reading;
+using Grimoire.Server.Features.Collection.Internal.Rules;
 
 namespace Grimoire.Server.IntegrationTests.Collection;
 
@@ -90,7 +91,7 @@ internal static class CollectionSamples
         [Priced(), Manual()],
         new CollectionListMeta(
             sort,
-            new CollectionStatsRepresentation(4.9500m, "$4.95", 4, 2, 1, 0, 1),
+            new CollectionStatsRepresentation(4.9500m, "$4.95", 4, 2, 2, 1, 0, 1),
             new CollectionPricingRepresentation(
                 CollectionPricingStatus.Stale,
                 new DateTimeOffset(2026, 11, 20, 8, 30, 0, TimeSpan.Zero),
@@ -342,11 +343,13 @@ internal sealed class InMemoryCollectionServices : ICollectionReadService, IColl
                 .Select(static entry => Summary(entry.Key, entry.Value))
                 .ToList();
             var copies = owned.Sum(static card => card.CopyCount);
+            var differentCards = CollectionDifferentCardsProductRule.Count(
+                owned.Select(static card => ((Guid?)null, card.Game.ToString(), card.Name)));
             return Task.FromResult(new CollectionListResult(
                 owned,
                 new CollectionListMeta(
                     sort,
-                    new CollectionStatsRepresentation(0m, null, copies, owned.Count, 0, 0, owned.Count),
+                    new CollectionStatsRepresentation(0m, null, copies, owned.Count, differentCards, 0, 0, owned.Count),
                     new CollectionPricingRepresentation(CollectionPricingStatus.Missing, null, null))));
         }
     }

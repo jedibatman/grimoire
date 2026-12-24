@@ -152,6 +152,7 @@ internal sealed record CollectionStatsRepresentation(
     [property: JsonPropertyName("total_value_usd_display")] string? TotalValueUsdDisplay,
     [property: JsonPropertyName("total_copies")] int TotalCopies,
     [property: JsonPropertyName("unique_cards")] int UniqueCards,
+    [property: JsonPropertyName("different_cards")] int DifferentCards,
     [property: JsonPropertyName("priced_groups")] int PricedGroups,
     [property: JsonPropertyName("missing_finish_groups")] int MissingFinishGroups,
     [property: JsonPropertyName("missing_price_groups")] int MissingPriceGroups);

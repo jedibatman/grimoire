@@ -6,7 +6,7 @@ Three smaller problems on the same pages make it worse. Saving or cancelling an 
 
 This is piece 1 of the web collection work the owner chose on 12/24/2026 after a product review. The full count editor and the picture grid are later pieces, so this one stays small.
 
-**Status: drafted and reviewed 12/24/2026; approved by the owner 12/24/2026.**
+**Status: approved by the owner, built, reviewed, and merged into local `main` 12/24/2026; archived. Not uploaded to GitHub.**
 
 ## What Changes
 

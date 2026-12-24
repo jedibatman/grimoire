@@ -392,6 +392,7 @@ public sealed class CollectionTransportOutcomeTests
             Assert.Equal("$4.95", stats.GetProperty("total_value_usd_display").GetString());
             Assert.Equal(4, stats.GetProperty("total_copies").GetInt32());
             Assert.Equal(2, stats.GetProperty("unique_cards").GetInt32());
+            Assert.Equal(2, stats.GetProperty("different_cards").GetInt32());
             Assert.Equal(1, stats.GetProperty("priced_groups").GetInt32());
             Assert.Equal(0, stats.GetProperty("missing_finish_groups").GetInt32());
             Assert.Equal(1, stats.GetProperty("missing_price_groups").GetInt32());
