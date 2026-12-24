@@ -80,8 +80,8 @@ struct GroupDetailView: View {
             Label(CollectionModel.errorTitle, systemImage: "exclamationmark.triangle")
         } actions: {
             Button("Try Again") { Task { await model.load() } }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.grimoire.accent)
+                .font(.typeSmall)
+                .buttonStyle(.filled)
             Button("Details") { showingDetails = true }
         }
         .alert(CollectionModel.errorTitle, isPresented: $showingDetails) {
@@ -196,7 +196,6 @@ struct GroupDetailView: View {
             Text(title)
                 .frame(maxWidth: .infinity, minHeight: Size.controlHeight)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Color.grimoire.accent)
+        .buttonStyle(.filled)
     }
 }

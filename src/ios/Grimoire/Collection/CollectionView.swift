@@ -133,8 +133,8 @@ struct CollectionView: View {
                 Label(CollectionModel.errorTitle, systemImage: "exclamationmark.triangle")
             } actions: {
                 Button("Try Again") { Task { await model.tryAgain() } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.grimoire.accent)
+                    .font(.typeSmall)
+                    .buttonStyle(.filled)
                 Button("Details") { showingDetails = true }
             }
             .alert(CollectionModel.errorTitle, isPresented: $showingDetails) {

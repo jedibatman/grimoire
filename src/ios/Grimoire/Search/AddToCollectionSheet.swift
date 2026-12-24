@@ -75,7 +75,7 @@ struct AddToCollectionSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button {
                         saving = true
                         Task {
                             let saved = await model.addToCollection(
@@ -83,10 +83,13 @@ struct AddToCollectionSheet: View {
                             saving = false
                             if saved { dismiss() }
                         }
+                    } label: {
+                        Text("Save").padding(.horizontal, Spacing.xxs)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.filled)
                     .disabled(saving)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }

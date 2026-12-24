@@ -20,11 +20,10 @@ struct CollectionEmptyState: View {
         } actions: {
             Button(action: action) {
                 Text(Self.actionTitle)
-                    .foregroundStyle(Color.grimoire.onAccent)
+                    .font(.typeSmall)
                     .frame(minHeight: Size.controlHeight)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.grimoire.accent)
+            .buttonStyle(.filled)
             Button(action: importCards) {
                 Label(Self.importTitle, systemImage: "square.and.arrow.down")
                     .padding(.horizontal, Spacing.lg)

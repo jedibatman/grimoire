@@ -197,8 +197,7 @@ struct QuickAddSheet: View {
         } label: {
             Text(QuickAddModel.addLabel).frame(minHeight: Size.controlHeight)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Color.grimoire.accent)
+        .buttonStyle(.filled)
         .disabled(model.text.trimmingCharacters(in: .whitespaces).unicodeScalars.count < QuickAddModel.minLength)
         Button {
             Task { await model.showOtherPrints() }
