@@ -93,17 +93,17 @@ enum Fixture {
     }
 }
 
-/// Waits, without blocking the main actor, until `condition` holds or 5 seconds pass.
+/// Waits, without blocking the main actor, until `condition` holds or it has looked 500 times,
+/// 10 ms apart: 5 seconds when nothing else runs. The tests share one main actor, so in a full run
+/// a look waits behind the others' work, as the awaited work does. A limit in seconds would count
+/// their time too: 5 seconds can hold as few as 7 looks.
 @MainActor
-func waitUntil(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while !condition() {
-        guard ContinuousClock.now < deadline else {
-            Issue.record("Timed out waiting for the condition")
-            return
-        }
+func waitUntil(_ condition: () async throws -> Bool) async throws {
+    for _ in 0..<500 {
+        if try await condition() { return }
         try await Task.sleep(for: .milliseconds(10))
     }
+    if try await !condition() { Issue.record("Timed out waiting for the condition") }
 }
 
 @MainActor
@@ -708,11 +708,7 @@ struct AppModelMembersTests {
             if case .running = await refresher.status { return true }
             return false
         }
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !(await isRunning()), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(await isRunning())                          // the last activation started a run
+        try await waitUntil { await isRunning() }           // the last activation started a run
         await model.refresher?.appEnteredBackground()        // ends the held run
     }
 
@@ -726,11 +722,7 @@ struct AppModelMembersTests {
             transport: transport, network: TestNetworkStatus(available: false))
         let refresher = try #require(model.refresher)
         model.sceneBecameActive()
-        let deadline = ContinuousClock.now + .seconds(5)
-        while await refresher.status != .waitingForNetwork, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(await refresher.status == .waitingForNetwork)
+        try await waitUntil { await refresher.status == .waitingForNetwork }
         #expect(transport.requests.isEmpty)
     }
 
@@ -816,15 +808,8 @@ struct AppModelMembersTests {
         try await Fixture.events(log).filter { $0.name == "refresh_done" }
     }
 
-    /// Waits until `log` holds a `refresh_done`, or 5 seconds pass.
+    /// Waits until `log` holds a `refresh_done`.
     private func waitForRefreshDone(_ log: EventLog) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while try await refreshDone(log).isEmpty {
-            guard ContinuousClock.now < deadline else {
-                Issue.record("Timed out waiting for refresh_done")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await waitUntil { try await !refreshDone(log).isEmpty }
     }
 }
