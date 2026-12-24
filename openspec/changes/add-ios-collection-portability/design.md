@@ -1238,6 +1238,6 @@ An iPhone 15 Pro on iOS 27.2.1, with a debug build of `8d4c436c`'s app installed
 | Export to Files | The save screen appeared on the second and third exports |
 | A backup in iCloud Drive with its download removed | It downloaded, and the preview opened |
 
-- **Open: one blank screen.** The first export wrote its file, but the screen then stayed empty for at least 30 s, in the background color of the system's save screen. There was no crash report. The same steps worked twice afterward.
+- **One blank screen, probably iOS's.** The first export wrote its file, but the screen then stayed empty for at least 30 s, in the background color of the system's save screen, with no crash report. The same steps worked twice afterward, and 56 rounds of them on the simulator did not show it. Ending iOS's file picker process (`com.apple.DocumentManager.Service`) as the save screen opens gives the same picture, in 9 of 11 tries: usually for about 4 s, and for 40 s when its replacement was held up. iOS tells the app nothing, so the app does not handle it. The phone kept no report that says why the process would have ended, so this cause is likely, not proven. The iOS guide says what to do.
 - **Not reported:** whether the owner saw the account note. The simulator check in task 12.3 covers it.
 - **Not measured:** a 100,000-copy collection, and memory, on the phone.
