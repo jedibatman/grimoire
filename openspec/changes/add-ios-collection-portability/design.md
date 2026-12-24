@@ -1224,3 +1224,20 @@ On the `grimoire-validate` stack and the simulator, with a test account. Both ca
 - **Safety backup:** after a ManaBox import of 8 copies, replacing with A deleted those 8. The safety backup held all 67, A's 59 identical.
 - **Not covered:** A was opened with `simctl openurl`, not from Files or AirDrop.
 - **Files on the simulator:** tapping the Grimoire folder in Files, or in the app's picker, does not open it. A tiny app with only the same two file sharing keys does the same on a fresh iOS 27.2 simulator, while a plain folder opens, so this is not the app's doing. Task 12.2 checks it on the iPhone.
+
+### Task 12.2: The Owner's iPhone (12/24/2026)
+
+An iPhone 15 Pro on iOS 27.2.1, with a debug build of `8d4c436c`'s app installed beside the owner's own app, under its own name and bundle id. The data was the owner's ManaBox collection, imported into their Grimoire website account and exported there. Times come from the app's usage log, or from the owner where marked.
+
+| Check | Result |
+| --- | --- |
+| A web export of 11,718 copies, by AirDrop, opened with the app | The preview appeared in about 2 s (owner). Merged in 1.6 s |
+| A ManaBox CSV of 5,668 rows, from the picker | 11,719 copies in 1.8 s, 1 row skipped. The web read 11,718: its catalog was loaded earlier and lacks one print that the phone has |
+| Replace with the web export | 11,718 unchanged, 11,719 deleted, in 3.3 s, safety backup included |
+| The safety backup in Files | The app's folder opens, unlike on the simulator, and the backup opens in the app: 11,718 unchanged, 11,719 new |
+| Export to Files | The save screen appeared on the second and third exports |
+| A backup in iCloud Drive with its download removed | It downloaded, and the preview opened |
+
+- **Open: one blank screen.** The first export wrote its file, but the screen then stayed empty for at least 30 s, in the background color of the system's save screen. There was no crash report. The same steps worked twice afterward.
+- **Not reported:** whether the owner saw the account note. The simulator check in task 12.3 covers it.
+- **Not measured:** a 100,000-copy collection, and memory, on the phone.
