@@ -31,7 +31,7 @@ Review tier: T1.
 
 Review tier: T1. Consumes `different_cards`.
 
-- [ ] 3.1 `src/shared/numbers.test.ts`, failing first, then `src/shared/numbers.ts`. Cases: 0, 999, 1,000, 11,718
+- [x] 3.1 `src/shared/numbers.test.ts`, failing first, then `src/shared/numbers.ts`. Cases: 0, 999, 1,000, 11,718
 - [ ] 3.2 `src/features/collection/presentation.test.ts` and `importExportPresentation.test.ts`, failing first, then `presentation.ts` and `importExportPresentation.ts` (design, Copy Changes). Cases: a count above 999 in every function there that prints one, the replace and another-account dialogs and the export summary included; `formSubtitle` for pack and single card with and without a print
 - [ ] 3.3 `src/app/collectionList.test.ts`, `collectionLookup.test.ts`, `collection.test.ts`, `collectionImport.test.ts`, and `src/features/collection/productEvents.test.ts`, failing first, then `CollectionListView.vue`, `CollectionDetailView.vue`, `CollectionDeleteDialog.vue`, `CollectionFormView.vue`, `CollectionCardForm.vue`, `CatalogListContext.vue`, `ManaBoxImportPreview.vue`, `OwnedCount.vue`, `CollectionQuickAddView.vue`, and `AnalyticsPanel.vue`. Cases: the "Read the collection summary", "Read a card page", and "Finish a ManaBox import" scenarios, the Collection List Search scenarios with their new text, and an import preview row of 1,000 copies
 - [ ] 3.4 `src/app/home.test.ts` and `src/app/catalog.test.ts`, failing first, then `src/features/home/SignedInHome.vue` and `src/features/catalog/CatalogListView.vue`
