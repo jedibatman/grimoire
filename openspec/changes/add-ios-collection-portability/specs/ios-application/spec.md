@@ -202,7 +202,7 @@ The app SHALL record these events:
 | `import_cancelled` | The reader closes a preview without importing | `kind` token: `backup`, `manabox_csv`; `mode` token: `merge`, `replace`, `add`; `complete` bool |
 | `import_failed` | An apply's safety backup or write fails and nothing is written, unless the database's commit itself failed | `kind` token: `backup`, `manabox_csv`; `mode` token: `merge`, `replace`, `add`; `stage` token: `safety_backup`, `write` |
 
-`item_count` SHALL be the copies read for a backup and the rows read for a ManaBox file, and a ManaBox import SHALL use `mode` `add`. A backup export SHALL record `export_done` with `kind` `backup` and `item_count` the copies written. A committed ManaBox import SHALL record one `copy_added` with `source` `import`. A backup import SHALL NOT record `copy_added`, `copy_edited`, or `copy_deleted`. No payload SHALL hold a card name, note, file name, or copy or print id.
+`item_count` SHALL be the copies read for a backup and the rows read for a ManaBox file, and a ManaBox import SHALL use `mode` `add`. `skipped_count` SHALL be the number the preview shows as skipped: copies for a backup, rows for a ManaBox file. `elapsed_ms` SHALL run from the start of the apply until it answers. A backup export SHALL record `export_done` with `kind` `backup` and `item_count` the copies written. A committed ManaBox import SHALL record one `copy_added` with `source` `import`. A backup import SHALL NOT record `copy_added`, `copy_edited`, or `copy_deleted`. No payload SHALL hold a card name, note, file name, or copy or print id.
 
 #### Scenario: Replace a collection
 

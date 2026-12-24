@@ -466,7 +466,8 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Merge applied | Toast "Backup merged: {created} added, {updated} updated." |
 | Replace applied | Toast "Collection replaced: {created} added, {updated} updated, {deleted} deleted." |
 | CSV applied | Toast "Imported {n} copies." |
-| Stale | The new preview replaces the old, with the notice "Your collection changed since the preview. Check the new preview, then import again." |
+| Stale, backup | The new preview replaces the old, with the notice "Your collection changed since the preview. Check the new preview, then import again." |
+| Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because only a catalog refresh can cause it |
 | Safety backup failed | Panel "Nothing Was Replaced", body "Grimoire couldn't save a backup of your current collection, so it didn't replace anything.", action "Try Again", plus "Details" |
 | Write failed | Panel "Nothing Was Imported", body "The import couldn't be saved. Your collection is unchanged.", action "Try Again", plus "Details" |
 | Reading | Status line "Reading {done} of {total} copies" or "Reading {done} of {total} rows" |
@@ -779,6 +780,7 @@ The authority is the `ios-application` requirement "Portability Usage Events"; r
 - **Memory on a 64 MiB file.** The bytes, the rows, and the plan are in memory at once. The budget is 600 MB above idle, measured in task 6.7 and on the device.
 - **The write lock during a large replace.** The safety backup and the writes hold `user.sqlite`'s write lock for seconds; other writes wait, reads continue.
 - **A ManaBox apply and a refresh can race.** When the refresh commits between the rebuild and `addBatch`'s read of the prints, the batch fails as a whole and the owner sees a fresh preview. When it commits after that read, while `addBatch` waits to write, the copies are added with the finish the preview showed, exactly as if the import had come just before the refresh. Every add through change 3's path has that window.
+- **A card whose name passes 255 characters cannot be imported from a ManaBox file.** `addBatch` refuses it while the preview shows it as importable, so every apply answers `stale` with the same preview. The longest name in the seed catalog has 141 characters.
 - **`addBatch` reads each request's whole group back.** One request per row therefore took 333 s for 10,000 rows of one group. The apply joins the rows of a group (Decision 9), so a file makes at most 5 requests for one group and the same file takes 0.6 s. A caller that sent many requests for one group would be slow again; the fix belongs to `GrimoireCollection` and is left for a later change.
 - **A backup apply reads the base catalog outside its transaction.** That is safe only because the catalog file is immutable while the app runs (change 1 swaps it at launch). If a later change swapped the catalog while the app runs, it must invalidate held previews.
 - **Documents is visible in Files.** Safety backups are reachable without the app, which is the point; the owner could also delete them there.
@@ -1035,3 +1037,9 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Checks:** `swift test` passes in `GrimoireEvents` (60), `PortabilityEventMappingTests` passes on the simulator (4), and `pnpm test:scripts` passes (966), the event contract over this change's delta included.
 - **Mutations:** 26 faults, in a copy of the tree. The contract test caught every change to a name, key, kind, or token, on the code's side and on the delta's. A constant `safety_backup` got through until a test encoded both of its values. A new case in either file-issue enum does not compile until the mapping names it.
 - **Not run here:** `pnpm ios:test`, which the coordinator runs.
+
+### Group 7 Review (12/23/2026)
+
+- **No further material findings,** at `859594fe`. 500 random files matched the reviewer's own oracle: 479 applied (1,108,226 copies, 35 files with a split group, 10 at exactly 25,000 copies) and 21 were refused with nothing written. 1,500 cancellations timed around the commit gave 678 errors and 822 imports, none partial, and 150 failed applies among 2,000 other writes lost none of them. All 14 mutations were caught.
+- **Minor findings taken:** the ManaBox stale notice has its own text (Messages), and Risks names the 255-character limit.
+- **`pnpm ios:test`** at `859594fe`: 959 of 964 passed and 3 on-request tests were skipped. The `AddCardsScrollTests` control and a five-second wait in `QuickAddModelTests` failed; both suites passed twice when rerun on the same build.
