@@ -269,6 +269,43 @@ struct PortabilityModelTests {
         #expect(setup.model.export?.copyCount == 0)
     }
 
+    /// iOS drops a file exporter that is asked for while a file picker or a sheet is open.
+    @Test func nothingElseOpensDuringAnExport() async throws {
+        let setup = try Setup()
+        #expect(setup.model.canImport)
+        let gate = DispatchSemaphore(value: 0), database = setup.database
+        let busy = Task.detached { try await database.writer.write { _ in _ = gate.wait(timeout: .now() + 30) } }
+        try await Task.sleep(for: .milliseconds(100))
+        let export = Task { await setup.model.exportBackup() }
+        try await waitAtLength { setup.model.isExporting }
+        #expect(!setup.model.canImport)
+        gate.signal()
+        try await busy.value
+        #expect(await export.value)
+        #expect(setup.model.canImport)
+    }
+
+    /// Another app can open a backup at any time, and its window would cover the file exporter.
+    @Test func anExportIsOfferedOnceTheImportWindowIsClosed() async throws {
+        let setup = try Setup()
+        let model = setup.model, offer = ExportOffer()
+        await offer.export(from: model)
+        #expect(offer.shown?.copyCount == 0)                 // nothing was in the way
+
+        try await setup.open(setup.backup("valid/minimal"))
+        let next = Task { await offer.export(from: model) }
+        try await waitAtLength { model.export != nil && !model.isExporting && offer.shown == nil }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(offer.shown == nil)
+        model.cancelBackupImport()
+        await next.value
+        #expect(offer.shown != nil)
+        #expect(setup.toast == nil)
+        offer.closed(in: model)
+        #expect(offer.shown == nil)
+        #expect(setup.toast == "Exported 0 copies.")
+    }
+
     // MARK: Backup previews
 
     @Test func aMergeAndThenAReplaceArePreviewed() async throws {

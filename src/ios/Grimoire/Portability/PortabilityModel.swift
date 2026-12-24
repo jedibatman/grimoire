@@ -35,6 +35,9 @@ final class PortabilityModel {
     private(set) var manaBoxImport: ManaBoxImport?
     /// Whether an import is being saved.
     private(set) var isImporting = false
+    /// Whether the reader can choose a file now. Not during an export: iOS drops the file exporter
+    /// when a file picker or a sheet is open as the export ends.
+    var canImport: Bool { importUnavailable == nil && !isImporting && !isExporting }
 
     private(set) var isExporting = false
     let exportProgress = ProgressStatus()
@@ -380,6 +383,28 @@ final class PortabilityModel {
 
     /// The Import ManaBox CSV sheet has left the screen.
     func manaBoxImportClosed() { showWaitingBackup() }
+}
+
+/// The export that one screen offers in the system's file exporter.
+@MainActor @Observable
+final class ExportOffer {
+    private(set) var shown: BackupExport?
+
+    /// Exports, and offers the file once no import window covers the app. An exporter that iOS
+    /// dropped leaves its offer behind, so each export starts without one.
+    func export(from model: PortabilityModel) async {
+        shown = nil
+        guard await model.exportBackup() else { return }
+        for await isUncovered in Observations({ model.backupImport == nil }) where isUncovered { break }
+        shown = model.export
+    }
+
+    /// The file exporter has closed.
+    func closed(in model: PortabilityModel) {
+        guard shown != nil else { return }
+        shown = nil
+        model.exportOffered()
+    }
 }
 
 // Reading files

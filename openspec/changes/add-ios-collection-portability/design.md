@@ -408,7 +408,7 @@ The app target's build settings in `project.pbxproj` gain exactly one key, `INFO
 | ManaBox | "Import ManaBox CSV" | "Adds the cards in a ManaBox collection, binder, or list export. Nothing is changed or removed." |
 | For The Recognition Lab | "Export Usage Log" (this change); "Export Scan Records" (change 5) | "Usage events stay on this iPhone unless you export them. They hold no card names or notes." |
 
-When the collection could not be opened (`AppModel.collection` is nil), Export Backup and both import rows are disabled and the Backup footer reads `AppTab.collectionUnavailable`. Otherwise, when the catalog is unavailable, the two import rows are disabled and the Backup footer reads change 1's catalog problem string. While a task runs, its row shows a spinner and the status line under its section; the row keeps its label.
+When the collection could not be opened (`AppModel.collection` is nil), Export Backup and both import rows are disabled and the Backup footer reads `AppTab.collectionUnavailable`. Otherwise, when the catalog is unavailable, the two import rows are disabled and the Backup footer reads change 1's catalog problem string. While a task runs, its row shows a spinner and the status line under its section; the row keeps its label. During an export the screen's other rows are disabled too, because iOS drops the file exporter when a file picker or a sheet is open as the export ends; and when a backup is opened from outside during an export, the exporter shows once its import sheet is closed.
 
 **Import Backup** (a sheet, title "Import Backup"):
 
@@ -864,6 +864,7 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 | Round 5 confirmation (12/23/2026) | The same reviewer | No further material findings; one wrong issue number, corrected | None |
 | Coordination note (12/22/2026) | `shorten-ios-add-labels`, task 1.5; the Repository Owner approved it with that change's plan on 12/17/2026 | None | Added "Coordination: The Collection Toolbar": where Import And Export goes, and the leading menu on an empty collection |
 | Export limits and build order (12/23/2026) | The group 7 reviewer (tasks 7.1 and 7.2) | None in this text: the no-cap sentence repeats the web's rule in `collection-portability`, one export at a time and the order of groups 6 and 7 change no product behavior, and the owner's gate on group 6 stands |
+| Group 10 implementation (12/23/2026), at `a56a1920` | Independent implementation reviewer, via the coordinator | No further material findings. Minor: (1) no status text at the start of a backup save; (2) a backup that waited for a successful import also waited for an open ManaBox preview; (3) no test for a backup's `skipped_count` or for the mode of an `import_cancelled` during a mode change; (4) an export that ends while something else is on screen may never be offered | All four fixed (Build Record, Group 10 Review) |
 
 ## Build Record
 
@@ -1116,6 +1117,26 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Checked once, with temporary tests:** choosing a ManaBox file in the system's picker, swiping its sheet away, choosing it again, and importing it; "Details" and "Choose Another File" in the import window; and every main state in light, dark, and at AX5. With 100,000 issues and with 9,999 CSV rows, the main actor was never held for more than about 40 ms on the simulator.
 - **Mutations:** 23 faults, all caught. Two of them survived at first (an older plan that ignores its cancellation, and an old tap on a stale ManaBox preview), and tests were added for them. A third, a confirmation kept after its preview is gone, survived one run and was caught in the next with the same test; why is not known, and a stale build is the likely reason.
 - **For a later change:** in dark appearance, the filled buttons on the app's other screens still have white text on gold, which is hard to read. They need `onAccent` too.
+
+### Group 10 Review (12/23/2026)
+
+- **No further material findings,** at `a56a1920`. The four minor ones are fixed:
+  - A backup import says "Saving 0 of {n} copies" from the tap on, also while the plan is rebuilt and the safety backup written. A replace with no copy to write says "Saving…".
+  - A waiting backup shows right after a success even over an open ManaBox preview. It still waits for the result of a ManaBox import.
+  - New tests cover `skipped_count` and the mode of `import_cancelled` during a mode change. Each fails when the fault is put in.
+  - Nothing the app opens can keep the file exporter away any more, as below.
+- **An export that ends while something else is open,** seen on the simulator with the export slowed to 14 seconds:
+
+| Open When The Export Ended | Before | Now |
+| --- | --- | --- |
+| ManaBox sheet | The exporter never showed, and neither did a later export's | Cannot be open: the row is disabled |
+| File picker | The exporter never showed; a later export's did | Cannot be open: the row is disabled |
+| Import window | The exporter opened under it, and was there once it closed | The exporter shows once the window closes |
+| Another tab | The exporter showed over that tab | Unchanged |
+| Collection, after leaving the screen | No exporter and no toast; Share Backup was there on return, and a later export was offered | Unchanged |
+
+- **Also seen:** a backup opened while the exporter is already up covers it, takes taps, and leaves the exporter as it was.
+- **Checks:** the three portability unit suites (76 tests) passed three times in a row, and the 9 UI tests passed. `GrimoireTests` (331 tests) passed in two of four runs; the other two each failed one test in `AddCardsScrollTests`, a different one each time. That suite passed three times alone, and also failed in one of four runs with the portability suites left out, so they are not the cause. `pnpm test:scripts` (966 tests) and the naming, docs, OpenSpec, and write-set checks passed.
 
 ### Group 11 (12/23/2026)
 
