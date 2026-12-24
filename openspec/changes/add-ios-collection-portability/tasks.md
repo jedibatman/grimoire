@@ -89,7 +89,7 @@ Review tier: T2.
 Review tier: T2.
 
 - [x] 8.1 `src/ios/Packages/GrimoireEvents/Tests/GrimoireEventsTests/PortabilityEventsTests.swift`, failing first: each of the five events' name and encoded payload keys equal the "Portability Usage Events" table; every token enum's cases equal the table's tokens. Then `src/ios/Packages/GrimoireEvents/Sources/GrimoireEvents/PortabilityEvents.swift`, each struct with its `// payload:` comment
-- [ ] 8.2 `src/ios/GrimoireTests/Portability/PortabilityEventMappingTests.swift`, failing first: every `BackupFileIssue` and `ManaBoxFileIssue` case maps to an `ImportPreviewed` file-issue token, and `none` is used only without an issue. Then the mapping in `src/ios/Grimoire/Portability/PortabilityModel.swift`
+- [x] 8.2 `src/ios/GrimoireTests/Portability/PortabilityEventMappingTests.swift`, failing first: every `BackupFileIssue` and `ManaBoxFileIssue` case maps to an `ImportPreviewed` file-issue token, and `none` is used only without an issue. Then the mapping in `src/ios/Grimoire/Portability/PortabilityModel.swift`
 - [ ] 8.3 Evidence: `pnpm test:scripts` passes, including change 1's `scripts/ios/event-contract.test.mjs` over this change's delta spec
 
 ## 9. File Type And File Handling
