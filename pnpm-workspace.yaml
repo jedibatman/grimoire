@@ -21,3 +21,8 @@ overrides:
   # GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh affect. Remove this entry once the
   # pinned OpenSpec depends on cross-spawn 7.1.0 or later.
   '@fission-ai/openspec>cross-spawn': 7.1.2
+  # @vue/test-utils 2.6.0 declares js-beautify but bundles its own copy and never loads the
+  # package, whose glob 13 and minimatch 10 GHSA-qxr8-q827-836c, GHSA-g3hv-75wg-m249, and
+  # GHSA-c859-jr93-m5j4 affect with no fix in range. '-' removes it. Remove this entry once
+  # @vue/test-utils stops declaring js-beautify or starts loading it.
+  '@vue/test-utils>js-beautify': '-'
