@@ -24,4 +24,4 @@ Rules:
 - [x] 3.2 Two full `pnpm ios:test` runs pass, and `pnpm check:naming` passes
 - [x] 3.3 Independent implementation review until no material findings remain, recorded in the design
 - [x] 3.4 Once the claim is on `main`, `pnpm check:write-set --change fix-ios-test-flakes` passes
-- [ ] 3.5 After the owner approves, merge into `main` and archive with spec sync
+- [x] 3.5 After the owner approves, merge into `main` and archive with spec sync

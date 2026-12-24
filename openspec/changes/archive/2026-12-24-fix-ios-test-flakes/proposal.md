@@ -7,7 +7,7 @@ A full `pnpm ios:test` run can end red although the app is fine. Four tests, or 
 - **`QuickAddTests`** failed in 5 of 5 runs of both tests on an iPhone 17e. `swipeUp()` starts at a set share of the screen's height, which on that phone is on the keyboard, so the list never moves.
 - **`AddCardsScrollTests/aPlainFormJumpsToItsField`** failed in 4 of the same 15 unit runs, although `add-ios-collection-portability` had fixed another cause. The on-screen keyboard's own "did show" can come 2 seconds after "will show", in the middle of the test's scroll, and moves the list first.
 
-**Status: approved by the Repository Owner 12/24/2026; built and reviewed on a branch.**
+**Status: approved by the Repository Owner, built, reviewed, and merged into local `main` 12/24/2026; archived. Not uploaded to GitHub.**
 
 ## What Changes
 

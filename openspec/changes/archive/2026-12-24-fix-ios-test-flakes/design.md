@@ -107,6 +107,8 @@ Each test still fails when the app is broken in the way it guards:
 
 With the observer kept, `testAddTwoCards…` still passes on a simulator that shows its keyboard, because the defect needs a hardware keyboard; `AddCardsScrollTests` is what guards it. Its own check that Undo keeps the list's place is unchanged.
 
+**The merge.** The Repository Owner approved the merge into local `main` on 12/24/2026; it is `25123281`. `main` had gained only npm dependency pins since the two full `pnpm ios:test` runs, so the iPhone code merged is the code they tested. On the branch with that `main` merged in, `pnpm validate` passed in 12m27s (.NET 1,710, 5,908, and 461 passed, none failed, 12 explicit tests not run), as did `pnpm check:naming` and `pnpm check:write-set --change fix-ios-test-flakes`.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
