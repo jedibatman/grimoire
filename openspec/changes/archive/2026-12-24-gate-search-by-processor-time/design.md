@@ -91,6 +91,8 @@ Search made slower on purpose, the two tests alone, in ms of work. `li bo` does 
 | Each statement run 60 times | 488 | 1,377 | 5,786 | 5,400 | Both tests failed |
 | 2 seconds of Swift work after the read | 2,010 | 2,016 | 2,099 | 2,075 | Both tests failed, on all four searches |
 
+**The merge.** The Repository Owner approved the merge into local `main` on 12/24/2026; it is `9309298e`. Nothing under `src/ios` had changed on `main` since the full `pnpm ios:test` run that passed. On the branch with the current `main` merged in, `pnpm validate` passed in 13m44s, as did `pnpm check:naming` and `pnpm check:write-set --change gate-search-by-processor-time`.
+
 ## Review Record
 
 | Round | Reviewer | Material Findings | Changes |

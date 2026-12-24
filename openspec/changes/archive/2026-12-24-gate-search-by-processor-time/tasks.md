@@ -22,4 +22,4 @@ Rules:
 - [x] 3.3 A full `pnpm ios:test` passes, and `pnpm check:naming` passes
 - [x] 3.4 Independent implementation review until no material findings remain, recorded in the design
 - [x] 3.5 Once the claim is on `main`, `pnpm check:write-set --change gate-search-by-processor-time` passes
-- [ ] 3.6 After the owner approves, merge into `main` and archive with spec sync
+- [x] 3.6 After the owner approves, merge into `main` and archive with spec sync
