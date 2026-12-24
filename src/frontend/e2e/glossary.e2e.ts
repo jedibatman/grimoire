@@ -154,7 +154,7 @@ test.describe('mechanic glossary', () => {
     expect(body.meta.total_entries).toBe(Number(total))
     await expect(page).toHaveURL(/\/catalog\/mtg\/cards\?keywords\[\]=Flying$/u)
     await expect(page.getByRole('group', { name: 'Active filters' }).getByRole('link', { name: 'Remove filter: Keyword: Flying' })).toBeVisible()
-    await expect(page.locator('.results-context')).toContainText(`${total} Oracle-card`)
+    await expect(page.locator('.results-context')).toContainText(`${Number(total).toLocaleString('en-US')} card`)
   })
 
   test('an unknown mechanic shows the not-found state', async ({ page }) => {

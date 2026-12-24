@@ -13,8 +13,8 @@ import { expect, expectStayingNotice, noticeStack, realProblem, server, test } f
 // fixture user's tier changes.
 
 const dashboardPath = '/app-api/analytics/dashboard'
-const deniedMessage = 'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.'
-const loadFailureMessage = 'Premium analytics could not be loaded right now. Please try again from your collection page.'
+const deniedMessage = 'Analytics is not enabled for your account yet. Ask an administrator to turn it on.'
+const loadFailureMessage = 'Analytics could not be loaded right now. Try again from your collection page.'
 const waitingMessage = 'Need at least two daily snapshots before movers and losers can stabilize.'
 const unpricedConcentration = 'Add priced positions to see concentration share instead of an empty state.'
 
@@ -47,8 +47,8 @@ async function bodyRows(page: Page, regionName: string): Promise<string[][]> {
 }
 
 async function expectLoaded(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Premium Analytics')
-  await expect(page.locator('.analytics-status')).toHaveText("Premium analytics loaded. Today's snapshot: Already current.")
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Analytics')
+  await expect(page.locator('.analytics-status')).toHaveText("Analytics loaded. Today's snapshot: Already current.")
 }
 
 /** Answers the dashboard with a real problem body from this server, reshaped. */
@@ -169,7 +169,7 @@ test.describe('analytics, unpriced fixture user (read only)', () => {
     await expectLoaded(page)
 
     await expect(tile(page, 'latest-value')).toContainText('$0.00')
-    await expect(tile(page, 'latest-value')).toContainText('No priced groups were captured in that snapshot.')
+    await expect(tile(page, 'latest-value')).toContainText('Nothing in that snapshot had a price.')
     await expect(tile(page, 'pricing-coverage')).toContainText('0')
     await expect(region(page, 'Concentration').getByText(unpricedConcentration)).toBeVisible()
     await expect(page.locator('.analytics-page')).not.toContainText('+$')

@@ -1127,7 +1127,7 @@ const fixtureCollectionRows: Row[] = [
   {
     name: 'collection list',
     heading: 'Collection',
-    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'Grouped Collection' })).toBeVisible()),
+    open: openAt('/cards', (page) => expect(page.getByRole('heading', { level: 2, name: 'Your Cards' })).toBeVisible()),
   },
   {
     name: 'collection list, value-sorted',
@@ -1210,7 +1210,7 @@ const fixtureCollectionRows: Row[] = [
     name: 'collection list, analytics panel locked',
     heading: 'Collection',
     open: openAt('/cards', (page) =>
-      expect(page.getByRole('region', { name: 'Premium analytics' }).getByText('Locked for this account')).toBeVisible(),
+      expect(page.getByRole('region', { name: 'Analytics' }).getByText('Locked for this account')).toBeVisible(),
     ),
   },
 ]
@@ -1478,7 +1478,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', async (page) => {
           await expect(page.getByRole('table', { name: 'Largest priced gains since the prior snapshot' })).toBeVisible()
           await expect(page.getByRole('table', { name: 'Largest positions by share of the latest priced total' })).toBeVisible()
@@ -1488,17 +1488,17 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
         name: 'collection list, analytics panel entitled',
         heading: 'Collection',
         open: openAt('/cards', (page) =>
-          expect(page.getByRole('region', { name: 'Premium analytics' }).getByRole('link', { name: 'Open analytics' })).toBeVisible(),
+          expect(page.getByRole('region', { name: 'Analytics' }).getByRole('link', { name: 'Open analytics' })).toBeVisible(),
         ),
       },
       {
         name: 'analytics dashboard, loading',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: async (page) => {
           // Held for the rest of the test; the page is discarded after the checks.
           await page.route((url) => url.pathname === analyticsDashboardPath, () => new Promise<void>(() => undefined))
           await page.goto(at('available', '/analytics'))
-          await expect(page.locator('.analytics-status')).toHaveText('Loading premium analytics…')
+          await expect(page.locator('.analytics-status')).toHaveText('Loading analytics…')
         },
       },
       {
@@ -1518,7 +1518,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
           await page.goto(at('available', '/analytics'))
           await expect(page).toHaveURL(at('available', '/cards'))
           await expect(appAnnouncer(page)).toHaveText(
-            'Premium analytics could not be loaded right now. Please try again from your collection page.',
+            'Analytics could not be loaded right now. Try again from your collection page.',
           )
         },
       },
@@ -1529,7 +1529,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, single snapshot',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByRole('region', { name: 'Top Movers' }).getByText(analyticsWaitingMessage)).toBeVisible(),
         ),
@@ -1541,7 +1541,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, unpriced only',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByText('Add priced positions to see concentration share instead of an empty state.')).toBeVisible(),
         ),
@@ -1553,7 +1553,7 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
     rows: [
       {
         name: 'analytics dashboard, empty history',
-        heading: 'Premium Analytics',
+        heading: 'Analytics',
         open: openAt('/analytics', (page) =>
           expect(page.getByRole('table', { name: 'Daily snapshots, newest first' })).toBeVisible(),
         ),
@@ -1570,10 +1570,10 @@ const analyticsRows: { account: StoredAccount; rows: Row[] }[] = [
           await page.goto(at('available', '/analytics'))
           await expect(page).toHaveURL(at('available', '/cards'))
           await expect(appAnnouncer(page)).toHaveText(
-            'Premium analytics are not enabled for your account yet. Ask an operator to grant analytics access.',
+            'Analytics is not enabled for your account yet. Ask an administrator to turn it on.',
           )
           // The row's checks run with the failure notice showing.
-          await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/Premium analytics are not enabled/u)
+          await expect(noticeStack(page).locator('[data-tone="failure"]')).toHaveText(/Analytics is not enabled/u)
         },
       },
     ],

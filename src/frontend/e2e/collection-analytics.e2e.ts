@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { appAnnouncer, collectionStatus } from './support/collection'
 import { boltCardId, expect, noticeStack, realProblem, server, signIn, test, uniqueEmail } from './support/fixtures'
 
-// Product events and the premium analytics panel on the collection and catalog pages. Journeys
+// Product events and the analytics panel on the collection and catalog pages. Journeys
 // that save cards sign in a fresh `uniqueEmail` user on the `accounts` server; the panel's
 // entitled state reads the seeded premium analytics fixture user, which only renders.
 
@@ -99,7 +99,7 @@ test.describe('product events', () => {
     await sortThenCreate(page, 'Failing Event Proxy')
 
     await expect.poll(() => refused).toBe(5)
-    await expect(collectionStatus(page)).toHaveText('Showing 1 group, by name.')
+    await expect(collectionStatus(page)).toHaveText('Showing 1 entry, by name.')
     await expect(page.getByRole('alert')).toHaveCount(0)
     await expect(appAnnouncer(page)).toHaveText('Card created successfully. View Card is available in Notices.')
     await expect(noticeStack(page)).toContainText('Card created successfully.')
@@ -173,27 +173,27 @@ test.describe('Add One events', () => {
   })
 })
 
-test.describe('premium analytics panel, free user', () => {
+test.describe('analytics panel, free user', () => {
   test('shows the locked message and a non-interactive label', async ({ page }) => {
     await signIn(page, server('accounts'), { email: uniqueEmail('panel-free') })
     await page.goto(freshAt('/cards'))
-    const panel = page.getByRole('region', { name: 'Premium analytics' })
+    const panel = page.getByRole('region', { name: 'Analytics' })
 
     await expect(panel.getByText('Locked for this account')).toBeVisible()
-    await expect(panel.getByText(/Ask an operator to grant access/u)).toBeVisible()
+    await expect(panel.getByText('Analytics is not enabled for your account. Ask an administrator to turn it on.')).toBeVisible()
     await expect(panel.getByRole('link')).toHaveCount(0)
     await expect(panel.getByRole('button')).toHaveCount(0)
   })
 })
 
-test.describe('premium analytics panel, premium user', () => {
+test.describe('analytics panel, premium user', () => {
   test.use({ catalogServer: 'available', catalogAccount: 'analytics-history' })
 
   test('shows the available message and the Open analytics link', async ({ page }) => {
     await page.goto(new URL('/cards', server('available')).href)
-    const panel = page.getByRole('region', { name: 'Premium analytics' })
+    const panel = page.getByRole('region', { name: 'Analytics' })
 
-    await expect(panel.getByText('Your account can open the premium analytics dashboard right now.')).toBeVisible()
+    await expect(panel.getByText("See how your collection's value changes from day to day.")).toBeVisible()
     await expect(panel.getByText('Locked for this account')).toHaveCount(0)
     await expect(panel.getByRole('link', { name: 'Open analytics' })).toHaveAttribute('href', '/analytics')
   })
