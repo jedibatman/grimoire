@@ -1,6 +1,7 @@
 // CollectionService.updateGroup and updateCopy (task 7.2; design, Decision 13, and the spec's
-// "Phone Collection Changes"): partial edits, the web's resize, the print-state rules, and the
-// `updated_at` invariant.
+// "Phone Collection Changes"): partial edits, the web's resize, the print-state rules, the
+// `updated_at` invariant, and the refusal of a change to copies or a print it was not shown for
+// (change add-ios-collection-portability, Decision 18).
 import Foundation
 import GRDB
 import GrimoireData
@@ -320,6 +321,111 @@ import Testing
         let cleared = try await service.updateGroup(addressedCopyID: uuid(1), GroupChanges(notes: .some(nil)))
         #expect(cleared.notes == nil)
         #expect(cleared.copyCount == 3)
+    }
+
+    // MARK: Expected copies
+
+    /// What an import can do to the group of copies 1 to 3 while a form shows it.
+    enum Import: CaseIterable { case moreCopies, fewerCopies, swappedCopies, anotherPrint, noPrint }
+
+    private func commit(_ change: Import) async throws {
+        func foil(_ n: Int) -> Copy {
+            makeCopy(copyID(n), finish: .foil, condition: .lightPlayed, notes: "Binder 3", inserted: TimeInterval(n - 1))
+        }
+        switch change {
+        case .moreCopies: try await fixture.insert([foil(4)])
+        case .fewerCopies: try await service.deleteCopy(copyID: uuid(3))
+        case .swappedCopies:
+            try await service.deleteCopy(copyID: uuid(3))
+            try await fixture.insert([foil(4)])
+        case .anotherPrint: try await setPrint(Fixture.foilMissing)
+        case .noPrint: try await setPrint(nil)
+        }
+    }
+
+    /// Links every copy to `printID`: the same copies, under another print.
+    private func setPrint(_ printID: UUID?) async throws {
+        try await fixture.user.writer.write { db in
+            try db.execute(sql: "UPDATE copies SET catalog_print_id = ?", arguments: [printID?.uuidString.lowercased()])
+        }
+    }
+
+    @Test(arguments: Import.allCases)
+    func aGroupThatIsNotTheOneShownIsNotChanged(_ change: Import) async throws {
+        try await insertFoilGroup()
+        let shown = ShownCopies(try #require(try await service.group(containing: uuid(1))))
+        try await commit(change)
+        for changes in [
+            GroupChanges(copies: 3), GroupChanges(notes: "typed"), GroupChanges(printID: Fixture.allPrices),
+            GroupChanges(printID: Fixture.foilOnly, condition: .mint, copies: 1),
+            // Refused on its own too: what the owner must hear is that the group changed.
+            GroupChanges(printID: Fixture.nonfoilOnly, finish: .etched),
+        ] {
+            try await expectRefused(.groupChanged) {
+                _ = try await service.updateGroup(addressedCopyID: uuid(1), changes, expecting: shown)
+            }
+        }
+
+        // The group as it is now can be changed, and without `expecting` it is not checked.
+        let now = ShownCopies(try #require(try await service.group(containing: uuid(1))))
+        let print = GroupChanges(printID: Fixture.foilOnly)
+        let changed = try await service.updateGroup(addressedCopyID: uuid(1), print, expecting: now)
+        #expect(Set(changed.copies.map(\.id)) == now.copyIDs)
+        #expect(try await service.updateGroup(addressedCopyID: uuid(1), GroupChanges(copies: 1)).copyCount == 1)
+    }
+
+    @Test func aGroupThatIsTheOneShownIsChangedWhateverItsPrint() async throws {
+        try await fixture.insert([
+            makeCopy(copyID(1)), makeCopy(copyID(2)),
+            makeCopy(copyID(3), name: "Lost Print", print: Fixture.absent),
+            makeCopy(copyID(4), name: "Old Bolt", setCode: "OLD", print: nil),
+        ])
+        for n in [1, 3, 4] {
+            let shown = ShownCopies(try #require(try await service.group(containing: uuid(n))))
+            #expect(shown.catalogPrintID == [1: Fixture.allPrices, 3: Fixture.absent][n])
+            let print = n == 4 ? Fixture.allPrices : nil
+            let group = try await service.updateGroup(
+                addressedCopyID: uuid(n), GroupChanges(printID: print, notes: "copy \(n)"), expecting: shown)
+            #expect(group.notes == "copy \(n)")
+            #expect(Set(group.copies.map(\.id)) == shown.copyIDs)
+        }
+    }
+
+    /// Other fields may have changed since: an edit that does not name them leaves them.
+    @Test func aFieldChangedSinceIsKeptUnlessTheEditNamesIt() async throws {
+        try await insertFoilGroup()
+        let shown = ShownCopies(try #require(try await service.group(containing: uuid(1))))
+        _ = try await service.updateGroup(addressedCopyID: uuid(1), GroupChanges(notes: "imported"))
+        let group = try await service.updateGroup(addressedCopyID: uuid(1), GroupChanges(condition: .mint), expecting: shown)
+        #expect(group.condition == .mint)
+        #expect(group.notes == "imported")
+        #expect(group.copyCount == 3)
+    }
+
+    @Test func oneCopyIsCheckedAloneAndByItsPrint() async throws {
+        try await insertFoilGroup()
+        let shown = ShownCopies(copyIDs: [uuid(2)], catalogPrintID: Fixture.allPrices)
+        // Copies that join or leave its group do not matter to an edit of one copy.
+        try await commit(.moreCopies)
+        let edited = try await service.updateCopy(copyID: uuid(2), CopyChanges(condition: .mint), expecting: shown)
+        #expect(edited.copies.map(\.id) == [uuid(2)])
+
+        try await setPrint(nil)
+        try await expectRefused(.groupChanged) {
+            _ = try await service.updateCopy(copyID: uuid(2), CopyChanges(notes: "typed"), expecting: shown)
+        }
+        try await setPrint(Fixture.absent)
+        try await expectRefused(.groupChanged) {
+            _ = try await service.updateCopy(copyID: uuid(2), CopyChanges(printID: Fixture.foilOnly), expecting: shown)
+        }
+        let unresolved = ShownCopies(copyIDs: [uuid(2)], catalogPrintID: Fixture.absent)
+        let saved = try await service.updateCopy(copyID: uuid(2), CopyChanges(notes: "typed"), expecting: unresolved)
+        #expect(saved.notes == "typed")
+        #expect(saved.catalogPrintID == Fixture.absent)
+        try await expectRefused(.notFound) {
+            _ = try await service.updateCopy(
+                copyID: uuid(9), CopyChanges(notes: "typed"), expecting: ShownCopies(copyIDs: [uuid(9)], catalogPrintID: nil))
+        }
     }
 
     @Test func aGroupReadKeepsTheRequestedCopyID() async throws {

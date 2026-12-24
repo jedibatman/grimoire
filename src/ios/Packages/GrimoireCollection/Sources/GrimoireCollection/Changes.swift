@@ -72,6 +72,24 @@ public struct CopyChanges: Sendable, Equatable {
     }
 }
 
+/// The copies a form, sheet, or confirmation was shown for, and the print id stored on them. An
+/// import can commit while one is open; a change that names what it was shown for is refused
+/// when that is no longer so (change add-ios-collection-portability, Decision 18).
+public struct ShownCopies: Sendable, Equatable {
+    public let copyIDs: Set<UUID>
+    /// As stored, also when the catalog lacks the print; never the id of a print it resolved.
+    public let catalogPrintID: UUID?
+
+    public init(copyIDs: Set<UUID>, catalogPrintID: UUID?) {
+        self.copyIDs = copyIDs
+        self.catalogPrintID = catalogPrintID
+    }
+
+    public init(_ group: CollectionGroup) {
+        self.init(copyIDs: Set(group.copies.map(\.id)), catalogPrintID: group.catalogPrintID)
+    }
+}
+
 /// Undo's counts: listed copies removed, kept because edited since the add, and naming no copy.
 public struct UndoOutcome: Sendable, Equatable { public let removed: Int, changed: Int, missing: Int }
 
@@ -80,9 +98,10 @@ public struct OwnedCount: Sendable, Equatable { public let copies: Int; public l
 
 /// Why a change was refused; a refused change writes nothing.
 /// `fieldTooLong` names the web's field: `name`, `set_code`, `collector_number`, or `notes`.
+/// `groupChanged`: the copies or their print are no longer the `ShownCopies` the change expects.
 public enum CollectionError: Error, Equatable {
     case printNotFound, printRequired, finishNotOffered(Finish), unknownFinishNotAllowed
-    case invalidCount, fieldTooLong(String), notFound, batchTooLarge, catalogUnavailable
+    case invalidCount, fieldTooLong(String), notFound, batchTooLarge, catalogUnavailable, groupChanged
 }
 
 enum CollectionLimits {
