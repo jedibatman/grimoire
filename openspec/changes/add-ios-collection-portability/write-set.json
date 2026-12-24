@@ -49,6 +49,8 @@
     "src/ios/Grimoire/Collection/EditGroupSheet.swift",
     "src/ios/GrimoireTests/Collection/GroupDetailModelTests.swift",
     "src/ios/GrimoireTests/Collection/AddCardsScrollTests.swift",
+    "src/ios/GrimoireTests/AppModelTests.swift",
+    "src/ios/GrimoireTests/Search/PrintThumbnailLoadingTests.swift",
     "src/ios/GrimoireUITests/CollectionTests.swift",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportFixturePostgreSqlTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportPreviewBuilderTests.cs",
