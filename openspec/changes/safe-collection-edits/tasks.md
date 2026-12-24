@@ -37,7 +37,7 @@ Review tier: T1. Consumes `different_cards`.
 - [x] 3.4 `src/app/home.test.ts` and `src/app/catalog.test.ts`, failing first, then `src/features/home/SignedInHome.vue` and `src/features/catalog/CatalogListView.vue`
 - [x] 3.5 `src/features/analytics/AnalyticsDashboardView.test.ts` and `src/app/analytics.test.ts`, failing first, then `src/features/analytics/` (`index.ts`, `presentation.ts`, `AnalyticsDashboardView.vue`) and the denial message in `src/shared/session.ts`
 - [x] 3.6 Change the pinned strings in `e2e/accessibility-matrix.e2e.ts`, `admin-analytics.e2e.ts`, `analytics-dashboard.e2e.ts`, `collection-analytics.e2e.ts`, `collection-journeys.e2e.ts`, `collection-lookup.e2e.ts`, `glossary.e2e.ts`, and `home.e2e.ts`
-- [ ] 3.7 Evidence: `pnpm run frontend:check` passes, and a search of the four features' visible text for every word "Plain Collection Wording" bans finds none; record the search and its result in the design
+- [x] 3.7 Evidence: `pnpm run frontend:check` passes, and a search of the four features' visible text for every word "Plain Collection Wording" bans finds none; record the search and its result in the design
 
 ## 4. Ask Before Copies Are Removed
 
