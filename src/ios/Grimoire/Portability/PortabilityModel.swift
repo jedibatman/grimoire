@@ -103,7 +103,6 @@ final class PortabilityModel {
             let written = try await portability.exportBackup(progress: report)
             export = written
             appModel.record(ExportDone(kind: .backup, itemCount: written.copyCount))
-            toasts.show(PortabilityStrings.exported(written.copyCount), key: Self.toastKey)
             return true
         } catch is CancellationError {
             return false
@@ -111,6 +110,13 @@ final class PortabilityModel {
             exportFailure = String(describing: error)
             return false
         }
+    }
+
+    /// The system's file exporter has closed, whether or not the reader saved the file there. Until
+    /// now it covered any toast.
+    func exportOffered() {
+        guard let export else { return }
+        toasts.show(PortabilityStrings.exported(export.copyCount), key: Self.toastKey)
     }
 
     // Importing a backup

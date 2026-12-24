@@ -71,7 +71,7 @@ private struct BackupImportContent: View {
             // Another mode's plan: the file and the choice stay, and only the plan is on its way.
             if let last = shown.lastPreview {
                 header(last)
-                modeChoice
+                modeChoice(nil)
             }
             row { StatusRow(progress: shown.progress) }
         case .downloading:
@@ -99,11 +99,8 @@ private struct BackupImportContent: View {
             row { fileProblem(problem) }
         } else {
             header(preview)
-            if let note = PortabilityStrings.accountNote(plan) {
-                accountPanel(note)
-            }
             // Also over a file with nothing to merge: replacing with an empty backup is allowed.
-            modeChoice
+            modeChoice(PortabilityStrings.accountNote(plan))
             if let problem { row { fileProblem(problem) } }
             Section {
                 if let issue = plan.fileIssue, problem == nil {
@@ -145,17 +142,9 @@ private struct BackupImportContent: View {
         .id(Self.top)
     }
 
-    private func accountPanel(_ note: String) -> some View {
-        row {
-            Label(note, systemImage: "person.crop.circle")
-                .font(.typeSmall)
-                .foregroundStyle(Color.grimoire.text)
-                .surfacePanel()
-        }
-        .listRowInsets(EdgeInsets())
-    }
-
-    private var modeChoice: some View {
+    /// The switch, under what the import does to the account the phone follows, if anything. The
+    /// note is the section's header, since a row's corners would cut its outline.
+    private func modeChoice(_ accountNote: String?) -> some View {
         Section {
             SegmentedChoice(
                 label: "Mode", options: [(.merge, PortabilityStrings.merge), (.replace, PortabilityStrings.replace)],
@@ -165,6 +154,17 @@ private struct BackupImportContent: View {
             Text(shown.mode == .replace ? PortabilityStrings.replaceCaption : PortabilityStrings.mergeCaption)
                 .font(.typeSmall)
                 .foregroundStyle(Color.grimoire.muted)
+        } header: {
+            if let accountNote {
+                Label(accountNote, systemImage: "person.crop.circle")
+                    .font(.typeSmall)
+                    .foregroundStyle(Color.grimoire.text)
+                    .surfacePanel()
+                    .textCase(nil)
+                    .padding(.bottom, Spacing.md)
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityRemoveTraits(.isHeader)
+            }
         }
         .listRowBackground(Color.grimoire.surface)
     }

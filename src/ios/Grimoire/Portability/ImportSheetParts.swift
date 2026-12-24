@@ -158,6 +158,8 @@ extension View {
     func importSheet(title: String, model: PortabilityModel, cancel: @escaping () -> Void) -> some View {
         NavigationStack {
             self
+                // The filled action is under the counts: keep it on the first screen if it fits.
+                .listSectionSpacing(.compact)
                 .scrollContentBackground(.hidden)
                 .background(Color.grimoire.bg)
                 .safeAreaInset(edge: .bottom) { ToastHost(center: model.toasts) }

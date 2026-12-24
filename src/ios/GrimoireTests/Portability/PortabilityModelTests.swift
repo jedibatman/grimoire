@@ -203,6 +203,8 @@ struct PortabilityModelTests {
         let export = try #require(setup.model.export)
         #expect(export.copyCount == 5)
         #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
+        #expect(setup.toast == nil)                          // the file exporter would cover it
+        setup.model.exportOffered()
         #expect(setup.toast == "Exported 5 copies.")
         #expect(!setup.model.isExporting)
         #expect(setup.model.exportProgress.text == nil)
@@ -257,13 +259,14 @@ struct PortabilityModelTests {
         #expect(await setup.model.exportBackup() == false)
         #expect(setup.model.exportFailure?.isEmpty == false)
         #expect(setup.model.export == nil)
+        setup.model.exportOffered()
         #expect(setup.toast == nil)
         #expect(try await setup.events().isEmpty)
 
         try FileManager.default.removeItem(at: exports)
         #expect(await setup.model.exportBackup())            // Try Again
         #expect(setup.model.exportFailure == nil)
-        #expect(setup.toast == "Exported 0 copies.")
+        #expect(setup.model.export?.copyCount == 0)
     }
 
     // MARK: Backup previews
