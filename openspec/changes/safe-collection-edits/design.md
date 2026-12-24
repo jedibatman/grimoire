@@ -202,3 +202,9 @@ The Repository Owner approved this plan on 12/24/2026 and chose to build it now.
 | 1, 12/24/2026 | Independent plan reviewer (subagent) | 4: "details changed" was undefined, so the dialog could say something false after a refetch; the return mark outlived its visit; "plain list" contradicted searched links and Back; the comma rule and the design disagreed | All fixed, with cases added to tasks 3.2, 4.1, 4.3, 5.1, and 5.2. 7 minor points: 6 fixed, and Back-then-Forward recorded as an accepted risk |
 | 2, 12/24/2026 | The same reviewer | None. No further material findings | 1 minor: two more counts named in the comma rule, with a case in task 3.3 |
 | 3, 12/24/2026 | The same reviewer, on the change from waiting to building now | 1: Decision 7 stated as fact a merge that `deck-builder-loop`'s plan does not hold | Decision 7 says it must, task 1.4 adds the step to that plan, and task 1.3 names both choices for the owner |
+
+## Build Record
+
+| Group | Built | Evidence | Review |
+| --- | --- | --- | --- |
+| 2 | 12/24/2026, `4b340cee` | Integration tests for Collection, OpenApi, and Analytics 1,684 of 1,684; `Grimoire.Server.Tests` 461 of 461 in Release; `frontend:check` passes. In Debug, `GameRulesReferenceBoundaryTests.SignatureRuleReportsExactlyTheProbeViolations` fails, as it does on `main` | T1, no material findings. 2 minor: Release named in task 2.4, and fixtures that report more different cards than entries, fixed in group 3 |
