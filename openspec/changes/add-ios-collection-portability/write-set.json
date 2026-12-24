@@ -40,6 +40,15 @@
     "src/ios/Grimoire/Settings/SettingsView.swift",
     "src/ios/Grimoire/Collection/CollectionView.swift",
     "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
+    "src/ios/Packages/GrimoireCollection/Sources/GrimoireCollection/Changes.swift",
+    "src/ios/Packages/GrimoireCollection/Sources/GrimoireCollection/Edits.swift",
+    "src/ios/Packages/GrimoireCollection/Tests/GrimoireCollectionTests/UpdateTests.swift",
+    "src/ios/Packages/GrimoireCollection/Tests/GrimoireCollectionTests/DeleteTests.swift",
+    "src/ios/Grimoire/Collection/GroupDetailModel.swift",
+    "src/ios/Grimoire/Collection/GroupDetailView.swift",
+    "src/ios/Grimoire/Collection/EditGroupSheet.swift",
+    "src/ios/GrimoireTests/Collection/GroupDetailModelTests.swift",
+    "src/ios/GrimoireTests/Collection/AddCardsScrollTests.swift",
     "src/ios/GrimoireUITests/CollectionTests.swift",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportFixturePostgreSqlTests.cs",
     "tests/Grimoire.Server.IntegrationTests/Collection/Import/CollectionImportPreviewBuilderTests.cs",
@@ -47,7 +56,9 @@
     "docs/development/development.md",
     "docs/development/ios.md",
     "docs/architecture.md",
-    "README.md"
+    "README.md",
+    "docs/decisions/0009-native-ios-app.md",
+    "docs/README.md"
   ],
   "exclude": [
     "src/ios/Grimoire/Portability/LabExportRows.swift"
