@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/backend/Grimoire.Server/Features/Collection/Internal/Reading/CollectionReadServices.cs",
     "src/backend/Grimoire.Server/Features/Collection/Internal/Reading/CollectionSummaries.cs",
