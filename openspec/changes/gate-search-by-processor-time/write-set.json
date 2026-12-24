@@ -1,0 +1,10 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/GrimoireTests/Search/SearchPerformanceTests.swift"
+  ],
+  "shared": [
+    "docs/development/ios.md"
+  ],
+  "exclude": []
+}
