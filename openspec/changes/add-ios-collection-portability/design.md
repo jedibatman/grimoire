@@ -465,7 +465,7 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 
 | When | Text |
 | --- | --- |
-| Export written | Toast "Exported {n} copies." |
+| Export written | Toast "Exported {n} copies.", once the system's file exporter, which covers a toast, has closed |
 | Export failed | Panel "Couldn't Export Your Collection", body "The backup file could not be written.", action "Try Again", plus "Details" |
 | Merge applied | Toast "Backup merged: {created} added, {updated} updated." |
 | Replace applied | Toast "Collection replaced: {created} added, {updated} updated, {deleted} deleted." |
@@ -1093,3 +1093,23 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Mutations:** of 22 faults, 19 were caught, two of them only after the window test was extended. One showed a needless condition, now removed. Two survive: not hiding the closed window, which releasing it does anyway, and asking a closing sheet back, which SwiftUI loses only now and then.
 - **For group 10:** `PortabilityModel` holds a waiting backup back only while `backupImport` is set, so a ManaBox import's result needs the same.
 - **Recheck at `1a189a9f`:** no material findings. A probe on the Mac closed the window 32 times in quick succession with none left behind, and 39 reopens during a close all showed. Three minor points went to group 10: a file opened while the reader swipes the sheet away was lost with it, a waiting file's sheet could cover the success toast, and the rule for an opened safety backup was stated too narrowly (Decision 11).
+
+### Group 10 (12/23/2026)
+
+- **Built:** `PortabilityModel` and `PortabilityStrings`; `FileImport.swift`, one file on its way in, with its bytes, mode, and preview; the Import And Export screen, both import sheets, and `ImportSheetParts.swift`, what they share; and the entry points in Settings and Collection.
+- **How an action stays with its preview:** each preview has a new version, and an action or a confirmation names the version it was shown with. A mode change, a stale answer, or another file makes a new one, so an old tap or an old yes does nothing.
+- **From the Group 9 recheck:**
+  - A file opened while the reader swipes the sheet away opens in the next window. The window test opens files at six moments of the swipe, and fails on the earlier code. A one-time run every 5 ms from 440 to 595 ms also passed.
+  - Both import sheets show toasts and have the app's tint, so a success shows over a waiting file's sheet.
+- **Choices the design left open:**
+  - The "Exported {n} copies." toast shows when the system's file exporter closes. Shown earlier, it was gone before the exporter was.
+  - The filled action comes before the issues and rows, so a long list doesn't push it away.
+  - The account panel is the header of the Merge and Replace section, because a list row's corners cut its outline.
+  - At accessibility text sizes, the segmented controls become one row per choice.
+  - A backup with no importable copies keeps the switch, so an empty backup can still replace the collection.
+  - `import_cancelled` is recorded when the reader closes a sheet that showed a preview, not when another file takes its place.
+- **Not as written:** a ManaBox file shows only a spinner while it is read, and "Saving 0 of {n} copies" while it is saved, because `previewManaBox` and `applyManaBox` report no progress.
+- **Checks:** the three unit suites (69 tests) passed 5 times in a row, and the whole `GrimoireTests` target (324 tests) once. `PortabilityUITests` and `CollectionTests` (9 tests) passed twice in a row, and `CollectionToolbarTests`, `ShellTests`, and `LaunchTests` once. `pnpm test:scripts` passed (966 tests).
+- **Checked once, with temporary tests:** choosing a ManaBox file in the system's picker, swiping its sheet away, choosing it again, and importing it; "Details" and "Choose Another File" in the import window; and every main state in light, dark, and at AX5. With 100,000 issues and with 9,999 CSV rows, the main actor was never held for more than about 40 ms on the simulator.
+- **Mutations:** 23 faults, all caught. Two of them survived at first (an older plan that ignores its cancellation, and an old tap on a stale ManaBox preview), and tests were added for them. A third, a confirmation kept after its preview is gone, survived one run and was caught in the next with the same test; why is not known, and a stale build is the likely reason.
+- **For a later change:** in dark appearance, filled buttons across the app have white text on gold, which is hard to read. The `onAccent` token exists but no button uses it.
