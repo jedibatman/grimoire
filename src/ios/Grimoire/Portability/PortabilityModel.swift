@@ -6,12 +6,11 @@ import GrimoireData
 import GrimoireEvents
 import GrimoirePortability
 import Observation
-import ObjectiveC
 import UniformTypeIdentifiers
 
-/// One for the process: `of(_:)` keeps it with the AppModel, not with a view, because a view's
-/// state ends with its window, and the one-export-at-a-time rule and the launch's clearing hold
-/// only within one CollectionPortability.
+/// One for the process, which GrimoireApp owns: a view's state would end with its window, and
+/// the one-export-at-a-time rule and the launch's clearing hold only within one
+/// CollectionPortability.
 @MainActor @Observable
 final class PortabilityModel {
     /// A backup on its way in, as the Import Backup sheet shows it. Nothing here is imported.
@@ -66,16 +65,6 @@ final class PortabilityModel {
             portability = nil
             importUnavailable = AppTab.collectionUnavailable
         }
-    }
-
-    private static let key = UnsafeRawPointer(UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1))
-
-    /// The one model of `appModel`, made at the first call and kept as long as it.
-    static func of(_ appModel: AppModel) -> PortabilityModel {
-        if let model = objc_getAssociatedObject(appModel, key) as? PortabilityModel { return model }
-        let model = PortabilityModel(appModel: appModel)
-        objc_setAssociatedObject(appModel, key, model, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return model
     }
 
     /// Once per process: removes the export that an earlier run left. Later calls, such as a new

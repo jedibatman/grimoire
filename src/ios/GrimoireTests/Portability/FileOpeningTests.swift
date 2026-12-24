@@ -319,38 +319,45 @@ struct FileOpeningTests {
         #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
     }
 
-    @Test func anAppModelHasOnePortabilityModelForItsLife() throws {
-        weak var released: PortabilityModel?
-        do {
-            let setup = try Setup()
-            let model = PortabilityModel.of(setup.appModel)
-            released = model
-            #expect(PortabilityModel.of(setup.appModel) === model)
-            #expect(PortabilityModel.of(try Setup().appModel) !== model)
-        }
-        #expect(released == nil)
+    /// Shows a tab with the modifier in a window of its own.
+    private static func window(_ model: PortabilityModel) throws -> (UIWindow, UIViewController) {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: Text("Tab").portabilityFileOpening(model))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        return (window, host)
     }
 
     @Test func theModifierClearsExportsAndPresentsAnOpenedBackup() async throws {
         let setup = try Setup()
+        let model = setup.model
         try FileManager.default.createDirectory(at: setup.exports, withIntermediateDirectories: true)
         let left = setup.exports.appending(path: "grimoire-2026-12-08.grimoirebackup")
         try Data("x".utf8).write(to: left)
 
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let host = UIHostingController(rootView: Text("Tab").portabilityFileOpening().environment(setup.appModel))
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        let (window, host) = try Self.window(model)
         defer { window.isHidden = true }
         try await waitUntil { !FileManager.default.fileExists(atPath: left.path) }
         #expect(host.presentedViewController == nil)
 
-        let model = PortabilityModel.of(setup.appModel)
         model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("merge-before")))
         try await waitUntil { host.presentedViewController != nil && Self.previewed(model) != nil }
         #expect(try await setup.copyCount() == 0)
         model.closeBackupImport()
         try await waitUntil { host.presentedViewController == nil }
+    }
+
+    @Test func aLaterWindowKeepsThisRunsExport() async throws {
+        let setup = try Setup()
+        let (first, _) = try Self.window(setup.model)
+        try await Task.sleep(for: .milliseconds(200))
+        first.isHidden = true
+        let export = try await #require(setup.model.portability).exportBackup(progress: nil)
+
+        let (second, _) = try Self.window(setup.model)
+        defer { second.isHidden = true }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
     }
 }

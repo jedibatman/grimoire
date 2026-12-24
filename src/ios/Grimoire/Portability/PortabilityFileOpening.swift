@@ -3,17 +3,15 @@
 import SwiftUI
 
 extension View {
-    /// Gives the views inside the app's PortabilityModel, removes the last run's export at
-    /// launch, and shows the preview of a backup that is opened with Grimoire. It reads the
-    /// AppModel from the environment.
-    func portabilityFileOpening() -> some View { modifier(PortabilityFileOpening()) }
+    /// Gives the views inside `model`, the app's one, removes the last run's export at launch,
+    /// and shows the preview of a backup that is opened with Grimoire.
+    func portabilityFileOpening(_ model: PortabilityModel) -> some View { modifier(PortabilityFileOpening(model: model)) }
 }
 
 private struct PortabilityFileOpening: ViewModifier {
-    @Environment(AppModel.self) private var appModel
+    let model: PortabilityModel
 
     func body(content: Content) -> some View {
-        let model = PortabilityModel.of(appModel)
         content
             .environment(model)
             .onAppear { model.launch() }

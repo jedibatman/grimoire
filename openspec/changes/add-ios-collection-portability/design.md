@@ -1059,7 +1059,7 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 **Tasks 9.2 and 9.3, reading and opening files.**
 
 - **Reading:** a file still in iCloud or with another file provider is refused as not downloaded, because reading it would wait for the download. The read stops one byte past the limit, so a file whose size is unknown or grows meanwhile is refused too. No file coordination is used.
-- **One model:** `PortabilityModel.of(_:)` keeps one model, and so one `CollectionPortability`, with the `AppModel` for its whole life. A view's state ends with its window, and a new window would then clear an export still on offer.
+- **One model:** `GrimoireApp` owns the one `PortabilityModel`, and so the one `CollectionPortability`, as `@State` beside its `AppModel`, for as long as the process lives. A view's state ends with its window, and a new window would then clear an export still on offer. `AppModel.swift` is not in the write set, so it does not hold the model.
 - **A second file (not settled above):** a backup opened while another is being read or previewed takes its place at once. One opened while an import is being saved waits for its end; of several, the last is shown.
 - **No collection or catalog:** the file is not read, and the sheet shows `AppTab.collectionUnavailable` or the catalog problem string. Both stores open before any view does, so no file can arrive earlier.
 - **On the simulator, by hand:** `simctl openurl` with a committed backup showed its preview with the app running, over an earlier preview, and from a cold launch, which also emptied `tmp/Exports/`. iOS handed over copies in `Documents/Inbox/`, where they stay, since the app never deletes an opened file.
