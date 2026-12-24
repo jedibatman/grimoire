@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/GrimoireTests/Search/SearchPerformanceTests.swift"
   ],
