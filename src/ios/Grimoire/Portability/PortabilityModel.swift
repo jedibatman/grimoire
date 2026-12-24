@@ -117,9 +117,13 @@ final class PortabilityModel {
         }
     }
 
-    /// The system's file exporter has closed, whether or not the reader saved the file there. Until
-    /// now it covered any toast.
-    func exportOffered() {
+    /// The system's file exporter, which covers any toast, has closed: with its answer, or nil when
+    /// the reader saved nothing. That is no failure, since Share Backup still offers the file.
+    func exporterClosed(_ answer: Result<URL, any Error>?) {
+        if case .failure(let error) = answer, !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled {
+            exportFailure = String(describing: error)
+            return
+        }
         guard let export else { return }
         toasts.show(PortabilityStrings.exported(export.copyCount), key: Self.toastKey)
     }
@@ -389,22 +393,22 @@ final class PortabilityModel {
 @MainActor @Observable
 final class ExportOffer {
     private(set) var shown: BackupExport?
+    /// Whether the usage log is being written or shared. Its share sheet and the file exporter
+    /// would keep each other away, so only one export runs at a time.
+    var isExportingLog = false
 
     /// Exports, and offers the file once no import window covers the app. An exporter that iOS
     /// dropped leaves its offer behind, so each export starts without one.
     func export(from model: PortabilityModel) async {
+        guard !isExportingLog else { return }
         shown = nil
         guard await model.exportBackup() else { return }
         for await isUncovered in Observations({ model.backupImport == nil }) where isUncovered { break }
         shown = model.export
     }
 
-    /// The file exporter has closed.
-    func closed(in model: PortabilityModel) {
-        guard shown != nil else { return }
-        shown = nil
-        model.exportOffered()
-    }
+    /// The file exporter has closed. What became of the file, iOS says right after.
+    func closed() { shown = nil }
 }
 
 // Reading files

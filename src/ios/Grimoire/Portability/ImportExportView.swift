@@ -17,7 +17,7 @@ struct ImportExportView: View {
             backupSection
             manaBoxSection
             Section {
-                LabExportRows()
+                LabExportRows(isExporting: $offer.isExportingLog)
                     .disabled(model.isExporting)             // its share sheet would keep the file exporter away
             } header: {
                 Text(PortabilityStrings.labSection).textCase(nil)
@@ -41,12 +41,12 @@ struct ImportExportView: View {
             TaskButton(title: PortabilityStrings.exportBackup, isRunning: model.isExporting) {
                 Task { await offer.export(from: model) }
             }
-            .disabled(model.portability == nil || model.isExporting)
+            .disabled(model.portability == nil || model.isExporting || offer.isExportingLog)
             .fileExporter(
-                isPresented: Binding(get: { offer.shown != nil }, set: { if !$0 { offer.closed(in: model) } }),
+                isPresented: Binding(get: { offer.shown != nil }, set: { if !$0 { offer.closed() } }),
                 item: offer.shown.map { BackupFile(url: $0.fileURL) }, contentTypes: [.grimoireBackup],
                 defaultFilename: offer.shown?.fileURL.lastPathComponent
-            ) { _ in }
+            ) { model.exporterClosed($0) } onCancellation: { model.exporterClosed(nil) }
             if let details = model.exportFailure {
                 ProblemPanel(problem: PortabilityStrings.exportFailed, action: PortabilityStrings.tryAgain, details: details) {
                     Task { await offer.export(from: model) }
@@ -55,9 +55,9 @@ struct ImportExportView: View {
             TaskButton(title: PortabilityStrings.importBackup, isRunning: model.backupImport?.isAtWork(model) == true) {
                 choosingBackup = true
             }
-            .disabled(!model.canImport)
+            .disabled(!model.canImport || offer.isExportingLog)
             .fileImporter(isPresented: $choosingBackup, allowedContentTypes: ImportFileKind.backup.contentTypes) { model.chooseBackup($0) }
-            if let export = model.export { ShareBackupRow(export: export) }
+            if let export = model.export { ShareBackupRow(export: export).disabled(offer.isExportingLog) }
         } header: {
             Text(PortabilityStrings.backupSection).textCase(nil)
         } footer: {
@@ -73,7 +73,7 @@ struct ImportExportView: View {
             TaskButton(title: PortabilityStrings.importManaBox, isRunning: model.manaBoxImport?.isAtWork(model) == true) {
                 choosingManaBox = true
             }
-            .disabled(!model.canImport)
+            .disabled(!model.canImport || offer.isExportingLog)
             .fileImporter(isPresented: $choosingManaBox, allowedContentTypes: ImportFileKind.manaBoxCSV.contentTypes) { result in
                 model.chooseManaBox(result)
                 showingManaBox = model.manaBoxImport != nil

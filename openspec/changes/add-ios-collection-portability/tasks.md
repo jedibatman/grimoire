@@ -123,7 +123,7 @@ Review tier: T3 for 13.1 and 13.2, T1 for the rest. Done before group 12 closes.
 
 - [ ] 13.1 `GrimoireCollection` (Decision 18): `expecting` on `updateGroup` and `deleteGroup`, checked inside the write transaction, and `CollectionError.groupChanged`; tests in `UpdateTests` and `DeleteTests` for more, fewer, and swapped copies, and that nothing is written
 - [ ] 13.2 The app (Decision 18): `EditGroupSheet`, `EditDraft`, and `GroupDetailModel` compare with the group the form opened with and pass its copies; the refused save and delete; tests in `GroupDetailModelTests` for each scenario of "Imports And Open Forms", and a UI test that merges a backup over an open Edit Group form and then saves it
-- [ ] 13.3 A failed save in the system's file exporter shows the export failure and no toast; Export Backup and Export Usage Log are never both running
+- [x] 13.3 A failed save in the system's file exporter shows the export failure and no toast; Export Backup and Export Usage Log are never both running
 - [x] 13.4 ManaBox issues show their details, and a skipped row's name shows as Messages says
 - [ ] 13.5 `AddCardsScrollTests` and the tests that open the import window never run at the same time, and the `GrimoireTests` target passes 10 times in a row
 - [ ] 13.6 Documentation: `docs/development/ios.md` says that backup exports also use `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY`; decision record 0009 and the iOS row of `docs/README.md` match what exists

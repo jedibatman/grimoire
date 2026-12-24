@@ -204,7 +204,7 @@ struct PortabilityModelTests {
         #expect(export.copyCount == 5)
         #expect(FileManager.default.fileExists(atPath: export.fileURL.path))
         #expect(setup.toast == nil)                          // the file exporter would cover it
-        setup.model.exportOffered()
+        setup.model.exporterClosed(nil)
         #expect(setup.toast == "Exported 5 copies.")
         #expect(!setup.model.isExporting)
         #expect(setup.model.exportProgress.text == nil)
@@ -259,7 +259,7 @@ struct PortabilityModelTests {
         #expect(await setup.model.exportBackup() == false)
         #expect(setup.model.exportFailure?.isEmpty == false)
         #expect(setup.model.export == nil)
-        setup.model.exportOffered()
+        setup.model.exporterClosed(nil)
         #expect(setup.toast == nil)
         #expect(try await setup.events().isEmpty)
 
@@ -301,9 +301,52 @@ struct PortabilityModelTests {
         await next.value
         #expect(offer.shown != nil)
         #expect(setup.toast == nil)
-        offer.closed(in: model)
+        offer.closed()
         #expect(offer.shown == nil)
+        #expect(setup.toast == nil)                          // iOS says what became of the file next
+        model.exporterClosed(nil)
         #expect(setup.toast == "Exported 0 copies.")
+    }
+
+    @Test func aFileThatCouldNotBeSavedIsAFailure() async throws {
+        let setup = try Setup()
+        let model = setup.model
+        await model.exportBackup()
+        let export = try #require(model.export)
+        model.exporterClosed(.failure(CocoaError(.fileWriteOutOfSpace)))
+        #expect(model.exportFailure?.isEmpty == false)
+        #expect(setup.toast == nil)
+        #expect(model.export == export)                      // Share Backup may still work
+
+        #expect(await model.exportBackup())                  // Try Again
+        #expect(model.exportFailure == nil)
+        model.exporterClosed(.success(setup.folder.url))
+        #expect(model.exportFailure == nil)
+        #expect(setup.toast == "Exported 0 copies.")
+        #expect(try await setup.events() == ["export_done item_count=0 kind=backup", "export_done item_count=0 kind=backup"])
+    }
+
+    @Test(arguments: [CocoaError(.userCancelled), CancellationError()] as [any Error])
+    func aFileExporterClosedWithoutSavingIsNoFailure(_ error: any Error) async throws {
+        let setup = try Setup()
+        await setup.model.exportBackup()
+        setup.model.exporterClosed(.failure(error))
+        #expect(setup.model.exportFailure == nil)
+        #expect(setup.toast == "Exported 0 copies.")
+    }
+
+    /// Each ends in something of the system's that would keep the other's away.
+    @Test func aBackupIsNotExportedWhileTheUsageLogIs() async throws {
+        let setup = try Setup()
+        let offer = ExportOffer()
+        offer.isExportingLog = true
+        await offer.export(from: setup.model)
+        #expect(offer.shown == nil)
+        #expect(setup.model.export == nil)
+        #expect(try await setup.events().isEmpty)
+        offer.isExportingLog = false
+        await offer.export(from: setup.model)
+        #expect(offer.shown != nil)
     }
 
     // MARK: Backup previews
