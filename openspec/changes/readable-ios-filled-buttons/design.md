@@ -96,3 +96,5 @@ Two earlier full runs failed, neither because of this change:
 
 - **One UI test, on a very busy Mac.** `testABackupOpenedOverAnAlertKeepsTheAlert` stopped with "Timed out while opening the default app for a URL". Repeated under the same load it did so with this change and on the code before it (`575a287e`). On a quiet Mac, with the extra app below removed, it passed in all four runs.
 - **Five UI tests, on a quiet Mac.** The comparison build of the older code had no `Local.xcconfig`, so it was installed on the same simulator under the fallback ID `org.example.grimoire`, and iOS opened the test's backup file in that app. With it removed, all five passed four times.
+
+**Before the merge (3.3).** With `main` at `bc2bd16b` merged in (`f96722cb`), on 12/24/2026: `pnpm ios:test` passed (1,074 unit and package tests and 49 UI tests), `pnpm validate` passed in 10m12s (.NET 1,710, 461, and 5,913 passed, none failed, 12 explicit tests not run), and so did `pnpm check:write-set`, `pnpm check:naming`, `pnpm run check:docs`, and `pnpm run check:openspec`.
