@@ -165,6 +165,19 @@ async function openSearchedList(page: Page, label: string): Promise<void> {
   await expect(entries(page).first()).toContainText('Lightning Bolt')
 }
 
+/**
+ * Runs `open`, which leads to the list, and waits until the list has its fresh answer. The list
+ * shows from cache first and moves focus only after that answer, so an earlier check proves nothing.
+ */
+async function openListAndSettle(page: Page, open: () => Promise<unknown>): Promise<void> {
+  const answer = page.waitForResponse((response) => new URL(response.url()).pathname === '/app-api/collection/cards')
+  await open()
+  await (await answer).finished()
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
+
 test('an edit that would remove copies asks first; Escape and Keep Editing lose nothing and send nothing', async ({ page }) => {
   await signInWithCopies(page, 'edit-remove', [boltCopy('near_mint'), boltCopy('near_mint'), boltCopy('near_mint')])
   await openEdit(page, 'Lightning Bolt')
@@ -255,13 +268,14 @@ test('an edit from a long searched list returns to the same entry, saved and can
   await openSearchedList(page, 'edit-return')
   const name = 'Bolt Proxy 17'
   const entry = entries(page).filter({ hasText: name })
+  const writes = recordWrites(page)
 
   await openEdit(page, name)
   await notes(page).fill('Box 4')
   await save(page).click()
   await expectReturned(page, name)
   await expect(entry).toContainText('Box 4')
-  // On a phone the save's notice lies over the entry's Edit.
+  // On a phone, this notice stacked on the import's would lie over Cancel at the end of the next form.
   await dismissNotices(page)
 
   await openEdit(page, name)
@@ -269,12 +283,14 @@ test('an edit from a long searched list returns to the same entry, saved and can
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expectReturned(page, name)
   await expect(entry).toContainText('Box 4')
+  expect(writes).toHaveLength(1)
 })
 
 test('an edit by way of the card page returns to the same entry, saved and cancelled', async ({ page }) => {
   await openSearchedList(page, 'edit-return-card')
   const name = 'Bolt Proxy 17'
   const entry = entries(page).filter({ hasText: name })
+  const writes = recordWrites(page)
   const back = page.getByRole('link', { name: 'Back To Collection' })
 
   await openEditByCardPage(page, name)
@@ -285,7 +301,7 @@ test('an edit by way of the card page returns to the same entry, saved and cance
   await back.click()
   await expectReturned(page, name)
   await expect(entry).toContainText('Box 4')
-  // On a phone the save's notice lies over the entry's Edit.
+  // On a phone, this notice stacked on the import's would lie over Cancel at the end of the next form.
   await dismissNotices(page)
 
   await openEditByCardPage(page, name)
@@ -295,6 +311,7 @@ test('an edit by way of the card page returns to the same entry, saved and cance
   await back.click()
   await expectReturned(page, name)
   await expect(entry).toContainText('Box 4')
+  expect(writes).toHaveLength(1)
 })
 
 test('browser Back and the Collection link open the list as any page change does', async ({ page }) => {
@@ -304,12 +321,14 @@ test('browser Back and the Collection link open the list as any page change does
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expectReturned(page, 'Bolt Proxy 17')
 
-  // Back after a return: the searched list where it was scrolled to, focus on the heading.
+  // Back after a return: the searched list where it was scrolled to, focus on the heading. A wrong
+  // return would center the entry, so it is left off center.
   await entryLink(page, 'Bolt Proxy 21').scrollIntoViewIfNeeded()
+  await page.evaluate(() => window.scrollBy(0, -120))
   const left = await page.evaluate(() => window.scrollY)
   await entryLink(page, 'Bolt Proxy 21').click()
   await expect(heading).toHaveText('Bolt Proxy 21')
-  await page.goBack()
+  await openListAndSettle(page, () => page.goBack())
   await expect(page).toHaveURL(freshAt(searchedList))
   await expect(heading).toHaveText('Collection')
   await expect(heading).toBeFocused()
@@ -318,7 +337,7 @@ test('browser Back and the Collection link open the list as any page change does
   // The primary link opens the plain list at its top.
   await entryLink(page, 'Bolt Proxy 21').click()
   await expect(heading).toHaveText('Bolt Proxy 21')
-  await primaryNavigation(page).getByRole('link', { name: 'Collection' }).click()
+  await openListAndSettle(page, () => primaryNavigation(page).getByRole('link', { name: 'Collection' }).click())
   await expect(page).toHaveURL(freshAt('/cards'))
   await expect(collectionStatus(page)).toHaveText('Showing 26 entries, by name.')
   await expect(heading).toBeFocused()
