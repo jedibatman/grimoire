@@ -1098,6 +1098,7 @@ for (const scheme of schemes) {
 // | Import, preview                       | available | fixture owner  | `/cards/import-export`, then a ManaBox export chosen    |
 // | Import, file refused                  | available | fixture owner  | `/cards/import-export`, then another app's CSV chosen   |
 // | Delete dialog open (focus checks)     | available | fixture owner  | Delete Wastes, then Tab, Escape, and Cancel             |
+// | Edit confirmation open (focus checks) | available | fixture owner  | Wastes' form, Quantity 1, then Tab, Escape, Keep Editing |
 // | Add-print dialog open (focus checks)  | available | fixture owner  | Add this print on the Lightning Bolt detail, then Escape |
 // | Form, field errors and summary        | available | stored (fresh) | Save Card on the blank form (the server refuses it)     |
 // | List, empty                           | available | stored (fresh) | `/cards` for the cached catalog session's new user      |
@@ -1308,7 +1309,7 @@ for (const scheme of schemes) {
     test.describe('fixture owner, catalog available', () => {
       test.use({ catalogServer: 'available', catalogAccount: 'collection-owner' })
 
-      test('fixture owner: the read-only collection rows, the delete dialog, and the add-print dialog', async ({ page }) => {
+      test('fixture owner: the read-only collection rows, the delete and edit confirmations, and the add-print dialog', async ({ page }) => {
         test.slow()
         for (const row of fixtureCollectionRows) {
           await test.step(row.name, async () => {
@@ -1338,6 +1339,30 @@ for (const scheme of schemes) {
           await page.keyboard.press('Enter')
           await expect(dialog).toBeHidden()
           await expectVisibleFocus(remove)
+        })
+
+        await test.step('edit confirmation open, with focus on open, Tab, Escape, and Keep Editing', async () => {
+          await page.goto(at('available', `/cards/${collectionFixture.groups.threeCopies}/edit`))
+          const quantity = page.getByRole('spinbutton', { name: 'Quantity' })
+          await quantity.fill('1')
+          await quantity.press('Enter')
+          const dialog = page.getByRole('dialog', { name: 'Remove 2 of 3 copies of Wastes?' })
+          await expect(dialog).toBeVisible()
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await expectRow(page, { name: 'edit confirmation', heading: 'Edit Card', open: async () => undefined }, scheme)
+          await page.keyboard.press('Tab')
+          await expectVisibleFocus(page.locator(':focus'))
+          expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true)
+          await page.keyboard.press('Escape')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(quantity)
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeVisible()
+          await dialog.getByRole('button', { name: 'Keep Editing' }).focus()
+          await page.keyboard.press('Enter')
+          await expect(dialog).toBeHidden()
+          await expectVisibleFocus(quantity)
+          await expect(quantity).toHaveValue('1')
         })
 
         await test.step('add-print dialog open, with focus on open, Tab, and Escape', async () => {
