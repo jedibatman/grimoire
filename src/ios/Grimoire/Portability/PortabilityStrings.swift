@@ -39,6 +39,9 @@ enum PortabilityStrings {
 
     static func saving(_ done: Int, of total: Int) -> String { "Saving \(countText(done)) of \(copies(total))" }
 
+    /// Before the first copy is written. A replace may have none to write, only a safety backup.
+    static func savingFirst(of total: Int) -> String { total > 0 ? saving(0, of: total) : "Saving…" }
+
     // A backup's preview
 
     /// "From the website · Exported Dec 8, 2026 · 1,204 copies", the date in the phone's time zone.

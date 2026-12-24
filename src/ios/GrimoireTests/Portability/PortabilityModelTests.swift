@@ -459,6 +459,19 @@ struct PortabilityModelTests {
         try await waitAtLength { setup.model.backupImport?.preview != nil }
     }
 
+    /// The mode of the preview that was on screen, not of the one that never came.
+    @Test func closingDuringAModeChangeCancelsThePreviewLastShown() async throws {
+        let setup = try Setup()
+        try await setup.open(setup.backup("valid/minimal"))
+        let gate = Gate()
+        setup.prints.beforeRead { _ in await gate.wait() }
+        setup.model.setBackupMode(.replace)
+        try await waitAtLength { gate.isWaiting }
+        setup.model.cancelBackupImport()
+        gate.open()
+        #expect(try await setup.events().last == "import_cancelled complete=true kind=backup mode=merge")
+    }
+
     // MARK: Accounts
 
     /// The note, and what the replace confirmation adds, for a file, a mode, and a followed account.
@@ -531,6 +544,15 @@ struct PortabilityModelTests {
             "import_previewed complete=true file_issue=none item_count=5 kind=backup mode=merge",
             "import_done created_count=1 deleted_count=0 kind=backup mode=merge safety_backup=false skipped_count=0 updated_count=1",
         ])
+    }
+
+    @Test func aMergeCountsTheCopiesItSkipped() async throws {
+        let setup = try Setup()
+        try await setup.open(setup.backup("valid/row-errors"))
+        await setup.importBackup()
+        #expect(setup.toast == "Backup merged: 1 added, 0 updated.")
+        #expect(try await setup.events().last
+            == "import_done created_count=1 deleted_count=0 kind=backup mode=merge safety_backup=false skipped_count=37 updated_count=0")
     }
 
     @Test func aMergeWithNothingNewCannotRun() async throws {
@@ -858,6 +880,26 @@ struct PortabilityModelTests {
         if result == "success" { #expect(setup.toast == "Imported 8 copies.") }
     }
 
+    /// The other way around: a backup imported over an open ManaBox preview, which has nothing to
+    /// say about it.
+    @Test func aBackupThatWaitedShowsAfterASuccessOverAManaBoxPreview() async throws {
+        let setup = try Setup()
+        let model = setup.model
+        try await setup.openManaBox(setup.manaBox("collection-export"))
+        try await setup.open(setup.backup("valid/minimal"))
+        let version = try #require(model.backupImport?.version), next = try setup.backup("valid/other-account")
+        let gate = Gate()
+        setup.prints.beforeRead { if $0 == 1 { await gate.wait() } }
+        let first = Task { await model.importBackup(version) }
+        try await waitAtLength { gate.isWaiting }
+        model.openFile(next)
+        #expect(model.backupImport?.version == version)
+        gate.open()
+        await first.value
+        #expect(model.backupImport?.url == next)
+        #expect(model.manaBoxImport?.preview != nil)
+    }
+
     // MARK: Stores that did not open
 
     @Test func withoutACatalogOnlyTheExportWorks() async throws {
@@ -901,6 +943,26 @@ struct PortabilityModelTests {
         first(report)
         try await Task.sleep(for: .milliseconds(100))
         #expect(progress.text == nil)
+    }
+
+    /// While the plan is rebuilt and the safety backup is written, before the first copy is.
+    @Test(arguments: [
+        ("valid/merge-actions", BackupMode.merge, "Saving 0 of 2 copies"), ("valid/merge-actions", .replace, "Saving 0 of 5 copies"),
+        ("states/merge-before", .replace, "Saving…"),        // nothing to write but the safety backup
+    ])
+    func savingABackupSaysSoFromTheStart(_ file: String, _ mode: BackupMode, _ text: String) async throws {
+        let setup = try Setup()
+        try await setup.hold("states/merge-before")
+        try await setup.open(setup.backup(file), in: mode)
+        let gate = Gate(), model = setup.model
+        setup.prints.beforeRead { if $0 == 1 { await gate.wait() } }
+        let saving = Task { await setup.importBackup() }
+        try await waitAtLength { gate.isWaiting }
+        #expect(model.isImporting)
+        #expect(model.backupImport?.progress.text == text)
+        gate.open()
+        await saving.value
+        #expect(model.backupImport == nil)
     }
 
     @Test func readingABackupReportsItsProgress() async throws {

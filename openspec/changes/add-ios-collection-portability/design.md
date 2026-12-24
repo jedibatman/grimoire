@@ -480,7 +480,7 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Preview failed | Panel "Couldn't Prepare the Preview", body "Nothing was imported. Try again.", action "Try Again", plus "Details" |
 | Reading a backup | Status line "Reading {done} of {total} copies" |
 | Reading a ManaBox file | Status line "Reading the file…" |
-| Saving a backup | Status line "Saving {done} of {total} copies" |
+| Saving a backup | Status line "Saving {done} of {total} copies", from the tap on; "Saving…" when a replace has no copy to write |
 | Saving a ManaBox file | Status line "Saving {n} copies…" |
 | Exporting | Status line "Writing {done} of {total} copies" |
 

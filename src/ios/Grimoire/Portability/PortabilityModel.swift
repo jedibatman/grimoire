@@ -48,6 +48,8 @@ final class PortabilityModel {
     @ObservationIgnored private var launched = false
     /// The last backup opened while an import was being saved. It waits until the sheet is closed.
     @ObservationIgnored private var waitingBackup: URL?
+    /// Whether that import was a ManaBox file's, so that it is the ManaBox sheet to wait for.
+    @ObservationIgnored private var waitsForManaBox = false
 
     /// `Documents/Safety Backups/`, which Files shows; under the UI test switch, a temporary folder.
     static func safetyBackupDirectory(uiTesting: Bool) -> URL {
@@ -135,6 +137,7 @@ final class PortabilityModel {
     func openBackup(_ url: URL) {
         guard !isImporting else {
             waitingBackup = url
+            waitsForManaBox = backupImport == nil
             return
         }
         start(newBackupImport(url))
@@ -211,7 +214,8 @@ final class PortabilityModel {
         let mode = shown.mode
         await whileImporting {
             let started = ContinuousClock.now
-            let report = shown.progress.start()
+            // The service reports nothing until the plan is rebuilt and the safety backup written.
+            let report = shown.progress.start(PortabilityStrings.savingFirst(of: preview.writes))
             defer { shown.progress.end() }
             do {
                 let outcome = try await portability.applyBackup(data, preview: preview.preview, progress: report)
@@ -269,7 +273,7 @@ final class PortabilityModel {
     func backupImportClosed() { showWaitingBackup() }
 
     private func showWaitingBackup() {
-        guard backupImport == nil, manaBoxImport == nil, let url = waitingBackup else { return }
+        guard backupImport == nil, manaBoxImport == nil || !waitsForManaBox, let url = waitingBackup else { return }
         openBackup(url)                                      // waits on while an import is being saved
     }
 

@@ -251,6 +251,8 @@ struct BackupImportPreview: ImportPreview {
     var issueToken: ImportPreviewed.FileIssue? { .init(plan.fileIssue) }
     /// The copies an import adds or updates.
     var changes: Int { plan.totals.copiesToCreate + plan.totals.copiesToUpdate }
+    /// The copies an import writes, which its progress counts.
+    var writes: Int { changes + plan.totals.copiesToDelete }
     /// A merge must change something; a complete replace always may run.
     var canImport: Bool { isComplete && (plan.mode == .replace || changes > 0) }
 
