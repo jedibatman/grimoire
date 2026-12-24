@@ -46,6 +46,7 @@ One database row is one physical copy. The list shows copies that share game, na
 | Notice, removed | `Updated {name} and removed {r copies}.` |
 | Notice, combined with `{m}` = answered count minus `{q}` | `Updated {name}. Combined with {m} matching {copy/copies} you already had, for {total} copies in all.` |
 | Notice, both | `Updated {name} and removed {r copies}. Combined with {m} matching {copy/copies} you already had, for {total} copies in all.` |
+| Form summary, the entry's printing changed elsewhere | `This card's printing changed in another window, so nothing was saved. Check the form, then save again.` |
 
 `{name}` in the question is the entry's stored name; in the notice it is the answered name. `{r}` in the notice is worked out before the request is sent, because the refetch that follows a save changes the item query's count.
 
@@ -100,7 +101,7 @@ Every other string stays, "Open analytics", "Locked for this account", and the p
 
 ### Decision 1: Ask in the browser, and leave the update contract alone (12/24/2026)
 
-The form knows the entry's copy count and asks when the quantity to send is a whole number from 1 up to one less than that count. Every edit save first reads the entry again, and decides from that answer. TanStack Query refetches when a tab becomes visible, not when a window beside another regains focus, and a save whose answer was lost, or that met a conflict, leaves the last count stale. Without the read, a retry could remove merged copies unasked (found in group 4's review). When the read fails, nothing is sent and the form shows the message a save with no answer shows today; when the entry is gone or the collection is unavailable, the form shows that problem state, as a save does today. When the page, card, or print changed during the read, nothing is sent. The open dialog reads the same live values, and closes without sending if a refetch leaves nothing to remove. Any other quantity goes to the server as today, which answers a field error.
+The form knows the entry's copy count and asks when the quantity to send is a whole number from 1 up to one less than that count. Every edit save first reads the entry again, and decides from that answer. TanStack Query refetches when a tab becomes visible, not when a window beside another regains focus, and a save whose answer was lost, or that met a conflict, leaves the last count stale. Without the read, a retry could remove merged copies unasked (found in group 4's review). When the read fails, nothing is sent and the form shows the message a save with no answer shows today; when the entry is gone or the collection is unavailable, the form shows that problem state, as a save does today. When the page, card, or print changed during the read, nothing is sent. When only the print changed, the form takes the new print and keeps each of quantity, condition, and notes that the owner had changed, and a changed finish when the new print offers it; the summary says that nothing was saved, and why. The open dialog reads the same live values, and closes without sending if a refetch leaves nothing to remove. Any other quantity goes to the server as today, which answers a field error.
 
 Rejected: a server refusal unless the request says it means to remove copies. It would change a contract the public API and the iPhone's rules share, to guard a form that is being replaced. The remaining gap, copies added in another window between that read and the save, is accepted.
 
@@ -193,6 +194,7 @@ New tests go in this change's own files, `collectionEdits.test.ts` and `collecti
 - **A click counts as leaving only once its page opens.** A save answered while a slow page is still loading can override that click, and Cancel pressed while a save is reading the entry does not stop the save. Neither removes copies unasked. Accepted.
 - **An edit that fails after the owner left its form says nothing.** So it was before this change; the edit is not saved, and no copies are lost. Deferred.
 - **`docs/operations/operations.md` quotes the old "Premium analytics" message.** The file is outside this change's write set; the sentence is corrected on `main` when this change merges.
+- **An entry that loses its print in another window sends its open form to the catalog to choose one,** as before, and what was typed is lost. Accepted: the form cannot be saved without a print.
 - **Many tests pin the old words.** They change with the strings, in the same group, and no assertion is dropped.
 
 ## Owner Approval
@@ -206,6 +208,7 @@ The Repository Owner approved this plan on 12/24/2026 and chose to build it now.
 | 1, 12/24/2026 | Independent plan reviewer (subagent) | 4: "details changed" was undefined, so the dialog could say something false after a refetch; the return mark outlived its visit; "plain list" contradicted searched links and Back; the comma rule and the design disagreed | All fixed, with cases added to tasks 3.2, 4.1, 4.3, 5.1, and 5.2. 7 minor points: 6 fixed, and Back-then-Forward recorded as an accepted risk |
 | 2, 12/24/2026 | The same reviewer | None. No further material findings | 1 minor: two more counts named in the comma rule, with a case in task 3.3 |
 | 3, 12/24/2026 | The same reviewer, on the change from waiting to building now | 1: Decision 7 stated as fact a merge that `deck-builder-loop`'s plan does not hold | Decision 7 says it must, task 1.4 adds the step to that plan, and task 1.3 names both choices for the owner |
+| Whole change, round 1, 12/24/2026, `c5ecc435..b74b22cb`, T2 | Four independent reviewers | 2. Save erased typed values without a word when another window had changed the entry's print (4 of 4, each with a probe). The edit page called a catalog card "added by hand" while it loaded and on its problem pages (2 of 4, with probes). None found a way to remove copies unasked | Task 7.1a, with 4 minor: a changed count announced in the open dialog; the hint tied to Quantity; the read answered after sign-out kept out of the cache; no notice to the next user about the last one's card |
 
 ## Build Record
 
