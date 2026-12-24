@@ -202,7 +202,7 @@ The iPhone app SHALL offer one Import And Export screen, reached from a Data sec
 
 ### Requirement: Imports And Open Forms
 
-An import that commits while an Edit Group form, an Edit Copy form, or a Delete Group confirmation is open SHALL NOT be undone by it. Saving a form SHALL send only the fields the owner changed since it opened. Saving Edit Group, or confirming Delete Group, when the group's copies are no longer exactly those it was shown for SHALL change and delete nothing. After a refused save the form SHALL stay open with a notice, SHALL show the group's current copy count and the current values of the fields the owner did not change, and SHALL keep the values the owner changed. After a refused delete the app SHALL say that nothing was deleted.
+An import that commits while an Edit Group form, an Edit Copy form, a Choose Printing sheet, or a Delete Group confirmation is open SHALL NOT be undone by it, and none of them SHALL change or delete a copy it was not shown for. Saving a form SHALL send only the fields the owner changed since it opened. Saving a form, choosing a printing, or confirming a delete when the copies it would change, or their print, are no longer exactly those it was shown for SHALL change and delete nothing, and the app SHALL say so. After a refused save the form SHALL stay open, SHALL show the group's current copy count and the current values of the fields the owner did not change, and SHALL keep the values the owner changed, except a finish its printing does not offer. When the group, or the copy being edited, is no longer in the collection, the form, sheet, or confirmation SHALL close and the app SHALL say why.
 
 #### Scenario: A merge adds copies under an open form
 
@@ -218,6 +218,16 @@ An import that commits while an Edit Group form, an Edit Copy form, or a Delete 
 
 - **WHEN** an import changes the note of a group whose Edit Group form is open, its copies stay the same, and the owner changes only the condition and saves
 - **THEN** the condition is saved and the imported note stays
+
+#### Scenario: A printing chosen after the copy moved
+
+- **WHEN** Choose Printing is open on a copy with no print, a merge gives that copy a print whose group already holds 10 copies, and the owner chooses another printing
+- **THEN** no copy changes, and the app says that the group changed
+
+#### Scenario: The group is gone
+
+- **WHEN** a replace deletes every copy of a group whose Edit Group form is open
+- **THEN** the form and the group screen close, and the app says that the card is no longer in the collection
 
 #### Scenario: A delete confirmed for fewer copies
 
