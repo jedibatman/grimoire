@@ -353,6 +353,40 @@ public sealed class CollectionRuleTests
         Assert.Equal(0m, CollectionAggregatesProductRule.Aggregate([]).TotalValueUsd);
     }
 
+    // Different cards.
+
+    private static readonly Guid BoltOracle = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+    private static readonly Guid CounterspellOracle = Guid.Parse("55555555-5555-5555-5555-555555555555");
+
+    /// <summary>
+    /// Every group of a known print counts under its Oracle card, so two prints of one card, and
+    /// two groups of one print, are one card. The print's name plays no part.
+    /// </summary>
+    [Fact]
+    public void DifferentCardsCountAnOracleCardOnce()
+    {
+        Assert.Equal(1, CollectionDifferentCardsProductRule.Count([(BoltOracle, "mtg", "Lightning Bolt"), (BoltOracle, "mtg", "Blitzschlag")]));
+        Assert.Equal(1, CollectionDifferentCardsProductRule.Count([(BoltOracle, "mtg", "Lightning Bolt"), (BoltOracle, "mtg", "Lightning Bolt")]));
+        Assert.Equal(2, CollectionDifferentCardsProductRule.Count([(BoltOracle, "mtg", "Lightning Bolt"), (CounterspellOracle, "mtg", "Lightning Bolt")]));
+    }
+
+    /// <summary>A group with no known print counts per game and name, the name lower-cased by the invariant culture.</summary>
+    [Fact]
+    public void DifferentCardsCountAPrintlessCardPerGameAndName()
+    {
+        Assert.Equal(1, CollectionDifferentCardsProductRule.Count([(null, "pokemon", "Abra"), (null, "pokemon", "abra"), (null, "pokemon", "ABRA")]));
+        Assert.Equal(2, CollectionDifferentCardsProductRule.Count([(null, "pokemon", "Abra"), (null, "pokemon", "Kadabra")]));
+        Assert.Equal(2, CollectionDifferentCardsProductRule.Count([(null, "pokemon", "Abra"), (null, "other", "Abra")]));
+        Assert.Equal(2, CollectionDifferentCardsProductRule.Count([(null, "other", "KILIÇ"), (null, "other", "kılıç")]));
+    }
+
+    [Fact]
+    public void DifferentCardsOfNoGroupsAreZero()
+    {
+        Assert.Equal(0, CollectionDifferentCardsProductRule.Count([]));
+    }
+
     // Value order.
 
     [Fact]

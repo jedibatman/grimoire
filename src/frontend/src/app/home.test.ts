@@ -39,6 +39,7 @@ const emptyStats = {
   total_value_usd_display: null,
   total_copies: 0,
   unique_cards: 0,
+  different_cards: 0,
   priced_groups: 0,
   missing_finish_groups: 0,
   missing_price_groups: 0,
@@ -283,7 +284,7 @@ describe('home page, signed in', () => {
     answerCards = () =>
       HttpResponse.json(
         listResponse([collectionCard()], {
-          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, total_value_usd: '0.00', total_value_usd_display: '$0.00', priced_groups: 0 },
+          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, different_cards: 1, total_value_usd: '0.00', total_value_usd_display: '$0.00', priced_groups: 0 },
         }),
       )
     await renderHome()
@@ -295,7 +296,7 @@ describe('home page, signed in', () => {
     answerCards = () =>
       HttpResponse.json(
         listResponse([collectionCard()], {
-          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, total_value_usd: '12.00', total_value_usd_display: '$12.00', priced_groups: 1 },
+          stats: { ...emptyStats, total_copies: 4, unique_cards: 2, different_cards: 1, total_value_usd: '12.00', total_value_usd_display: '$12.00', priced_groups: 1 },
         }),
       )
     await renderHome()
@@ -305,7 +306,7 @@ describe('home page, signed in', () => {
 
   it('shows a dash when the server sends no formatted value', async () => {
     answerCards = () =>
-      HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2, priced_groups: 1 } }))
+      HttpResponse.json(listResponse([collectionCard()], { stats: { ...emptyStats, total_copies: 4, unique_cards: 2, different_cards: 1, priced_groups: 1 } }))
     await renderHome()
 
     expect([...section('Collection').querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['4', '2', '—'])

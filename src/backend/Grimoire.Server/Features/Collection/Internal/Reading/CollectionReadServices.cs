@@ -61,7 +61,7 @@ internal sealed class CollectionReadService(
             groups = CollectionOrderingProductRule.OrderByValueDescending(groups, static group => group.OrderKey);
         }
 
-        var stats = summaries.Stats(CollectionSummaries.Aggregate(groups), displayLocale);
+        var stats = summaries.Stats(CollectionSummaries.Aggregate(groups), CollectionSummaries.DifferentCards(groups), displayLocale);
         var listed = query is null ? groups : Matching(groups, query);
         var freshness = await pricing.GetAsync(cancellationToken);
         return new CollectionListResult(

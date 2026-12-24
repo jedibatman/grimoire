@@ -149,10 +149,11 @@ public abstract class CollectionRoundTripSuite
             Assert.Equal(sort, meta.GetProperty("sort").GetString());
             var stats = meta.GetProperty("stats");
             Assert.Equal(
-                ["total_value_usd", "total_value_usd_display", "total_copies", "unique_cards", "priced_groups", "missing_finish_groups", "missing_price_groups"],
+                ["total_value_usd", "total_value_usd_display", "total_copies", "unique_cards", "different_cards", "priced_groups", "missing_finish_groups", "missing_price_groups"],
                 stats.EnumerateObject().Select(static member => member.Name));
             Assert.Equal(2, stats.GetProperty("total_copies").GetInt32());
             Assert.Equal(1, stats.GetProperty("unique_cards").GetInt32());
+            Assert.Equal(1, stats.GetProperty("different_cards").GetInt32());
             Assert.Equal(1, stats.GetProperty("missing_price_groups").GetInt32());
             Assert.Equal(JsonValueKind.String, stats.GetProperty("total_value_usd").ValueKind);
             var pricing = meta.GetProperty("pricing");

@@ -2377,6 +2377,8 @@ export interface components {
             /** Format: int32 */
             unique_cards: number;
             /** Format: int32 */
+            different_cards: number;
+            /** Format: int32 */
             priced_groups: number;
             /** Format: int32 */
             missing_finish_groups: number;

@@ -130,7 +130,11 @@ internal sealed class CollectionSummaries(ICatalogPrintLookup prints, ICatalogDi
     public static CollectionAggregates Aggregate(IEnumerable<CollectionValuedGroup> groups) =>
         CollectionAggregatesProductRule.Aggregate(groups.Select(static group => (group.CopyCount, group.Valuation)));
 
-    public CollectionStatsRepresentation Stats(CollectionAggregates aggregates, string displayLocale)
+    /// <summary>The different cards of the groups; a group's Oracle card is known only through its catalog print.</summary>
+    public static int DifferentCards(IEnumerable<CollectionValuedGroup> groups) =>
+        CollectionDifferentCardsProductRule.Count(groups.Select(static group => (group.Print?.OracleCardId, group.Row.Game, group.Row.Name)));
+
+    public CollectionStatsRepresentation Stats(CollectionAggregates aggregates, int differentCards, string displayLocale)
     {
         ArgumentNullException.ThrowIfNull(aggregates);
 
@@ -139,6 +143,7 @@ internal sealed class CollectionSummaries(ICatalogPrintLookup prints, ICatalogDi
             display.FormatCurrency(aggregates.TotalValueUsd, DisplayCurrencies.Usd, displayLocale),
             aggregates.TotalCopies,
             aggregates.UniqueCards,
+            differentCards,
             aggregates.PricedGroups,
             aggregates.MissingFinishGroups,
             aggregates.MissingPriceGroups);

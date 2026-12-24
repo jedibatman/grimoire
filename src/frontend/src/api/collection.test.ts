@@ -53,6 +53,7 @@ const meta = {
     total_value_usd_display: null,
     total_copies: 1,
     unique_cards: 1,
+    different_cards: 1,
     priced_groups: 0,
     missing_finish_groups: 0,
     missing_price_groups: 0,

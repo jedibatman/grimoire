@@ -148,6 +148,7 @@ describe('collection list', () => {
               total_value_usd_display: null,
               total_copies: 0,
               unique_cards: 0,
+              different_cards: 0,
               priced_groups: 0,
               missing_finish_groups: 0,
               missing_price_groups: 0,
@@ -193,7 +194,7 @@ describe('collection list', () => {
       http.get(cardsUrl, () =>
         unavailable
           ? problem(503, { type: 'urn:grimoire:problem:collection-unavailable', collectionState: 'absent' })
-          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0 } })),
+          : HttpResponse.json(listResponse([], { stats: { ...listMeta().stats, unique_cards: 0, different_cards: 0 } })),
       ),
     )
     await renderApp('/cards')
