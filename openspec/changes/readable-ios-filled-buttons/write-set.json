@@ -1,0 +1,21 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/Grimoire/Components/FilledButtonStyle.swift",
+    "src/ios/GrimoireTests/Components/FilledButtonStyleTests.swift",
+    "scripts/ios/filled-buttons.test.mjs",
+    "src/ios/Grimoire/Collection/CollectionView.swift",
+    "src/ios/Grimoire/Collection/EditGroupSheet.swift",
+    "src/ios/Grimoire/Collection/GroupDetailView.swift",
+    "src/ios/Grimoire/Collection/QuickAddSheet.swift",
+    "src/ios/Grimoire/Portability/ImportSheetParts.swift",
+    "src/ios/Grimoire/Search/AddToCollectionSheet.swift",
+    "src/ios/Grimoire/Search/CardDetailView.swift"
+  ],
+  "shared": [
+    "src/ios/Grimoire/Collection/CollectionEmptyState.swift",
+    "docs/design/design-system.md",
+    "docs/development/ios.md"
+  ],
+  "exclude": []
+}
