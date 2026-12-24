@@ -39,8 +39,12 @@ final class BackupImportWindow: UIWindow {
         accessibilityViewIsModal = true
         previousKeyWindow = scene.keyWindow
         // The sheet gets no environment from the app's own views: pass what it needs.
+        // It closes in a turn of its own: SwiftUI is still inside its update when it reports the
+        // sheet gone, and another key window can move the keyboard, which enters that update again
+        // and ends the app.
         let presenter = BackupImportPresenter(
-            model: model, leavingSheet: { [weak self] in self?.leavingSheet }, onClose: { [weak self] in self?.sheetClosed() })
+            model: model, leavingSheet: { [weak self] in self?.leavingSheet },
+            onClose: { [weak self] in Task { self?.sheetClosed() } })
         let host = UIHostingController(rootView: presenter)
         host.view.backgroundColor = .clear
         rootViewController = host

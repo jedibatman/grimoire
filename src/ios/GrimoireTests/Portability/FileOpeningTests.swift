@@ -446,6 +446,22 @@ struct FileOpeningTests {
         importWindows().compactMap { $0.rootViewController?.presentedViewController }.filter { !$0.isBeingDismissed }
     }
 
+    /// A form whose field has the keyboard, which comes and goes with the key window.
+    private struct TypingForm: View {
+        @State private var text = ""
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            Form { TextField("Notes", text: $text).focused($focused) }
+                .onAppear { focused = true }
+        }
+    }
+
+    private static func firstResponder(in view: UIView?) -> UIView? {
+        guard let view else { return nil }
+        return view.isFirstResponder ? view : view.subviews.lazy.compactMap { firstResponder(in: $0) }.first
+    }
+
     // One test, since two that show windows at once would see each other's.
     @Test func theModifierShowsAnOpenedBackupInAWindowOfItsOwn() async throws {
         let setup = try Setup()
@@ -454,11 +470,12 @@ struct FileOpeningTests {
         let left = setup.exports.appending(path: "grimoire-2026-12-08.grimoirebackup")
         try Data("x".utf8).write(to: left)
         let sheet = Binding.constant(true)
-        let window = try Self.window(model, Text("Tab").sheet(isPresented: sheet) { Text("Form") })
+        let window = try Self.window(model, Text("Tab").sheet(isPresented: sheet) { TypingForm() })
         defer { window.isHidden = true }
         try await waitAtLength { !FileManager.default.fileExists(atPath: left.path) }
         try await waitAtLength { window.rootViewController?.presentedViewController != nil }
         let form = window.rootViewController?.presentedViewController
+        try await waitAtLength { Self.firstResponder(in: form?.view) != nil }
 
         let first = try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty"))
         let second = try setup.file("b.grimoirebackup", holding: BackupFixture.data("merge-before"))
@@ -510,6 +527,8 @@ struct FileOpeningTests {
         try await waitAtLength { Self.importWindows().isEmpty }
         #expect(window.rootViewController?.presentedViewController === form)
         #expect(form?.isBeingDismissed == false)
+        #expect(window.isKeyWindow)
+        #expect(Self.firstResponder(in: form?.view) != nil)  // typing goes on where it was
         #expect(try await setup.copyCount() == 0)
 
         // Nothing is left of that window, and the next file gets a new one.
