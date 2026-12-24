@@ -82,12 +82,12 @@ import Testing
         try await TemporaryFolder.use { folder in
             let bolt = "Lightning Bolt,STA,105", snapcaster = "Snapcaster Mage,INR,478"
             let preview = try await Self.phone(folder).service.previewManaBox(Self.file(
-                "\(snapcaster),normal,1,,good", "\(bolt),foil,2,,", "Nobody,STA,105,foil,100,,", "\(bolt),normal,4,,", "\(snapcaster),normal,8,,good",
+                "\(bolt),foil,2,,", "\(snapcaster),normal,1,,good", "Nobody,STA,105,foil,100,,", "\(bolt),normal,4,,", "\(snapcaster),normal,8,,good",
                 "\(bolt),foil,16,\(CopyID.text(Self.bolt)),near_mint", "\(bolt),foil,32,,mint", "\(bolt),normal,64,,",
                 "\(bolt),foil,128,,", columns: "Condition"))
             #expect(preview.complete)
             #expect(CollectionPortability.addRequests(preview) == [
-                Self.request(Self.snapcaster, .nonfoil, .moderatelyPlayed, 9), Self.request(Self.bolt, .foil, .nearMint, 146),
+                Self.request(Self.bolt, .foil, .nearMint, 146), Self.request(Self.snapcaster, .nonfoil, .moderatelyPlayed, 9),
                 Self.request(Self.bolt, .nonfoil, .nearMint, 68), Self.request(Self.bolt, .foil, .mint, 32),
             ])
         }
