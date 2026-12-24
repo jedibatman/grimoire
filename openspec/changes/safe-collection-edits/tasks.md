@@ -16,7 +16,7 @@ Review tiers: group 2 T1; group 3 T1; group 4 T2; group 5 T2; group 6 T1; the wh
 - [x] 1.1 `pnpm exec openspec validate safe-collection-edits --strict`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm check:naming`, and `git diff --check` pass
 - [x] 1.2 Independent plan review until no material feedback remains, recorded in the design's Review Record
 - [x] 1.3 The Repository Owner approves the plan, including building before `deck-builder-loop` archives, not splitting the shared test files, and adding a merge step to that change's plan (design, Decision 7); record the date in the design's Owner Approval
-- [ ] 1.4 Land this change on `main` as `planned`. Check that `change/deck-builder-loop/a` is still paused and still changes none of the files this change shares except the two generated contracts (design, Decision 7); if not, split the files that Decision names first. Then set `building`, claim with `pnpm change:claim safe-collection-edits`, and cut `change/safe-collection-edits/a`. On `change/deck-builder-loop/a`, add a first step to group 4 of that change's `tasks.md`: merge `main` before editing any shared file
+- [x] 1.4 Land this change on `main` as `planned`. Check that `change/deck-builder-loop/a` is still paused and still changes none of the files this change shares except the two generated contracts (design, Decision 7); if not, split the files that Decision names first. Then set `building`, claim with `pnpm change:claim safe-collection-edits`, and cut `change/safe-collection-edits/a`. On `change/deck-builder-loop/a`, add a first step to group 4 of that change's `tasks.md`: merge `main` before editing any shared file
 
 ## 2. Count Different Cards
 
