@@ -1204,3 +1204,23 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **`AddCardsScrollTests`** failed in 4 of 6 `GrimoireTests` runs at `be045402` and in none of 6 on `main` in between, and in 4 of 4 runs beside `FileOpeningTests` against none of 4 beside `CardTextOverflowTests`. This change made it worse: the import window took the key window. Task 13.5 fixed it.
 - **`CardDetailTests/testTheTappedRowStaysPutAtALargerTextSize`** fails on `main` too, in 1 of 10 runs, with the same error ("No shown print row with another below it"). This change does not touch that screen or test. A separate task is proposed.
 - **`pnpm ios:test`** at `83fb3073`: 1,111 of 1,115 passed, 3 on-request tests were skipped, and that card detail test failed. At `a56a1920`, 1,075 of 1,078 passed, 3 were skipped, and none failed.
+
+### Task 12.1: Acceptance (12/24/2026)
+
+`main` (`ccfa936c`) is merged in. Between `b83610d1` and `8d4c436c` only this document changed.
+
+- **`TEST_RUNNER_GRIMOIRE_IOS_SCALE=1 pnpm ios:test`** at `b83610d1`: 1,119 of 1,119 passed, none skipped. On the simulator, 100,000 copies: export 1.86 s, merge preview 7.85 s, replace preview 8.07 s, replace 20.59 s, peak 21 MB above idle. A 10,000-row ManaBox preview took 0.70 s. Every budget is met.
+- **`pnpm stop --profile validate` and `pnpm validate`** at `8d4c436c`: exit 0, with 1,710, 5,908, and 461 .NET tests passed and none failed, the browser tests, `pnpm test:scripts`, and the stack checks.
+- **The other commands** pass: strict OpenSpec validation, `check:openspec`, `check:docs`, `check:naming`, `check:write-set` (156 paths), `ios:catalog`, and `git diff --check`.
+- **The two searches:** the second finds nothing. The first finds one line, also on `main`: the sample in `ReconcileTests` that proves the ban works. The Acceptance line now says so.
+
+### Task 12.3: The Web Round Trip (12/24/2026)
+
+On the `grimoire-validate` stack and the simulator, with a test account. Both catalogs have the source date 2026-11-27T10:06:22Z and 120,276 prints.
+
+- **The web export (A)** held 59 copies in 32 groups: every condition and finish, notes with accents, emoji, quotes, and line breaks up to the 255 limit, multi-face cards, letters and `★` in collector numbers, 16 edited copies, and one copy with no print link.
+- **Into an empty phone:** replacing with A added 59. Merging A again found 59 unchanged, with no account note.
+- **Back to the web:** the phone's export (B) equals A byte for byte apart from `source` and `exported_at`. As a replace into the same account it was 59 unchanged, and the next web export (C) equals A apart from `exported_at`.
+- **Safety backup:** after a ManaBox import of 8 copies, replacing with A deleted those 8. The safety backup held all 67, A's 59 identical.
+- **Not covered:** A was opened with `simctl openurl`, not from Files or AirDrop.
+- **Files on the simulator:** tapping the Grimoire folder in Files, or in the app's picker, does not open it. A tiny app with only the same two file sharing keys does the same on a fresh iOS 27.2 simulator, while a plain folder opens, so this is not the app's doing. Task 12.2 checks it on the iPhone.
