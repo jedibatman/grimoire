@@ -309,6 +309,20 @@ describe('asking before an edit removes copies', () => {
     expect(document.activeElement).toBe(saveButton())
   })
 
+  it('returns focus to the field the owner moved to while the entry was read', async () => {
+    await openEdit()
+    await fireEvent.update(quantity(), '1')
+    const reading = held()
+    holdItem = reading.promise
+    await pressSave()
+    await waitFor(() => expect(reads).toBe(2))
+    condition().focus()
+    reading.release()
+    const dialog = await screen.findByRole('dialog', { name: 'Remove 2 of 3 copies of Lightning Bolt?' })
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Keep Editing' }))
+    expect(document.activeElement).toBe(condition())
+  })
+
   it('asks for a changed print, whose details the kept copies take', async () => {
     await openEdit(boltGroupId, `?catalog_print_id=${m10PrintId}`)
     expect(quantity().value).toBe('3')

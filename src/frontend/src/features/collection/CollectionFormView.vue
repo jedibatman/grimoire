@@ -294,7 +294,6 @@ async function save(mode: SaveMode): Promise<void> {
     await send(mode)
     return
   }
-  const from = focusedControl()
   const subject = saveSubject()
   saving.value = true
   errors.value = {}
@@ -312,7 +311,8 @@ async function save(mode: SaveMode): Promise<void> {
     return
   }
   if (removed.value > 0) {
-    removeDialog.value?.open(from)
+    // The control that has focus now: the owner may have moved on while the entry was read.
+    removeDialog.value?.open(focusedControl())
     return
   }
   await send(mode)
