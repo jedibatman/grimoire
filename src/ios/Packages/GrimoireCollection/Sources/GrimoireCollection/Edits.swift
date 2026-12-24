@@ -1,6 +1,7 @@
 // Group and copy edits (design, Decision 13, and the spec's "Phone Collection Changes"): the
 // web's partial group mutation and resize, plus the phone's per-copy edit, each in one
 // transaction that re-reads the addressed copy and its group and writes nothing when refused.
+// A change that names the copies it was shown for is refused when they are others by then.
 import Foundation
 import GRDB
 import GrimoireData
@@ -9,26 +10,31 @@ extension CollectionService {
     /// Applies `changes` to every copy of the addressed copy's group, resizing it to
     /// `changes.copies` (the addressed copy and the oldest others are kept). Answers the
     /// resulting group under the addressed copy.
-    public func updateGroup(addressedCopyID: UUID, _ changes: GroupChanges) async throws -> CollectionGroup {
+    public func updateGroup(
+        addressedCopyID: UUID, _ changes: GroupChanges, expecting shown: ShownCopies? = nil
+    ) async throws -> CollectionGroup {
         try await edit(
             addressedCopyID,
             Edit(printID: changes.printID, finish: changes.finish, condition: changes.condition, notes: changes.notes),
-            copies: changes.copies, wholeGroup: true)
+            copies: changes.copies, wholeGroup: true, expecting: shown)
     }
 
     /// Applies `changes` to one copy alone, so it leaves its group. Answers its resulting group under it.
-    public func updateCopy(copyID: UUID, _ changes: CopyChanges) async throws -> CollectionGroup {
+    public func updateCopy(
+        copyID: UUID, _ changes: CopyChanges, expecting shown: ShownCopies? = nil
+    ) async throws -> CollectionGroup {
         try await edit(
             copyID,
             Edit(printID: changes.printID, finish: changes.finish, condition: changes.condition, notes: changes.notes),
-            copies: nil, wholeGroup: false)
+            copies: nil, wholeGroup: false, expecting: shown)
     }
 
     /// Deletes every copy of the addressed copy's group and answers how many there were.
-    public func deleteGroup(addressedCopyID: UUID) async throws -> Int {
+    public func deleteGroup(addressedCopyID: UUID, expecting shown: ShownCopies? = nil) async throws -> Int {
         try await user.writer.write { db in
             guard let copy = try CopyRows.copy(db, id: addressedCopyID) else { throw CollectionError.notFound }
             let rows = try CopyRows.group(db, of: CopyFields(copy))
+            try shown?.check(rows)
             try CopyRows.delete(db, ids: rows.map(\.id))
             return rows.count
         }
@@ -51,7 +57,9 @@ extension CollectionService {
         }
     }
 
-    private func edit(_ addressedID: UUID, _ edit: Edit, copies: Int?, wholeGroup: Bool) async throws -> CollectionGroup {
+    private func edit(
+        _ addressedID: UUID, _ edit: Edit, copies: Int?, wholeGroup: Bool, expecting shown: ShownCopies?
+    ) async throws -> CollectionGroup {
         if let copies, !CollectionLimits.copiesPerChange.contains(copies) { throw CollectionError.invalidCount }
         let current = try await user.writer.read { db in try CopyRows.copy(db, id: addressedID) }
         guard let current else { throw CollectionError.notFound }
@@ -59,6 +67,7 @@ extension CollectionService {
         return try await withResolvedPrints(needed) { db, prints in
             guard let copy = try CopyRows.copy(db, id: addressedID) else { throw CollectionError.notFound }
             let rows = wholeGroup ? try CopyRows.group(db, of: CopyFields(copy)) : [copy]
+            try shown?.check(rows)
             let fields = try edit.result(
                 for: CopyFields(copy), prints: prints, catalogAvailable: self.catalog.isCatalogAvailable)
             try fields.checkLengths()
@@ -69,6 +78,16 @@ extension CollectionService {
             try CopyRows.delete(db, ids: plan.drop)
             try CopyRows.insert(db, ids: (0..<plan.added).map { _ in self.newID() }, fields: fields, at: now)
             return try self.answer(db, fields, prints: prints, addressedBy: addressedID)
+        }
+    }
+}
+
+extension ShownCopies {
+    /// Throws `groupChanged` unless `rows`, the copies about to change, are exactly these, with
+    /// this print. The copies of a group share one print id.
+    fileprivate func check(_ rows: [Copy]) throws {
+        guard Set(rows.map(\.id)) == copyIDs, rows.allSatisfy({ $0.catalogPrintID == catalogPrintID }) else {
+            throw CollectionError.groupChanged
         }
     }
 }

@@ -45,6 +45,38 @@ import Testing
         #expect(try await fixture.copyCount() == 0)
     }
 
+    /// A delete confirmed for copies 1 to 3 deletes nothing once an import has changed them
+    /// (change add-ios-collection-portability, Decision 18).
+    @Test func aGroupThatIsNotTheOneShownIsNotDeleted() async throws {
+        try await insertCollection()
+        func expectRefused(_ shown: ShownCopies, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+            let before = try await fixture.rows()
+            await #expect(throws: CollectionError.groupChanged, sourceLocation: sourceLocation) {
+                try await service.deleteGroup(addressedCopyID: uuid(1), expecting: shown)
+            }
+            #expect(try await fixture.rows() == before, sourceLocation: sourceLocation)
+        }
+        let shown = ShownCopies(try #require(try await service.group(containing: uuid(1))))
+        #expect(shown.copyIDs == [uuid(1), uuid(2), uuid(3)])
+
+        try await fixture.insert([makeCopy(copyID(6))])                 // more
+        try await expectRefused(shown)
+        try await service.deleteCopy(copyID: uuid(3))                   // as many, but not the same
+        try await expectRefused(shown)
+        try await service.deleteCopy(copyID: uuid(6))                   // fewer
+        try await expectRefused(shown)
+        let remaining: Set = [uuid(1), uuid(2)]
+        for printID in [nil, CollectionCatalogFixture.absent] {         // another print
+            try await expectRefused(ShownCopies(copyIDs: remaining, catalogPrintID: printID))
+        }
+
+        let now = ShownCopies(copyIDs: remaining, catalogPrintID: CollectionCatalogFixture.allPrices)
+        #expect(try await service.deleteGroup(addressedCopyID: uuid(1), expecting: now) == 2)
+        let manual = ShownCopies(copyIDs: [uuid(5)], catalogPrintID: nil)
+        #expect(try await service.deleteGroup(addressedCopyID: uuid(5), expecting: manual) == 1)
+        #expect(try await fixture.rows().compactMap { $0["id"] } == [copyID(4)])
+    }
+
     @Test func anAbsentIDIsNotFoundAndChangesNothing() async throws {
         try await insertCollection()
         let before = try await fixture.rows()

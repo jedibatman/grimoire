@@ -3,7 +3,6 @@ using System.Data.Common;
 using System.Text;
 using Grimoire.Server.Features.Catalog.Contracts;
 using Grimoire.Server.Features.Collection.Internal.Import;
-using Grimoire.Server.IntegrationTests.Persistence;
 
 namespace Grimoire.Server.IntegrationTests.Collection.Import;
 
@@ -45,8 +44,7 @@ public sealed class CollectionImportPreviewBuilderTests
         [BoltSta105, SnapcasterInr478, FireIceUma225, DelverSld2367, ZilorthaIko275, BrainstormSld2491, .. LedgerClerks],
         new Dictionary<Guid, string[]> { [DelverSld2367.Id] = ["Delver of Secrets", "Insectile Aberration"], [FireIceUma225.Id] = ["Fire", "Ice"] });
 
-    private static byte[] Fixture(params string[] path) =>
-        File.ReadAllBytes(PostgreSqlFixture.FixturePath(["collection", "manabox", .. path]));
+    private static byte[] Fixture(params string[] path) => ManaBoxContractFixtures.Bytes(string.Join('/', path));
 
     private static Task<CollectionImportPreview> PreviewAsync(byte[] upload, StandInCatalog? catalog = null) =>
         new CollectionImportPreviewBuilder(new CollectionImportResolver(catalog ?? Catalog))

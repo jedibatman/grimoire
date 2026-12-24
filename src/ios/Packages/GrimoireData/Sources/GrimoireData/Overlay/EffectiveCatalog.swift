@@ -33,32 +33,29 @@ public struct EffectivePrint: Sendable, Equatable, Identifiable {
         return components.url
     }
 
-    /// Applies `overlay` to `base` when it is current: a `present` row replaces the six prices,
-    /// the finishes, and the images, nulls included; a `missing` row keeps the base values.
+    /// Applies `overlay` to `base` when it overrides the catalog: it then replaces the six prices,
+    /// the finishes, and the images, nulls included.
     init(base: CatalogPrint, overlay: PrintOverlay?, sourceDate: Date) {
         self.base = base
-        switch overlay {
-        case let overlay? where overlay.isCurrent(sourceDate: sourceDate) && overlay.status == .present:
+        if let overlay = EffectiveCatalog.overriding(overlay, sourceDate: sourceDate) {
             prices = overlay.prices
             availableFinishes = overlay.availableFinishes
             imageFront = overlay.imageFront
             imageBack = overlay.imageBack
             pricesAsOf = overlay.fetchedAt
             refreshState = .refreshed(at: overlay.fetchedAt)
-        case let overlay?:
+        } else {
             prices = base.prices
             availableFinishes = base.availableFinishes
             imageFront = base.imageFront
             imageBack = base.imageBack
             pricesAsOf = sourceDate
-            refreshState = overlay.isCurrent(sourceDate: sourceDate) ? .missingOnScryfall(checkedAt: overlay.fetchedAt) : .base
-        case nil:
-            prices = base.prices
-            availableFinishes = base.availableFinishes
-            imageFront = base.imageFront
-            imageBack = base.imageBack
-            pricesAsOf = sourceDate
-            refreshState = .base
+            // A current row that does not override is a `missing` one.
+            refreshState = if let overlay, overlay.isCurrent(sourceDate: sourceDate) {
+                .missingOnScryfall(checkedAt: overlay.fetchedAt)
+            } else {
+                .base
+            }
         }
     }
 }
@@ -70,8 +67,8 @@ public final class EffectiveCatalog: Sendable {
     public let catalog: CatalogStore?
     private let user: UserDatabase?
     /// The catalog's `seed.source_updated_at`; the distant past when it cannot be read.
-    private let sourceDate: Date
-    private let chunkSize: Int
+    let sourceDate: Date
+    let chunkSize: Int
 
     /// A nil catalog resolves every print to nil; a nil user database gives the bundled values.
     public convenience init(catalog: CatalogStore?, user: UserDatabase?) {
@@ -88,6 +85,13 @@ public final class EffectiveCatalog: Sendable {
     }
 
     public var isCatalogAvailable: Bool { catalog != nil }
+
+    /// The one rule for when an overlay row overrides the catalog, for every read of a print:
+    /// the row when it is current and `present`, else nil. A `missing` row keeps the catalog's values.
+    static func overriding(_ overlay: PrintOverlay?, sourceDate: Date) -> PrintOverlay? {
+        guard let overlay, overlay.isCurrent(sourceDate: sourceDate), overlay.status == .present else { return nil }
+        return overlay
+    }
 
     /// The ids among `ids` that name a print in the catalog; empty when it is unavailable.
     public func existingPrintIDs(among ids: Set<UUID>) async throws -> Set<UUID> {
@@ -150,7 +154,7 @@ public final class EffectiveCatalog: Sendable {
         JOIN sets s ON s.code = p.set_code
         """
 
-    private static func text(_ id: UUID) -> String { id.uuidString.lowercased() }
+    static func text(_ id: UUID) -> String { id.uuidString.lowercased() }
 
     private static func uuid(_ text: String?) throws -> UUID {
         guard let text, let id = UUID(uuidString: text) else { throw CatalogStoreError.unreadable }

@@ -6,7 +6,7 @@ TL;DR: six current guides describe Grimoire as it is today. Start with the archi
 | --- | --- |
 | [Architecture Overview](architecture.md) | How the app is built: features, persistence, routes, identity, jobs, the local topology, and the iPhone app |
 | [Development](development/development.md) | Prerequisites, the two stack profiles, the native loop, catalog data, identity in development, and validation |
-| [iOS Development](development/ios.md) | Prerequisites, the bundled catalog and its build phase, signing and installing on an iPhone, `pnpm ios:test`, user database migrations, the Usage Log and its report, and the app's messages |
+| [iOS Development](development/ios.md) | Prerequisites, the bundled catalog and its build phase, signing and installing on an iPhone, `pnpm ios:test`, user database migrations, the Usage Log and its report, backup export and import and ManaBox import, and the app's messages |
 | [Parallel Changes](development/parallel-changes.md) | Write sets, claims, `change/<name>/<part>` branches, the branch check, the validate-profile lock, and generated-contract conflicts |
 | [Operations](operations/operations.md) | Health and state diagnosis, diagnostics events, reset, backups and restore, credentials, and catalog and job commands |
 | [Design System](design/design-system.md) | Design principles, visual direction, the foundation tokens, layout, component conventions, interaction rules, voice and copy, the iPhone mapping, and known gaps |

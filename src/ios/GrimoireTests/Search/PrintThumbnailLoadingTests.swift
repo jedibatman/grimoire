@@ -82,7 +82,7 @@ struct PrintThumbnailLoadingTests {
         return nil
     }
 
-    @Test func thumbnailsLoadOnlyForRowsNearTheScreen() async throws {
+    @Test(.keyWindow) func thumbnailsLoadOnlyForRowsNearTheScreen() async throws {
         // An image an earlier test decoded would show from memory without a request.
         DecodedImageMemory.shared.removeAll()
         let folder = try ScratchFolder()

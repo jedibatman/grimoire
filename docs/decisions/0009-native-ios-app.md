@@ -62,7 +62,7 @@ This decision does not cover decks on the phone, entries for games other than Ma
 
 - The repository's layout and stack rules grow: Swift source lives under `src/ios`, with SwiftUI, Swift 6, iOS 27, GRDB as the only third-party dependency, local packages under `src/ios/Packages/`, and usage events recorded only from the app target.
 - iOS stays outside CI and `pnpm validate`. Linux runners have no Xcode, and CI minutes are metered. The Node tests under `scripts/ios/` need no Xcode, so they still run in `pnpm test:scripts`. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` before it merges.
-- The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data. Until change 4's backup export lands, nothing outside the app holds a copy.
+- The owner runs Debug builds on a phone that holds real data, so the app protects that data: a schema change never erases the database; migrations are append-only, in reserved blocks per change; a store written by a newer build is refused and left exactly as found; and only builds from `main` go on the phone. Deleting the app deletes its data. Only a backup that the owner exported and saved outside the app survives that.
 
 ## Became Current
 

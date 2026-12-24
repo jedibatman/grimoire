@@ -1,6 +1,6 @@
 # iOS Development
 
-The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build its bundled catalog with `pnpm ios:catalog`, run its tests with `pnpm ios:test`, and install it on your own iPhone from Xcode with free Apple signing, after copying `Local.example.xcconfig` to `Local.xcconfig`. The app has the collection with its Add Cards screen, catalog search and card detail, and a Settings screen with the catalog facts, catalog refresh, the image cache, the Usage Log, and About. Scanning, import, and export are not built yet. `pnpm validate` and CI never run Xcode, so a change to `src/ios` or `scripts/ios` also passes `pnpm ios:test` before it merges.
+The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build its bundled catalog with `pnpm ios:catalog`, run its tests with `pnpm ios:test`, and install it on your own iPhone from Xcode with free Apple signing, after copying `Local.example.xcconfig` to `Local.xcconfig`. The app has the collection with its Add Cards screen, catalog search and card detail, an Import And Export screen for Grimoire backups and ManaBox CSV files, and a Settings screen with the catalog facts, catalog refresh, the image cache, the Usage Log, and About. Scanning is not built yet. `pnpm validate` and CI never run Xcode, so a change to `src/ios` or `scripts/ios` also passes `pnpm ios:test` before it merges.
 
 [Architecture Overview](../architecture.md#iphone-app) describes how the app is built, and decision record [0009](../decisions/0009-native-ios-app.md) why.
 
@@ -17,12 +17,13 @@ The iPhone app lives under `src/ios` and runs only on a Mac with Xcode. Build it
 | --- | --- |
 | `src/ios/Grimoire.xcodeproj` | The project: the app target `Grimoire`, the test targets `GrimoireTests` and `GrimoireUITests`, and the shared scheme `Grimoire` |
 | `src/ios/Grimoire.xctestplan` | The test plan `Grimoire`: the app's unit and UI tests and the five package test targets |
-| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Collection/`, `Search/`, `Components/` (the toast and card image views, `PrintThumbnail` for print rows, `FlowLayout`, `SurfacePanel`, and in `Symbols/` the card and set symbol views), `Settings/`, `Design/`, `Resources/Assets.xcassets`, and `Resources/Symbols.xcassets` (see [Symbol Images](#symbol-images)) |
+| `src/ios/Grimoire` | The app target: `GrimoireApp.swift`, `AppModel.swift`, `Shell/`, `Collection/`, `Search/`, `Portability/` (the Import And Export screen, both import sheets, and opening a backup from another app), `Components/` (the toast and card image views, `PrintThumbnail` for print rows, `FlowLayout`, `SurfacePanel`, and in `Symbols/` the card and set symbol views), `Settings/`, `Design/`, `Resources/Assets.xcassets`, and `Resources/Symbols.xcassets` (see [Symbol Images](#symbol-images)) |
 | `src/ios/Packages/` | Five local Swift packages: `GrimoireData`, `GrimoireEvents`, `GrimoireCollection`, `GrimoirePortability`, and `GrimoireRecognition` |
-| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity), `Local.example.xcconfig`, and `symbol-images.lock.json`, the symbol images' lock; your `Local.xcconfig` goes here and is ignored |
+| `src/ios/Config/` | `Shared.xcconfig` (the shared build settings: versions, signing, app identity), `Local.example.xcconfig`, `Grimoire-Info.plist` (the Info.plist keys that declare the backup file type and show the app's Documents folder in Files), and `symbol-images.lock.json`, the symbol images' lock; your `Local.xcconfig` goes here and is ignored |
 | `src/ios/Build/` | The built `catalog.sqlite` and `catalog-manifest.json`, and `symbol-images-staging/` while `pnpm ios:symbols` writes, all ignored; only the folder's `.gitignore` is tracked |
 | `scripts/ios/` | The catalog build, the symbol images script, the test command, the design token and text case table generators, the usage report, and their Node tests |
 | `src/contracts/text/` | `case-v1.json`, the web's letter case table that the app's text case tables are generated from (see [The Shared Case Table](#the-shared-case-table)) |
+| `src/contracts/collection-backup/v1/`, `src/contracts/manabox-csv/v1/` | The backup and ManaBox CSV fixtures that the web's tests and the app's both run (see [The Shared Import Fixtures](#the-shared-import-fixtures)) |
 | `.tmp/ios/` | Build products and test result bundles from `pnpm ios:test` (ignored) |
 
 The app, unit test, and UI test targets use folder-synchronized groups, so adding, renaming, or deleting a Swift file in them does not change `project.pbxproj`. Each package is in the project twice, as a local package reference and as a folder reference under `Packages`. Keep both: with the package references alone, Xcode skips the package test targets in the test plan. `scripts/ios/xcode-project.test.mjs` checks both are there.
@@ -97,7 +98,7 @@ Copy `src/ios/Config/Local.example.xcconfig` to `Local.xcconfig` in the same fol
 
 ### Free Signing And Your Data
 
-A build signed by a free personal team runs for 7 days. After that, run the app from Xcode again to install a fresh build. The app's data stays across reinstalls as long as the bundle id stays the same, but deleting the app from the phone deletes its data: the collection store and the usage log. The app has no backup export yet.
+A build signed by a free personal team runs for 7 days. After that, run the app from Xcode again to install a fresh build. The app's data stays across reinstalls as long as the bundle id stays the same, but deleting the app from the phone deletes its data: the collection store, the usage log, and the safety backups. Export a backup and keep it somewhere else first ([Collection Portability](#collection-portability)).
 
 ### Only Builds From Main
 
@@ -130,7 +131,7 @@ For a faster loop on one package, run `swift test` in its folder, such as `src/i
 
 ### The UI Test Switch
 
-In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts the app with an empty user database and usage log in memory, the real bundled catalog, and the Collection tab selected. Under it, the app also cannot reach Scryfall: the refresher and the image cache share an `OfflineScryfallTransport`, which fails every request as not connected, the network reads as unavailable (`FixedNetworkStatus(available: false)`), so no refresh run starts, and card images go to a new folder in the temporary directory. `ShellTests.swift`, `CollectionTests.swift`, `CollectionToolbarTests.swift`, `QuickAddTests.swift`, `SearchTests.swift`, `CardDetailTests.swift`, `SymbolsAndPrintsTests.swift`, `ImageViewerTests.swift`, and `LaunchTests.swift` in `src/ios/GrimoireUITests` launch with it, and name real cards such as Lightning Bolt. `GrimoireApp.swift` reads it once, inside `#if DEBUG`, and passes it to `AppModel` as `uiTesting`, so a Release build does not contain the switch. Later code reads `appModel.uiTesting`, never the environment. Under the switch only, `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY` names the folder Export Usage Log writes to; the UI tests set it to a path that cannot be a folder to see the export fail.
+In a Debug build, the launch environment value `GRIMOIRE_UI_TESTING=1` starts the app with an empty user database and usage log in memory, the real bundled catalog, and the Collection tab selected. Under it, the app also cannot reach Scryfall: the refresher and the image cache share an `OfflineScryfallTransport`, which fails every request as not connected, the network reads as unavailable (`FixedNetworkStatus(available: false)`), so no refresh run starts, and card images and safety backups each go to a new folder in the temporary directory. `ShellTests.swift`, `CollectionTests.swift`, `CollectionToolbarTests.swift`, `QuickAddTests.swift`, `SearchTests.swift`, `CardDetailTests.swift`, `SymbolsAndPrintsTests.swift`, `ImageViewerTests.swift`, `PortabilityUITests.swift`, and `LaunchTests.swift` in `src/ios/GrimoireUITests` launch with it, and name real cards such as Lightning Bolt. `GrimoireApp.swift` reads it once, inside `#if DEBUG`, and passes it to `AppModel` as `uiTesting`, so a Release build does not contain the switch. Later code reads `appModel.uiTesting`, never the environment. Under the switch only, `GRIMOIRE_UI_TESTING_EXPORT_DIRECTORY` names the folder Export Usage Log writes to, and Export Backup writes to an `Exports` folder inside it; the UI tests set it to a path that cannot be a folder to see the export fail.
 
 `ShellTests.swift` expects the usage log to hold 3 events after a cold launch and one tap on Settings. A change that records an event during a cold launch or on a tab selection updates that count.
 
@@ -175,7 +176,7 @@ Each event is a type in `GrimoireEvents` conforming to `UsageEvent`, with one `s
 
 ### Reading An Export
 
-In the app, open Settings and choose Export Usage Log. The app writes `grimoire-usage-events-<UTC time>.jsonl` to its temporary folder, removing earlier exports there, then the share sheet offers it; send it to the Mac. If the file cannot be written, the app says "The usage log could not be exported." and offers nothing. Clear Usage Log also removes the export files. Then, on the Mac:
+In the app, open Settings and choose Export Usage Log, which the Import And Export screen offers too. The app writes `grimoire-usage-events-<UTC time>.jsonl` to its temporary folder, removing earlier exports there, then the share sheet offers it; send it to the Mac. If the file cannot be written, the app says "The usage log could not be exported." and offers nothing. Clear Usage Log also removes the export files. Then, on the Mac:
 
 ```bash
 pnpm ios:events-report <file>
@@ -183,13 +184,61 @@ pnpm ios:events-report <file>
 
 It prints the date range, the number of sessions, each event's count, the events per day, and the median and 90th percentile of each numeric payload field. `--json` prints the same as JSON. It reads only the file it is given, and exits 1 on a usage error, an unreadable file, or a file that is not a usage events export.
 
+## Collection Portability
+
+The Import And Export screen exports the collection as a Grimoire backup, imports a backup, and imports a ManaBox CSV file. It opens from Settings, from the menu at the top left of the Collection tab, and from Import Cards while the collection is empty. Every import shows a preview first and changes nothing until you confirm it. The app does not export ManaBox CSV.
+
+The [`collection-portability` spec](../../openspec/specs/collection-portability/spec.md) has the backup format and the import rules, the `add-ios-collection-portability` change has the phone's design, and [Architecture Overview](../architecture.md#iphone-app) describes how it is built.
+
+### Moving A Backup Between The Website And The Phone
+
+The phone and the website do not sync. A backup file that you move yourself is the only link between them, and a change on one side reaches the other only when you import a newer backup there.
+
+- **Website to phone.** Export a Grimoire backup on the website's `/cards/import-export` page. Send the `.grimoirebackup` file to the phone with AirDrop, or put it in iCloud Drive, and open it with Grimoire. You can also choose it with Import Backup.
+- **Phone to website.** Choose Export Backup and save the file to Files, or send it to the Mac with Share Backup, which appears after an export. Then import it on the same website page.
+
+Opening a backup from Files, AirDrop, or the share sheet only shows its preview. Nothing is imported until you confirm it there.
+
+### Merge And Replace
+
+- **Merge** adds the copies the phone lacks and updates a copy when the backup's version of it is newer. It never deletes a copy.
+- **Replace** makes the collection match the backup exactly, so it deletes every copy that is not in the backup. It always asks first, and it is refused while any copy in the file has an error.
+
+The phone has no account of its own. It follows the website account of the first backup that it imports copies from, and its own backups then name that account, so the website recognizes them. A merge of a different account's backup adds every copy as new, after asking. A replace makes the phone follow the backup's account, or none when the backup names none. The preview says so whenever the followed account would change.
+
+### Safety Backups And Leftover Files
+
+Before a replace, and only then, the app saves the current collection as a safety backup. A merge saves none. Safety backups are in Files under On My iPhone › Grimoire › Safety Backups, and the app keeps the newest five. To undo a replace, import its safety backup with Replace.
+
+iOS sometimes gives Grimoire its own copy of a file you open, in the `Inbox` folder beside Safety Backups. The app never deletes those copies, so delete them in Files when you no longer need them.
+
+### Import Limits
+
+An export has no size limit, but an import does: a backup over 100,000 copies or 64 MiB can be exported, and then neither the phone nor the website can import it. A collection that large cannot be replaced on the phone either, because its safety backup could not be read back. The ManaBox CSV limits are the website's, in [Scanner Export Collection Import](../../openspec/specs/collection-management/spec.md#requirement-scanner-export-collection-import).
+
+### The Shared Import Fixtures
+
+The web's tests and the app's read the same files, so one list of cases holds both to the same outcomes. `collection-backup/v1/` and `manabox-csv/v1/` under `src/contracts/` each hold the files, the catalog facts they assume, and a `cases.json` with every case's platforms and expected outcome. A phone outcome that differs from the web's is under the case's `expect.ios`.
+
+- **Finding them.** The package tests read the files from the repository, not from a bundle: `ContractFixtures.swift` in the `GrimoirePortability` tests walks up from its own source file to `src/contracts/`. A new case therefore needs no change to the Xcode project.
+- **Recording the ManaBox outcomes.** The expected outcomes in `cases.json` and the key vectors in `name-keys.json` come from the web's own output. The .NET tests write them when `GRIMOIRE_MANABOX_CONTRACT_WRITE=1` is set; [Collection Import Tests](development.md#collection-import-tests) has the commands. Never edit them to make a Swift test pass.
+- **Letter case.** The importers take their case mappings from `TextCase` ([The Shared Case Table](#the-shared-case-table)), never from Foundation. `PortabilityText` in `GrimoirePortability` adds the web's trimming, its case-insensitive compare, and the keys that match a ManaBox row to a print.
+
+### Timing Large Imports
+
+```bash
+TEST_RUNNER_GRIMOIRE_IOS_SCALE=1 pnpm ios:test
+```
+
+This adds `PortabilityScaleTests` to the run, which is skipped otherwise. It exports, previews, and replaces a 100,000-copy collection and imports 10,000-row ManaBox files, prints each time on a line that starts with `SCALE`, and fails when a step goes over its time or memory budget. `xcodebuild` removes the `TEST_RUNNER_` prefix, so with `swift test` in the package folder, set `GRIMOIRE_IOS_SCALE=1`.
+
 ## Design Tokens And Icon
 
 The app's colours and spacing constants are generated from the web's `src/frontend/src/app/styles.css` by `node scripts/ios/design-tokens.mjs`. After a palette or foundation token changes, run it and commit what it writes; `pnpm test:scripts` fails until you do. [iPhone Mapping](../design/design-system.md#iphone-mapping) in the design system guide has the rules, and its App Icon bullet names the icon files.
 
 ## The Shared Case Table
 
-The app changes letter case exactly as the web does, whatever Unicode version the phone ships: collection names in the Name and Highest Value orders and set codes as the web's `TextCaseMapping` does, and the collection search as the web's `ToLowerInvariant` does, through the table's simple mappings. Three files form the chain:
+The app changes letter case exactly as the web does, whatever Unicode version the phone ships: collection names in the Name and Highest Value orders and set codes as the web's `TextCaseMapping` does, and the collection search as the web's `ToLowerInvariant` does, through the table's simple mappings. The importers use the same table ([The Shared Import Fixtures](#the-shared-import-fixtures)). Three files form the chain:
 
 1. `src/contracts/text/case-v1.json`: every Unicode scalar whose full or simple lower or upper case mapping differs from itself, with the full mapping from `TextCaseMapping.Downcase` or `Upcase` and the simple one from `Rune.ToLowerInvariant` or `ToUpperInvariant`. `tests/Grimoire.Server.Tests/Contracts/TextCaseContractTests.cs` writes it and checks it.
 2. `src/ios/Packages/GrimoireData/Sources/GrimoireData/Text/TextCaseTables.generated.swift`, which `node scripts/ios/text-tables.mjs` writes from the JSON. With `--check` it writes nothing and exits 1 when the committed file differs, and 2 when the JSON is not `grimoire-text-case` version 1; `scripts/ios/text-tables.test.mjs` runs that check in `pnpm test:scripts`, so CI holds the chain with no Xcode.
@@ -228,5 +277,8 @@ A time that is not today reads "{date} at {time}". Each run that ends is also re
 | Message | Meaning | What To Do |
 | --- | --- | --- |
 | "The card catalog could not be opened. Reinstall Grimoire from Xcode." | The bundled catalog is missing, has the wrong schema version, or its counts differ from its manifest | Run `pnpm ios:catalog --force`, then run the app from Xcode again |
+| After Export Backup or Import Backup, the screen stays empty and gray | iOS's own file picker probably stopped. The app cannot tell | Wait a few seconds. If nothing appears, close Grimoire in the app switcher, open it, and try again; the collection is unchanged |
 | "Your collection could not be opened. Nothing in it was changed. Install the newest Grimoire build from Xcode." | The user database was refused (see [User Database Migrations](#user-database-migrations)). When a migration failed partway through the real file, as on a full disk, no copy changed, but the pending migrations before it may have applied; the next open continues from there | Install a build of the current `main`. A migration that has reached the phone cannot be reverted: a later build that does not register its identifier refuses the store, so fix forward by registering that migration again in the build you install |
+| "Nothing Was Replaced" | The safety backup could not be saved or did not read back correctly, so the replace changed nothing | Free some space on the phone and try again. A collection past the [import limits](#import-limits) fails every time; use Merge instead |
+| "This File Couldn't Be Downloaded" | The chosen or opened file is not on the phone yet, such as one in iCloud Drive, and did not arrive | Check the connection, then choose Try Again |
 | "The usage log could not be opened. Grimoire keeps working without it." | `events.sqlite` could not be opened or was refused; events are dropped | Relaunch once; a passing failure, such as a locked file, clears. A log refused as written by a newer build stays unavailable on every launch until you install that build or a newer one. A damaged log also stays unavailable on every launch: the app has no way to reset it yet, and only deleting the app, which also deletes the collection, removes it |

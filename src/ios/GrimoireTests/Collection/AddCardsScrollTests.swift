@@ -13,7 +13,7 @@ import UIKit
 
 /// Serialized, because each test needs the key window.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .keyWindow)
 struct AddCardsScrollTests {
     /// How far each test scrolls the list down: enough to cover part of the field.
     static let scrollDistance: CGFloat = 90
