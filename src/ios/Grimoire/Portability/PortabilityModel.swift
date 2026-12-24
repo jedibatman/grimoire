@@ -1,6 +1,7 @@
 // What the Import And Export screen works with (design, Decision 11): the app's one
-// CollectionPortability, the backup import on screen, reading the files the app is given, and the
-// file issue an `import_previewed` event carries.
+// CollectionPortability, the export on offer, the backup and ManaBox imports on screen, their
+// events, reading the files the app is given, and the file issue an `import_previewed` event
+// carries. Every import is previewed first, and applies only the preview on screen.
 import Foundation
 import GrimoireData
 import GrimoireEvents
@@ -14,41 +15,37 @@ import UniformTypeIdentifiers
 /// CollectionPortability.
 @MainActor @Observable
 final class PortabilityModel {
-    /// A backup on its way in, as the Import Backup sheet shows it. Nothing here is imported.
-    struct BackupImport: Identifiable {
-        enum Stage {
-            case reading
-            /// The file is elsewhere, such as in iCloud, and is on its way.
-            case downloading
-            /// The merge preview of `data`, the file's bytes, which an apply needs again.
-            case preview(BackupPreview, data: Data)
-            case refused(ImportFileProblem)
-            /// The collection or the catalog could not be read; for "Details" only.
-            case failed(details: String)
-            /// The sentence for a collection or a catalog that could not be opened.
-            case unavailable(String)
-        }
+    typealias BackupImport = FileImport<BackupImportPreview>
+    typealias ManaBoxImport = FileImport<ManaBoxImportPreview>
 
-        /// New for each opened file, so the sheet can drop what it held for the last one.
-        let id = UUID()
-        /// The file. The URL carries the access the system granted with it, so it can be read again.
-        let url: URL
-        var stage = Stage.reading
-    }
+    static let toastKey = "portability"
 
     /// Nil when the collection could not be opened. With the catalog unavailable it still exports.
     let portability: CollectionPortability?
     /// Why nothing can be imported: the collection or the catalog could not be opened. Nil when
     /// both are ready.
     let importUnavailable: String?
+    /// Where results show. The import sheets take it from here, since the Import Backup sheet's
+    /// window inherits no environment.
+    var toasts: ToastCenter { appModel.toasts }
+
     /// What the Import Backup sheet shows; nil when it is closed.
     private(set) var backupImport: BackupImport?
+    /// What the Import ManaBox CSV sheet shows; nil when it is closed.
+    private(set) var manaBoxImport: ManaBoxImport?
     /// Whether an import is being saved.
     private(set) var isImporting = false
 
+    private(set) var isExporting = false
+    let exportProgress = ProgressStatus()
+    /// The export on offer, whose file stays until the next export starts.
+    private(set) var export: BackupExport?
+    /// Why the last export failed; for "Details" only.
+    private(set) var exportFailure: String?
+
+    @ObservationIgnored private let appModel: AppModel
     @ObservationIgnored private let files: ImportFileReader
     @ObservationIgnored private var launched = false
-    @ObservationIgnored private var backupReading: Task<Void, Never>?
     /// The last backup opened while an import was being saved. It waits until the sheet is closed.
     @ObservationIgnored private var waitingBackup: URL?
 
@@ -59,11 +56,17 @@ final class PortabilityModel {
             .appending(path: "grimoire-ui-test-safety-backups-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
-    init(appModel: AppModel, files: ImportFileReader = ImportFileReader(), safetyBackupDirectory: URL? = nil) {
+    /// `prints` stands in for the app's catalog, for tests.
+    init(
+        appModel: AppModel, files: ImportFileReader = ImportFileReader(), safetyBackupDirectory: URL? = nil,
+        prints: (any PrintCatalog)? = nil
+    ) {
+        self.appModel = appModel
         self.files = files
         if let user = appModel.userDatabase, let collection = appModel.collection, let catalog = appModel.effectiveCatalog {
+            let prints: any PrintCatalog = prints ?? EffectivePrintCatalog(catalog)
             portability = CollectionPortability(
-                user: user, catalog: EffectivePrintCatalog(catalog), collection: collection,
+                user: user, catalog: prints, collection: collection,
                 safetyBackupDirectory: safetyBackupDirectory ?? Self.safetyBackupDirectory(uiTesting: appModel.uiTesting),
                 exportDirectory: appModel.exportDirectory.appending(path: "Exports", directoryHint: .isDirectory))
             importUnavailable = appModel.catalog == nil ? SettingsView.catalogProblem : nil
@@ -79,6 +82,35 @@ final class PortabilityModel {
         guard !launched else { return }
         launched = true
         try? portability?.clearExports()
+    }
+
+    // Exporting
+
+    /// Writes a backup and offers it. The export on offer before goes away first, since its file
+    /// does. Answers whether there is a new one; false at once while another export runs.
+    @discardableResult
+    func exportBackup() async -> Bool {
+        guard let portability, !isExporting else { return false }
+        isExporting = true
+        export = nil
+        exportFailure = nil
+        let report = exportProgress.start()
+        defer {
+            isExporting = false
+            exportProgress.end()
+        }
+        do {
+            let written = try await portability.exportBackup(progress: report)
+            export = written
+            appModel.record(ExportDone(kind: .backup, itemCount: written.copyCount))
+            toasts.show(PortabilityStrings.exported(written.copyCount), key: Self.toastKey)
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            exportFailure = String(describing: error)
+            return false
+        }
     }
 
     // Importing a backup
@@ -99,55 +131,131 @@ final class PortabilityModel {
             waitingBackup = url
             return
         }
+        start(newBackupImport(url))
+    }
+
+    /// What the system's file picker answered. It fails when it cannot give the app the file.
+    func chooseBackup(_ result: Result<URL, any Error>) {
+        switch result {
+        case .success(let url): openBackup(url)
+        case .failure(let error):
+            guard !isImporting else { return }
+            newBackupImport(nil).refuse(.unreadable(details: String(describing: error)))
+        }
+    }
+
+    private func newBackupImport(_ url: URL?) -> BackupImport {
         waitingBackup = nil
-        read(url)
-    }
-
-    private func read(_ url: URL) {
-        backupReading?.cancel()
-        guard let portability, importUnavailable == nil else {
-            backupImport = BackupImport(url: url, stage: .unavailable(importUnavailable ?? AppTab.collectionUnavailable))
-            return
+        backupImport?.stop()
+        let portability = portability
+        let opened = BackupImport(url, mode: .merge, files: files, record: record) { data, mode, progress in
+            guard let portability else { throw CancellationError() }   // refused below, so never planned
+            return await .make(try await portability.previewBackup(data, mode: mode == .replace ? .replace : .merge, progress: progress))
         }
-        let opened = BackupImport(url: url)
         backupImport = opened
-        backupReading = Task { [files] in
-            let stage = await Self.preview(url, files: files, portability: portability) { downloading in
-                self.show(downloading ? .downloading : .reading, for: opened.id)
-            }
-            show(stage, for: opened.id)
-        }
+        return opened
     }
 
-    /// Does nothing when another file has been opened, or the sheet closed, meanwhile.
-    private func show(_ stage: BackupImport.Stage, for id: UUID) {
-        guard backupImport?.id == id else { return }
-        backupImport?.stage = stage
+    private func start(_ opened: FileImport<some ImportPreview>) {
+        if let importUnavailable { opened.refuse(importUnavailable) } else { opened.prepare() }
     }
 
-    /// Try Again: reads the file on screen once more, inside a new security scope.
+    private var record: @MainActor (any UsageEvent) -> Void { { [appModel] event in appModel.record(event) } }
+
+    /// Try Again after a file or a preview that failed. It reads the file on screen once more,
+    /// inside a new security scope, unless its bytes are held.
     func retryBackupImport() {
-        guard let url = backupImport?.url, !isImporting else { return }
-        read(url)
+        guard !isImporting else { return }
+        backupImport?.prepare()
     }
 
-    private static func preview(
-        _ url: URL, files: ImportFileReader, portability: CollectionPortability,
-        onDownload: @escaping @MainActor @Sendable (Bool) -> Void
-    ) async -> BackupImport.Stage {
-        do {
-            let data = try await files.read(url, as: .backup, onDownload: onDownload)
-            return .preview(try await portability.previewBackup(data, mode: .merge, progress: nil), data: data)
-        } catch let problem as ImportFileProblem {
-            return .refused(problem)
-        } catch {
-            return .failed(details: String(describing: error))
+    /// Plans the same bytes in the other mode. What is on screen until then cannot be imported.
+    func setBackupMode(_ mode: BackupMode) {
+        let mode: ImportMode = mode == .replace ? .replace : .merge
+        guard !isImporting, let backupImport, backupImport.data != nil, backupImport.mode != mode else { return }
+        backupImport.prepare(in: mode)
+    }
+
+    /// The filled action, or Try Again after an import that failed: imports the preview on screen,
+    /// or asks first. `version` is the preview's that the action was shown with; for any other,
+    /// this does nothing.
+    func importBackup(_ version: UUID) async {
+        guard let (shown, preview) = importable(version) else { return }
+        shown.failure = nil
+        shown.confirmation = preview.confirmation(version: version)
+        guard shown.confirmation == nil else { return }
+        await apply(preview, of: shown)
+    }
+
+    /// The reader said yes to `confirmation`. Does nothing when its preview is gone.
+    func confirmBackupImport(_ confirmation: ImportConfirmation) async {
+        guard let (shown, preview) = importable(confirmation.version) else { return }
+        shown.confirmation = nil
+        await apply(preview, of: shown)
+    }
+
+    private func importable(_ version: UUID) -> (BackupImport, BackupImportPreview)? {
+        guard !isImporting, let backupImport, backupImport.version == version, let preview = backupImport.preview, preview.canImport
+        else { return nil }
+        return (backupImport, preview)
+    }
+
+    private func apply(_ preview: BackupImportPreview, of shown: BackupImport) async {
+        guard let portability, let data = shown.data else { return }
+        let mode = shown.mode
+        await whileImporting {
+            let started = ContinuousClock.now
+            let report = shown.progress.start()
+            defer { shown.progress.end() }
+            do {
+                let outcome = try await portability.applyBackup(data, preview: preview.preview, progress: report)
+                let elapsed = Self.milliseconds(since: started)
+                switch outcome {
+                case .applied(let applied):
+                    appModel.record(ImportDone(
+                        kind: .backup, mode: mode, createdCount: applied.copiesCreated, updatedCount: applied.copiesUpdated,
+                        deletedCount: applied.copiesDeleted, skippedCount: applied.copiesSkipped,
+                        safetyBackup: applied.safetyBackupURL != nil, elapsedMs: elapsed))
+                    toasts.show(
+                        mode == .replace
+                            ? PortabilityStrings.replaced(
+                                created: applied.copiesCreated, updated: applied.copiesUpdated, deleted: applied.copiesDeleted)
+                            : PortabilityStrings.merged(created: applied.copiesCreated, updated: applied.copiesUpdated),
+                        key: Self.toastKey)
+                    closeBackupImport()
+                case .stale(let current):
+                    appModel.record(ImportStale(kind: .backup, mode: mode))
+                    shown.show(await .make(current), isStale: true)
+                case .incomplete(let current):
+                    shown.show(await .make(current))
+                case .safetyBackupFailed(let details):
+                    appModel.record(ImportFailed(kind: .backup, mode: mode, stage: .safetyBackup))
+                    shown.failure = .safetyBackup(details: details)
+                }
+            } catch is CancellationError {
+                // Nothing was written, and nothing failed: the preview stays.
+            } catch {
+                appModel.record(ImportFailed(kind: .backup, mode: mode, stage: .write))
+                shown.failure = .write(details: String(describing: error))
+            }
         }
+    }
+
+    private static func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        Int(start.duration(to: .now) / .milliseconds(1))
+    }
+
+    /// The reader closes the Import Backup sheet. An import that is being saved goes on, and its
+    /// sheet stays.
+    func cancelBackupImport() {
+        guard !isImporting else { return }
+        backupImport?.cancel()
+        backupImport = nil
     }
 
     /// Closes the Import Backup sheet and stops what it was reading or downloading.
     func closeBackupImport() {
-        backupReading?.cancel()
+        backupImport?.stop()
         backupImport = nil
     }
 
@@ -155,7 +263,7 @@ final class PortabilityModel {
     func backupImportClosed() { showWaitingBackup() }
 
     private func showWaitingBackup() {
-        guard backupImport == nil, let url = waitingBackup else { return }
+        guard backupImport == nil, manaBoxImport == nil, let url = waitingBackup else { return }
         openBackup(url)                                      // waits on while an import is being saved
     }
 
@@ -170,6 +278,99 @@ final class PortabilityModel {
         }
         return try await work()
     }
+
+    // Importing a ManaBox file
+
+    /// Reads the file, whatever its name, and shows what importing it would add.
+    func openManaBox(_ url: URL) {
+        guard !isImporting else { return }
+        start(newManaBoxImport(url))
+    }
+
+    /// What the system's file picker answered. It fails when it cannot give the app the file.
+    func chooseManaBox(_ result: Result<URL, any Error>) {
+        switch result {
+        case .success(let url): openManaBox(url)
+        case .failure(let error):
+            guard !isImporting else { return }
+            newManaBoxImport(nil).refuse(.unreadable(details: String(describing: error)))
+        }
+    }
+
+    private func newManaBoxImport(_ url: URL?) -> ManaBoxImport {
+        manaBoxImport?.stop()
+        let portability = portability
+        let opened = ManaBoxImport(url, mode: .add, files: files, record: record) { data, _, _ in
+            guard let portability else { throw CancellationError() }   // refused below, so never planned
+            return await .make(try await portability.previewManaBox(data))
+        }
+        manaBoxImport = opened
+        return opened
+    }
+
+    /// Try Again after a file or a preview that failed.
+    func retryManaBoxImport() {
+        guard !isImporting else { return }
+        manaBoxImport?.prepare()
+    }
+
+    /// The filled action, or Try Again after an import that failed: adds the copies of the preview
+    /// on screen. `version` is the preview's that the action was shown with; for any other, this
+    /// does nothing.
+    func importManaBox(_ version: UUID) async {
+        guard !isImporting, let shown = manaBoxImport, shown.version == version, let preview = shown.preview, preview.canImport,
+              let portability, let data = shown.data
+        else { return }
+        shown.failure = nil
+        await whileImporting {
+            let started = ContinuousClock.now
+            // The service reports nothing here: all the copies are added at once.
+            _ = shown.progress.start(PortabilityStrings.saving(0, of: preview.preview.totals.copiesToAdd))
+            defer { shown.progress.end() }
+            do {
+                let outcome = try await portability.applyManaBox(data, preview: preview.preview)
+                let elapsed = Self.milliseconds(since: started)
+                switch outcome {
+                case .applied(let applied):
+                    appModel.record(ImportDone(
+                        kind: .manaBoxCSV, mode: .add, createdCount: applied.copiesAdded, updatedCount: 0, deletedCount: 0,
+                        skippedCount: applied.rowsSkipped, safetyBackup: false, elapsedMs: elapsed))
+                    if let row = preview.firstImportable, let finish = row.finish, let condition = row.condition {
+                        appModel.record(CopyAdded(
+                            source: .imported, count: applied.copiesAdded, finish: .init(rawValue: finish.rawValue) ?? .nonfoil,
+                            condition: .init(rawValue: condition.rawValue) ?? .nearMint, finishFellBack: false))
+                    }
+                    toasts.show(PortabilityStrings.imported(applied.copiesAdded), key: Self.toastKey)
+                    closeManaBoxImport()
+                case .stale(let current):
+                    appModel.record(ImportStale(kind: .manaBoxCSV, mode: .add))
+                    shown.show(await .make(current), isStale: true)
+                case .incomplete(let current):
+                    shown.show(await .make(current))
+                }
+            } catch is CancellationError {
+                // Nothing was written, and nothing failed: the preview stays.
+            } catch {
+                appModel.record(ImportFailed(kind: .manaBoxCSV, mode: .add, stage: .write))
+                shown.failure = .write(details: String(describing: error))
+            }
+        }
+    }
+
+    /// The reader closes the Import ManaBox CSV sheet, unless its import is being saved.
+    func cancelManaBoxImport() {
+        guard !isImporting else { return }
+        manaBoxImport?.cancel()
+        manaBoxImport = nil
+    }
+
+    private func closeManaBoxImport() {
+        manaBoxImport?.stop()
+        manaBoxImport = nil
+    }
+
+    /// The Import ManaBox CSV sheet has left the screen.
+    func manaBoxImportClosed() { showWaitingBackup() }
 }
 
 // Reading files

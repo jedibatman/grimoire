@@ -81,7 +81,7 @@ struct FileOpeningTests {
     }
 
     private static func previewed(_ model: PortabilityModel) -> (preview: BackupPreview, data: Data)? {
-        guard case .preview(let preview, let data) = model.backupImport?.stage else { return nil }
+        guard let preview = model.backupImport?.preview?.preview, let data = model.backupImport?.data else { return nil }
         return (preview, data)
     }
 
@@ -379,7 +379,7 @@ struct FileOpeningTests {
         await model.whileImporting {}
         model.retryBackupImport()
         try await waitAtLength { Self.previewed(model) != nil }
-        #expect(model.backupImport?.url.lastPathComponent == "first.grimoirebackup")
+        #expect(model.backupImport?.url?.lastPathComponent == "first.grimoirebackup")
 
         model.closeBackupImport()
         #expect(model.backupImport == nil)                   // the sheet is still leaving
