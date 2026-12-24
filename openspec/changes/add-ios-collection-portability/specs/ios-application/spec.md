@@ -164,12 +164,17 @@ The iPhone app SHALL import a ManaBox CSV export by the `collection-management` 
 
 ### Requirement: Backup File Type And File Handling
 
-The iPhone app SHALL export the type `app.grimoire.collection-backup`, conforming to `public.json`, with the file extension `grimoirebackup` and the media type `application/vnd.grimoire.collection-backup+json`, and SHALL declare itself the owner of that type. It SHALL choose backup files with `.grimoirebackup` or `.json` and ManaBox files with `.csv` or plain text through the system file importer, reading each inside its security scope. A backup opened with Grimoire from Files, AirDrop, or the share sheet SHALL open its import preview over the current tab, reading the file in place inside its security scope when the system grants one, and SHALL never change or delete the opened file.
+The iPhone app SHALL export the type `app.grimoire.collection-backup`, conforming to `public.json`, with the file extension `grimoirebackup` and the media type `application/vnd.grimoire.collection-backup+json`, and SHALL declare itself the owner of that type. It SHALL choose backup files with `.grimoirebackup` or `.json` and ManaBox files with `.csv` or plain text through the system file importer, reading each inside its security scope. A backup opened with Grimoire from Files, AirDrop, or the share sheet SHALL open its import preview over the current tab, reading the file in place inside its security scope when the system grants one, and SHALL never change or delete the opened file. A chosen or opened file that is not on the iPhone yet SHALL be downloaded first, and closing the preview SHALL stop the download.
 
 #### Scenario: Open a backup sent by AirDrop
 
 - **WHEN** the owner AirDrops `grimoire-2026-12-08.grimoirebackup` from a Mac and opens it with Grimoire
 - **THEN** the app shows the Import Backup preview for that file, with nothing imported yet
+
+#### Scenario: Open a backup that is still in iCloud
+
+- **WHEN** the owner opens a backup in iCloud Drive that the iPhone has not downloaded
+- **THEN** the app shows "Downloading the file…" and then the file's preview, or "This File Couldn't Be Downloaded" with Try Again when the download fails
 
 #### Scenario: The type is declared
 
@@ -178,11 +183,11 @@ The iPhone app SHALL export the type `app.grimoire.collection-backup`, conformin
 
 ### Requirement: Import And Export Screen
 
-The iPhone app SHALL offer one Import And Export screen, reached from a Data section in Settings and from the Collection toolbar's menu, with three sections: Backup (Export Backup, Import Backup, and, after an export, Share Backup), ManaBox (Import ManaBox CSV), and For The Recognition Lab (Export Usage Log, and the exports other changes add there). While a task runs, its row SHALL keep its label and a status line SHALL show its progress. When the catalog cannot be opened, the import rows SHALL be disabled. Every import SHALL show its preview before anything changes, and SHALL show the result as a toast.
+The iPhone app SHALL offer one Import And Export screen, reached from a Data section in Settings, from the Collection toolbar's menu, and, while the collection is empty, from its Import Cards button, with three sections: Backup (Export Backup, Import Backup, and, after an export, Share Backup), ManaBox (Import ManaBox CSV), and For The Recognition Lab (Export Usage Log, and the exports other changes add there). While a task runs, its row SHALL keep its label and a status line SHALL show its progress. When the catalog cannot be opened, the import rows SHALL be disabled. Every import SHALL show its preview before anything changes, and SHALL show the result as a toast.
 
 #### Scenario: Reach the screen
 
-- **WHEN** the owner opens Settings and taps Import And Export, or chooses Import And Export from the Collection toolbar's menu
+- **WHEN** the owner opens Settings and taps Import And Export, chooses Import And Export from the Collection toolbar's menu, or taps Import Cards on an empty collection
 - **THEN** the Import And Export screen shows its three sections
 
 #### Scenario: Progress on a large import
