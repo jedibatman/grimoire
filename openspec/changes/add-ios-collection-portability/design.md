@@ -238,7 +238,7 @@ Nothing this change keeps needs a table: previews live in memory, safety backups
 Following change 1, `GrimoirePortability` returns results and the app target records every event through `AppModel.record(_:)`, never `EventLog.record(_:)`, so change 1's `usageLogRevision` counts them. This change adds "Portability Usage Events" (its own requirement, per the program's amendments) with five events in `PortabilityEvents.swift`, and records two events other changes defined:
 
 - change 1's `export_done` with kind `backup`, when a backup file is written and offered;
-- change 3's `copy_added` with source `import`, once per committed ManaBox import, with the total count, the first row's finish and condition, and `finish_fell_back` false (change 3's Event Table note).
+- change 3's `copy_added` with source `import`, once per committed ManaBox import, with the total count, the first importable row's finish and condition, and `finish_fell_back` false (change 3's Event Table note).
 
 A backup import records no `copy_added`, `copy_edited`, or `copy_deleted`: a restore is not an add or edit, and 100,000 events would push the rest of the log out of the 50,000-event cap. `import_done` carries its counts.
 
@@ -424,7 +424,7 @@ When the collection could not be opened (`AppModel.collection` is nil), Export B
 - **Filled action:** Merge "Import {n} Copies" (n = new plus updated); Replace "Replace Collection". When n is 0 in merge, the action is disabled and the caption reads "Everything in this backup is already in your collection."
 - **Replace confirmation** (always shown for replace): title "Replace Your Collection?"; message "{d} copies not in the backup will be deleted and {u} will be changed to match it. A backup of your current collection is saved first, in Files › On My iPhone › Grimoire › Safety Backups."; buttons "Replace Collection" (destructive) and "Cancel". For `moves` the message gains " This iPhone will then follow the backup's Grimoire account.", and for `unbinds` " This iPhone will then follow no Grimoire account."
 - **Another account's confirmation** (a merge whose match is `other`, with a copy to add): title "Add Copies From Another Account?"; message "{n} copies will be added as new copies, and merging this backup again will add them again."; buttons "Add {n} Copies" and "Cancel". Cancel writes nothing and keeps the preview.
-- **Cancel** in the toolbar closes the sheet and records `import_cancelled`.
+- **Cancel** in the toolbar closes the sheet and records `import_cancelled`. While an import is being saved, Cancel is disabled and the sheet cannot be swiped away, so the app never cancels an apply.
 
 **Import ManaBox CSV** (a sheet, title "Import ManaBox CSV"):
 
@@ -466,8 +466,8 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Merge applied | Toast "Backup merged: {created} added, {updated} updated." |
 | Replace applied | Toast "Collection replaced: {created} added, {updated} updated, {deleted} deleted." |
 | CSV applied | Toast "Imported {n} copies." |
-| Stale, backup | The new preview replaces the old, with the notice "Your collection changed since the preview. Check the new preview, then import again." |
-| Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because only a catalog refresh can cause it |
+| Stale, backup | The new preview replaces the old, with the notice "Your collection or its card details changed since the preview. Check the new preview, then import again." |
+| Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because a catalog refresh causes it (Risks names one other cause, which no card in the catalog reaches) |
 | Safety backup failed | Panel "Nothing Was Replaced", body "Grimoire couldn't save a backup of your current collection, so it didn't replace anything.", action "Try Again", plus "Details" |
 | Write failed | Panel "Nothing Was Imported", body "The import couldn't be saved. Your collection is unchanged.", action "Try Again", plus "Details" |
 | Reading | Status line "Reading {done} of {total} copies" or "Reading {done} of {total} rows" |
@@ -1033,10 +1033,15 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 
 - **Events:** `PortabilityEvents.swift` holds the table's five events. They share two token enums, `ImportKind` and `ImportMode`, since every event carries the same two; `FileIssue` and `Stage` sit in their own events. The `none` token is the case `noIssue`, so it cannot be mistaken for a nil optional.
 - **Mapping:** `PortabilityModel.swift` holds only the two initializers that turn a `BackupFileIssue?` or `ManaBoxFileIssue?` into its token, as `switch` statements with no `default`. Nothing records these events yet; group 10 does.
-- **Left for group 10:** a `ManaBoxPreview` gives its file issue only as the code of an issue without a line, so the model must turn that text back into a `ManaBoxFileIssue`, and must not record `none` if it cannot. The table does not say whether `skipped_count` counts a CSV's rows, which is what `ManaBoxApplied.rowsSkipped` gives, or what `elapsed_ms` spans.
+- **Left for group 10:** a `ManaBoxPreview` gives its file issue only as the code of an issue without a line, so the model must turn that text back into a `ManaBoxFileIssue`, and must not record `none` if it cannot. The delta now says what `skipped_count` counts and what `elapsed_ms` spans.
 - **Checks:** `swift test` passes in `GrimoireEvents` (60), `PortabilityEventMappingTests` passes on the simulator (4), and `pnpm test:scripts` passes (966), the event contract over this change's delta included.
 - **Mutations:** 26 faults, in a copy of the tree. The contract test caught every change to a name, key, kind, or token, on the code's side and on the delta's. A constant `safety_backup` got through until a test encoded both of its values. A new case in either file-issue enum does not compile until the mapping names it.
 - **Not run here:** `pnpm ios:test`, which the coordinator runs.
+
+### Group 8 Review (12/23/2026)
+
+- **No further material findings,** at `c505438f`. The contract test caught all 13 faults put in the table or the code, 7 of them in the delta, and the Swift tests caught all 10 put in the events and the mapping. A probe that uses only the package's public API could fill in all five events, `export_done`, and `copy_added`.
+- **Minor findings taken:** the backup stale notice also names card details, which a catalog refresh can change; `copy_added` takes the first importable row; and the delta says which `stage` a failed read records. The sheet cannot be closed while an import is being saved.
 
 ### Group 7 Review (12/23/2026)
 
