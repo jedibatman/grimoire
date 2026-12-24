@@ -32,7 +32,7 @@ Both fixed versions lie inside the ranges every parent declares, so `pnpm update
 
 ### 2. `glob` and `minimatch`: remove `js-beautify` from under `@vue/test-utils`
 
-The three alerts sit in one chain, `@vue/test-utils` → `js-beautify` → `glob` and `editorconfig` → `minimatch` 10. No release in it takes the fixes, and nothing here loads it: `@vue/test-utils` 2.6.0 carries `js-beautify`'s formatter inside its own bundle, and its published runtime files import only `vue`, `@vue/compiler-dom`, and `@vue/server-renderer`; its type declarations do not name `js-beautify` either. Inside `js-beautify`, `glob` and `editorconfig` load only from its command line, which nothing here runs.
+The three alerts sit in one chain, `@vue/test-utils` → `js-beautify` → `glob` and `editorconfig` → `minimatch` 10. No release in it takes the fixes, and nothing here loads it: `@vue/test-utils` 2.6.0 carries `js-beautify`'s formatter inside its own bundle, and its published runtime files import only `vue`, `@vue/compiler-dom`, and `@vue/server-renderer`; its type declarations do not name `js-beautify` either. The `require('js-beautify')` strings in its bundles are inside a comment. Inside `js-beautify`, `glob` and `editorconfig` load only from its command line, which nothing here runs.
 
 pnpm's `-` override value removes a dependency. `'@vue/test-utils>js-beautify': '-'` takes 14 packages out of the lockfile and adds none: `js-beautify`, `editorconfig`, `glob` 13.0.7, `minimatch` 10.2.6, `path-scurry`, `lru-cache`, `minipass`, `nopt`, `abbrev`, `config-chain`, `ini`, `proto-list`, `js-cookie`, and `@one-ini/wasm`.
 
@@ -54,6 +54,16 @@ The requirement sends a fix that needs a new major version to its own OpenSpec c
 
 Trial, 2026-12-24, on scratch copies of `package.json`, `src/frontend/package.json`, `pnpm-workspace.yaml`, and `pnpm-lock.yaml` with `--lockfile-only` (metadata only, no package downloaded): after Decisions 1 and 2, `pnpm audit` reports no known vulnerabilities, both `package.json` files are unchanged, and the lockfile holds `parse5` 8.1.1, `semver` 7.8.6, no `glob`, and `minimatch` 11.0.10 and 5.1.9 (which no alert's range covers).
 
+Build on `change/close-remaining-npm-alerts/1`, cut from `main` at `37002794`, 2026-12-24 (tasks 2.1 to 2.4), in a new worktree with no earlier `node_modules`:
+- The lockfile is byte-identical to the trial's. Both `package.json` files are unchanged. It holds `parse5` 8.1.1, `semver` 7.8.6, and `minimatch` 11.0.10 and 5.1.9, and no `glob`; `@fission-ai/openspec` stays 1.4.1.
+- The frozen install downloaded four packages, `parse5` 8.1.1, `entities` 9.0.0, `eslint-scope` 9.1.3, and `@types/estree` 1.0.11, and took the other 508 from the local store.
+- `pnpm audit`: no known vulnerabilities found.
+- `js-beautify` does not resolve from `@vue/test-utils` (`MODULE_NOT_FOUND`). Its CommonJS and ES module files both load, and an uncommitted Vitest test got indented markup from `mount(...).html()` on a nested list.
+
+Gate runs, 2026-12-24:
+- Run 1 (load 770, while another session ran the iPhone simulator tests): .NET format passed; the frontend check stopped in the unit tests, 2,426 passed and 5 failed, each on Vitest's 5-second timeout, in `admin`, `catalog`, `collection`, `collectionLookup`, and `quickAdd`. Those five files passed alone (199 tests), as did the steps the stop skipped: the dev-proxy check, the build, and the bundle budgets.
+- Run 2 (load 7, same files): `pnpm validate` passed in 10m14s. Frontend unit tests 2,431 passed; .NET 1,710, 5,908, and 461 passed, none failed, 12 explicit tests not run; the browser tests, image build, and `grimoire-validate` stack checks passed. `pnpm check:naming` and `pnpm check:write-set` passed on the committed build.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
@@ -61,3 +71,4 @@ Trial, 2026-12-24, on scratch copies of `package.json`, `src/frontend/package.js
 | 1 (plan) | Independent general-purpose reviewer, 2026-12-24 | (1) The task meant to prove the first plan's two overrides (`js-beautify>glob` 14.0.9, `editorconfig>minimatch` 11.0.10) could pass without proving them: `js-beautify`'s command line swallows `editorconfig` errors, and a glob argument rewrites files in place. Minor: removing `js-beautify` was not considered; removal conditions unstated; `path-scurry` and `eslint-scope` moves under-reported; archive ordered before the alert check; Dependabot claim overstated | Took the removal route, which replaces both overrides and that task (Decision 2, task 2.3, and the delta spec); wrote the removal condition; corrected the `eslint-scope` and Dependabot statements; moved the archive after the alert check |
 | 2 (plan) | Same reviewer, 2026-12-24 | (1) The kept scenario "Only a new major version fixes it" said such an advisory stays open until a major upgrade, which contradicted closing it by removal. Minor: "no route above" ambiguous; task 2.3 needs a clean install; two wording errors in Decision 2 and Risks. Confirmed the 14 removed packages, the load claims, and that pnpm 10.17.1 accepts and enforces the `-` override in full and filtered frozen checks | Scenario, requirement, task 2.3, Decision 2, and Risks corrected |
 | 3 (plan) | Same reviewer, 2026-12-24 | None | Plan review closed: no further material findings |
+| 1 (implementation) | Independent general-purpose reviewer, 2026-12-24 | None. It checked every open alert's range against the lockfile, traced what `@vue/test-utils` loads, and confirmed full and filtered frozen checks accept the override. Minor: the bundles hold commented `require('js-beautify')` strings | Decision 2 says so. No further material findings |
