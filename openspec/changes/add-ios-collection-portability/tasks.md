@@ -115,7 +115,7 @@ Review tier: T1. Every statement is true on the build branch. Merge `main` first
 
 - [x] 11.1 `docs/development/ios.md`: a "Collection Portability" section: the shared fixtures under `src/contracts/` and how the Swift tests find them, `GRIMOIRE_MANABOX_CONTRACT_WRITE` for re-recording the ManaBox expectations and key vectors, that case mappings come from change 3's `TextCase`, `TEST_RUNNER_GRIMOIRE_IOS_SCALE`, the safety backup folder, the followed account, and moving a backup between the web and the phone by AirDrop or Files. Its statements that import and export are not built and that the app has no backup export go
 - [x] 11.2 `docs/architecture.md`: the Repository Layout's `src/contracts/` entry names `manabox-csv/v1/`; the iPhone App section replaces "the phone's export and import come in the later `add-ios-collection-portability` change" and the `GrimoirePortability` row's "A shell with no code yet" with what this change built, and gains the rule that the phone keeps unresolved print links. `README.md`: the iPhone row says backup export and import and ManaBox import exist, and Known Gaps drops them from what the app lacks
-- [ ] 11.3 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass
+- [x] 11.3 Evidence: `pnpm run check:docs` and `pnpm check:naming` pass
 
 ## 12. Acceptance, Review, And Integration
 

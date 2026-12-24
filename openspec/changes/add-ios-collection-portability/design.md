@@ -1116,3 +1116,10 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Checked once, with temporary tests:** choosing a ManaBox file in the system's picker, swiping its sheet away, choosing it again, and importing it; "Details" and "Choose Another File" in the import window; and every main state in light, dark, and at AX5. With 100,000 issues and with 9,999 CSV rows, the main actor was never held for more than about 40 ms on the simulator.
 - **Mutations:** 23 faults, all caught. Two of them survived at first (an older plan that ignores its cancellation, and an old tap on a stale ManaBox preview), and tests were added for them. A third, a confirmation kept after its preview is gone, survived one run and was caught in the next with the same test; why is not known, and a stale build is the likely reason.
 - **For a later change:** in dark appearance, the filled buttons on the app's other screens still have white text on gold, which is hard to read. They need `onAccent` too.
+
+### Group 11 (12/23/2026)
+
+- **Written:** "Collection Portability" in `docs/development/ios.md`; "Import and export" in `docs/architecture.md`'s iPhone App section, with its Repository Layout and package rows; and `README.md`'s Collection and iPhone rows and Known Gaps. Statements were checked against the code at `a56a1920`.
+- **Also corrected:** the architecture guide said that every surface adds copies through one add path, and that every write to `copies` moves `updated_at`. A backup import does neither, as the guide now says.
+- **From this record, not the code:** that iOS leaves copies in the app's `Inbox` folder was seen only on the simulator (Group 9). Moving a backup by AirDrop or iCloud Drive waits for task 12.2.
+- **Checks:** `pnpm run check:docs` and `pnpm check:naming` pass.
