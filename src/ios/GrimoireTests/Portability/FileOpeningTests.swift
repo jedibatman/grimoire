@@ -54,13 +54,15 @@ struct FileOpeningTests {
     /// Holds the read of the file with one name until it is let go.
     private final class HeldRead: Sendable {
         private let gate = DispatchSemaphore(value: 0)
-        private let state = Mutex((started: false, ended: false))
+        private let state = Mutex((started: false, ended: false, canceled: false))
         let name: String
 
         init(_ name: String) { self.name = name }
 
         var started: Bool { state.withLock { $0.started } }
         var ended: Bool { state.withLock { $0.ended } }
+        /// Whether the read had been canceled by the time it was let go.
+        var canceled: Bool { state.withLock { $0.canceled } }
         func release() { gate.signal() }
 
         /// A reader whose read of that file answers its bytes even once it is canceled.
@@ -70,7 +72,8 @@ struct FileOpeningTests {
                 if url.lastPathComponent == name {
                     state.withLock { $0.started = true }
                     _ = gate.wait(timeout: .now() + 10)
-                    state.withLock { $0.ended = true }
+                    let canceled = Task.isCancelled
+                    state.withLock { $0 = (started: true, ended: true, canceled: canceled) }
                 }
                 return data
             })
@@ -219,6 +222,7 @@ struct FileOpeningTests {
         try await waitUntil { Self.previewed(setup.model) != nil }
         held.release()
         try await waitUntil { held.ended }
+        #expect(held.canceled)
         try await Task.sleep(for: .milliseconds(300))        // time for the first file to do harm
         #expect(Self.previewed(setup.model)?.data == second)
     }
@@ -246,6 +250,7 @@ struct FileOpeningTests {
         setup.model.closeBackupImport()
         held.release()
         try await waitUntil { held.ended }
+        #expect(held.canceled)
         try await Task.sleep(for: .milliseconds(300))
         #expect(setup.model.backupImport == nil)
     }
@@ -287,7 +292,14 @@ struct FileOpeningTests {
         #expect(steps.reads == 3)
     }
 
-    // MARK: Launch
+    // MARK: Folders and launch
+
+    @Test func safetyBackupsGoToDocumentsButNotUnderUITests() {
+        let own = PortabilityModel.safetyBackupDirectory(uiTesting: false)
+        #expect(own.lastPathComponent == "Safety Backups")
+        #expect(own.deletingLastPathComponent().standardizedFileURL == URL.documentsDirectory.standardizedFileURL)
+        #expect(PortabilityModel.safetyBackupDirectory(uiTesting: true).path.hasPrefix(FileManager.default.temporaryDirectory.path))
+    }
 
     @Test func launchRemovesAnEarlierRunsExportOnce() async throws {
         let setup = try Setup()

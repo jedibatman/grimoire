@@ -47,17 +47,19 @@ final class PortabilityModel {
     /// The last backup opened while an import was being saved.
     @ObservationIgnored private var waitingBackup: URL?
 
-    /// `safetyBackupDirectory` is `Documents/Safety Backups/` unless given; under the UI test
-    /// switch, a temporary folder.
+    /// `Documents/Safety Backups/`, which Files shows; under the UI test switch, a temporary folder.
+    static func safetyBackupDirectory(uiTesting: Bool) -> URL {
+        guard uiTesting else { return .documentsDirectory.appending(path: "Safety Backups", directoryHint: .isDirectory) }
+        return FileManager.default.temporaryDirectory
+            .appending(path: "grimoire-ui-test-safety-backups-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
     init(appModel: AppModel, files: ImportFileReader = ImportFileReader(), safetyBackupDirectory: URL? = nil) {
         self.files = files
         if let user = appModel.userDatabase, let collection = appModel.collection, let catalog = appModel.effectiveCatalog {
-            let testFolder = FileManager.default.temporaryDirectory
-                .appending(path: "grimoire-ui-test-safety-backups-\(UUID().uuidString)", directoryHint: .isDirectory)
-            let ownFolder = URL.documentsDirectory.appending(path: "Safety Backups", directoryHint: .isDirectory)
             portability = CollectionPortability(
                 user: user, catalog: EffectivePrintCatalog(catalog), collection: collection,
-                safetyBackupDirectory: safetyBackupDirectory ?? (appModel.uiTesting ? testFolder : ownFolder),
+                safetyBackupDirectory: safetyBackupDirectory ?? Self.safetyBackupDirectory(uiTesting: appModel.uiTesting),
                 exportDirectory: appModel.exportDirectory.appending(path: "Exports", directoryHint: .isDirectory))
             importUnavailable = appModel.catalog == nil ? SettingsView.catalogProblem : nil
         } else {

@@ -1050,3 +1050,15 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 
 - **Build settings:** `xcodebuild -project src/ios/Grimoire.xcodeproj -showBuildSettings`, run for each target in Debug and Release, lists `INFOPLIST_FILE = Config/Grimoire-Info.plist` for `Grimoire` only, in both. `GrimoireTests` and `GrimoireUITests` have no `INFOPLIST_FILE`, and all three keep `GENERATE_INFOPLIST_FILE = YES`. `src/ios/Config/Shared.xcconfig` is unchanged.
 - **The built app:** the Info.plist inside `Grimoire.app`, compared with the one built before the change, gains exactly the file's four keys and loses or changes none, in Debug and in Release. The display name, orientation, launch screen, and scene manifest are all still there. No test bundle's Info.plist declares a type or a document type.
+
+**Tasks 9.2 and 9.3, reading and opening files.**
+
+- **Reading:** a file still in iCloud or with another file provider is refused as not downloaded, because reading it would wait for the download. The read stops one byte past the limit, so a file whose size is unknown or grows meanwhile is refused too. No file coordination is used.
+- **One model:** `PortabilityModel.of(_:)` keeps one model, and so one `CollectionPortability`, with the `AppModel` for its whole life. A view's state ends with its window, and a new window would then clear an export still on offer.
+- **A second file (not settled above):** a backup opened while another is being read or previewed takes its place at once. One opened while an import is being saved waits for its end; of several, the last is shown.
+- **No collection or catalog:** the file is not read, and the sheet shows `AppTab.collectionUnavailable` or the catalog problem string. Both stores open before any view does, so no file can arrive earlier.
+- **On the simulator, by hand:** `simctl openurl` with a committed backup showed its preview with the app running, over an earlier preview, and from a cold launch, which also emptied `tmp/Exports/`. iOS handed over copies in `Documents/Inbox/`, where they stay, since the app never deletes an opened file.
+- **Left for group 10:** `BackupImportView.swift` is an interim sheet without an import action, and nothing records an event yet. Applies must run inside `whileImporting(_:)`. Messages gives no text for a file that is not downloaded or cannot be read, or for a preview that fails; the sheet shows "This File Can't Be Imported" for all three until it does.
+- **Checks:** `FileTypeTests` (6), `FileAccessTests` (13), and `FileOpeningTests` (16) pass on the simulator, and the app builds in Release.
+- **Mutations:** 31 of 32 faults were caught, one of them, a closed sheet whose read ran on, only after a test was added. The survivor removes `.onOpenURL`, which no unit test can reach.
+- **Not run here:** a file that is really in iCloud, a real security scope, and AirDrop need an iPhone (task 12.2); the coordinator runs `pnpm ios:test`.
