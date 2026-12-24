@@ -67,12 +67,12 @@ struct FileOpeningTests {
 
         /// A reader whose read of that file answers its bytes even once it is canceled.
         var reader: ImportFileReader {
-            .spy(FileSteps(), contents: { [self] url, _ in
+            .spy(FileSteps(), contents: { [self] url, _, isCanceled in
                 let data = try Data(contentsOf: url)
                 if url.lastPathComponent == name {
                     state.withLock { $0.started = true }
                     _ = gate.wait(timeout: .now() + 10)
-                    let canceled = Task.isCancelled
+                    let canceled = isCanceled()
                     state.withLock { $0 = (started: true, ended: true, canceled: canceled) }
                 }
                 return data
@@ -121,7 +121,7 @@ struct FileOpeningTests {
         let setup = try Setup(files: .spy(steps, grantsScope: grantsScope))
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty")))
         try await waitUntil { Self.previewed(setup.model) != nil }
-        let read: [FileSteps.Step] = [.start, .facts, .read(maxBytes: 67_108_865, onMainThread: false)]
+        let read: [FileSteps.Step] = [.start, .facts, .coordinate, .read(maxBytes: 67_108_865, onMainThread: false)]
         #expect(steps.all == read + (grantsScope ? [.stop] : []))
     }
 
@@ -163,21 +163,87 @@ struct FileOpeningTests {
 
     // MARK: Files that cannot be previewed
 
-    @Test(arguments: [
-        (ImportFileReader.Facts(size: 67_108_865, isDownloaded: true), ImportFileProblem.tooLarge),
-        (ImportFileReader.Facts(size: 10, isDownloaded: false), ImportFileProblem.notDownloaded),
-    ])
-    func aRefusedFileSaysWhy(_ facts: ImportFileReader.Facts, _ expected: ImportFileProblem) async throws {
+    private static func problem(_ model: PortabilityModel) -> ImportFileProblem? {
+        if case .refused(let problem) = model.backupImport?.stage { problem } else { nil }
+    }
+
+    private static func isDownloading(_ model: PortabilityModel) -> Bool {
+        if case .downloading = model.backupImport?.stage { true } else { false }
+    }
+
+    @Test(arguments: [true, false])
+    func anOversizedFileIsRefusedWithoutADownload(_ isDownloaded: Bool) async throws {
         let steps = FileSteps()
-        let setup = try Setup(files: .spy(steps, facts: facts))
+        let setup = try Setup(files: .spy(steps, facts: .init(size: 67_108_865, isDownloaded: isDownloaded)))
         setup.model.openFile(try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty")))
-        try await waitUntil { !Self.isReading(setup.model) }
-        guard case .refused(let problem) = setup.model.backupImport?.stage else {
+        try await waitUntil { Self.problem(setup.model) != nil }
+        #expect(Self.problem(setup.model) == .tooLarge)
+        #expect(steps.all == [.start, .facts, .stop])
+    }
+
+    @Test func aDownloadShowsUntilTheFileIsHereAndThenItsPreview() async throws {
+        let backup = try BackupFixture.data("merge-before")
+        let setup = try Setup(files: .spy(FileSteps(), facts: .init(size: 10, isDownloaded: false)))
+        let file = try setup.file("a.grimoirebackup", holding: backup)
+        let writer = await HoldingWriter(file)
+        setup.model.openFile(file)
+        try await waitUntil { Self.isDownloading(setup.model) }
+        writer.release()
+        try await waitUntil { Self.previewed(setup.model) != nil }
+        #expect(Self.previewed(setup.model)?.data == backup)
+    }
+
+    @Test(arguments: [true, false])
+    func closingOrOpeningAnotherFileEndsAWaitingDownload(_ closes: Bool) async throws {
+        let steps = FileSteps()
+        let real = ImportFileReader()
+        let ended = Mutex(false)
+        let setup = try Setup(files: .spy(steps, facts: .init(size: 10, isDownloaded: false), coordinate: { url, body in
+            defer { if url.lastPathComponent == "a.grimoirebackup" { ended.withLock { $0 = true } } }
+            return try await real.coordinate(url, body)
+        }))
+        let file = try setup.file("a.grimoirebackup", holding: BackupFixture.data("empty"))
+        let other = try setup.file("b.grimoirebackup", holding: BackupFixture.data("merge-before"))
+        let writer = await HoldingWriter(file)
+        defer { writer.release() }
+        setup.model.openFile(file)
+        try await waitUntil { Self.isDownloading(setup.model) && steps.all.contains(.coordinate) }
+        if closes { setup.model.closeBackupImport() } else { setup.model.openFile(other) }
+        try await waitUntil { ended.withLock { $0 } }        // while the writer still holds the file
+        if closes {
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(setup.model.backupImport == nil)
+        } else {
+            try await waitUntil { Self.previewed(setup.model) != nil }
+        }
+    }
+
+    @Test func tryAgainReadsTheSameFileInsideANewScope() async throws {
+        let steps = FileSteps()
+        let real = ImportFileReader()
+        let offline = Mutex(true)
+        let setup = try Setup(files: .spy(steps, facts: .init(size: 10, isDownloaded: false), coordinate: { url, body in
+            if offline.withLock({ $0 }) { throw URLError(.notConnectedToInternet) }
+            return try await real.coordinate(url, body)
+        }))
+        let backup = try BackupFixture.data("merge-before")
+        let file = try setup.file("a.grimoirebackup", holding: backup)
+        setup.model.retryBackupImport()                      // nothing is open: does nothing
+        #expect(setup.model.backupImport == nil)
+
+        setup.model.openFile(file)
+        try await waitUntil { Self.problem(setup.model) != nil }
+        guard case .downloadFailed = Self.problem(setup.model) else {
             Issue.record("\(String(describing: setup.model.backupImport))")
             return
         }
-        #expect(problem == expected)
-        #expect(steps.reads == 0)
+        #expect(setup.model.backupImport?.url == file)
+        offline.withLock { $0 = false }
+        setup.model.retryBackupImport()
+        try await waitUntil { Self.previewed(setup.model) != nil }
+        #expect(Self.previewed(setup.model)?.data == backup)
+        #expect(steps.all.count { $0 == .start } == 2)
+        #expect(steps.all.count { $0 == .stop } == 2)
     }
 
     @Test func aCollectionThatCannotBeReadFails() async throws {
@@ -269,10 +335,12 @@ struct FileOpeningTests {
             try await Task.sleep(for: .milliseconds(100))
             #expect(setup.model.backupImport?.id == firstID)
             #expect(steps.reads == 1)
+            #expect(setup.model.isImporting)
             setup.model.closeBackupImport()                  // as after a committed import
             return 7
         }
         #expect(answer == 7)
+        #expect(!setup.model.isImporting)
         try await waitUntil { Self.previewed(setup.model) != nil }
         #expect(Self.previewed(setup.model)?.data == last)
         #expect(steps.reads == 2)

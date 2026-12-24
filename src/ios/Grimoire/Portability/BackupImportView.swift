@@ -12,6 +12,8 @@ struct BackupImportView: View {
                 switch model.backupImport?.stage {
                 case .reading, nil:
                     ProgressView()
+                case .downloading:
+                    ProgressView("Downloading the file…")
                 case .preview(let preview, _):
                     if let issue = preview.plan.fileIssue {
                         problem(BackupMessages.message(for: issue))
@@ -20,8 +22,12 @@ struct BackupImportView: View {
                     }
                 case .refused(.tooLarge):
                     problem(BackupMessages.message(for: .fileTooLarge))
-                case .refused(.notDownloaded), .refused(.unreadable), .failed:
-                    problem("This File Can't Be Imported")
+                case .refused(.downloadFailed):
+                    problem("This File Couldn't Be Downloaded")
+                case .refused(.unreadable):
+                    problem("This File Couldn't Be Opened")
+                case .failed:
+                    problem("Couldn't Prepare the Preview")
                 case .unavailable(let sentence):
                     problem(sentence)
                 }

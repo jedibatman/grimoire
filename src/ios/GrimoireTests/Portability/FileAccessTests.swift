@@ -1,6 +1,8 @@
 // Reading a chosen or opened file, and offering a written backup (design, Decision 11 and Global
 // Constraints, "Limits"): the size is checked before anything is read, the read is bounded
-// whatever the size said, and the file's security scope ends exactly once on every path.
+// whatever the size said, a file that is elsewhere is downloaded by coordinating the read, and
+// the file's security scope ends exactly once on every path. A real download needs an iPhone:
+// here a coordinated writer that holds a local file makes the real coordinator wait.
 import CoreTransferable
 import Foundation
 import GrimoirePortability
@@ -12,7 +14,7 @@ import UniformTypeIdentifiers
 
 /// What a reader did, in order.
 final class FileSteps: Sendable {
-    enum Step: Equatable { case start, facts, read(maxBytes: Int, onMainThread: Bool), stop }
+    enum Step: Equatable { case start, facts, downloading(Bool), coordinate, read(maxBytes: Int, onMainThread: Bool), stop }
 
     private let list = Mutex<[Step]>([])
 
@@ -23,11 +25,12 @@ final class FileSteps: Sendable {
 }
 
 extension ImportFileReader {
-    /// The real reader, noting its steps. The system grants a scope when `grantsScope`; `facts`
-    /// and `contents` stand in for the file system's answers when given.
+    /// The real reader, noting its steps. The system grants a scope when `grantsScope`; `facts`,
+    /// `coordinate`, and `contents` stand in for the system's when given.
     static func spy(
         _ steps: FileSteps, grantsScope: Bool = true, facts: Facts? = nil,
-        contents: (@Sendable (URL, Int) throws -> Data)? = nil
+        coordinate: (@Sendable (URL, @escaping CoordinatedBody) async throws -> Data)? = nil,
+        contents: (@Sendable (URL, Int, () -> Bool) throws -> Data)? = nil
     ) -> ImportFileReader {
         let real = ImportFileReader()
         return ImportFileReader(
@@ -40,11 +43,35 @@ extension ImportFileReader {
                 steps.add(.facts)
                 return facts ?? real.facts(url)
             },
-            contents: { url, maxBytes in
+            coordinate: { url, body in
+                steps.add(.coordinate)
+                return try await (coordinate ?? real.coordinate)(url, body)
+            },
+            contents: { url, maxBytes, isCanceled in
                 steps.add(.read(maxBytes: maxBytes, onMainThread: Thread.isMainThread))
-                return try (contents ?? real.contents)(url, maxBytes)
+                return try (contents ?? real.contents)(url, maxBytes, isCanceled)
             })
     }
+}
+
+/// Another app's coordinated write, which holds a file until it is let go.
+final class HoldingWriter: Sendable {
+    private let gate = DispatchSemaphore(value: 0)
+
+    /// Answers once it holds the file. It lets go by itself after 20 seconds.
+    init(_ url: URL, writing data: Data? = nil) async {
+        await withCheckedContinuation { (held: CheckedContinuation<Void, Never>) in
+            DispatchQueue(label: "writer").async { [gate] in
+                NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: nil) { url in
+                    held.resume()
+                    _ = gate.wait(timeout: .now() + 20)
+                    if let data { try? data.write(to: url) }
+                }
+            }
+        }
+    }
+
+    func release() { gate.signal() }
 }
 
 enum BackupFixture {
@@ -99,9 +126,9 @@ struct FileAccessTests {
         let steps = FileSteps()
         let reader = ImportFileReader.spy(steps, facts: .init(size: size, isDownloaded: true))
         await #expect(throws: ImportFileProblem.tooLarge) { try await reader.read(url, as: kind.0) }
-        #expect(steps.all == [.start, .facts, .read(maxBytes: kind.1 + 1, onMainThread: false), .stop])
+        #expect(steps.all == [.start, .facts, .coordinate, .read(maxBytes: kind.1 + 1, onMainThread: false), .stop])
         // The read itself stops at the bytes it is given.
-        #expect(try ImportFileReader().contents(url, kind.1 + 1).count == kind.1 + 1)
+        #expect(try ImportFileReader().contents(url, kind.1 + 1, { false }).count == kind.1 + 1)
     }
 
     @Test func aFileWhoseSizeIsUnknownIsReadWhenItFits() async throws {
@@ -128,7 +155,7 @@ struct FileAccessTests {
         let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
         let steps = FileSteps()
         #expect(try await ImportFileReader.spy(steps).read(url, as: .backup) == Data("abc".utf8))
-        #expect(steps.all == [.start, .facts, .read(maxBytes: 67_108_865, onMainThread: false), .stop])
+        #expect(steps.all == [.start, .facts, .coordinate, .read(maxBytes: 67_108_865, onMainThread: false), .stop])
     }
 
     @Test func aFileWithoutAScopeIsReadAndNoScopeIsStopped() async throws {
@@ -136,7 +163,7 @@ struct FileAccessTests {
         let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
         let steps = FileSteps()
         #expect(try await ImportFileReader.spy(steps, grantsScope: false).read(url, as: .backup) == Data("abc".utf8))
-        #expect(steps.all == [.start, .facts, .read(maxBytes: 67_108_865, onMainThread: false)])
+        #expect(steps.all == [.start, .facts, .coordinate, .read(maxBytes: 67_108_865, onMainThread: false)])
     }
 
     @Test(arguments: [true, false])
@@ -153,7 +180,7 @@ struct FileAccessTests {
         }
         #expect(!details.isEmpty)
         #expect(steps.all.count { $0 == .stop } == (grantsScope ? 1 : 0))
-        #expect(steps.all.last == (grantsScope ? .stop : .read(maxBytes: 67_108_865, onMainThread: false)))
+        #expect(steps.all.last == (grantsScope ? .stop : .facts))
     }
 
     @Test func aFolderIsUnreadable() async throws {
@@ -165,14 +192,129 @@ struct FileAccessTests {
         }
     }
 
-    @Test func aFileThatIsNotDownloadedIsRefusedWithoutBeingRead() async throws {
+    // MARK: Files that are elsewhere
+
+    private static let elsewhere = ImportFileReader.Facts(size: 3, isDownloaded: false)
+
+    @Test func aFileThatIsNotDownloadedIsDownloadedAndThenRead() async throws {
         let folder = try ScratchFolder()
         let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
         let steps = FileSteps()
-        // Its size is known, and over the limit, though its contents are elsewhere.
-        let reader = ImportFileReader.spy(steps, facts: .init(size: .max, isDownloaded: false))
-        await #expect(throws: ImportFileProblem.notDownloaded) { try await reader.read(url, as: .backup) }
+        let data = try await ImportFileReader.spy(steps, facts: Self.elsewhere)
+            .read(url, as: .backup) { steps.add(.downloading($0)) }
+        #expect(data == Data("abc".utf8))
+        #expect(
+            steps.all == [
+                .start, .facts, .downloading(true), .coordinate, .read(maxBytes: 67_108_865, onMainThread: false),
+                .downloading(false), .stop,
+            ])
+    }
+
+    @Test func aFileOnThePhoneIsNeverSaidToDownload() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let steps = FileSteps()
+        _ = try await ImportFileReader.spy(steps).read(url, as: .backup) { steps.add(.downloading($0)) }
+        #expect(!steps.all.contains(.downloading(true)))
+    }
+
+    @Test func aFileOverItsLimitIsNotDownloaded() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let steps = FileSteps()
+        await #expect(throws: ImportFileProblem.tooLarge) {
+            try await ImportFileReader.spy(steps, facts: .init(size: 67_108_865, isDownloaded: false))
+                .read(url, as: .backup) { steps.add(.downloading($0)) }
+        }
         #expect(steps.all == [.start, .facts, .stop])
+    }
+
+    @Test(arguments: [true, false])
+    func aFailedDownloadIsNotAnUnreadableFile(_ isDownloaded: Bool) async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let steps = FileSteps()
+        let reader = ImportFileReader.spy(
+            steps, facts: .init(size: 3, isDownloaded: isDownloaded),
+            coordinate: { _, _ in throw URLError(.notConnectedToInternet) })
+        let error = await #expect(throws: ImportFileProblem.self) { try await reader.read(url, as: .backup) }
+        switch error {
+        case .downloadFailed(let details): #expect(!isDownloaded && !details.isEmpty)
+        case .unreadable(let details): #expect(isDownloaded && !details.isEmpty)
+        default: Issue.record("\(String(describing: error))")
+        }
+        #expect(steps.reads == 0)
+        #expect(steps.all.count { $0 == .stop } == 1)
+    }
+
+    // MARK: The real coordinator
+
+    @Test func aReadWaitsForAWriterAndSeesWhatItWrote() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let writer = await HoldingWriter(url, writing: Data("abcdef".utf8))
+        let steps = FileSteps()
+        let read = Task { try await ImportFileReader.spy(steps).read(url, as: .backup) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(steps.all == [.start, .facts, .coordinate])  // waiting, with its scope open
+        writer.release()
+        #expect(try await read.value == Data("abcdef".utf8))
+        #expect(steps.all.last == .stop)
+    }
+
+    @Test func aCanceledWaitEndsAtOnceThoughTheFileIsStillHeld() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let writer = await HoldingWriter(url)
+        defer { writer.release() }
+        let steps = FileSteps()
+        let read = Task { try await ImportFileReader.spy(steps, facts: Self.elsewhere).read(url, as: .backup) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(steps.all == [.start, .facts, .coordinate])
+
+        let start = ContinuousClock.now
+        read.cancel()
+        await #expect(throws: CancellationError.self) { try await read.value }
+        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(steps.reads == 0)
+        #expect(steps.all.count { $0 == .stop } == 1)
+        #expect(try Data(contentsOf: url) == Data("abc".utf8))
+    }
+
+    @Test func aReadCanceledBeforeItStartsDoesNotWait() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let writer = await HoldingWriter(url)
+        defer { writer.release() }
+        let steps = FileSteps()
+        let start = ContinuousClock.now
+        let read = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await ImportFileReader.spy(steps).read(url, as: .backup)
+        }
+        await #expect(throws: CancellationError.self) { try await read.value }
+        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(steps.reads == 0)
+        #expect(steps.all.last == .stop)
+    }
+
+    @Test func waitingReadsBlockNoThreadOfTheConcurrencyPool() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let writer = await HoldingWriter(url)
+        let steps = FileSteps()
+        let count = 4 * ProcessInfo.processInfo.activeProcessorCount
+        let reads = (0..<count).map { _ in Task { try await ImportFileReader.spy(steps).read(url, as: .backup) } }
+        // Every read gets as far as waiting, which it could not if the ones before it held the
+        // pool's threads.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while steps.all.count(where: { $0 == .coordinate }) < count, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(steps.all.count { $0 == .coordinate } == count)
+        #expect(steps.reads == 0)
+        writer.release()
+        for read in reads { #expect(try await read.value == Data("abc".utf8)) }
     }
 
     @Test func aFileOnThePhoneHasItsSizeAndIsDownloaded() throws {
@@ -185,18 +327,35 @@ struct FileAccessTests {
         #expect(ImportFileReader().facts(folder.url.appending(path: "missing")) == .init(size: nil, isDownloaded: true))
     }
 
-    @Test func aCanceledReadStopsAndEndsItsScope() async throws {
+    @Test func aReadThatIsCanceledHalfwayStops() async throws {
         let folder = try ScratchFolder()
         let url = try Self.sparseFile(size: 67_108_864, in: folder)
         let steps = FileSteps()
         let real = ImportFileReader()
-        let reader = ImportFileReader.spy(steps, contents: { url, maxBytes in
-            withUnsafeCurrentTask { $0?.cancel() }
-            return try real.contents(url, maxBytes)
+        let reader = ImportFileReader.spy(steps, contents: { url, maxBytes, isCanceled in
+            let deadline = Date.now + 5
+            while !isCanceled(), Date.now < deadline { usleep(1_000) }
+            #expect(throws: CancellationError.self) { try real.contents(url, maxBytes, isCanceled) }
+            throw CancellationError()
         })
-        await #expect(throws: CancellationError.self) {
-            try await Task { try await reader.read(url, as: .backup) }.value
-        }
+        let read = Task { try await reader.read(url, as: .backup) }
+        while steps.reads == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        read.cancel()
+        await #expect(throws: CancellationError.self) { try await read.value }
+        #expect(steps.all.last == .stop)
+        #expect(steps.all.count { $0 == .stop } == 1)
+    }
+
+    @Test func aReadCanceledAsItEndsAnswersNoData() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let steps = FileSteps()
+        let reader = ImportFileReader.spy(steps, coordinate: { url, body in
+            defer { withUnsafeCurrentTask { $0?.cancel() } }
+            return try body(url) { false }
+        })
+        await #expect(throws: CancellationError.self) { try await Task { try await reader.read(url, as: .backup) }.value }
+        #expect(steps.reads == 1)
         #expect(steps.all.last == .stop)
     }
 

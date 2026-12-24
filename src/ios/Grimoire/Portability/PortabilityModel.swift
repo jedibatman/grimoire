@@ -6,6 +6,7 @@ import GrimoireData
 import GrimoireEvents
 import GrimoirePortability
 import Observation
+import Synchronization
 import UniformTypeIdentifiers
 
 /// One for the process, which GrimoireApp owns: a view's state would end with its window, and
@@ -17,6 +18,8 @@ final class PortabilityModel {
     struct BackupImport: Identifiable {
         enum Stage {
             case reading
+            /// The file is elsewhere, such as in iCloud, and is on its way.
+            case downloading
             /// The merge preview of `data`, the file's bytes, which an apply needs again.
             case preview(BackupPreview, data: Data)
             case refused(ImportFileProblem)
@@ -28,6 +31,8 @@ final class PortabilityModel {
 
         /// New for each opened file, so the sheet can drop what it held for the last one.
         let id = UUID()
+        /// The file. The URL carries the access the system granted with it, so it can be read again.
+        let url: URL
         var stage = Stage.reading
     }
 
@@ -38,11 +43,12 @@ final class PortabilityModel {
     let importUnavailable: String?
     /// What the Import Backup sheet shows; nil when it is closed.
     private(set) var backupImport: BackupImport?
+    /// Whether an import is being saved.
+    private(set) var isImporting = false
 
     @ObservationIgnored private let files: ImportFileReader
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var backupReading: Task<Void, Never>?
-    @ObservationIgnored private var isImporting = false
     /// The last backup opened while an import was being saved.
     @ObservationIgnored private var waitingBackup: URL?
 
@@ -95,24 +101,37 @@ final class PortabilityModel {
         }
         backupReading?.cancel()
         guard let portability, importUnavailable == nil else {
-            backupImport = BackupImport(stage: .unavailable(importUnavailable ?? AppTab.collectionUnavailable))
+            backupImport = BackupImport(url: url, stage: .unavailable(importUnavailable ?? AppTab.collectionUnavailable))
             return
         }
-        let opened = BackupImport()
+        let opened = BackupImport(url: url)
         backupImport = opened
         backupReading = Task { [files] in
-            let stage = await Self.preview(url, files: files, portability: portability)
-            // Another file may have been opened, or the sheet closed, meanwhile.
-            guard backupImport?.id == opened.id else { return }
-            backupImport?.stage = stage
+            let stage = await Self.preview(url, files: files, portability: portability) { downloading in
+                self.show(downloading ? .downloading : .reading, for: opened.id)
+            }
+            show(stage, for: opened.id)
         }
     }
 
+    /// Does nothing when another file has been opened, or the sheet closed, meanwhile.
+    private func show(_ stage: BackupImport.Stage, for id: UUID) {
+        guard backupImport?.id == id else { return }
+        backupImport?.stage = stage
+    }
+
+    /// Try Again: reads the file on screen once more, inside a new security scope.
+    func retryBackupImport() {
+        guard let url = backupImport?.url else { return }
+        openBackup(url)
+    }
+
     private static func preview(
-        _ url: URL, files: ImportFileReader, portability: CollectionPortability
+        _ url: URL, files: ImportFileReader, portability: CollectionPortability,
+        onDownload: @escaping @MainActor @Sendable (Bool) -> Void
     ) async -> BackupImport.Stage {
         do {
-            let data = try await files.read(url, as: .backup)
+            let data = try await files.read(url, as: .backup, onDownload: onDownload)
             return .preview(try await portability.previewBackup(data, mode: .merge, progress: nil), data: data)
         } catch let problem as ImportFileProblem {
             return .refused(problem)
@@ -121,7 +140,7 @@ final class PortabilityModel {
         }
     }
 
-    /// Closes the Import Backup sheet and stops what it was reading.
+    /// Closes the Import Backup sheet and stops what it was reading or downloading.
     func closeBackupImport() {
         backupReading?.cancel()
         backupImport = nil
@@ -155,13 +174,13 @@ enum ImportFileKind: Sendable {
     }
 }
 
-/// Why a file's bytes could not be had.
+/// Why a file's bytes could not be had. The details are the system's own words, which may hold a
+/// path: for "Details" only.
 enum ImportFileProblem: Error, Equatable {
     /// The file is over its kind's limit: the importers' `file_too_large`.
     case tooLarge
-    /// The file is still in iCloud or with another file provider.
-    case notDownloaded
-    /// The system's own words, which may hold a path: for "Details" only.
+    /// The file is elsewhere, such as in iCloud, and did not come, as when the phone is offline.
+    case downloadFailed(details: String)
     case unreadable(details: String)
 }
 
@@ -169,39 +188,50 @@ enum ImportFileProblem: Error, Equatable {
 /// test can replace.
 struct ImportFileReader: Sendable {
     struct Facts: Equatable, Sendable {
-        /// Nil when the system does not say.
+        /// Nil when the system does not say. Known for most files that are not downloaded.
         let size: Int?
         let isDownloaded: Bool
     }
 
+    /// Reads the file at the URL it has now, looking now and then whether it was canceled.
+    typealias CoordinatedBody = @Sendable (URL, () -> Bool) throws -> Data
+
     var startAccess: @Sendable (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
     var stopAccess: @Sendable (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
     var facts: @Sendable (URL) -> Facts = Self.facts
+    /// Runs the body once the file is here and no one writes it.
+    var coordinate: @Sendable (URL, @escaping CoordinatedBody) async throws -> Data = CoordinatedRead.run
     /// The file's bytes, up to the given number of them.
-    var contents: @Sendable (URL, Int) throws -> Data = Self.contents
+    var contents: @Sendable (URL, Int, () -> Bool) throws -> Data = Self.contents
 
     /// The whole file, read off the main actor inside its security scope when the system grants
-    /// one. A file over its kind's limit is refused by its size, before anything is read. The
-    /// size may be unknown or out of date, so the read also stops one byte past the limit.
-    /// Throws an `ImportFileProblem`, or `CancellationError`.
+    /// one. A file over its kind's limit is refused by its size, before anything is downloaded or
+    /// read. The size may be unknown or out of date, so the read also stops one byte past the
+    /// limit. `onDownload` hears true when the file must be downloaded first and false once it
+    /// has been read. Throws an `ImportFileProblem`, or `CancellationError` soon after a
+    /// cancellation, also in the middle of a download.
     @concurrent
-    func read(_ url: URL, as kind: ImportFileKind) async throws -> Data {
+    func read(
+        _ url: URL, as kind: ImportFileKind, onDownload: @escaping @MainActor @Sendable (Bool) -> Void = { _ in }
+    ) async throws -> Data {
         // False for a file that needs no scope, such as one copied into the app's inbox.
         let hasScope = startAccess(url)
         defer { if hasScope { stopAccess(url) } }
 
         let facts = facts(url)
-        // Reading it would wait for the download, however long that takes.
-        guard facts.isDownloaded else { throw ImportFileProblem.notDownloaded }
         if let size = facts.size, size > kind.maxBytes { throw ImportFileProblem.tooLarge }
+        if !facts.isDownloaded { await onDownload(true) }
         let data: Data
         do {
-            data = try contents(url, kind.maxBytes + 1)
-        } catch let error as CancellationError {
-            throw error
+            data = try await coordinate(url) { [contents] url, isCanceled in try contents(url, kind.maxBytes + 1, isCanceled) }
         } catch {
-            throw ImportFileProblem.unreadable(details: String(describing: error))
+            try Task.checkCancellation()
+            let details = String(describing: error)
+            throw self.facts(url).isDownloaded
+                ? ImportFileProblem.unreadable(details: details) : ImportFileProblem.downloadFailed(details: details)
         }
+        try Task.checkCancellation()
+        if !facts.isDownloaded { await onDownload(false) }
         guard data.count <= kind.maxBytes else { throw ImportFileProblem.tooLarge }
         return data
     }
@@ -217,16 +247,54 @@ struct ImportFileReader: Sendable {
         return Facts(size: isKnown ? Int(info.st_size) : nil, isDownloaded: status != .notDownloaded && !isDataless)
     }
 
-    private static func contents(_ url: URL, _ maxBytes: Int) throws -> Data {
+    private static func contents(_ url: URL, _ maxBytes: Int, _ isCanceled: () -> Bool) throws -> Data {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var data = Data()
         while data.count < maxBytes {
-            try Task.checkCancellation()
+            guard !isCanceled() else { throw CancellationError() }
             guard let chunk = try file.read(upToCount: min(1 << 20, maxBytes - data.count)), !chunk.isEmpty else { break }
             data.append(chunk)
         }
         return data
+    }
+}
+
+/// One coordinated read, which downloads the file if need be. The system calls back when the file
+/// is ready, so the wait holds no thread; the read then runs on a queue of its own.
+private final class CoordinatedRead: Sendable {
+    // Safe to share: `cancel()` may be called from any thread, and nothing else is after the start.
+    private nonisolated(unsafe) let coordinator = NSFileCoordinator()
+    private let isCanceled = Mutex(false)
+
+    static func run(_ url: URL, _ body: @escaping ImportFileReader.CoordinatedBody) async throws -> Data {
+        let read = CoordinatedRead()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { read.start(url, body, $0) }
+        } onCancel: {
+            read.cancel()
+        }
+    }
+
+    private func start(
+        _ url: URL, _ body: @escaping ImportFileReader.CoordinatedBody, _ continuation: CheckedContinuation<Data, any Error>
+    ) {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        let intent = NSFileAccessIntent.readingIntent(with: url)
+        coordinator.coordinate(with: [intent], queue: queue) { [self] error in
+            continuation.resume(with: Result {
+                if let error { throw error }
+                return try body(intent.url) { self.isCanceled.withLock { $0 } }
+            })
+        }
+        // A cancellation from before the call above had nothing to cancel.
+        if isCanceled.withLock({ $0 }) { coordinator.cancel() }
+    }
+
+    private func cancel() {
+        isCanceled.withLock { $0 = true }
+        coordinator.cancel()
     }
 }
 
