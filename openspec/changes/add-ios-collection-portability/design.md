@@ -1026,3 +1026,12 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Rows of one group joined (coordinator decision, after the first commit; Decision 9):** in two release-build runs, 1,000 rows of one group that add 2 copies each apply in 0.04 to 0.05 s (3 s before), 2,000 in 0.09 s (13 s before), and 10,000 in 0.55 to 0.57 s (333 s before). 10,000 rows in 10,000 groups still take 1.1 to 1.2 s. On 12 random files the stored copies, ids aside, and the counts equal those of one request per row. A test holds the phone's 5,000 to `addBatch`'s own limit, which `GrimoireCollection` does not publish. All 12 faults put in the new code were caught, one of them, an order by print id, only after the order test was changed.
 - **Mutations:** 19 of 20 faults put in the new code were caught. The other also ran the cleanup after a refused batch, which does no harm.
 - **Not run here:** `pnpm ios:test`, which the coordinator runs.
+
+### Group 8 (12/23/2026)
+
+- **Events:** `PortabilityEvents.swift` holds the table's five events. They share two token enums, `ImportKind` and `ImportMode`, since every event carries the same two; `FileIssue` and `Stage` sit in their own events. The `none` token is the case `noIssue`, so it cannot be mistaken for a nil optional.
+- **Mapping:** `PortabilityModel.swift` holds only the two initializers that turn a `BackupFileIssue?` or `ManaBoxFileIssue?` into its token, as `switch` statements with no `default`. Nothing records these events yet; group 10 does.
+- **Left for group 10:** a `ManaBoxPreview` gives its file issue only as the code of an issue without a line, so the model must turn that text back into a `ManaBoxFileIssue`, and must not record `none` if it cannot. The table does not say whether `skipped_count` counts a CSV's rows, which is what `ManaBoxApplied.rowsSkipped` gives, or what `elapsed_ms` spans.
+- **Checks:** `swift test` passes in `GrimoireEvents` (60), `PortabilityEventMappingTests` passes on the simulator (4), and `pnpm test:scripts` passes (966), the event contract over this change's delta included.
+- **Mutations:** 26 faults, in a copy of the tree. The contract test caught every change to a name, key, kind, or token, on the code's side and on the delta's. A constant `safety_backup` got through until a test encoded both of its values. A new case in either file-issue enum does not compile until the mapping names it.
+- **Not run here:** `pnpm ios:test`, which the coordinator runs.
