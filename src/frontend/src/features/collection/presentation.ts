@@ -154,6 +154,9 @@ export function savedMessage(saved: CollectionCardSummary, sentQuantity: number,
 
 export const conflictMessage = 'Someone else changed this collection at the same moment. Try again.'
 
+export const printChangedMessage =
+  "This card's printing changed in another window, so nothing was saved. Check the form, then save again."
+
 export type EntryContext = 'single_card' | 'pack' | 'manual'
 
 export const entryContextTitles: Readonly<Record<EntryContext, string>> = {

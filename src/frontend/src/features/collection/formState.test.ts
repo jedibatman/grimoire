@@ -10,6 +10,7 @@ import {
   detailsChanged,
   editValues,
   finishChoices,
+  keepChanges,
   manualCreateValues,
   sameValues,
   summaryErrors,
@@ -106,6 +107,20 @@ describe('collection form state', () => {
       notes: null,
     })
     expect(toWrite({ ...manualCreateValues(null), quantity: '' }, null).quantity).toBeNull()
+  })
+
+  it('carries only what the owner changed onto a fresh start, and a finish only when the print offers it', () => {
+    const initial = editValues(group, foilPrint, false)
+    const start = { ...initial, quantity: '5', condition: 'damaged', notes: 'Box 4' }
+    expect(keepChanges(initial, initial, start, nonfoilPrint)).toEqual(start)
+    expect(keepChanges({ ...initial, notes: '' }, initial, start, nonfoilPrint)).toEqual({ ...start, notes: '' })
+    expect(keepChanges({ ...initial, quantity: '1', condition: 'mint', name: 'Other' }, initial, start, nonfoilPrint)).toEqual({
+      ...start,
+      quantity: '1',
+      condition: 'mint',
+    })
+    expect(keepChanges({ ...initial, finish: 'nonfoil' }, initial, start, nonfoilPrint).finish).toBe('nonfoil')
+    expect(keepChanges({ ...initial, finish: 'etched' }, initial, start, nonfoilPrint).finish).toBe(start.finish)
   })
 
   it('counts the copies a save would remove, and none for a quantity that is not a whole number below the count', () => {

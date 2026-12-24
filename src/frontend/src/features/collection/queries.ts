@@ -17,15 +17,19 @@ export function collectionItemQuery(owner: string, id: string) {
  * Reads an entry from the server now, for a save that must not decide on an older count. The query
  * layer refetches when a tab becomes visible, not when a window beside another regains focus, and
  * it would show a failed refetch in place of the form. An answer goes into the item query, so
- * every view of it follows; a failure leaves the query as it was.
+ * every view of it follows; a failure leaves the query as it was. It resolves `null` when the
+ * owner's cached state was dropped meanwhile, as on a sign-out: the answer is then nobody's to use.
  */
 export function useReadCollectionItem() {
   const queryClient = useQueryClient()
-  return async (owner: string, id: string): Promise<ApiOutcome<CollectionItemResponse>> => {
+  return async (owner: string, id: string): Promise<ApiOutcome<CollectionItemResponse> | null> => {
     const { queryKey } = collectionItemQuery(owner, id)
     // A refetch already running could land an older answer on top of this one.
     await queryClient.cancelQueries({ queryKey })
     const outcome = await getCollectionCard(id)
+    if (queryClient.getQueryState(queryKey) === undefined) {
+      return null
+    }
     if (outcome.ok) {
       queryClient.setQueryData(queryKey, outcome)
     }

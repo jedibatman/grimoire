@@ -24,6 +24,7 @@ import {
   copiesRemoved,
   detailsChanged,
   editValues,
+  keepChanges,
   manualCreateValues,
   sameValues,
   summaryFromCatalogPrint,
@@ -38,6 +39,7 @@ import {
   entryContextCopy,
   entryContextTitles,
   formSubtitle,
+  printChangedMessage,
   removeDetail,
   removeLabel,
   removeQuestion,
@@ -176,8 +178,20 @@ const ready = computed(() => {
 
 const values = ref<CardFormValues>(manualCreateValues(params.value.game ?? null))
 const initial = shallowRef<CardFormValues>(values.value)
+const pageRoot = useTemplateRef<HTMLElement>('page-root')
+const removeDialog = useTemplateRef<InstanceType<typeof CollectionConfirmDialog>>('remove-dialog')
+
+/**
+ * Counts the pages this form has been. Browser history can lead from one entry's form straight to
+ * another's, which reuses this component, so a save compares it to tell whether the owner is still
+ * where they pressed Save. Nothing of a save stays behind for the next page.
+ */
+let page = 0
+
 /** The form starts once per group and print; a refetch on focus never overwrites edits. */
 let startedFor: string | null = null
+/** The visit it started in: the page, the owner, the entry, and the print chosen in the catalog. */
+let startedIn: string | null = null
 
 watch(
   [ready, card, print],
@@ -190,12 +204,21 @@ watch(
       return
     }
     startedFor = key
+    const visit = [page, owner.value, card.value?.id, params.value.catalog_print_id].join(' ')
+    // Another window changed the entry's print, so what the owner typed here still counts. A print
+    // they chose themselves, or another entry, starts afresh.
+    const printChangedElsewhere = visit === startedIn
+    startedIn = visit
     const start =
       editing.value && card.value
         ? editValues(card.value, print.value, chosenPrintId.value !== null)
         : manualCreateValues(params.value.game ?? null)
-    values.value = start
+    values.value = printChangedElsewhere ? keepChanges(values.value, initial.value, start, print.value) : start
     initial.value = start
+    // An open dialog asked about the form as it was.
+    if (printChangedElsewhere && removeDialog.value?.close()) {
+      void showPrintChanged()
+    }
   },
   { immediate: true },
 )
@@ -259,9 +282,6 @@ const removal = computed(() =>
     : { question: '', detail: '', confirmLabel: '' },
 )
 
-const pageRoot = useTemplateRef<HTMLElement>('page-root')
-const removeDialog = useTemplateRef<InstanceType<typeof CollectionConfirmDialog>>('remove-dialog')
-
 // A refetch can leave nothing to remove while the dialog is open; the owner then saves again.
 watch(removed, (count) => {
   if (count === 0) {
@@ -269,12 +289,7 @@ watch(removed, (count) => {
   }
 })
 
-/**
- * Counts the pages this form has been. Browser history can lead from one entry's form straight to
- * another's, which reuses this component, so a save compares it to tell whether the owner is still
- * where they pressed Save. Nothing of a save stays behind for the next page.
- */
-let page = 0
+// A new page: see `page`.
 watch(
   () => route.path,
   () => {
@@ -290,11 +305,6 @@ watch(
 onBeforeUnmount(() => {
   page += 1
 })
-
-/** The entry and print a save was pressed for; `null` while the form is not shown. */
-function saveSubject(): string | null {
-  return !ready.value ? null : [owner.value, id.value, print.value?.id].join(' ')
-}
 
 /** The control that has focus. Safari leaves focus on the page body when a button is clicked. */
 function focusedControl(): HTMLElement | null {
@@ -316,23 +326,33 @@ async function save(mode: SaveMode): Promise<void> {
     return
   }
   const from = page
-  const subject = saveSubject()
+  const sender = owner.value
+  const formPrint = print.value?.id
+  const entryPrint = card.value?.catalog_print_id
+  const chosen = params.value.catalog_print_id
   saving.value = true
   errors.value = {}
   summaryMessage.value = null
-  const read = await readItem(owner.value, id.value)
+  const read = await readItem(sender, id.value)
   // An answer with another print starts the form again on this tick.
   await nextTick()
   if (page !== from) {
     return
   }
   saving.value = false
-  // The form now shows another print, or none: this save is no longer the owner's.
-  if (saveSubject() !== subject) {
+  // Another user signed in, or the owner chose another print: this save is no longer wanted.
+  if (read === null || owner.value !== sender || params.value.catalog_print_id !== chosen) {
     return
   }
   if (!read.ok) {
     await showSaveProblem(read.problem)
+    return
+  }
+  // The form now shows another print, or is loading one: the owner has not seen what would be sent.
+  if (!ready.value || print.value?.id !== formPrint) {
+    if (card.value?.catalog_print_id !== entryPrint) {
+      await showPrintChanged()
+    }
     return
   }
   if (removed.value > 0) {
@@ -362,7 +382,12 @@ async function send(mode: SaveMode): Promise<void> {
   const removedCopies = removed.value
   const edited = editing.value
   const from = page
+  const sender = owner.value
   const outcome = edited && id.value ? await updateCollectionCard(id.value, body) : await createGroup(body)
+  // Another user signed in before the answer: it names the first one's card, so it goes nowhere.
+  if (owner.value !== sender) {
+    return
+  }
   if (page === from) {
     // A saved form stays busy until the page changes, so a second press cannot save again.
     saving.value = outcome.ok
@@ -371,7 +396,7 @@ async function send(mode: SaveMode): Promise<void> {
 
   if (outcome.ok) {
     if (edited) {
-      rememberSavedCard(owner.value, outcome.data)
+      rememberSavedCard(sender, outcome.data)
     }
     const acquisitionContext = params.value.acquisition_context
     emitProductEvent(
@@ -386,6 +411,9 @@ async function send(mode: SaveMode): Promise<void> {
     )
     try {
       await invalidate()
+      if (owner.value !== sender) {
+        return
+      }
       notify(
         edited
           ? { tone: 'success', text: savedMessage(outcome.data, body.quantity ?? outcome.data.copy_count, removedCopies) }
@@ -435,6 +463,17 @@ async function showSaveProblem(failure: ApiProblem): Promise<void> {
   await form.value?.focusSummary()
 }
 
+/** Says that nothing was saved because the entry's print changed, once the form shows the new one. */
+async function showPrintChanged(): Promise<void> {
+  summaryMessage.value = printChangedMessage
+  if (form.value) {
+    await form.value.focusSummary()
+  } else {
+    // The form is loading the print the address names.
+    watch(form, (shown) => void shown?.focusSummary(), { once: true })
+  }
+}
+
 const title = computed(() => (editing.value ? 'Edit Card' : 'New Card'))
 const context = computed(() => params.value.acquisition_context ?? null)
 const subtitle = computed(() =>
@@ -466,7 +505,11 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
       >
         {{ problem?.problem?.kind === 'not-found' ? notFoundHeading : title }}
       </h1>
-      <p class="lede">
+      <!-- Until the form shows, whether the card has a print is not known. -->
+      <p
+        v-if="ready"
+        class="lede"
+      >
         {{ subtitle }}
       </p>
     </header>

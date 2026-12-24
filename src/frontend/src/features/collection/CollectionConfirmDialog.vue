@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
 
 /** The confirmation before a delete and before an edit that removes copies. */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** "Delete all 3 copies of Wastes?" */
     question: string
@@ -24,6 +24,19 @@ const title = useTemplateRef<HTMLElement>('title')
 const confirmButton = useTemplateRef<HTMLButtonElement>('confirm')
 let opener: HTMLElement | null = null
 
+/** A question that changed while the dialog was open. The heading alone says the one it opened with. */
+const changedQuestion = ref('')
+let listening = false
+
+watch(
+  () => props.question,
+  (question) => {
+    if (listening) {
+      changedQuestion.value = question
+    }
+  },
+)
+
 /** Opens modally with focus on the question; the cancel button and Escape return focus to `from`. */
 function open(from: HTMLElement | null): void {
   const element = dialog.value
@@ -37,22 +50,34 @@ function open(from: HTMLElement | null): void {
     element.setAttribute('open', '')
   }
   title.value?.focus()
+  // A caller may set the question as it opens the dialog, so changes count from the next tick.
+  void nextTick(() => {
+    listening = element.open
+  })
 }
 
 /**
- * Closes and returns focus to the control that opened the dialog. After a confirmed delete that
+ * Closes and returns focus to the control that opened the dialog; answers whether it was open. After a confirmed delete that
  * control is still in the list until the list refetches, so the list's focus recovery then
  * moves focus on to the fallback it recorded.
  */
-function close(): void {
+function close(): boolean {
   const element = dialog.value
-  if (element?.open) {
+  const wasOpen = element?.open === true
+  if (wasOpen) {
     if (typeof element.close === 'function') {
       element.close()
     } else {
       element.removeAttribute('open')
     }
   }
+  onClosed()
+  return wasOpen
+}
+
+function onClosed(): void {
+  listening = false
+  changedQuestion.value = ''
   restoreFocus()
 }
 
@@ -84,7 +109,7 @@ defineExpose({ open, close, focusConfirm })
     class="collection-dialog"
     aria-labelledby="collection-confirm-title"
     :aria-describedby="message ? 'collection-confirm-detail collection-confirm-message' : 'collection-confirm-detail'"
-    @close="restoreFocus"
+    @close="onClosed"
   >
     <h2
       id="collection-confirm-title"
@@ -93,6 +118,13 @@ defineExpose({ open, close, focusConfirm })
     >
       {{ question }}
     </h2>
+    <!-- Inside the dialog, because everything outside an open one is hidden from screen readers. -->
+    <p
+      class="visually-hidden"
+      role="status"
+    >
+      {{ changedQuestion }}
+    </p>
     <p
       id="collection-confirm-detail"
       class="field-hint"

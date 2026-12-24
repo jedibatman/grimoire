@@ -179,6 +179,7 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
 
     <p
       v-if="copies > 1"
+      :id="id('copies-hint')"
       class="field-hint copies-hint"
     >
       Changes here apply to all {{ copyCount(copies) }}.
@@ -345,7 +346,7 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
           inputmode="numeric"
           :value="values.quantity"
           :aria-invalid="invalid('quantity')"
-          :aria-describedby="describedBy('quantity')"
+          :aria-describedby="describedBy('quantity', copies > 1 ? id('copies-hint') : undefined)"
           @input="set('quantity', inputValue($event))"
         >
         <p

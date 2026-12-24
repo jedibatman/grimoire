@@ -345,7 +345,7 @@ The app has no shared component library. The global classes below live in `src/f
 
 ### Dialogs
 
-- A dialog is a native `dialog` element opened with `showModal()`, so the browser traps focus, closes on Escape, and dims the page with `--backdrop`.
+- A dialog is a native `dialog` element opened with `showModal()`, so the browser traps focus, closes on Escape, and dims the page with `--backdrop`. Everything outside an open dialog is hidden from screen readers, so text that changes while it is open is announced by a `role="status"` line inside it, as in `CollectionConfirmDialog.vue`.
 - It is labelled by its heading through `aria-labelledby`, and focus moves into it when it opens.
 - When it closes, focus returns to the control that opened it, or that had focus when a save opened it, with the focus ring showing.
 - A confirm dialog states the question as its heading, says what will happen, and offers the confirming action and a way back (Cancel, Keep Editing in the edit confirmation, or Go Back in the admin dialog).

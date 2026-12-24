@@ -15,6 +15,7 @@ import {
   boltGroupId,
   boltPrintId,
   collectionCard,
+  collectionPrint,
   createResponse,
   itemResponse,
   listResponse,
@@ -28,10 +29,16 @@ import { loadRouteViews, loadShellSlots } from './routeViews'
 const cardsUrl = '/app-api/collection/cards'
 const cardUrl = '/app-api/collection/cards/:id'
 const m10PrintId = '0c5a3f9e-8a4d-4b1c-9f63-2f0a3d7e5b22'
+const ownerId = '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a'
+const printChanged = "This card's printing changed in another window, so nothing was saved. Check the form, then save again."
 
 let groups: CollectionCardSummary[] = []
 /** The body of every write, in order. */
 let writes: unknown[] = []
+/** The name of every product event, in order. */
+let events: unknown[] = []
+/** The app's query cache, for a test that checks what stays in it. */
+let client: QueryClient
 /** How many times an item was read. */
 let reads = 0
 /** While set, an item read waits for it before answering. */
@@ -64,7 +71,7 @@ const server = setupServer(
   http.get('/app-api/account/session', () =>
     HttpResponse.json({
       authenticated: true,
-      userId: '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5a',
+      userId: ownerId,
       email: 'collector@example.test',
       recentAuthenticationExpiresAt: null,
       providers: [],
@@ -97,12 +104,19 @@ const server = setupServer(
     }
     return HttpResponse.json(update(found, body.card))
   }),
-  http.get('/app-api/catalog/mtg/prints/:id', () =>
+  http.get('/app-api/catalog/mtg/prints/:id', ({ params }) =>
     HttpResponse.json({
-      data: individualPrint(print({ id: m10PrintId, set_code: 'm10', set_name: 'Magic 2010', available_finishes: ['nonfoil'] })),
+      data: individualPrint(
+        params['id'] === boltPrintId
+          ? print()
+          : print({ id: m10PrintId, set_code: 'm10', set_name: 'Magic 2010', available_finishes: ['nonfoil'] }),
+      ),
     }),
   ),
-  http.post('/app-api/analytics/events', () => new HttpResponse(null, { status: 204 })),
+  http.post('/app-api/analytics/events', async ({ request }) => {
+    events.push(((await request.json()) as { eventName: string }).eventName)
+    return new HttpResponse(null, { status: 204 })
+  }),
 )
 const histories: RouterHistory[] = []
 
@@ -116,6 +130,7 @@ beforeAll(() => {
 beforeEach(() => {
   groups = [bolts()]
   writes = []
+  events = []
   reads = 0
   holdItem = null
   holdUpdate = null
@@ -138,6 +153,7 @@ async function renderApp(path: string) {
   const history = createWebHistory('/')
   histories.push(history)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = queryClient
   const router = createAppRouter(history, queryClient)
   render(AppShell, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
   await router.isReady()
@@ -153,6 +169,8 @@ async function openEdit(id = boltGroupId, query = '') {
 
 const quantity = () => screen.getByRole('spinbutton', { name: 'Quantity' }) as HTMLInputElement
 const condition = () => screen.getByRole('combobox', { name: 'Condition' }) as HTMLSelectElement
+const finish = () => screen.getByRole('combobox', { name: 'Finish' }) as HTMLSelectElement
+const notes = () => screen.getByRole('textbox', { name: 'Notes' }) as HTMLTextAreaElement
 const saveButton = () => screen.getByRole('button', { name: /^Sav/u }) as HTMLButtonElement
 const noticeTexts = () => notices.value.map((notice) => notice.text)
 
@@ -187,6 +205,30 @@ function showTab(): void {
   window.dispatchEvent(new Event('visibilitychange'))
 }
 
+/** Another user signs in to this browser in another tab, and this window notices when it regains focus. */
+function switchUser(): void {
+  server.use(
+    http.get('/app-api/account/session', () =>
+      HttpResponse.json({
+        authenticated: true,
+        userId: '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5b',
+        email: 'other@example.test',
+        recentAuthenticationExpiresAt: null,
+        providers: [],
+      }),
+    ),
+  )
+  window.dispatchEvent(new Event('focus'))
+}
+
+/** The text of the elements that describe a control, in order. */
+function descriptions(element: HTMLElement): (string | undefined)[] {
+  return (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter((id) => id !== '')
+    .map((id) => document.getElementById(id)?.textContent?.trim())
+}
+
 async function pause(ms = 50): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -219,6 +261,55 @@ describe('what an edit covers', () => {
     await renderApp('/cards/new')
     await screen.findByRole('spinbutton', { name: 'Quantity' })
     expect(screen.queryByText(/Changes here apply/u)).toBeNull()
+  })
+})
+
+describe('the quantity’s description', () => {
+  it('holds the hint about every copy, beside the field’s error', async () => {
+    await openEdit()
+    expect(descriptions(quantity())).toEqual(['Changes here apply to all 3 copies.'])
+    await fireEvent.update(quantity(), '0')
+    await pressSave()
+    await screen.findByRole('link', { name: 'Quantity: must be greater than 0' })
+    expect(descriptions(quantity())).toEqual(['Changes here apply to all 3 copies.', 'must be greater than 0'])
+    cleanup()
+
+    groups = [bolts({ copy_count: 1 })]
+    await openEdit()
+    expect(quantity().getAttribute('aria-describedby')).toBeNull()
+  })
+})
+
+describe('the form’s subtitle', () => {
+  const lede = () => document.querySelector('.collection-header .lede')?.textContent?.trim()
+
+  it('waits for the form, so a catalog card is never called one added by hand', async () => {
+    const reading = held()
+    holdItem = reading.promise
+    await renderApp(`/cards/${boltGroupId}/edit`)
+    await screen.findByText('Loading card…')
+    expect(lede()).toBeUndefined()
+    reading.release()
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    expect(lede()).toBe('The card and printing come from the catalog. You can change everything else here.')
+  })
+
+  it.each([
+    ['a missing entry', () => problem(404, 'collection-card-not-found'), 'Card Not Found'],
+    ['a server error', () => problem(500, 'server-error'), 'Edit Card'],
+  ])('is not shown with %s', async (_, answer, heading) => {
+    server.use(http.get(cardUrl, answer))
+    await renderApp(`/cards/${boltGroupId}/edit`)
+    await screen.findByTestId('collection-problem')
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    expect(lede()).toBeUndefined()
+  })
+
+  it('is not shown when the chosen print is not found', async () => {
+    server.use(http.get('/app-api/catalog/mtg/prints/:id', () => problem(404, 'catalog-print-not-found')))
+    await renderApp(`/cards/${boltGroupId}/edit?catalog_print_id=${m10PrintId}`)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Print Not Found' })).toBeTruthy()
+    expect(lede()).toBeUndefined()
   })
 })
 
@@ -401,16 +492,125 @@ describe('an entry that changes in another window', () => {
     expect(writes).toEqual([])
   })
 
-  it('starts the form again and sends nothing when the entry has another print', async () => {
-    await openEdit()
-    await fireEvent.update(quantity(), '1')
-    groups = [bolts({ catalog_print_id: m10PrintId, copy_count: 4 })]
-    await pressSave()
-    await waitFor(() => expect(quantity().value).toBe('4'))
-    await pause()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(saveButton().textContent?.trim()).toBe('Save Card')
-    expect(writes).toEqual([])
+  describe('that has another print', () => {
+    async function expectPrintChanged(): Promise<void> {
+      const box = await screen.findByRole('group', { name: 'Card Not Saved' })
+      expect(within(box).getByText(printChanged)).toBeTruthy()
+      await waitFor(() => expect(document.activeElement).toBe(box))
+      await pause()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(saveButton().textContent?.trim()).toBe('Save Card')
+      expect(writes).toEqual([])
+    }
+
+    /** The entry's new print, which offers only these finishes. */
+    function serveNewPrint(finishes: ('nonfoil' | 'foil' | 'etched')[], overrides: Partial<CollectionCardSummary> = {}): void {
+      groups = [bolts({ catalog_print_id: m10PrintId, set_code: 'M10', ...overrides })]
+      server.use(
+        http.get(cardUrl, () =>
+          HttpResponse.json(
+            itemResponse(groups[0] as CollectionCardSummary, collectionPrint({ set_name: 'Magic 2010', available_finishes: finishes })),
+          ),
+        ),
+      )
+    }
+
+    it('keeps what the owner changed, takes the rest from the entry, says why nothing was saved, and saves next time', async () => {
+      const router = await openEdit()
+      await fireEvent.update(notes(), 'Water stain')
+      groups = [bolts({ catalog_print_id: m10PrintId, copy_count: 4, condition: 'light_played', set_code: 'M10' })]
+      await pressSave()
+      await expectPrintChanged()
+      expect(screen.getByRole('region', { name: 'Catalog print' }).textContent).toContain('M10')
+      // An untouched quantity takes the fresh count: the old one would remove a copy.
+      expect([quantity().value, condition().value, notes().value]).toEqual(['4', 'light_played', 'Water stain'])
+      expect(hasUnsavedWork()).toBe(true)
+
+      await pressSave()
+      await waitFor(() => expect(router.currentRoute.value.name).toBe('collection'))
+      expect(writes).toEqual([
+        { card: { catalog_print_id: m10PrintId, quantity: 4, finish: 'foil', condition: 'light_played', notes: 'Water stain' } },
+      ])
+    })
+
+    it('keeps a changed quantity and condition, and asks on the next press', async () => {
+      await openEdit()
+      await fireEvent.update(quantity(), '1')
+      await fireEvent.update(condition(), 'damaged')
+      groups = [bolts({ catalog_print_id: m10PrintId, copy_count: 4 })]
+      await pressSave()
+      await expectPrintChanged()
+      expect([quantity().value, condition().value]).toEqual(['1', 'damaged'])
+      await saveAndAsk('Remove 3 of 4 copies of Lightning Bolt?')
+      expect(screen.queryByRole('group', { name: 'Card Not Saved' })).toBeNull()
+      expect(writes).toEqual([])
+    })
+
+    it('keeps a changed finish only when the new print offers it', async () => {
+      await openEdit()
+      await fireEvent.update(finish(), 'nonfoil')
+      serveNewPrint(['nonfoil', 'foil'])
+      await pressSave()
+      await expectPrintChanged()
+      expect(finish().value).toBe('nonfoil')
+      expect(hasUnsavedWork()).toBe(true)
+      cleanup()
+      server.resetHandlers()
+
+      groups = [bolts()]
+      await openEdit()
+      await fireEvent.update(finish(), 'nonfoil')
+      serveNewPrint(['etched'], { finish: 'etched' })
+      await pressSave()
+      await expectPrintChanged()
+      expect(finish().value).toBe('etched')
+      expect(hasUnsavedWork()).toBe(false)
+    })
+
+    it('keeps the changes through a refetch, which stopped no save and says nothing', async () => {
+      await openEdit()
+      await fireEvent.update(notes(), 'Water stain')
+      for (const [printId, copies] of [[m10PrintId, 4], [boltPrintId, 5]] as const) {
+        groups = [bolts({ catalog_print_id: printId, copy_count: copies })]
+        showTab()
+        await waitFor(() => expect(quantity().value).toBe(String(copies)))
+        expect(notes().value).toBe('Water stain')
+        expect(hasUnsavedWork()).toBe(true)
+      }
+      expect(screen.queryByRole('group', { name: 'Card Not Saved' })).toBeNull()
+      expect(writes).toEqual([])
+    })
+
+    it.each([
+      ['still removes copies', 4],
+      ['would remove nothing', 1],
+    ])('closes an open dialog, says why, and sends nothing, when the kept quantity %s', async (_, copies) => {
+      await openEdit()
+      await fireEvent.update(quantity(), '1')
+      await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
+      groups = [bolts({ catalog_print_id: m10PrintId, copy_count: copies })]
+      showTab()
+      await expectPrintChanged()
+      expect(quantity().value).toBe('1')
+    })
+
+    it('says so too when the address names the entry’s old print, which the form then has to load', async () => {
+      await openEdit(boltGroupId, `?catalog_print_id=${boltPrintId}`)
+      await fireEvent.update(notes(), 'Water stain')
+      groups = [bolts({ catalog_print_id: m10PrintId })]
+      await pressSave()
+      await expectPrintChanged()
+      expect(notes().value).toBe('Water stain')
+    })
+
+    it('starts afresh for a print the owner chose, as before', async () => {
+      const router = await openEdit()
+      await fireEvent.update(notes(), 'Water stain')
+      await router.push(`/cards/${boltGroupId}/edit?catalog_print_id=${m10PrintId}`)
+      await waitFor(() => expect(finish().value).toBe('nonfoil'))
+      expect(notes().value).toBe('')
+      expect(screen.queryByRole('group', { name: 'Card Not Saved' })).toBeNull()
+    })
   })
 
   it('follows a refetch while it is open, and the notice counts what was last shown', async () => {
@@ -454,6 +654,90 @@ describe('an entry that changes in another window', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(writes).toEqual([])
+  })
+})
+
+describe('what the dialog announces', () => {
+  const status = (dialog: HTMLElement) => within(dialog).getByRole('status')
+
+  it('says a question that changes while it is open, and nothing on opening or after closing', async () => {
+    await openEdit()
+    await fireEvent.update(quantity(), '1')
+    const dialog = await saveAndAsk('Remove 2 of 3 copies of Lightning Bolt?')
+    await pause()
+    expect(status(dialog).textContent?.trim()).toBe('')
+    expect(status(dialog).classList.contains('visually-hidden')).toBe(true)
+
+    groups = [bolts({ copy_count: 5 })]
+    showTab()
+    await waitFor(() => expect(status(dialog).textContent?.trim()).toBe('Remove 4 of 5 copies of Lightning Bolt?'))
+    await pressEscape(dialog)
+    await pause()
+    expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe('')
+
+    // The count changes between two openings: the new question is read from the heading alone.
+    groups = [bolts({ copy_count: 6 })]
+    expect(await saveAndAsk('Remove 5 of 6 copies of Lightning Bolt?')).toBe(dialog)
+    await pause()
+    expect(status(dialog).textContent?.trim()).toBe('')
+  })
+
+  it('says nothing beside the question of a delete, for one entry after another', async () => {
+    groups = [bolts(), manualCard()]
+    await renderApp('/cards')
+    for (const [name, question] of [
+      ['Lightning Bolt', 'Delete all 3 copies of Lightning Bolt?'],
+      ['Pikachu', 'Delete 1 copy of Pikachu?'],
+    ] as const) {
+      await fireEvent.click(await screen.findByRole('button', { name: `Delete ${name}` }))
+      const dialog = await screen.findByRole('dialog', { name: question })
+      await pause()
+      expect(status(dialog).textContent?.trim()).toBe('')
+      await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    }
+  })
+})
+
+describe('when another user signs in before an answer', () => {
+  it('leaves nothing of the first user’s entry in the cache, and sends nothing', async () => {
+    await openEdit()
+    const reading = held()
+    holdItem = reading.promise
+    await pressSave()
+    await waitFor(() => expect(reads).toBe(2))
+    switchUser()
+    await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['collection', ownerId] })).toEqual([]))
+    reading.release()
+    await pause(100)
+    expect(client.getQueryCache().findAll({ queryKey: ['collection', ownerId] })).toEqual([])
+    expect(writes).toEqual([])
+  })
+
+  it.each([
+    ['an edit', `/cards/${boltGroupId}/edit`],
+    ['a new card', '/cards/new?game=other'],
+  ])('says, records, and opens nothing for %s', async (_, path) => {
+    const answering = held()
+    server.use(
+      http.post(cardsUrl, async ({ request }) => {
+        writes.push(await request.json())
+        await answering.promise
+        return HttpResponse.json(createResponse(bolts()), { status: 201 })
+      }),
+    )
+    holdUpdate = answering.promise
+    const router = await renderApp(path)
+    await screen.findByRole('spinbutton', { name: 'Quantity' })
+    await pressSave()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    switchUser()
+    await waitFor(() => expect(noticeTexts()).toHaveLength(1))
+    const before = noticeTexts()
+    answering.release()
+    await pause(100)
+    expect(noticeTexts()).toEqual(before)
+    expect(events).toEqual([])
+    expect(router.currentRoute.value.fullPath).toBe(path)
   })
 })
 
@@ -1121,18 +1405,7 @@ describe('returning to the list', () => {
     await openList()
     await openEditFromList()
     expect(cancelLink().getAttribute('href')).toBe(list)
-    server.use(
-      http.get('/app-api/account/session', () =>
-        HttpResponse.json({
-          authenticated: true,
-          userId: '3f0e6a8c-1b2d-4c5e-8f9a-0b1c2d3e4f5b',
-          email: 'other@example.test',
-          recentAuthenticationExpiresAt: null,
-          providers: [],
-        }),
-      ),
-    )
-    window.dispatchEvent(new Event('focus'))
+    switchUser()
     await waitFor(() => expect(cancelLink().getAttribute('href')).toBe('/cards'))
     await follow(cancelLink())
     await expectOrdinaryArrival('/cards')

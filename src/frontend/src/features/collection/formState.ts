@@ -125,6 +125,28 @@ export function editValues(card: CollectionCardSummary, print: PrintSummary | nu
   }
 }
 
+/**
+ * What the owner changed since `initial`, carried onto a fresh `start` for the same entry with
+ * another print. A changed finish is kept only when the new print offers it.
+ */
+export function keepChanges(
+  values: CardFormValues,
+  initial: CardFormValues,
+  start: CardFormValues,
+  print: PrintSummary | null,
+): CardFormValues {
+  const kept = { ...start }
+  for (const key of ['quantity', 'condition', 'notes'] as const) {
+    if (values[key] !== initial[key]) {
+      kept[key] = values[key]
+    }
+  }
+  if (values.finish !== initial.finish && (finishChoices(print) as readonly string[]).includes(values.finish)) {
+    kept.finish = values.finish
+  }
+  return kept
+}
+
 function text(value: string): string | null {
   return value.trim() === '' ? null : value
 }
