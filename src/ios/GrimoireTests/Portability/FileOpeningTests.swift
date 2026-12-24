@@ -480,6 +480,22 @@ struct FileOpeningTests {
             #expect(window.rootViewController?.presentedViewController === form)
         }
 
+        // So does one opened while the reader swipes the sheet away: only the swiped file goes.
+        for delay in [0, 50, 150, 300, 450, 600] {
+            let swiped = try #require(Self.importSheets().first)
+            try await waitAtLength { !swiped.isBeingPresented }
+            swiped.dismiss(animated: true)                   // as the end of a swipe does
+            if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+            let next = model.backupImport?.url == second ? first : second
+            model.openFile(next)
+            try await waitAtLength {
+                mostWindows = max(mostWindows, Self.importWindows().count)
+                return Self.importSheets().first.map { $0 !== swiped } == true && Self.previewed(model) != nil
+            }
+            #expect(model.backupImport?.url == next, "After \(delay) ms")
+            #expect(window.rootViewController?.presentedViewController === form)
+        }
+
         #expect(mostWindows == 1)
 
         // One that waited for an import that failed shows once that import's sheet has closed.

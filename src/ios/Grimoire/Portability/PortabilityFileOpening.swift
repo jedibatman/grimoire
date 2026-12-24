@@ -39,7 +39,9 @@ final class BackupImportWindow: UIWindow {
         accessibilityViewIsModal = true
         previousKeyWindow = scene.keyWindow
         // The sheet gets no environment from the app's own views: pass what it needs.
-        let host = UIHostingController(rootView: BackupImportPresenter(model: model) { [weak self] in self?.sheetClosed() })
+        let presenter = BackupImportPresenter(
+            model: model, leavingSheet: { [weak self] in self?.leavingSheet }, onClose: { [weak self] in self?.sheetClosed() })
+        let host = UIHostingController(rootView: presenter)
         host.view.backgroundColor = .clear
         rootViewController = host
     }
@@ -57,6 +59,11 @@ final class BackupImportWindow: UIWindow {
         window.makeKeyAndVisible()
     }
 
+    private var leavingSheet: UIViewController? {
+        guard let sheet = rootViewController?.presentedViewController, sheet.isBeingDismissed else { return nil }
+        return sheet
+    }
+
     private func sheetClosed() {
         isHidden = true
         previousKeyWindow?.makeKey()
@@ -68,15 +75,28 @@ final class BackupImportWindow: UIWindow {
 
 private struct BackupImportPresenter: View {
     let model: PortabilityModel
+    /// The sheet while it is on its way out, or being dragged.
+    let leavingSheet: () -> UIViewController?
     let onClose: () -> Void
     /// Never true again once false: SwiftUI can lose a sheet that is asked back while it closes,
     /// which would leave an empty window over the app.
     @State private var isOpen = true
+    /// The import that the sheet was showing when it was last not on its way out.
+    @State private var shown: PortabilityModel.BackupImport?
 
     var body: some View {
         Color.clear
-            .onChange(of: model.backupImport == nil, initial: true) { _, isClosed in
-                if isClosed { isOpen = false }
+            .onChange(of: model.backupImport?.id, initial: true) {
+                if model.backupImport == nil { isOpen = false }
+                guard let sheet = leavingSheet() else {
+                    shown = model.backupImport
+                    return
+                }
+                // Nil when nothing animates. A swipe that the reader takes back leaves the sheet
+                // open, now with the new file.
+                sheet.transitionCoordinator?.animate(alongsideTransition: nil) { transition in
+                    if transition.isCancelled { shown = model.backupImport }
+                }
             }
             .sheet(isPresented: Binding(get: { isOpen }, set: { if !$0 { swipedAway() } }), onDismiss: onClose) {
                 BackupImportView(model: model)
@@ -84,10 +104,11 @@ private struct BackupImportPresenter: View {
     }
 
     /// SwiftUI also calls this at the end of a close that the model began, when the model may
-    /// already hold the next file: `isOpen` is false by then.
+    /// already hold the next file: `isOpen` is false by then. A file that arrived while the reader
+    /// swiped the sheet away was not swiped away itself: it gets the next window.
     private func swipedAway() {
         guard isOpen else { return }
         isOpen = false
-        model.closeBackupImport()
+        if model.backupImport === shown { model.cancelBackupImport() } else { shown?.cancel() }
     }
 }
