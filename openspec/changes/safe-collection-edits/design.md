@@ -116,7 +116,7 @@ Rejected: putting the search in the edit page's address, which would have to sur
 
 ### Decision 4: Focus the card's link after the router has finished (12/24/2026)
 
-On a return, the list waits until its data is loaded and no refetch is running, then, in a `setTimeout` of 0 so the router's own focus and scroll come first, looks for the row by id and then by the eight identity fields. It acts only while focus is on the page body or the page heading, with `focus({ preventScroll: true, focusVisible: true })`, so the ring shows after a mouse click too, and `scrollIntoView({ block: 'center' })`. It does this once per visit, and not at all once the owner has changed the search or order. An edit answered after the owner left its form shows its notice and does not navigate, because that would replace the page they chose.
+On a return, the list waits until its data is loaded and no refetch is running, then, in a `setTimeout` of 0 so the router's own focus and scroll come first, looks for the row by id and then by the eight identity fields. It acts only while focus is on the page body or the page heading, with `focus({ preventScroll: true, focusVisible: true })`, so the ring shows after a mouse click too, and `scrollIntoView({ block: 'center' })`. It does this once per visit, and not at all once the owner has changed the search or order. A saved edit answered after the owner left its form shows its notice and does not navigate, because that would replace the page they chose.
 
 ### Decision 5: Add `different_cards`, keep `unique_cards` (12/24/2026)
 
@@ -191,6 +191,8 @@ New tests go in this change's own files, `collectionEdits.test.ts` and `collecti
 - **Copies added in another window at the moment of a save** make the notice call them already owned, which they are.
 - **The catalog's filters dialog still says "Oracle cards".** `CatalogFiltersDialog.vue` is outside this change's write set; the later catalog search piece rewrites that dialog.
 - **A click counts as leaving only once its page opens.** A save answered while a slow page is still loading can override that click, and Cancel pressed while a save is reading the entry does not stop the save. Neither removes copies unasked. Accepted.
+- **An edit that fails after the owner left its form says nothing.** So it was before this change; the edit is not saved, and no copies are lost. Deferred.
+- **`docs/operations/operations.md` quotes the old "Premium analytics" message.** The file is outside this change's write set; the sentence is corrected on `main` when this change merges.
 - **Many tests pin the old words.** They change with the strings, in the same group, and no assertion is dropped.
 
 ## Owner Approval
