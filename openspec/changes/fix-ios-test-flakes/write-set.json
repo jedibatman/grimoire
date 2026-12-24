@@ -1,5 +1,5 @@
 {
-  "phase": "planned",
+  "phase": "building",
   "owned": [
     "src/ios/GrimoireUITests/CardDetailTests.swift",
     "src/ios/GrimoireUITests/QuickAddTests.swift"
