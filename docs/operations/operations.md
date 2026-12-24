@@ -105,7 +105,7 @@ The recovery matches [Collection Shape Refusals](#collection-shape-refusals): un
 
 The analytics state comes from the database on every dashboard, product-event, and usage request, and on every capture, with no cache, and is never a readiness input ([Analytics Routes](../architecture.md#analytics-routes)). The session, policy, and request protection are checked first, so an anonymous request gets `401` without the state. Past that, while analytics is unavailable:
 
-- `POST /app-api/analytics/dashboard`, `POST /app-api/analytics/events`, and the console's `GET /app-api/admin/analytics/usage` answer `503` Problem Details (`urn:grimoire:problem:analytics-unavailable`) with an `analyticsState` member, `absent` or `incompatible`. The dashboard sends the browser back to `/cards` with "Premium analytics could not be loaded right now. Please try again from your collection page.", and the console's usage section renders degraded.
+- `POST /app-api/analytics/dashboard`, `POST /app-api/analytics/events`, and the console's `GET /app-api/admin/analytics/usage` answer `503` Problem Details (`urn:grimoire:problem:analytics-unavailable`) with an `analyticsState` member, `absent` or `incompatible`. The dashboard sends the browser back to `/cards` with "Analytics could not be loaded right now. Try again from your collection page.", and the console's usage section renders degraded.
 - The capture after a collection write is skipped (event `2013`, with the state) and no retry is queued; the collection write itself succeeds. A queued retry's attempt fails with `analytics-unavailable` and retries ([Analytics Snapshot Retries](#analytics-snapshot-retries)).
 - The product-access routes and `grant-analytics` do not depend on it: they touch only users.
 
