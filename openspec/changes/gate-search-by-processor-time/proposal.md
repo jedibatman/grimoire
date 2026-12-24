@@ -2,7 +2,7 @@
 
 The two tests in `SearchPerformanceTests` fail on a busy Mac although catalog search is fine. They hold a search to 500 ms of elapsed time, and they run beside about 360 other unit tests in one process. In a crowded run most of the elapsed time is waiting for other work: in one, browsing by Rarity = common took 1,046 ms and used 142 ms of processor time (measured 12/24/2026). `fix-ios-test-flakes` saw the two tests fail in 23 of its last 30 whole unit test runs, and left them alone because the limit is a real budget.
 
-**Status: drafted 12/24/2026; built on a branch to prove the diagnosis. Not yet approved by the Repository Owner.**
+**Status: approved by the Repository Owner, 12/24/2026, with the move from elapsed time to processor time.**
 
 ## What Changes
 
