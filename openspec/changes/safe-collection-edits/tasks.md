@@ -69,6 +69,6 @@ Review tier: T1.
 
 - [x] 7.1 Independent review of the whole change at T2 until no material findings remain, recorded in the Review Record
 - [x] 7.1a Fix round 1's findings, each with a test that fails first: typed values kept and the summary shown when the print changed elsewhere; the form's subtitle only when the form shows; the dialog's question announced when it changes while open; the "applies to all copies" hint in Quantity's description; `useReadCollectionItem` writes no cache entry once the user's state is dropped; an edit answered after the signed-in user changed shows no notice and records nothing
-- [ ] 7.2 With `main` merged in, `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate safe-collection-edits --strict`, and `git diff --check` pass; record each
-- [ ] 7.3 On the `grimoire-validate` stack, repeat the review's test by hand: three Lightning Bolts, Quantity 1, Condition Damaged. The dialog asks, Keep Editing loses nothing, and nothing was sent
+- [x] 7.2 With `main` merged in, `pnpm validate`, `pnpm check:naming`, `pnpm check:write-set`, `pnpm run check:openspec`, `pnpm run check:docs`, `pnpm exec openspec validate safe-collection-edits --strict`, and `git diff --check` pass; record each
+- [x] 7.3 On the `grimoire-validate` stack, repeat the review's test by hand: three Lightning Bolts, Quantity 1, Condition Damaged. The dialog asks, Keep Editing loses nothing, and nothing was sent
 - [ ] 7.4 With the owner's OK, merge into `main` and archive with spec sync
