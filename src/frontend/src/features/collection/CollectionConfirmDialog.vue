@@ -57,9 +57,9 @@ function open(from: HTMLElement | null): void {
 }
 
 /**
- * Closes and returns focus to the control that opened the dialog; answers whether it was open. After a confirmed delete that
- * control is still in the list until the list refetches, so the list's focus recovery then
- * moves focus on to the fallback it recorded.
+ * Closes and returns focus to the control that opened the dialog; answers whether it was open.
+ * After a confirmed delete that control is still in the list until the list refetches, so the
+ * list's focus recovery then moves focus on to the fallback it recorded.
  */
 function close(): boolean {
   const element = dialog.value
