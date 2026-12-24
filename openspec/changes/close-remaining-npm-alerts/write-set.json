@@ -1,0 +1,9 @@
+{
+  "phase": "planned",
+  "owned": [
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "shared": [],
+  "exclude": []
+}
