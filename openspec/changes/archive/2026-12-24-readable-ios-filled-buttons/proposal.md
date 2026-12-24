@@ -4,7 +4,7 @@ In the iPhone app's dark mode, filled buttons draw white text on light gold, at 
 
 Measuring the fix showed a second fault in both appearances: while a filled button is held down, iOS fades its text into the fill. A toolbar's Save drops to 1.2:1 in dark and 1.3:1 in light, whatever color the text has.
 
-**Status: approved. The code is built on `change/readable-ios-filled-buttons/a`; the Repository Owner approved the plan on 12/24/2026, and the merge once the full iPhone suite and `pnpm validate` pass.**
+**Status: approved by the Repository Owner, built, reviewed, and merged into local `main` (`71ea391d`) 12/24/2026; archived. Not uploaded to GitHub or installed on the phone.**
 
 ## What Changes
 
