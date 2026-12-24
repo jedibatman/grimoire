@@ -226,7 +226,7 @@ struct AppModelTests {
 
     // MARK: A store that fails on its own
 
-    @Test func newerUserDatabaseIsRefusedAndLeftUnchanged() async throws {
+    @Test(.keyWindow) func newerUserDatabaseIsRefusedAndLeftUnchanged() async throws {
         let folder = try ScratchFolder()
         let url = folder.url.appending(path: "user.sqlite")
         do {
@@ -263,7 +263,7 @@ struct AppModelTests {
         #expect(AppTab.settings.message(in: model) == nil)
     }
 
-    @Test func eventLogThatFailsToOpenLeavesTheAppWorking() async throws {
+    @Test(.keyWindow) func eventLogThatFailsToOpenLeavesTheAppWorking() async throws {
         let folder = try ScratchFolder()
         let model = try Fixture.appModel(
             catalog: { try Fixture.catalog(in: folder, catalogSHA256: Fixture.changedHash) },

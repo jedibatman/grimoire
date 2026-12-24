@@ -273,6 +273,38 @@ struct GroupDetailModelTests {
         #expect(event["finish_changed"] as? Bool == false)
     }
 
+    /// The same copies and print, but a finish that the print lacks: the form has to ask for one.
+    @Test(arguments: [false, true])
+    func anUntouchedFinishThePrintLacksIsAskedFor(_ editsCopy: Bool) async throws {
+        let model = try await group(SearchModelFixture.emberEUR, count: 2)
+        let id = try #require(model.group?.representativeID)
+        let shown = try opened(editsCopy ? .editCopy(id) : .editGroup, on: model)
+        var draft = EditDraft(group: shown)
+        draft.condition = .damaged
+        try await imports(edited(shown.copies) { $0.finish = .foil })
+        let before = try await Fixture.copies(user)
+        func save() async -> GroupDetailModel.SaveOutcome {
+            editsCopy
+                ? await model.saveCopy(id, draft.copyChanges, shown: draft.group)
+                : await model.saveGroup(draft.groupChanges, shown: draft.group)
+        }
+
+        guard case let .changed(now) = await save() else { Issue.record("The form was not told"); return }
+        #expect(appModel.toasts.current?.message == (editsCopy ? Self.copyChanged : Self.groupChanged))
+        #expect(try await Fixture.copies(user) == before)
+        #expect(try await fixture.events(named: "copy_edited").isEmpty)
+        draft.take(now)
+        #expect(draft.finish == nil)
+        #expect(draft.finishNotice == "TSA #146 no longer has a Foil finish. Choose another finish.")
+        #expect(draft.canSave == false)
+        #expect(draft.condition == .damaged)
+
+        draft.finish = .nonfoil
+        #expect(await save() == .saved)
+        let saved = try await Fixture.copies(user).filter { $0.finish == .nonfoil && $0.condition == .damaged }
+        #expect(saved.count == (editsCopy ? 1 : 2))
+    }
+
     @Test func aCopyMovedToAnotherGroupIsSavedOnTheSecondTry() async throws {
         let other = try await group(SearchModelFixture.emberEUR, count: 2)
         let model = try await group(SearchModelFixture.emberNew, count: 3)
@@ -472,6 +504,18 @@ struct GroupDetailModelTests {
         #expect(appModel.toasts.current?.message == Self.copyGone)
         #expect(try await Fixture.copies(user).allSatisfy { $0.notes == nil })
         #expect(try await fixture.events(named: "copy_edited").isEmpty)
+    }
+
+    @Test func aCopyThatIsGoneCannotBeDeleted() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 3)
+        let copy = try #require(model.group?.copies.first)
+        model.requestDeleteCopy(copy.id)
+        try await imports(deleting: [copy.id])
+        #expect(await model.confirmDelete(.copy(copy.id)) == false)
+        #expect(appModel.toasts.current?.message == Self.copyGone)
+        #expect(model.group?.copyCount == 2)
+        #expect(model.gone == false)
+        #expect(try await fixture.events(named: "copy_deleted").isEmpty)
     }
 
     // MARK: Opening
@@ -760,6 +804,26 @@ struct GroupDetailModelTests {
         cleared.take(now)
         #expect(cleared.groupChanges == GroupChanges(finish: .nonfoil, notes: .some(nil)))
         #expect(cleared.notes == "")
+    }
+
+    /// A stored note can end in what the form trims, a zero-width space here. That is no edit.
+    @Test func aNoteIsEditedOnlyWhenItsTextIs() async throws {
+        let model = try await group(SearchModelFixture.emberNew, count: 1)
+        try await imports(edited(try #require(model.group).copies) { $0.notes = "binder\u{200B}" })
+        await model.load()
+        let old = try #require(model.group)
+        #expect(old.notes == "binder\u{200B}")
+        var draft = EditDraft(group: old)
+        draft.condition = .damaged
+        #expect(draft.groupChanges == GroupChanges(condition: .damaged))
+        try await imports(edited(old.copies) { $0.notes = "imported" })
+        #expect(await model.saveGroup(draft.groupChanges, shown: draft.group) == .saved)
+        #expect(try await Fixture.copies(user).map(\.notes) == ["imported"])
+
+        draft.notes = "typed"
+        #expect(draft.groupChanges.notes == "typed")
+        draft.notes = ""
+        #expect(draft.groupChanges.notes == .some(nil))
     }
 
     @Test func aChosenPrintingStaysChosen() async throws {

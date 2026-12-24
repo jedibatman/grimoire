@@ -1177,9 +1177,16 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Closing without a save:** the screen reads the group again after an import, so what is open closes as soon as its group, or Edit Copy's copy, is gone. Its toast then replaces the import's own result toast, because the newest toast wins.
 - **A print this catalog lacks** offers only the stored finish, so another finish that the owner had chosen is cleared there too, with the same notice.
 - **Usage events:** `copy_edited` no longer counts a finish, condition, or note that an import changed as the owner's edit.
-- **Left as it was:** if an import gives the same copies a finish that their print does not offer, an open form that leaves the finish alone fails with "Couldn't save the changes to {name}. Try again." until it is opened again. Nothing is written.
+- **After the review (task 13.7, 12/24/2026):**
+  - **A finish the print lacks:** if an import gives the same copies such a finish and the owner left the finish alone, the save is refused like the others. The form takes the group as it is now, clears the finish with its notice, and waits for one.
+  - **Delete Copy** on a copy that is gone says "This copy is no longer in your collection."
+  - **Notes:** a note counts as edited only when its text differs from the text the form opened with, so a stored note that ends in what the form trims is no edit.
+  - **The race:** a test commits a change to the group while a save waits to write. With the check moved out of the write transaction, it is the only package test that fails.
+  - **Try Again** on the export failure is off while the usage log is written, like the Export Backup row, and so is the panel's Details. No test covers this, since a UI test cannot make an export fail.
+  - **The key window:** the thumbnail test and the two `AppModelTests` tests that show Settings take `.keyWindow`, each on the test alone, because neither suite takes it.
 - **Faults:** all 28 put in the code were caught: 8 in the package, 19 in the model and the form's draft, and 1 that hid the notice under the sheet.
 - **Checks:** `swift test` passes in `GrimoireCollection` (113) and `GrimoirePortability` (272), `GrimoireTests` passes on the simulator (350), as do the UI suites `PortabilityUITests` (8) and `CollectionTests` (3), and `pnpm test:scripts` passes (966). `pnpm ios:test` was not run.
+- **Checks for 13.7:** `swift test` passes in `GrimoireCollection` (114); `GrimoireTests` (358) passed three times in a row; `PortabilityUITests` (8), `CollectionTests` (3), and `pnpm test:scripts` (966) pass. Each new test fails without its change.
 
 ### Group 13, Tasks 13.3 To 13.6 (12/23/2026)
 

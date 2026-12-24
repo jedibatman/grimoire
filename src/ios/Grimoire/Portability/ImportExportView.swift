@@ -36,12 +36,14 @@ struct ImportExportView: View {
         }
     }
 
+    private var cannotExport: Bool { model.portability == nil || model.isExporting || offer.isExportingLog }
+
     private var backupSection: some View {
         Section {
             TaskButton(title: PortabilityStrings.exportBackup, isRunning: model.isExporting) {
                 Task { await offer.export(from: model) }
             }
-            .disabled(model.portability == nil || model.isExporting || offer.isExportingLog)
+            .disabled(cannotExport)
             .fileExporter(
                 isPresented: Binding(get: { offer.shown != nil }, set: { if !$0 { offer.closed() } }),
                 item: offer.shown.map { BackupFile(url: $0.fileURL) }, contentTypes: [.grimoireBackup],
@@ -51,6 +53,7 @@ struct ImportExportView: View {
                 ProblemPanel(problem: PortabilityStrings.exportFailed, action: PortabilityStrings.tryAgain, details: details) {
                     Task { await offer.export(from: model) }
                 }
+                .disabled(cannotExport)
             }
             TaskButton(title: PortabilityStrings.importBackup, isRunning: model.backupImport?.isAtWork(model) == true) {
                 choosingBackup = true

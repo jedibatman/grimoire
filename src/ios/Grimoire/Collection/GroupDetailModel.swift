@@ -219,7 +219,8 @@ final class GroupDetailModel {
             addressedID = new.representativeID
             group = new
             return .saved
-        } catch CollectionError.groupChanged, CollectionError.notFound {
+        } catch CollectionError.groupChanged, CollectionError.notFound,
+                CollectionError.finishNotOffered where changes.finish == nil {
             return await refused(
                 [shown.representativeID] + shown.copies.map(\.id), changed: changedMessage,
                 gone: Self.groupGone(shown), failed: Self.saveFailed(shown))
@@ -248,7 +249,8 @@ final class GroupDetailModel {
             }
             await load()
             return .saved
-        } catch CollectionError.groupChanged, CollectionError.notFound {
+        } catch CollectionError.groupChanged, CollectionError.notFound,
+                CollectionError.finishNotOffered where changes.finish == nil {
             return await refused(
                 [copyID], changed: Self.copyChanged, gone: Self.copyGone, failed: Self.saveFailed(shown))
         } catch {
@@ -258,8 +260,9 @@ final class GroupDetailModel {
     }
 
     /// Tells the owner why nothing was written to `copyIDs`: an import changed them, or none is
-    /// left. The group is read again through the first of them that is, since an import can move a
-    /// copy to another group than the one on the screen.
+    /// left. A finish that their print lacks and the owner did not choose is such a change: the
+    /// form then asks for one. The group is read again through the first of them that is, since an
+    /// import can move a copy to another group than the one on the screen.
     private func refused(_ copyIDs: [UUID], changed: String, gone: String, failed: String) async -> SaveOutcome {
         do {
             let now = try await firstGroup(holding: copyIDs)
@@ -337,6 +340,10 @@ final class GroupDetailModel {
                 }
                 await load()
                 return true
+            } catch CollectionError.notFound {
+                close(saying: Self.copyGone)
+                await load()
+                return false
             } catch {
                 appModel.toasts.show(Self.deleteFailed(old), key: Self.toastKey)
                 return false
@@ -532,9 +539,10 @@ struct EditDraft: Equatable {
     var copyChanges: CopyChanges {
         let printID = chosenPrint.flatMap { $0.id == group.catalogPrintID ? nil : $0.id }
         let finish = finish.flatMap { $0 == group.finish ? nil : $0 }
-        let notes = normalizedNotes
+        // A stored note can have ends that the form trims, which is no edit of the owner's.
+        let isNoteEdited = notes != group.notes ?? "" && normalizedNotes != group.notes
         return CopyChanges(
             printID: printID, finish: finish, condition: condition == group.condition ? nil : condition,
-            notes: notes == group.notes ? nil : .some(notes))
+            notes: isNoteEdited ? .some(normalizedNotes) : nil)
     }
 }

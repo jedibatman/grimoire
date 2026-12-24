@@ -428,6 +428,43 @@ import Testing
         }
     }
 
+    /// The change commits after the save has read what it can outside its own transaction, which
+    /// waits for the change's: only a check inside the transaction sees it. A pool over a file, as
+    /// the app opens it, lets the save read meanwhile.
+    @Test(arguments: ["group", "copy", "delete"])
+    func aChangeThatCommitsWhileASaveWaitsRefusesIt(_ save: String) async throws {
+        let user = try UserDatabase(url: fixture.folder.url.appending(path: "user.sqlite"))
+        let service = CollectionService(user: user, catalog: EffectiveCatalog(catalog: fixture.catalog, user: user))
+        let added = try await service.add(AddCopiesRequest(identity: .print(Fixture.allPrices), count: 3, source: .search))
+        let id = added.group.representativeID
+        let shown = ShownCopies(added.group)
+
+        let (changed, continuation) = AsyncStream<Void>.makeStream()
+        let change = Task {
+            try await user.writer.write { db in
+                try db.execute(
+                    sql: "UPDATE copies SET catalog_print_id = ?", arguments: [Fixture.foilMissing.uuidString.lowercased()])
+                continuation.finish()
+                Thread.sleep(forTimeInterval: 0.5)            // time for the save to read the old copies
+            }
+        }
+        for await _ in changed {}
+        await #expect(throws: CollectionError.groupChanged) {
+            switch save {
+            case "group": _ = try await service.updateGroup(addressedCopyID: id, GroupChanges(copies: 1), expecting: shown)
+            case "copy":
+                _ = try await service.updateCopy(
+                    copyID: id, CopyChanges(notes: "typed"),
+                    expecting: ShownCopies(copyIDs: [id], catalogPrintID: Fixture.allPrices))
+            default: _ = try await service.deleteGroup(addressedCopyID: id, expecting: shown)
+            }
+        }
+        try await change.value
+        let group = try #require(try await service.group(containing: id))
+        #expect(ShownCopies(group) == ShownCopies(copyIDs: shown.copyIDs, catalogPrintID: Fixture.foilMissing))
+        #expect(group.notes == nil)
+    }
+
     @Test func aGroupReadKeepsTheRequestedCopyID() async throws {
         try await insertFoilGroup()
         let group = try #require(try await service.group(containing: uuid(3)))
