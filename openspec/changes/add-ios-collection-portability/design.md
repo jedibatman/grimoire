@@ -487,9 +487,9 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Stale, backup | The new preview replaces the old, with the notice "Your collection or its card details changed since the preview. Check the new preview, then import again." |
 | Stale, ManaBox | The new preview replaces the old, with the notice "Card details were updated since the preview. Check the new preview, then import again.", because a catalog refresh causes it (Risks names one other cause, which no card in the catalog reaches) |
 | Edit Group saved after the group's copies or print changed, or after an import gave them a finish the print lacks | Toast "This group changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
-| Edit Copy saved after the copy's print changed | Toast "This copy changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
+| Edit Copy saved after the copy's print changed, or after an import gave it a finish the print lacks | Toast "This copy changed while you were editing. Check it, then save again."; the form stays open (Decision 18) |
 | Choose Printing answered after the group changed | Toast "This group changed, so its printing didn't. Check it, then choose again."; the sheet closes (Decision 18) |
-| The group, or Edit Copy's copy, is gone | Toast "{name} is no longer in your collection.", or "This copy is no longer in your collection."; what was open closes (Decision 18) |
+| The group, or the copy that Edit Copy or Delete Copy names, is gone | Toast "{name} is no longer in your collection.", or "This copy is no longer in your collection."; what was open closes (Decision 18) |
 | Delete Group confirmed after the group changed | Toast "This group changed, so nothing was deleted. Check it, then delete it again." (Decision 18) |
 | Safety backup failed | Panel "Nothing Was Replaced", body "Grimoire couldn't save a backup of your current collection, so it didn't replace anything.", action "Try Again", plus "Details" |
 | Write failed | Panel "Nothing Was Imported", body "The import couldn't be saved. Your collection is unchanged.", action "Try Again", plus "Details" |
@@ -890,6 +890,7 @@ The Repository Owner picked both from drawings on the page "How Should the Impor
 | Fix plan confirmation (12/23/2026), at `41c1f655` | The same reviewer | The first finding is closed. One material: a refused Edit Copy took the values of the group on the screen, which its copy may have left, so every later save was refused too. Minor: use the stored print id; name the cleared finish | Decision 18 and 13.2 say all three |
 | Fixes 13.1 and 13.2 (12/24/2026), at `33056a7f` | The reviewer who found the bug, via the coordinator | No further material findings, after 2,880 random rounds against the real services, about 930 with a commit between a save's first read and its write. Minor: no test for that race; the import's result toast replaced when a form's group is gone; Delete Copy's message for a copy that is gone; a note with trailing invisible text counted as edited; an untouched finish the print lacks refused with "Try again" until the form is reopened | Task 13.7 |
 | Fixes 13.3 to 13.6 (12/24/2026), at `83fb3073` | Independent implementation reviewer, via the coordinator | No further material findings, the crash fix and the merge included. Minor: two older tests that take the key window did not take turns; Try Again stayed enabled while the usage log was written | Task 13.7 |
+| Task 13.7 (12/24/2026), at `b83610d1` | The reviewer who found the bug, via the coordinator | No further material findings, with 2,880 random rounds rerun on the new code. Minor: two Messages rows left out a case | Both rows name it |
 
 ## Build Record
 
