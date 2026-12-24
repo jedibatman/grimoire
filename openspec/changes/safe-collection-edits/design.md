@@ -100,9 +100,9 @@ Every other string stays, "Open analytics", "Locked for this account", and the p
 
 ### Decision 1: Ask in the browser, and leave the update contract alone (12/24/2026)
 
-The form knows the entry's copy count and asks when the quantity to send is a whole number from 1 up to one less than that count. The count is the item query's current value, which refetches on window focus, not the value the form opened with. The open dialog reads the same live values, and closes without sending if a refetch leaves nothing to remove. Any other quantity goes to the server as today, which answers a field error.
+The form knows the entry's copy count and asks when the quantity to send is a whole number from 1 up to one less than that count. Every edit save first reads the entry again, and decides from that answer. TanStack Query refetches when a tab becomes visible, not when a window beside another regains focus, and a save whose answer was lost, or that met a conflict, leaves the last count stale. Without the read, a retry could remove merged copies unasked (found in group 4's review). When the read fails, nothing is sent and the form shows the message a save with no answer shows today; when the entry is gone, the form shows its not-found state. When the page, card, or print changed during the read, nothing is sent. The open dialog reads the same live values, and closes without sending if a refetch leaves nothing to remove. Any other quantity goes to the server as today, which answers a field error.
 
-Rejected: a server refusal unless the request says it means to remove copies. It would change a contract the public API and the iPhone's rules share, to guard a form that is being replaced. The remaining gap, copies added in another window while this form keeps focus, is accepted.
+Rejected: a server refusal unless the request says it means to remove copies. It would change a contract the public API and the iPhone's rules share, to guard a form that is being replaced. The remaining gap, copies added in another window between that read and the save, is accepted.
 
 ### Decision 2: One confirm dialog component (12/24/2026)
 
