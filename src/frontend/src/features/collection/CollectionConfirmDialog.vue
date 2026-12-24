@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 
-defineProps<{
-  /** "Delete all 3 copies of Wastes?" */
-  question: string
-  /** A retry or failure message; the dialog stays open while it shows. */
-  message: string | null
-  busy: boolean
-}>()
+/** The confirmation before a delete and before an edit that removes copies. */
+withDefaults(
+  defineProps<{
+    /** "Delete all 3 copies of Wastes?" */
+    question: string
+    /** What confirming does, in full sentences. */
+    detail: string
+    confirmLabel: string
+    cancelLabel?: string
+    /** A retry or failure message; the dialog stays open while it shows. */
+    message: string | null
+    busy: boolean
+  }>(),
+  { cancelLabel: 'Cancel' },
+)
 
 const emit = defineEmits<{ confirm: [] }>()
 
@@ -16,13 +24,13 @@ const title = useTemplateRef<HTMLElement>('title')
 const confirmButton = useTemplateRef<HTMLButtonElement>('confirm')
 let opener: HTMLElement | null = null
 
-/** Opens modally with focus on the question; Cancel and Escape return focus to `from`. */
+/** Opens modally with focus on the question; the cancel button and Escape return focus to `from`. */
 function open(from: HTMLElement | null): void {
-  opener = from
   const element = dialog.value
   if (!element || element.open) {
     return
   }
+  opener = from
   if (typeof element.showModal === 'function') {
     element.showModal()
   } else {
@@ -32,8 +40,8 @@ function open(from: HTMLElement | null): void {
 }
 
 /**
- * Closes and returns focus to the Delete control that opened the dialog. After a confirmed delete
- * that control is still in the list until the list refetches, so the list's focus recovery then
+ * Closes and returns focus to the control that opened the dialog. After a confirmed delete that
+ * control is still in the list until the list refetches, so the list's focus recovery then
  * moves focus on to the fallback it recorded.
  */
 function close(): void {
@@ -74,23 +82,26 @@ defineExpose({ open, close, focusConfirm })
   <dialog
     ref="dialog"
     class="collection-dialog"
-    aria-labelledby="collection-delete-title"
-    :aria-describedby="message ? 'collection-delete-message' : undefined"
+    aria-labelledby="collection-confirm-title"
+    :aria-describedby="message ? 'collection-confirm-detail collection-confirm-message' : 'collection-confirm-detail'"
     @close="restoreFocus"
   >
     <h2
-      id="collection-delete-title"
+      id="collection-confirm-title"
       ref="title"
       tabindex="-1"
     >
       {{ question }}
     </h2>
-    <p class="field-hint">
-      Every copy in this entry is removed. This cannot be undone.
+    <p
+      id="collection-confirm-detail"
+      class="field-hint"
+    >
+      {{ detail }}
     </p>
     <p
       v-if="message"
-      id="collection-delete-message"
+      id="collection-confirm-message"
       class="notice notice-error"
       role="alert"
     >
@@ -104,14 +115,14 @@ defineExpose({ open, close, focusConfirm })
         :aria-disabled="busy ? 'true' : undefined"
         @click="busy ? undefined : emit('confirm')"
       >
-        Confirm Delete
+        {{ confirmLabel }}
       </button>
       <button
         type="button"
         class="button button-secondary"
         @click="close"
       >
-        Cancel
+        {{ cancelLabel }}
       </button>
     </div>
   </dialog>

@@ -10,7 +10,7 @@ import { notify } from '@/shared/notices'
 import { formatCount } from '@/shared/numbers'
 
 import AnalyticsPanel from './AnalyticsPanel.vue'
-import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
+import CollectionConfirmDialog from './CollectionConfirmDialog.vue'
 import CollectionProblem from './CollectionProblem.vue'
 import HighlightedText from './HighlightedText.vue'
 import {
@@ -176,7 +176,7 @@ function retry(): void {
 
 // Delete: the dialog names the group's copy count, and a confirmed delete moves focus to a named
 // fallback because the Delete control that opened the dialog leaves with its row.
-const deleteDialog = useTemplateRef<InstanceType<typeof CollectionDeleteDialog>>('delete-dialog')
+const deleteDialog = useTemplateRef<InstanceType<typeof CollectionConfirmDialog>>('delete-dialog')
 const deleting = shallowRef<CollectionCardSummary | null>(null)
 const deleteBusy = ref(false)
 const deleteMessage = ref<string | null>(null)
@@ -581,9 +581,11 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
       </div>
     </template>
 
-    <CollectionDeleteDialog
+    <CollectionConfirmDialog
       ref="delete-dialog"
       :question="deleting ? deleteQuestion(deleting) : ''"
+      detail="Every copy in this entry is removed. This cannot be undone."
+      confirm-label="Confirm Delete"
       :message="deleteMessage"
       :busy="deleteBusy"
       @confirm="confirmDelete"
