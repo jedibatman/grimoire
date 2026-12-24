@@ -413,7 +413,7 @@ When the collection could not be opened (`AppModel.collection` is nil), Export B
 **Import Backup** (a sheet, title "Import Backup"):
 
 - **Header:** "{source} · Exported {date} · {n} copies", where source is "From the website" (`web`), "From an iPhone" (`ios`), or "From {source}".
-- **Account note** (Decision 16), a panel with a person icon above the Merge and Replace switch (Owner Approval, Screens), only on a complete plan, the first that applies:
+- **Account note** (Decision 16), a panel with an outline and a person icon in the `info` color above the Merge and Replace switch (Owner Approval, Screens), only on a complete plan, the first that applies:
 
   | Plan | Note |
   | --- | --- |
@@ -478,11 +478,13 @@ Change 2's wording ("The copy is restored without a print") describes the web's 
 | Download failed | Panel "This File Couldn't Be Downloaded", body "Check your internet connection, then try again.", action "Try Again", plus "Details" |
 | File unreadable | Panel "This File Couldn't Be Opened", body "Grimoire couldn't read the file. Choose it again, or choose another file.", action "Choose Another File", plus "Details" |
 | Preview failed | Panel "Couldn't Prepare the Preview", body "Nothing was imported. Try again.", action "Try Again", plus "Details" |
-| Reading | Status line "Reading {done} of {total} copies" or "Reading {done} of {total} rows" |
-| Saving | Status line "Saving {done} of {total} copies" |
+| Reading a backup | Status line "Reading {done} of {total} copies" |
+| Reading a ManaBox file | Status line "Reading the file…" |
+| Saving a backup | Status line "Saving {done} of {total} copies" |
+| Saving a ManaBox file | Status line "Saving {n} copies…" |
 | Exporting | Status line "Writing {done} of {total} copies" |
 
-Toasts go through change 3's `ToastCenter`, with no action. A count of one takes the singular in every string here ("1 copy", "Import 1 Copy", "1 row", "will be added as a new copy, and merging this backup again will add it again"). Numbers use grouping separators; dates the medium `en-US` style. SQLite errors and file paths appear only behind "Details" (decision record 0008).
+Toasts go through change 3's `ToastCenter`, with no action. A count of one takes the singular in every string here ("1 copy", "Import 1 Copy", "1 row", "will be added as a new copy, and merging this backup again will add it again", "Saving 1 copy…"). A ManaBox file's status lines hold no progress count, because its service reports none and a 10,000-row file takes about a second to preview and another to apply (coordinator decision, 12/23/2026). Numbers use grouping separators; dates the medium `en-US` style. SQLite errors and file paths appear only behind "Details" (decision record 0008).
 
 ## Interfaces
 
@@ -846,7 +848,7 @@ The whole change still needs the owner's approval before `main` (tasks.md).
 
 The Repository Owner picked both from drawings on the page "How Should the Import Screens Look?" (version 1):
 
-- **Account note:** an outlined panel with a person icon, not plain text.
+- **Account note:** an outlined panel with a person icon, not plain text. The drawing's blue, on the outline and the icon, is the `info` token.
 - **Import from an empty collection:** the toolbar menu's icon plus an "Import Cards" button under "Search Cards", not the icon alone.
 
 ## Review Record
@@ -1108,8 +1110,9 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
   - At accessibility text sizes, the segmented controls become one row per choice.
   - A backup with no importable copies keeps the switch, so an empty backup can still replace the collection.
   - `import_cancelled` is recorded when the reader closes a sheet that showed a preview, not when another file takes its place.
-- **Not as written:** a ManaBox file shows only a spinner while it is read, and "Saving 0 of {n} copies" while it is saved, because `previewManaBox` and `applyManaBox` report no progress.
+- **Changed after the build (coordinator decisions):** a ManaBox file's status lines hold no count (Messages), since `previewManaBox` and `applyManaBox` report no progress; the account panel's outline and icon use the `info` token; and this change's filled buttons and "Search Cards" use `onAccent` for their text, and `muted` while disabled.
 - **Checks:** the three unit suites (69 tests) passed 5 times in a row, and the whole `GrimoireTests` target (324 tests) once. `PortabilityUITests` and `CollectionTests` (9 tests) passed twice in a row, and `CollectionToolbarTests`, `ShellTests`, and `LaunchTests` once. `pnpm test:scripts` passed (966 tests).
+- **Checks after those changes:** the three unit suites (70 tests) and the 9 UI tests passed, and the affected screens were looked at again in light, dark, and at AX5. `GrimoireTests` (325 tests) passed in one of two runs; the other failed only the unreliable `AddCardsScrollTests/aPlainFormJumpsToItsField` (Group 7 Review).
 - **Checked once, with temporary tests:** choosing a ManaBox file in the system's picker, swiping its sheet away, choosing it again, and importing it; "Details" and "Choose Another File" in the import window; and every main state in light, dark, and at AX5. With 100,000 issues and with 9,999 CSV rows, the main actor was never held for more than about 40 ms on the simulator.
 - **Mutations:** 23 faults, all caught. Two of them survived at first (an older plan that ignores its cancellation, and an old tap on a stale ManaBox preview), and tests were added for them. A third, a confirmation kept after its preview is gone, survived one run and was caught in the next with the same test; why is not known, and a stale build is the likely reason.
-- **For a later change:** in dark appearance, filled buttons across the app have white text on gold, which is hard to read. The `onAccent` token exists but no button uses it.
+- **For a later change:** in dark appearance, the filled buttons on the app's other screens still have white text on gold, which is hard to read. They need `onAccent` too.

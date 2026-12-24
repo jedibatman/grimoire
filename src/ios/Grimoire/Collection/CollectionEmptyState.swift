@@ -20,6 +20,7 @@ struct CollectionEmptyState: View {
         } actions: {
             Button(action: action) {
                 Text(Self.actionTitle)
+                    .foregroundStyle(Color.grimoire.onAccent)
                     .frame(minHeight: Size.controlHeight)
             }
             .buttonStyle(.borderedProminent)

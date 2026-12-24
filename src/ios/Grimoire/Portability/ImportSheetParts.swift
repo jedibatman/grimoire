@@ -52,9 +52,12 @@ struct FilledButton: View {
     let title: String
     let action: () -> Void
 
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         Button(action: action) {
             Text(title)
+                .foregroundStyle(isEnabled ? Color.grimoire.onAccent : Color.grimoire.muted)
                 .frame(maxWidth: .infinity, minHeight: Size.controlHeight)
         }
         .buttonStyle(.borderedProminent)

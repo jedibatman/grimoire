@@ -156,14 +156,21 @@ private struct BackupImportContent: View {
                 .foregroundStyle(Color.grimoire.muted)
         } header: {
             if let accountNote {
-                Label(accountNote, systemImage: "person.crop.circle")
-                    .font(.typeSmall)
-                    .foregroundStyle(Color.grimoire.text)
-                    .surfacePanel()
-                    .textCase(nil)
-                    .padding(.bottom, Spacing.md)
-                    .listRowInsets(EdgeInsets())
-                    .accessibilityRemoveTraits(.isHeader)
+                Label {
+                    Text(accountNote).foregroundStyle(Color.grimoire.text)
+                } icon: {
+                    Image(systemName: "person.crop.circle").foregroundStyle(Color.grimoire.info)
+                }
+                .font(.typeSmall)
+                // A surface panel, outlined in blue so that it stands out from the others.
+                .padding(Padding.panel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.grimoire.surface, in: RoundedRectangle(cornerRadius: Radius.lg))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg).strokeBorder(Color.grimoire.info))
+                .textCase(nil)
+                .padding(.bottom, Spacing.md)
+                .listRowInsets(EdgeInsets())
+                .accessibilityRemoveTraits(.isHeader)
             }
         }
         .listRowBackground(Color.grimoire.surface)
