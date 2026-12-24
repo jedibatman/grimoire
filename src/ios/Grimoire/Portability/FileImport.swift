@@ -310,8 +310,6 @@ struct ManaBoxImportPreview: ImportPreview {
 
     static let fileKind = ImportFileKind.manaBoxCSV
     static let readingStatus: String? = PortabilityStrings.readingFile
-    /// The code points of a skipped row's name that show. One field of a file can hold megabytes.
-    private static let maxNameLength = 255
 
     let preview: ManaBoxPreview
     private let all: [Row], skipped: [Row], warnings: [Row]
@@ -322,6 +320,9 @@ struct ManaBoxImportPreview: ImportPreview {
     var issueToken: ImportPreviewed.FileIssue? { Self.token(complete: isComplete, code: fileIssue?.code) }
     /// The problem with the whole file: the one issue that names no line.
     var fileIssue: ManaBoxIssue? { preview.issues.first { $0.line == nil } }
+    var fileProblem: PortabilityStrings.Problem? {
+        fileIssue.map { PortabilityStrings.manaBoxProblem(PortabilityStrings.message($0.message, details: $0.details)) }
+    }
     /// The row whose finish and condition the import's `copy_added` carries.
     var firstImportable: ManaBoxRow? { preview.rows.first { $0.status == .importable } }
 
@@ -349,7 +350,8 @@ struct ManaBoxImportPreview: ImportPreview {
                 id: index, title: title(row),
                 issues: found.enumerated().map { offset, issue in
                     Row.Issue(
-                        id: offset, text: PortabilityStrings.line(row.line, issue.message), isError: issue.severity == .error)
+                        id: offset, text: PortabilityStrings.line(row.line, PortabilityStrings.message(issue.message, details: issue.details)),
+                        isError: issue.severity == .error)
                 },
                 isSkipped: row.status == .skipped)
         }
@@ -365,6 +367,6 @@ struct ManaBoxImportPreview: ImportPreview {
                 row.line,
                 "\(print.name) · \(print.setCode) #\(print.collectorNumber) · \(finish.label) · \(condition.label) ×\(countText(copies))")
         }
-        return PortabilityStrings.line(row.line, String(String.UnicodeScalarView(row.sourceName.unicodeScalars.prefix(maxNameLength))))
+        return PortabilityStrings.line(row.line, PortabilityStrings.fromFile(row.sourceName))
     }
 }

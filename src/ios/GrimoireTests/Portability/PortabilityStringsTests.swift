@@ -145,6 +145,11 @@ struct PortabilityStringsTests {
         #expect(
             PortabilityStrings.previewFailed
                 == Problem(title: "Couldn't Prepare the Preview", message: "Nothing was imported. Try again."))
+        #expect(PortabilityStrings.message("Why.", details: [:]) == "Why.")
+        #expect(PortabilityStrings.message("Why.", details: ["missing": "", "duplicated": "Name"]) == "Why.\nRepeated columns: Name")
+        #expect(
+            PortabilityStrings.message("Why.", details: ["new": "x", "missing": "Foil", "language": "de", "attributes": "Proxy", "duplicated": "Name"])
+                == "Why.\nAttributes: Proxy\nRepeated columns: Name\nLanguage: de\nMissing columns: Foil\nnew: x")
         #expect(PortabilityStrings.manaBoxProblem("Why.") == Problem(title: "This File Can't Be Imported", message: "Why."))
         #expect(PortabilityStrings.tryAgain == "Try Again")
         #expect(PortabilityStrings.chooseAnotherFile == "Choose Another File")

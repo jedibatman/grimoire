@@ -109,6 +109,32 @@ enum PortabilityStrings {
 
     static func line(_ line: Int, _ text: String) -> String { "Line \(countText(line)): \(text)" }
 
+    /// An issue's message, and under it a line for each of its details that says anything, in the
+    /// web's words and the server's order.
+    static func message(_ message: String, details: [String: String]) -> String {
+        let lines = details.sorted { $0.key < $1.key }.filter { !$0.value.isEmpty }
+            .map { "\(detailLabels[$0.key] ?? $0.key): \(fromFile($0.value))" }
+        return ([message] + lines).joined(separator: "\n")
+    }
+
+    private static let detailLabels = [
+        "missing": "Missing columns", "duplicated": "Repeated columns", "language": "Language", "attributes": "Attributes",
+    ]
+
+    /// Text that a file holds, which may be megabytes long or meant to mislead: its first 255 code
+    /// points, with a space for each line break, control character, and bidirectional control.
+    static func fromFile(_ text: String) -> String {
+        var shown = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars.prefix(255) {
+            let isHidden = switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: true
+            default: scalar.properties.isBidiControl
+            }
+            shown.append(isHidden ? " " : scalar)
+        }
+        return String(shown)
+    }
+
     // Results
 
     static func exported(_ count: Int) -> String { "Exported \(copies(count))." }

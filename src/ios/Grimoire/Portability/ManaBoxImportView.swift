@@ -75,8 +75,8 @@ private struct ManaBoxImportContent: View {
     @ViewBuilder
     private func preview(_ preview: ManaBoxImportPreview) -> some View {
         let totals = preview.preview.totals
-        if let issue = preview.fileIssue {
-            row { fileProblem(PortabilityStrings.manaBoxProblem(issue.message)) }
+        if let problem = preview.fileProblem {
+            row { fileProblem(problem) }
         }
         // A file whose rows were read shows them even when it is refused: they say why.
         if preview.fileIssue == nil || !preview.preview.rows.isEmpty {
@@ -156,6 +156,7 @@ private struct ManaBoxRowView: View {
             Text(row.title)
                 .font(.typeBody)
                 .foregroundStyle(row.isSkipped ? Color.grimoire.muted : Color.grimoire.text)
+                .lineLimit(row.isSkipped ? 3 : nil)          // the name is the file's own
             ForEach(row.issues) { IssueText(text: $0.text, isError: $0.isError) }
         }
         .accessibilityElement(children: .combine)

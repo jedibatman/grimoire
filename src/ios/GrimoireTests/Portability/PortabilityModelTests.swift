@@ -808,8 +808,39 @@ struct PortabilityModelTests {
         #expect(warned.rows(.warnings).count == 2)
         #expect(
             warned.rows(.warnings).first?.issues.map(\.text)
-                == ["Line 2: These attributes are not recorded on the copy."])
+                == ["Line 2: These attributes are not recorded on the copy.\nAttributes: Misprint"])
         #expect(warned.rows(.warnings).first?.issues.first?.isError == false)
+    }
+
+    @Test(arguments: [
+        ("malformed/dragon-shield", "Missing columns: Name, Collector number, Foil, Scryfall ID"), ("malformed/duplicate-column", "Repeated columns: Quantity"),
+    ])
+    func aRefusedHeaderNamesItsColumns(_ file: String, _ details: String) async throws {
+        let setup = try Setup()
+        let shown = try await setup.openManaBox(setup.manaBox(file))
+        #expect(
+            shown.fileProblem?.message
+                == "The file is not a ManaBox export: its header is missing or repeats a required column.\n\(details)")
+    }
+
+    /// Nothing in a file can break the list's lines, turn its text around, or fill the screen.
+    @Test func textFromTheFileShowsOnItsOwnLine() async throws {
+        let setup = try Setup()
+        let header = "Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency"
+        let name = "A\nB\u{2028}C\u{202E}D\u{2067}E\u{200F}F\tG"
+        let long = String(repeating: "x", count: 300)
+        let file = setup.folder.url.appending(path: "a.csv")
+        try Data("""
+            \(header)
+            "\(name)",,,,normal,,0,,,,,,near_mint,en,
+            Lightning Bolt,STA,,105,foil,,1,,,,,,near_mint,"d\ne\u{202E}\(long)",
+            """.utf8).write(to: file)
+        let shown = try await setup.openManaBox(file)
+        #expect(shown.rows(.skipped).first?.title == "Line 2: A B C D E F G")
+        let warning = try #require(shown.rows(.warnings).first?.issues.last?.text)
+        let end = try #require(warning.split(separator: "\n").last)
+        #expect(warning.split(separator: "\n").count == 2)
+        #expect(end == "Language: d e \(long.prefix(251))")
     }
 
     /// The first row is skipped, so `copy_added` names the first one that was imported.
