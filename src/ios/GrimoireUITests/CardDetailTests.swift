@@ -55,34 +55,56 @@ final class CardDetailTests: XCTestCase {
         return found.firstMatch
     }
 
-    /// Scrolls card detail up, or down, by about a third of the screen, without a fling.
+    /// Drags card detail up by `share` of the screen's height, or down by a negative one. At the
+    /// default speed the drag ends in a fling, whatever the hold, and moves the content up to about
+    /// 185 points more than the finger. A slow one moves it with the finger, less 10 points.
     @MainActor
-    private func scroll(_ app: XCUIApplication, up: Bool = true) {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? 0.65 : 0.35))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: up ? 0.35 : 0.65))
-        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.2)
+    private func scroll(_ app: XCUIApplication, by share: CGFloat = 0.3, at speed: XCUIGestureVelocity = .default) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5 + share / 2))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5 - share / 2))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: speed, thenHoldForDuration: 0.2)
+    }
+
+    /// The heights between the navigation and tab bars.
+    @MainActor
+    private func openHeights(_ app: XCUIApplication) -> ClosedRange<CGFloat> {
+        app.navigationBars.firstMatch.frame.maxY...app.tabBars.firstMatch.frame.minY
+    }
+
+    /// The show buttons of the print rows built so far, on screen or not, from the top.
+    @MainActor
+    private func showButtons(_ app: XCUIApplication) -> [XCUIElement] {
+        matching(app.buttons, "identifier BEGINSWITH %@", "show ").allElementsBoundByIndex
     }
 
     /// The print rows' show buttons whose whole frame is between the navigation and tab bars.
     @MainActor
     private func showButtonsOnScreen(_ app: XCUIApplication) -> [XCUIElement] {
-        let top = app.navigationBars.firstMatch.frame.maxY
-        let bottom = app.tabBars.firstMatch.frame.minY
-        return matching(app.buttons, "identifier BEGINSWITH %@", "show ").allElementsBoundByIndex
-            .filter { $0.frame.minY >= top && $0.frame.maxY <= bottom }
+        let open = openHeights(app)
+        return showButtons(app).filter { $0.frame.minY >= open.lowerBound && $0.frame.maxY <= open.upperBound }
     }
 
-    /// Scrolls until the shown print's row and one below it are on screen, and answers their show buttons.
+    /// Scrolls until the shown print's row and the one below it are on screen, and answers their
+    /// show buttons. At the larger text sizes one scroll moves further than the two rows have
+    /// room to, so scrolling blindly can carry them from below the screen's middle to above its
+    /// top. Once both rows are built, each scroll is a slow one that aims them at the middle, up or down.
     @MainActor
     private func shownAndAnother(_ app: XCUIApplication) throws -> (shown: XCUIElement, other: XCUIElement) {
+        let open = openHeights(app)
         for _ in 0..<20 {
-            let buttons = showButtonsOnScreen(app)
-            if let at = buttons.firstIndex(where: \.isSelected), at + 1 < buttons.count {
+            let buttons = showButtons(app)
+            guard let at = buttons.firstIndex(where: \.isSelected), at + 1 < buttons.count else {
+                scroll(app)
+                continue
+            }
+            let top = buttons[at].frame.minY, bottom = buttons[at + 1].frame.maxY
+            if top >= open.lowerBound && bottom <= open.upperBound {
                 XCTAssertEqual(buttons.filter(\.isSelected).count, 1)
                 // By identifier, so each stays the same row as the screen changes.
                 return (app.buttons[buttons[at].identifier], app.buttons[buttons[at + 1].identifier])
             }
-            scroll(app)
+            let away = ((top + bottom) - (open.lowerBound + open.upperBound)) / 2 / app.frame.height
+            scroll(app, by: min(max(away, -0.3), 0.3), at: .slow)
         }
         return try XCTUnwrap(nil, "No shown print row with another below it")
     }
@@ -219,7 +241,7 @@ final class CardDetailTests: XCTestCase {
         // Clear of the title bar: a button behind the status bar counts as hittable, and its taps are lost.
         let top = app.navigationBars.firstMatch.frame.maxY
         for _ in 0..<20 where add.frame.minY < top {
-            scroll(app, up: false)
+            scroll(app, by: -0.3)
         }
         XCTAssertEqual(one(app, "artist").label, "Irina Nordsol")
         XCTAssertNotEqual(artist, "Irina Nordsol", "The first print shown has the same artist, so this tested nothing")
