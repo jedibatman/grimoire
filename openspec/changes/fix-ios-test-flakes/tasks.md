@@ -1,4 +1,4 @@
-Status: drafted 12/24/2026; the fixes are built on `claude/elated-shannon-e91870` to prove the diagnosis. Not yet approved by the Repository Owner, claimed, or merged.
+Status: drafted 12/24/2026; the fixes are built on `claude/elated-shannon-e91870` to prove the diagnosis. The Repository Owner approved the plan and the merge into local `main` 12/24/2026; uploading `main` to GitHub is not approved.
 
 Rules:
 - One contributor. The branch is based on `main` at `c5ecc435`. Nothing is pushed or merged without the owner's approval.
