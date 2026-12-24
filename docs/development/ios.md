@@ -188,7 +188,7 @@ It prints the date range, the number of sessions, each event's count, the events
 
 The Import And Export screen exports the collection as a Grimoire backup, imports a backup, and imports a ManaBox CSV file. It opens from Settings, from the menu at the top left of the Collection tab, and from Import Cards while the collection is empty. Every import shows a preview first and changes nothing until you confirm it. The app does not export ManaBox CSV.
 
-The [`collection-portability` spec](../../openspec/specs/collection-portability/spec.md) has the backup format and the import rules, the `add-ios-collection-portability` change has the phone's design, and [Architecture Overview](../architecture.md#iphone-app) describes how it is built.
+The [`collection-portability` spec](../../openspec/specs/collection-portability/spec.md) has the backup format and the import rules, the archived `add-ios-collection-portability` change has the phone's design, and [Architecture Overview](../architecture.md#iphone-app) describes how it is built.
 
 ### Moving A Backup Between The Website And The Phone
 

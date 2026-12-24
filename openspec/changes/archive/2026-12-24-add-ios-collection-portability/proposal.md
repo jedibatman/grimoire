@@ -4,7 +4,7 @@ The Repository Owner wants the iPhone app to import a ManaBox CSV export and to 
 
 This is change 4 of the iPhone program that decision record 0009 records. Change 2 (`add-collection-backup-format`) defines the format, its shared fixtures, and the web half; change 1 (`add-ios-app-foundation`) and change 3 (`add-ios-catalog-and-collection`) give the phone its stores, collection, and add path. This change builds the phone half.
 
-**Status: approved by the Repository Owner 12/8/2026 (design, Owner Approval); revised 12/23/2026 to match changes 1 to 3 as archived, mainly change 2's account marker (design, Review Record, Revision 1).**
+**Status: approved by the Repository Owner 12/8/2026 (design, Owner Approval); revised 12/23/2026 to match changes 1 to 3 as archived, mainly change 2's account marker (design, Review Record, Revision 1); built, reviewed, checked on the owner's iPhone, and merged into `main` 12/24/2026; archived.**
 
 ## What Changes
 
