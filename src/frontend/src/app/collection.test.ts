@@ -108,7 +108,13 @@ const server = setupServer(
     await record(request, cardsUrl)
     const sort = new URL(request.url).searchParams.get('sort') === 'value_desc' ? 'value_desc' : 'name_identity'
     // Like the server, the stats count the groups there are.
-    return HttpResponse.json(listResponse(groups, { sort, stats: { ...listMeta().stats, unique_cards: groups.length } }))
+    const { stats } = listMeta()
+    return HttpResponse.json(
+      listResponse(groups, {
+        sort,
+        stats: { ...stats, unique_cards: groups.length, different_cards: Math.min(stats.different_cards, groups.length) },
+      }),
+    )
   }),
   http.get(cardUrl, async ({ request, params }) => {
     await record(request, `${cardsUrl}/${String(params['id'])}`)
@@ -219,6 +225,14 @@ function collectionStatus() {
   return document.querySelector('.collection-status')?.textContent?.trim() ?? ''
 }
 
+/** The card page's rows, as term and value. */
+function detailRows(): [string, string][] {
+  return [...document.querySelectorAll('.detail-list > div')].map((row) => [
+    row.querySelector('dt')?.textContent?.trim() ?? '',
+    row.querySelector('dd')?.textContent?.trim() ?? '',
+  ])
+}
+
 function announcement() {
   return screen.getByTestId('app-announcer').textContent?.trim() ?? ''
 }
@@ -262,6 +276,7 @@ describe('collection delete', () => {
     await fireEvent.click(remove)
 
     const dialog = screen.getByRole('dialog', { name: 'Delete all 3 copies of Wastes?' })
+    expect(within(dialog).getByText('Every copy in this entry is removed. This cannot be undone.')).toBeTruthy()
     expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: 'Delete all 3 copies of Wastes?' }))
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
@@ -362,9 +377,33 @@ describe('collection detail', () => {
     expect(screen.getByRole('link', { name: 'Edit card' }).getAttribute('href')).toBe(
       `/cards/${boltGroupId}/edit?return_to=show`,
     )
-    expect(screen.getByText('Catalog-backed')).toBeTruthy()
     expect(screen.getByText('Foil')).toBeTruthy()
-    expect(screen.getByText(boltPrintId)).toBeTruthy()
+    // No source mark and no identifier for an entry with a catalog print.
+    expect(detailRows().map(([term]) => term)).toEqual([
+      'Game',
+      'Set code',
+      'Collector number',
+      'Copies',
+      'Finish',
+      'Condition',
+      'Unit price',
+      'Estimated value',
+      'Notes',
+    ])
+    const page = document.querySelector('main') as HTMLElement
+    expect(page.textContent).not.toContain(boltPrintId)
+    expect(page.textContent).not.toContain(boltGroupId)
+    expect(page.querySelector('.lede')).toBeNull()
+  })
+
+  it('marks an entry added by hand as Manual, and separates thousands in its copies', async () => {
+    groups = [manualCard({ copy_count: 1_234, quantity: 1_234 })]
+    await renderApp(`/cards/${pikachuGroupId}`)
+
+    await screen.findByRole('heading', { level: 1, name: 'Pikachu' })
+    const rows = Object.fromEntries(detailRows())
+    expect(rows).toMatchObject({ Game: 'Pokemon', Source: 'Manual', Copies: '1,234' })
+    expect((document.querySelector('main') as HTMLElement).textContent).not.toContain(pikachuGroupId)
   })
 
   it('renders only its own actions when no feature fills the card-actions slot', async () => {
@@ -417,7 +456,9 @@ describe('collection forms', () => {
     const router = await renderApp('/cards/new?game=pokemon&acquisition_context=manual&extra=1')
     await screen.findByRole('heading', { level: 1, name: 'New Card' })
     await waitFor(() => expect(currentUrl()).toBe('/cards/new?game=pokemon&acquisition_context=manual'))
-    expect(screen.getByRole('heading', { level: 2, name: 'Manual add' })).toBeTruthy()
+    const entryContext = screen.getByRole('heading', { level: 2, name: 'Manual add' }).parentElement as HTMLElement
+    expect(within(entryContext).getByText('Adding Cards')).toBeTruthy()
+    expect(screen.getByText('Magic cards are added from the catalog. Use this form for other games.')).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Game' })).toHaveProperty('value', 'pokemon')
 
     await fireEvent.update(screen.getByRole('textbox', { name: 'Card name' }), 'Pikachu')
@@ -638,6 +679,7 @@ describe('collection controls in the catalog', () => {
 
     const context = await screen.findByRole('region', { name: 'Single-card add' })
     expect(within(context).getByRole('link', { name: 'Collection' }).getAttribute('href')).toBe('/cards')
+    expect(within(context).getByText('Adding Cards')).toBeTruthy()
     await waitFor(() => expect(searches).toHaveLength(1))
 
     await fireEvent.click(within(context).getByRole('radio', { name: 'Pack add' }))

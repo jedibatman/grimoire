@@ -336,7 +336,7 @@ useFocusRecovery(() => [problem.value, ready.value], pageRoot, heading)
         class="entry-context"
       >
         <p class="eyebrow">
-          Collection entry context
+          Adding Cards
         </p>
         <h2>{{ entryContextTitles[context] }}</h2>
         <p>{{ entryContextCopy[context] }}</p>

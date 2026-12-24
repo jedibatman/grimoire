@@ -7,6 +7,7 @@ import type { ApiProblem } from '@/api'
 import { collectionCardActionsSlotKey } from '@/shared/collectionExtensions'
 import { normalizeUuid } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
+import { formatCount } from '@/shared/numbers'
 
 import CollectionProblem from './CollectionProblem.vue'
 import { conditionLabel, finishLabel, gameLabel, sourceLabel, valueLabel } from './presentation'
@@ -110,12 +111,6 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
       >
         {{ heading }}
       </h1>
-      <p
-        v-if="card"
-        class="lede"
-      >
-        {{ gameLabel(card.game) }} entry owned by your internal Grimoire account.
-      </p>
     </header>
 
     <p
@@ -164,9 +159,9 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
           <dt>Game</dt>
           <dd>{{ gameLabel(card.game) }}</dd>
         </div>
-        <div>
+        <div v-if="sourceLabel(card)">
           <dt>Source</dt>
-          <dd>{{ sourceLabel(card, true) }}</dd>
+          <dd>{{ sourceLabel(card) }}</dd>
         </div>
         <div>
           <dt>Set code</dt>
@@ -178,7 +173,7 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
         </div>
         <div>
           <dt>Copies</dt>
-          <dd>{{ card.copy_count }}</dd>
+          <dd>{{ formatCount(card.copy_count) }}</dd>
         </div>
         <div>
           <dt>Finish</dt>
@@ -199,14 +194,6 @@ useFocusRecovery(() => [problem.value, card.value], pageRoot, title)
         <div>
           <dt>Notes</dt>
           <dd>{{ card.notes || '—' }}</dd>
-        </div>
-        <div v-if="card.catalog_print_id">
-          <dt>Catalog print ID</dt>
-          <dd><code>{{ card.catalog_print_id }}</code></dd>
-        </div>
-        <div>
-          <dt>Record ID</dt>
-          <dd><code>{{ card.id }}</code></dd>
         </div>
       </dl>
     </template>

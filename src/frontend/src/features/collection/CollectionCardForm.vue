@@ -225,8 +225,7 @@ const headingTag = computed(() => `h${String(props.headingLevel)}`)
       :id="id('manual-note')"
       class="notice"
     >
-      Magic entries now require selecting a catalog print first. Use the MTG catalog search for MTG
-      cards, and use this form for manual non-MTG or fallback entries.
+      Magic cards are added from the catalog. Use this form for other games.
     </p>
 
     <template v-if="manual">

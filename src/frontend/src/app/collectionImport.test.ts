@@ -192,7 +192,7 @@ describe('the ManaBox CSV import', () => {
         pair.querySelector('dd')?.textContent?.trim(),
       ]),
     )
-    expect(totals).toEqual({ 'Rows read': '2', 'Rows to import': '1', 'Rows skipped': '1', 'Copies to add': '2', Groups: '1' })
+    expect(totals).toEqual({ 'Rows read': '2', 'Rows to import': '1', 'Rows skipped': '1', 'Copies to add': '2', Entries: '1' })
     expect(within(result).getByRole('list', { name: 'Issues' }).textContent).toContain(
       'Line 3, Print not found: No catalog printing matches this row.',
     )
@@ -214,10 +214,10 @@ describe('the ManaBox CSV import', () => {
     // Save sends the held file again, with the mode and the preview's fingerprint.
     expect(appended.mock.calls.filter(([name]) => name === 'file').map(([, value]) => value)).toEqual([chosen])
     expect(applied).toEqual([{ file: expect.any(String), mode: 'add', previewFingerprint: fingerprint }])
-    expect(announcement()).toBe('Imported 2 copies into 1 group and skipped 1 row.')
+    expect(announcement()).toBe('Imported 2 copies into 1 entry and skipped 1 row.')
     // The list the save lands on shows the outcome as a success notice with no link.
     const saved = await within(await screen.findByRole('region', { name: 'Notices' })).findByText(
-      'Imported 2 copies into 1 group and skipped 1 row.',
+      'Imported 2 copies into 1 entry and skipped 1 row.',
     )
     expect(saved.closest('[data-tone]')?.getAttribute('data-tone')).toBe('success')
     expect(within(saved.closest<HTMLElement>('[data-tone]') as HTMLElement).queryByRole('link')).toBeNull()
@@ -341,6 +341,33 @@ describe('the ManaBox CSV import', () => {
     expect(within(screen.getByTestId('import-preview')).getAllByRole('row')).toHaveLength(51)
     // The page shows this itself: no action notice.
     expect(noticeTexts()).toEqual([])
+  })
+
+  it('separates thousands in the totals, a row of 1,000 copies, and the saved message', async () => {
+    previewAnswer = () =>
+      HttpResponse.json(
+        manaBoxPreview({
+          rows: [manaBoxRow({ copies: 1_000 })],
+          issues: [],
+          totals: { rowsRead: 6_001, importableRows: 5_001, skippedRows: 1_000, copiesToAdd: 11_718, importGroups: 5_552 },
+        }),
+      )
+    applyAnswer = () =>
+      HttpResponse.json({ ...manaBoxApplied, manaBoxCsv: { copiesAdded: 11_718, groupsTouched: 5_552, rowsSkipped: 1_000 } })
+    await renderPage()
+    await choose(csv())
+    const result = await screen.findByTestId('import-preview')
+    expect([...result.querySelectorAll('.import-totals dd')].map((total) => total.textContent?.trim())).toEqual([
+      '6,001',
+      '5,001',
+      '1,000',
+      '11,718',
+      '5,552',
+    ])
+    expect(result.querySelector('.import-rows tbody tr')?.children[6]?.textContent?.trim()).toBe('1,000')
+
+    await fireEvent.click(within(result).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(noticeTexts()).toEqual(['Imported 11,718 copies into 5,552 entries and skipped 1,000 rows.']))
   })
 
   it('discards a stale preview and asks for the file again', async () => {

@@ -7,6 +7,7 @@ import { deleteCollectionCard, type CollectionCardSummary } from '@/api'
 import { normalizeCollectionQuery, normalizeSearch, type CollectionSort } from '@/shared/collectionUrlContext'
 import { useFocusRecovery } from '@/shared/focusRecovery'
 import { notify } from '@/shared/notices'
+import { formatCount } from '@/shared/numbers'
 
 import AnalyticsPanel from './AnalyticsPanel.vue'
 import CollectionDeleteDialog from './CollectionDeleteDialog.vue'
@@ -18,6 +19,7 @@ import {
   copyCount,
   deletedMessage,
   deleteQuestion,
+  entryCount,
   finishLabel,
   printingLabel,
   sourceLabel,
@@ -143,15 +145,15 @@ const statusText = computed(() => {
     return 'Your collection is empty.'
   }
   if (noMatch.value) {
-    return `No groups match “${search.value}”.`
+    return `No entries match “${search.value}”.`
   }
   const order = sort.value === 'value_desc' ? 'highest value first' : 'by name'
   if (search.value !== '') {
     const total = result.value?.meta.stats.unique_cards ?? groups
-    const verb = total === 1 ? 'group matches' : 'groups match'
-    return `${String(groups)} of ${String(total)} ${verb} “${search.value}”, ${order}.`
+    const verb = total === 1 ? 'matches' : 'match'
+    return `${formatCount(groups)} of ${entryCount(total)} ${verb} “${search.value}”, ${order}.`
   }
-  return `Showing ${String(groups)} ${groups === 1 ? 'group' : 'groups'}, ${order}.`
+  return `Showing ${entryCount(groups)}, ${order}.`
 })
 
 function setSort(next: 'name_identity' | 'value_desc'): void {
@@ -250,8 +252,8 @@ const addActions = [
   {
     key: 'manual',
     title: 'Manual add',
-    lead: 'Capture a fallback record.',
-    body: 'Use the manual form for non-MTG entries or unsupported catalog cases.',
+    lead: 'Type the details yourself.',
+    body: 'For other games, or a card the catalog does not have.',
     to: { name: 'collection-new', query: { game: 'other', acquisition_context: 'manual' } },
     context: 'manual',
   },
@@ -276,7 +278,7 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
         Collection
       </h1>
       <p class="lede">
-        Manage your personal card inventory with internal ownership and API-backed automation.
+        Every card you own, with its condition, notes, and value.
       </p>
     </header>
 
@@ -353,21 +355,21 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
             Total copies
           </h2>
           <p class="stat-value">
-            {{ result.meta.stats.total_copies }}
+            {{ formatCount(result.meta.stats.total_copies) }}
           </p>
           <p class="stat-caption">
-            All physical copies saved right now.
+            Every copy you own.
           </p>
         </article>
         <article class="stat-tile">
           <h2 class="stat-label">
-            Unique cards
+            Different cards
           </h2>
           <p class="stat-value">
-            {{ result.meta.stats.unique_cards }}
+            {{ formatCount(result.meta.stats.different_cards) }}
           </p>
           <p class="stat-caption">
-            Grouped rows split by print, finish, condition, and notes.
+            Each card counted once, whatever its printing, finish, or condition.
           </p>
         </article>
       </section>
@@ -461,17 +463,12 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
           aria-labelledby="collection-list-title"
         >
           <div class="list-header">
-            <div>
-              <h2
-                id="collection-list-title"
-                tabindex="-1"
-              >
-                Grouped Collection
-              </h2>
-              <p class="field-hint">
-                Default order stays anchored on card identity, with value as an optional secondary view.
-              </p>
-            </div>
+            <h2
+              id="collection-list-title"
+              tabindex="-1"
+            >
+              Your Cards
+            </h2>
             <!-- A native radio group: the checked radio is the current order. -->
             <fieldset class="segmented">
               <legend>Sort</legend>
@@ -542,7 +539,9 @@ function chooseAddTile(context: 'single_card' | 'pack' | 'manual'): void {
                   <li>{{ copyCount(card.copy_count) }}</li>
                   <li>{{ finishLabel(card.finish) }}</li>
                   <li>{{ conditionLabel(card.condition) }}</li>
-                  <li>{{ sourceLabel(card) }}</li>
+                  <li v-if="sourceLabel(card)">
+                    {{ sourceLabel(card) }}
+                  </li>
                 </ul>
                 <p
                   v-if="card.notes"

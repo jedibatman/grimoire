@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
+import { formatCount } from '@/shared/numbers'
+
 /**
  * An owned count: "Owned: {n}" linking to the collection search for the card, or "Not Owned" as
  * plain text. The caller renders it only once the count is known.
@@ -17,9 +19,9 @@ defineProps<{
     v-if="copies > 0"
     class="owned-count owned-count-held"
     :to="{ name: 'collection', query: { q: name } }"
-    :aria-label="`Owned: ${copies}, ${name} in your collection`"
+    :aria-label="`Owned: ${formatCount(copies)}, ${name} in your collection`"
   >
-    Owned: {{ copies }}
+    Owned: {{ formatCount(copies) }}
   </RouterLink>
   <span
     v-else

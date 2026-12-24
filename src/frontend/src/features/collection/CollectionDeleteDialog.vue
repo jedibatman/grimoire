@@ -86,7 +86,7 @@ defineExpose({ open, close, focusConfirm })
       {{ question }}
     </h2>
     <p class="field-hint">
-      Every copy in this group is removed. This cannot be undone.
+      Every copy in this entry is removed. This cannot be undone.
     </p>
     <p
       v-if="message"

@@ -3,10 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { CollectionPricing, CollectionStats } from '@/api'
 
 import {
+  copyCount,
   deletedMessage,
   deleteQuestion,
+  entryContextCopy,
+  entryCount,
   formSubtitle,
+  importSkipNotice,
   printingLabel,
+  rows,
   sourceLabel,
   valueCaption,
   valueLabel,
@@ -31,7 +36,9 @@ const pricing = (status: CollectionPricing['status'], display: string | null): C
 
 describe('collection presentation', () => {
   it('captions the collection value in its four variants', () => {
-    expect(valueCaption({ ...stats, priced_groups: 0 }, pricing('fresh', 'Nov 20, 2026'))).toMatch(/^No priced groups yet/)
+    expect(valueCaption({ ...stats, priced_groups: 0 }, pricing('fresh', 'Nov 20, 2026'))).toBe(
+      'No prices yet. Add cards from the catalog, with a finish, to see what your collection is worth.',
+    )
     expect(valueCaption(stats, pricing('fresh', 'Nov 20, 2026'))).toBe('Based on MTG prices refreshed Nov 20, 2026.')
     expect(valueCaption(stats, pricing('stale', 'Nov 1, 2026'))).toBe(
       'Based on MTG prices last refreshed Nov 1, 2026 and may be stale.',
@@ -45,20 +52,52 @@ describe('collection presentation', () => {
     expect(deletedMessage({ name: 'Wastes', copy_count: 3 })).toBe('Deleted 3 copies of Wastes.')
   })
 
+  it('counts copies, entries, and rows with their singular forms', () => {
+    expect([copyCount(1), copyCount(2)]).toEqual(['1 copy', '2 copies'])
+    expect([entryCount(1), entryCount(2)]).toEqual(['1 entry', '2 entries'])
+    expect([rows(1), rows(2)]).toEqual(['1 row', '2 rows'])
+  })
+
+  it('separates thousands in every count', () => {
+    expect(copyCount(11_718)).toBe('11,718 copies')
+    expect(entryCount(5_552)).toBe('5,552 entries')
+    expect(rows(1_000)).toBe('1,000 rows')
+    expect(importSkipNotice(1_234)).toBe('Save will skip 1,234 rows.')
+    expect(deleteQuestion({ name: 'Wastes', copy_count: 1_000 })).toBe('Delete all 1,000 copies of Wastes?')
+    expect(deletedMessage({ name: 'Wastes', copy_count: 1_000 })).toBe('Deleted 1,000 copies of Wastes.')
+  })
+
   it('labels printing, source, and value', () => {
     expect(printingLabel({ set_code: 'FIN', collector_number: '309' })).toBe('FIN • 309')
     expect(printingLabel({ set_code: null, collector_number: '' })).toBe('—')
     expect(sourceLabel({ catalog_print_id: null })).toBe('Manual')
-    expect(sourceLabel({ catalog_print_id: 'x' }, true)).toBe('Catalog-backed')
+    expect(sourceLabel({ catalog_print_id: 'x' })).toBeNull()
     expect(valueLabel({ valuation_status: 'missing_finish', estimated_value_usd_display: null })).toBe('Need finish')
     expect(valueLabel({ valuation_status: 'priced', estimated_value_usd_display: '$1.00' })).toBe('$1.00')
   })
 
   it('chooses the form subtitle from the context, then the print', () => {
-    expect(formSubtitle({ context: 'pack', hasPrint: false, editing: false })).toMatch(/^Pack add keeps/)
-    expect(formSubtitle({ context: null, hasPrint: true, editing: true })).toMatch(/^The print identity/)
-    expect(formSubtitle({ context: null, hasPrint: false, editing: true })).toMatch(/^Manual entries/)
-    expect(formSubtitle({ context: 'manual', hasPrint: false, editing: false })).toMatch(/^Use the MTG catalog/)
+    const printSet = 'The print is set. Fill in quantity, finish, condition, and notes.'
+    const otherwise = 'Use the catalog for Magic cards, and this form for other games.'
+    for (const context of ['pack', 'single_card'] as const) {
+      expect(formSubtitle({ context, hasPrint: true, editing: false })).toBe(printSet)
+      expect(formSubtitle({ context, hasPrint: false, editing: false })).toBe(otherwise)
+    }
+    expect(formSubtitle({ context: null, hasPrint: true, editing: true })).toBe(
+      'The card and printing come from the catalog. You can change everything else here.',
+    )
+    expect(formSubtitle({ context: null, hasPrint: false, editing: true })).toBe(
+      'You added this card by hand, so you can change all of its details.',
+    )
+    expect(formSubtitle({ context: 'manual', hasPrint: false, editing: false })).toBe(otherwise)
+  })
+
+  it('says what to do in each entry context', () => {
+    expect(entryContextCopy).toEqual({
+      pack: 'Pick the set you opened, choose the print, then fill in the details here.',
+      single_card: 'Find the card in the catalog, choose the print, then fill in the details here.',
+      manual: 'For other games, or a card the catalog does not have.',
+    })
   })
 })
 

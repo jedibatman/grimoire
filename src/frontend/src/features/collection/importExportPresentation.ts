@@ -8,8 +8,9 @@ import type {
   CollectionManaBoxCsvApplied,
   CollectionNoAccountIds,
 } from '@/api'
+import { formatCount } from '@/shared/numbers'
 
-import { copyCount, importConditionLabel, importFinishLabel, rows } from './presentation'
+import { copyCount, entryCount, importConditionLabel, importFinishLabel, rows } from './presentation'
 
 /** The two Grimoire backup import modes. */
 export type BackupMode = 'merge' | 'replace'
@@ -49,18 +50,17 @@ export const exportFormats = [
 /** Import preview rows shown per page. */
 export const importPageSize = 100
 
-/** "Imported 5 copies into 2 groups and skipped 1 row." */
+/** "Imported 5 copies into 2 entries and skipped 1 row." */
 export function importedMessage(result: CollectionManaBoxCsvApplied): string {
-  const groups = `${String(result.groupsTouched)} ${result.groupsTouched === 1 ? 'group' : 'groups'}`
   const skipped = result.rowsSkipped > 0 ? ` and skipped ${rows(result.rowsSkipped)}` : ''
-  return `Imported ${copyCount(result.copiesAdded)} into ${groups}${skipped}.`
+  return `Imported ${copyCount(result.copiesAdded)} into ${entryCount(result.groupsTouched)}${skipped}.`
 }
 
 /** "Showing rows 101 to 200 of 250." */
 export function importPageText(page: number, total: number): string {
   const first = page * importPageSize + 1
   const last = Math.min(total, (page + 1) * importPageSize)
-  return `Showing rows ${String(first)} to ${String(last)} of ${String(total)}.`
+  return `Showing rows ${formatCount(first)} to ${formatCount(last)} of ${formatCount(total)}.`
 }
 
 export const staleImportMessage =
@@ -148,7 +148,7 @@ export function backupTotalsText(totals: CollectionBackupTotals): string[] {
   ]
   return [
     `${copyCount(totals.copiesRead)} in the backup`,
-    ...parts.filter(([count]) => count > 0).map(([count, label]) => `${String(count)} ${label}`),
+    ...parts.filter(([count]) => count > 0).map(([count, label]) => `${formatCount(count)} ${label}`),
   ]
 }
 
@@ -167,7 +167,7 @@ export function changeGroupCells(change: CollectionBackupChange): string[] {
     change.collectorNumber ?? '',
     importFinishLabel(change.finish),
     importConditionLabel(change.condition),
-    String(change.copies),
+    formatCount(change.copies),
   ]
 }
 
@@ -178,7 +178,7 @@ export const changesPageSize = 100
 export function changesPageText(page: number, total: number): string {
   const first = page * changesPageSize + 1
   const last = Math.min(total, (page + 1) * changesPageSize)
-  return `Showing changes ${String(first)} to ${String(last)} of ${String(total)}.`
+  return `Showing changes ${formatCount(first)} to ${formatCount(last)} of ${formatCount(total)}.`
 }
 
 function severityLabel(severity: CollectionBackupIssue['severity']): string {
@@ -196,11 +196,9 @@ export function backupIssueCountLine(count: CollectionGrimoireBackupPreview['iss
   return `${severityLabel(count.severity)}: ${count.code}, ${copyCount(count.count)}`
 }
 
-const grouped = new Intl.NumberFormat('en-US')
-
 /** "Showing the first 1,000 of 1,234 issues." */
 export function issuesTruncatedNote(total: number): string {
-  return `Showing the first 1,000 of ${grouped.format(total)} issues.`
+  return `Showing the first 1,000 of ${formatCount(total)} issues.`
 }
 
 export const changesTruncatedNote = 'Showing the first 2,000 changes.'
@@ -236,19 +234,19 @@ export function backupPreviewSpoken(state: 'ready' | 'incomplete' | 'refused', t
     return 'The backup needs attention. Nothing has been saved.'
   }
   const parts = [
-    `${String(totals.copiesToCreate)} to add`,
-    ...(totals.copiesToUpdate > 0 ? [`${String(totals.copiesToUpdate)} to update`] : []),
-    ...(totals.copiesToDelete > 0 ? [`${String(totals.copiesToDelete)} to delete`] : []),
+    `${formatCount(totals.copiesToCreate)} to add`,
+    ...(totals.copiesToUpdate > 0 ? [`${formatCount(totals.copiesToUpdate)} to update`] : []),
+    ...(totals.copiesToDelete > 0 ? [`${formatCount(totals.copiesToDelete)} to delete`] : []),
   ]
   return `Preview ready: ${parts.join(', ')}. Nothing has been saved.`
 }
 
 /** The saved message, by mode. */
 export function backupAppliedMessage(mode: BackupMode, applied: CollectionGrimoireBackupApplied): string {
-  const added = `${String(applied.copiesCreated)} added, ${String(applied.copiesUpdated)} updated`
+  const added = `${formatCount(applied.copiesCreated)} added, ${formatCount(applied.copiesUpdated)} updated`
   return mode === 'merge'
     ? `Backup merged: ${added}.`
-    : `Collection replaced: ${added}, ${String(applied.copiesDeleted)} deleted.`
+    : `Collection replaced: ${added}, ${formatCount(applied.copiesDeleted)} deleted.`
 }
 
 export const staleBackupMessage =
@@ -260,19 +258,19 @@ export const replaceDialogTitle = 'Replace your collection?'
 
 /** "This deletes 12 copies that are not in the backup. It can't be undone." */
 export function replaceDialogText(copiesToDelete: number): string {
-  const deleted = copiesToDelete === 1 ? '1 copy that is' : `${String(copiesToDelete)} copies that are`
+  const deleted = copiesToDelete === 1 ? '1 copy that is' : `${formatCount(copiesToDelete)} copies that are`
   return `This deletes ${deleted} not in the backup. It can't be undone.`
 }
 
 /** The replace dialog's text when the backup's copies are added as new: every copy now held goes. */
 export function anotherAccountReplaceDialogText(copiesToDelete: number): string {
-  const held = copiesToDelete === 1 ? 'the 1 copy' : `all ${String(copiesToDelete)} copies`
+  const held = copiesToDelete === 1 ? 'the 1 copy' : `all ${formatCount(copiesToDelete)} copies`
   return `This deletes ${held} in your collection and adds the backup's copies as new copies. It can't be undone.`
 }
 
 /** "Delete 12 Copies And Replace". */
 export function replaceDialogConfirm(copiesToDelete: number): string {
-  return `Delete ${String(copiesToDelete)} ${copiesToDelete === 1 ? 'Copy' : 'Copies'} And Replace`
+  return `Delete ${formatCount(copiesToDelete)} ${copiesToDelete === 1 ? 'Copy' : 'Copies'} And Replace`
 }
 
 export const anotherAccountDialogTitle = 'Add copies from another account?'
@@ -282,14 +280,14 @@ export function anotherAccountDialogText(mode: BackupMode, copiesToCreate: numbe
   const one = copiesToCreate === 1
   const added = one
     ? '1 of its copies will be added as a new copy'
-    : `${String(copiesToCreate)} of its copies will be added as new copies`
+    : `${formatCount(copiesToCreate)} of its copies will be added as new copies`
   const again = mode === 'merge' ? `, and merging this backup again will add ${one ? 'it' : 'them'} again` : ''
   return `This backup came from another Grimoire account. ${added}${again}.`
 }
 
 /** "Add 3 Copies", "Add 1 Copy". */
 export function anotherAccountDialogConfirm(copiesToCreate: number): string {
-  return `Add ${String(copiesToCreate)} ${copiesToCreate === 1 ? 'Copy' : 'Copies'}`
+  return `Add ${formatCount(copiesToCreate)} ${copiesToCreate === 1 ? 'Copy' : 'Copies'}`
 }
 
 // Export ------------------------------------------------------------------------------------
@@ -298,14 +296,14 @@ export function anotherAccountDialogConfirm(copiesToCreate: number): string {
 export function exportSummaryText(summary: Pick<CollectionExportSummary, 'copiesIncluded'>): string {
   return summary.copiesIncluded === 1
     ? '1 copy goes into this file.'
-    : `${String(summary.copiesIncluded)} copies go into this file.`
+    : `${formatCount(summary.copiesIncluded)} copies go into this file.`
 }
 
 const leftOutParts: readonly { reason: string; part: (count: number) => string }[] = [
-  { reason: 'not_magic', part: (count) => `${String(count)} not Magic ${count === 1 ? 'card' : 'cards'}` },
-  { reason: 'no_print', part: (count) => `${String(count)} without a catalog print` },
-  { reason: 'unknown_finish', part: (count) => `${String(count)} with an unknown finish` },
-  { reason: 'unsupported_value', part: (count) => `${String(count)} with a value ManaBox CSV can't hold` },
+  { reason: 'not_magic', part: (count) => `${formatCount(count)} not Magic ${count === 1 ? 'card' : 'cards'}` },
+  { reason: 'no_print', part: (count) => `${formatCount(count)} without a catalog print` },
+  { reason: 'unknown_finish', part: (count) => `${formatCount(count)} with an unknown finish` },
+  { reason: 'unsupported_value', part: (count) => `${formatCount(count)} with a value ManaBox CSV can't hold` },
 ]
 
 /** What the file leaves out and why, or null when it leaves nothing out. */
@@ -318,7 +316,7 @@ export function exportLeftOutText(summary: Pick<CollectionExportSummary, 'leftOu
   if (total === 0) {
     return null
   }
-  const lead = total === 1 ? '1 copy is left out' : `${String(total)} copies are left out`
+  const lead = total === 1 ? '1 copy is left out' : `${formatCount(total)} copies are left out`
   return `${lead}: ${parts.map(({ count, part }) => part(count)).join(', ')}.`
 }
 
