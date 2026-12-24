@@ -4,6 +4,7 @@
 // list back to itself; Undo then lost the reader's place. Each test hosts a list in a short
 // window, scrolls its field partly out of view, and posts that notification itself, so the
 // defect shows on any simulator. The control shows that iOS still scrolls a plain form.
+import Combine
 import GrimoireData
 import SwiftUI
 import Testing
@@ -44,6 +45,19 @@ struct AddCardsScrollTests {
         }
     }
 
+    /// Keeps the on-screen keyboard down for each field that begins editing, as a hardware keyboard
+    /// does, until the answer is released. In a full run that keyboard comes up seconds late, and
+    /// then moves the list, or lays it out again, in the middle of a test's own scroll.
+    private static func keepingKeyboardDown() -> AnyCancellable {
+        NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification).sink { note in
+            MainActor.assumeIsolated {
+                guard let field = note.object as? UITextField, field.inputView == nil else { return }
+                field.inputView = UIView()
+                field.reloadInputViews()
+            }
+        }
+    }
+
     private static func first<Found: UIView>(_ type: Found.Type, in view: UIView) -> Found? {
         if let found = view as? Found { return found }
         for subview in view.subviews {
@@ -60,6 +74,8 @@ struct AddCardsScrollTests {
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 300)
         let host = UIHostingController(rootView: root)
         window.rootViewController = host
+        let keyboardDown = Self.keepingKeyboardDown()
+        defer { keyboardDown.cancel() }
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 

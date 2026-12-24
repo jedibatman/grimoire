@@ -1,0 +1,13 @@
+{
+  "phase": "planned",
+  "owned": [
+    "src/ios/GrimoireUITests/CardDetailTests.swift",
+    "src/ios/GrimoireUITests/QuickAddTests.swift"
+  ],
+  "shared": [
+    "src/ios/GrimoireTests/AppModelTests.swift",
+    "src/ios/GrimoireTests/Collection/AddCardsScrollTests.swift",
+    "docs/development/ios.md"
+  ],
+  "exclude": []
+}
