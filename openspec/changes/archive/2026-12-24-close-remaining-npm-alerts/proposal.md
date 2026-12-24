@@ -4,7 +4,7 @@ GitHub lists five open Dependabot alerts on `main` (read 2026-12-24), all agains
 
 None of the four packages reaches the release image, which holds only the published .NET output and the built Vue assets ("Release-Shaped Image"). They are test and lint tooling, and the `glob` and `minimatch` copies the alerts name are installed but never loaded.
 
-**Status: plan review closed after three rounds, 2026-12-24.**
+**Status: approved by the Repository Owner, built, reviewed, merged into `main`, and uploaded 2026-12-24; all five alerts closed; archived.**
 
 ## What Changes
 

@@ -64,6 +64,8 @@ Gate runs, 2026-12-24:
 - Run 1 (load 770, while another session ran the iPhone simulator tests): .NET format passed; the frontend check stopped in the unit tests, 2,426 passed and 5 failed, each on Vitest's 5-second timeout, in `admin`, `catalog`, `collection`, `collectionLookup`, and `quickAdd`. Those five files passed alone (199 tests), as did the steps the stop skipped: the dev-proxy check, the build, and the bundle budgets.
 - Run 2 (load 7, same files): `pnpm validate` passed in 10m14s. Frontend unit tests 2,431 passed; .NET 1,710, 5,908, and 461 passed, none failed, 12 explicit tests not run; the browser tests, image build, and `grimoire-validate` stack checks passed. `pnpm check:naming` and `pnpm check:write-set` passed on the committed build.
 
+After the merge: the Repository Owner approved the merge and upload on 2026-12-24. `main` had gained only another change's plan files under `openspec/`, so the code merged is the code Run 2 validated, and the governance checks were rerun on the combined tree. GitHub received `main` at `7bde5e2e` and marked alerts 51, 54, 62, 64, and 65 fixed, with none dismissed and no open alert left.
+
 ## Review Record
 
 | Round | Reviewer | Material findings | Changes |
