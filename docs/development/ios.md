@@ -152,6 +152,10 @@ The unit tests run at once and share one main actor, and the UI tests run on pho
 
 `pnpm validate` and CI run no Xcode build: CI runs on Linux, which has no Xcode. The Node tests under `scripts/ios` (the catalog build, the symbol images, the test command, the design tokens, the text case tables, the usage report, the event contract, the package graph, the project file, and the About notices) need no Xcode and run in `pnpm test:scripts`, so they run in both. A branch that changes `src/ios` or `scripts/ios` passes `pnpm ios:test` on a Mac, with the current `main` merged in, before it merges ([Parallel Changes](parallel-changes.md#the-flow)).
 
+### The Search Speed Gate
+
+`SearchPerformanceTests.swift` holds four catalog searches to 500 ms of processor time each: the work the search does, not the time that passes. The unit tests all run at once, so elapsed time also counts other tests' turns, and a search that works for 0.15 seconds can take 0.65. Each search prints both times (`SearchPerformanceTests: … work …, elapsed …`). The gate does not see a search that waits (a sleep, a lock, a slow disk) or work it hands to a detached task or another queue, so look at the elapsed time on a quiet Mac when a change adds either.
+
 ## User Database Migrations
 
 The phone keeps copies in `user.sqlite` and the usage log in `events.sqlite`, both in the app's Application Support folder. Debug builds run on a phone with real data, so the user database follows these rules, which [Append-Only User Database Migrations](../../openspec/specs/ios-application/spec.md#requirement-append-only-user-database-migrations) states as requirements:
