@@ -6,34 +6,19 @@
 // confirmation; and each copy with its added date and swipe actions Edit Copy and Delete Copy,
 // named with the card. A group whose print this catalog lacks offers Choose Printing; one with
 // no print must choose one, so there Choose Printing is the filled action, and its sheet stays
-// open until the save answers. A read that fails shows the collection's error with Try Again.
+// open until the save answers. Each sheet keeps the group it opened on. A read that fails shows the collection's error with Try Again.
 // Leaving the screen dismisses its Add One More toast.
 import GrimoireCollection
 import GrimoireData
 import SwiftUI
 
 struct GroupDetailView: View {
-    /// What the edit sheet edits.
-    private enum Editing: Identifiable {
-        case group
-        case copy(Copy)
-
-        var id: String {
-            switch self {
-            case .group: "group"
-            case let .copy(copy): copy.id.uuidString
-            }
-        }
-    }
-
     static let notInCatalog = "This printing isn't in this catalog. Choose its printing to price it again."
     static let noPrinting = "This copy has no printing. Choose its printing to price it."
     static let choosePrinting = "Choose Printing"
 
     private let appModel: AppModel
     @State private var model: GroupDetailModel
-    @State private var editing: Editing?
-    @State private var choosingPrint = false
     @State private var showingDetails = false
     @State private var viewedImage: ViewedImage?
     @Environment(\.dismiss) private var dismiss
@@ -74,24 +59,19 @@ struct GroupDetailView: View {
         } message: { _ in
             Text(model.deleteMessage ?? "")
         }
-        .sheet(item: $editing) { target in
-            if let group = model.group {
-                switch target {
-                case .group:
-                    EditGroupSheet(appModel: appModel, model: model, group: group, copyID: nil)
-                case let .copy(copy):
-                    EditGroupSheet(appModel: appModel, model: model, group: group, copyID: copy.id)
+        .sheet(item: Binding(get: { model.form }, set: { if $0 == nil { model.closeForm() } })) { form in
+            switch form.kind {
+            case .editGroup:
+                EditGroupSheet(appModel: appModel, model: model, group: form.group, copyID: nil)
+            case let .editCopy(copyID):
+                EditGroupSheet(appModel: appModel, model: model, group: form.group, copyID: copyID)
+            case .choosePrinting:
+                ChoosePrintingSheet(appModel: appModel, name: form.group.name) { print in
+                    await model.choosePrinting(print.id, shown: form.group)
                 }
             }
         }
         .imageViewer(item: $viewedImage)
-        .sheet(isPresented: $choosingPrint) {
-            if let group = model.group {
-                ChoosePrintingSheet(appModel: appModel, name: group.name) { print in
-                    await model.choosePrinting(print.id)
-                }
-            }
-        }
     }
 
     /// A read that failed: the collection's error, with Try Again and Details.
@@ -157,7 +137,7 @@ struct GroupDetailView: View {
                         Text(banner)
                             .font(.typeSmall)
                             .foregroundStyle(Color.grimoire.warningText)
-                        filledButton(Self.choosePrinting) { choosingPrint = true }
+                        filledButton(Self.choosePrinting) { model.openForm(.choosePrinting) }
                     }
                 }
                 if group.printState == .catalogUnavailable {
@@ -177,9 +157,9 @@ struct GroupDetailView: View {
             .font(.typeBody.monospacedDigit())
             Section {
                 if banner == nil {
-                    filledButton("Edit Group") { editing = .group }
+                    filledButton("Edit Group") { model.openForm(.editGroup) }
                 } else {
-                    Button("Edit Group") { editing = .group }
+                    Button("Edit Group") { model.openForm(.editGroup) }
                         .frame(minHeight: Size.controlHeight)
                 }
                 if model.canAddOneMore {
@@ -202,7 +182,7 @@ struct GroupDetailView: View {
                         .swipeActions(edge: .trailing) {
                             Button("Delete Copy", role: .destructive) { model.requestDeleteCopy(copy.id) }
                                 .accessibilityLabel("Delete Copy Of \(group.name)")
-                            Button("Edit Copy") { editing = .copy(copy) }
+                            Button("Edit Copy") { model.openForm(.editCopy(copy.id)) }
                                 .accessibilityLabel("Edit Copy Of \(group.name)")
                         }
                 }

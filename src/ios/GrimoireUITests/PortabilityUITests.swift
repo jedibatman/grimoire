@@ -19,14 +19,17 @@ final class PortabilityUITests: XCTestCase {
         return app
     }
 
-    /// Opens a backup of one copy from outside the app, as Files does. `XCUIApplication.open`
-    /// would start the app again.
+    /// Opens a backup of the copies numbered `copies`, one by default, from outside the app, as
+    /// Files does. `XCUIApplication.open` would start the app again.
     @MainActor
-    private func openBackup(_ app: XCUIApplication) throws {
-        let copy = #"{"id":"0ab50001-0000-4000-8000-000000000001","game":"other","name":"Sleeve Box","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}"#
+    private func openBackup(_ app: XCUIApplication, copies: ClosedRange<Int> = 1...1, name: String = "Sleeve Box") throws {
+        let rows = copies.map { number in
+            let id = String(format: "0ab50001-0000-4000-8000-%012d", number)
+            return #"{"id":"\#(id)","game":"other","name":"\#(name)","set_code":null,"collector_number":null,"catalog_print_id":null,"finish":"nonfoil","condition":"mint","notes":null,"inserted_at":"2026-06-01T10:00:00Z","updated_at":"2026-06-01T10:00:00Z"}"#
+        }
         let start = #"{"format":"grimoire-collection-backup","version":1,"exported_at":"2026-12-08T12:00:00Z","source":"web","account":null,"copies":["#
         let file = FileManager.default.temporaryDirectory.appending(path: "ui-test-\(UUID().uuidString).grimoirebackup")
-        try Data("\(start)\n\(copy)\n]}\n".utf8).write(to: file)
+        try Data("\(start)\n\(rows.joined(separator: ",\n"))\n]}\n".utf8).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         XCUIDevice.shared.system.open(file)
         XCTAssertTrue(app.navigationBars["Import Backup"].waitForExistence(timeout: timeout))
@@ -76,6 +79,68 @@ final class PortabilityUITests: XCTestCase {
         // The form still works: it saves what was typed.
         app.navigationBars["Edit Group"].buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Edit Group"].waitForNonExistence(timeout: timeout))
+    }
+
+    /// Merges a backup of 4 copies and opens Edit Group on their group.
+    @MainActor
+    private func editImportedGroup(_ app: XCUIApplication) throws {
+        try openBackup(app, copies: 1...4)
+        app.buttons["Import 4 Copies"].tap()
+        let row = first(app.buttons, "label BEGINSWITH 'Sleeve Box'")
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.navigationBars["Import Backup"].waitForNonExistence(timeout: timeout))
+        row.tap()
+        XCTAssertTrue(app.buttons["Edit Group"].waitForExistence(timeout: timeout))
+        app.buttons["Edit Group"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Group"].waitForExistence(timeout: timeout))
+    }
+
+    @MainActor
+    func testAMergeUnderAnOpenFormIsNotUndoneBySavingIt() throws {
+        let app = launch()
+        try editImportedGroup(app)
+        let notes = first(app.descendants(matching: .any), "placeholderValue == 'Notes'")
+        notes.tap()
+        notes.typeText("typed before")
+
+        try openBackup(app, copies: 5...14)
+        app.buttons["Import 10 Copies"].tap()
+        XCTAssertTrue(app.navigationBars["Import Backup"].waitForNonExistence(timeout: timeout))
+        let save = app.navigationBars["Edit Group"].buttons["Save"]
+        save.tap()
+        let notice = app.staticTexts.matching(
+            NSPredicate(format: "label == 'This group changed while you were editing. Check it, then save again.'"))
+        XCTAssertTrue(notice.firstMatch.waitForExistence(timeout: timeout))
+        // The tab's host shows it too, under the form: the one in the form is what the reader sees.
+        XCTAssertTrue(notice.allElementsBoundByIndex.contains { $0.isHittable }, "The notice is covered")
+        XCTAssertTrue(app.navigationBars["Edit Group"].exists)
+        XCTAssertTrue(first(app.descendants(matching: .any), "value == 'typed before'").exists)
+        XCTAssertTrue(first(app.steppers, "label CONTAINS '14' OR value CONTAINS '14'").exists)
+
+        save.tap()
+        XCTAssertTrue(app.navigationBars["Edit Group"].waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(first(app.staticTexts, "label == 'Copies, 14'").waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts["typed before"].exists)
+    }
+
+    @MainActor
+    func testAReplaceThatDeletesTheGroupClosesItsFormAndScreen() throws {
+        let app = launch()
+        try editImportedGroup(app)
+        try openBackup(app, copies: 20...20, name: "Deck Box")
+        app.buttons["Replace"].tap()
+        let replace = app.buttons["Replace Collection"]
+        XCTAssertTrue(replace.waitForExistence(timeout: timeout))
+        replace.tap()
+        let alert = app.alerts["Replace Your Collection?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: timeout))
+        alert.buttons["Replace Collection"].tap()
+        XCTAssertTrue(app.staticTexts["Sleeve Box is no longer in your collection."].waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.navigationBars["Import Backup"].waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(app.navigationBars["Edit Group"].waitForNonExistence(timeout: timeout))
+        XCTAssertTrue(app.navigationBars["Collection"].waitForExistence(timeout: timeout))
+        XCTAssertTrue(first(app.buttons, "label BEGINSWITH 'Deck Box'").waitForExistence(timeout: timeout))
+        XCTAssertFalse(first(app.buttons, "label BEGINSWITH 'Sleeve Box'").exists)
     }
 
     @MainActor

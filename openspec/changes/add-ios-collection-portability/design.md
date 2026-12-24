@@ -1167,3 +1167,14 @@ Tasks 7.1 and 7.2 are recorded above; this is task 7.3.
 - **Also corrected:** the architecture guide said that every surface adds copies through one add path, and that every write to `copies` moves `updated_at`. A backup import does neither, as the guide now says.
 - **From this record, not the code:** that iOS leaves copies in the app's `Inbox` folder was seen only on the simulator (Group 9). Moving a backup by AirDrop or iCloud Drive waits for task 12.2.
 - **Checks:** `pnpm run check:docs` and `pnpm check:naming` pass.
+
+### Fixes 13.1 And 13.2 (12/23/2026)
+
+- **Package:** a change that names `ShownCopies` is checked first thing after its copies are read inside the write transaction, so `groupChanged` also comes before any other refusal of the same edit.
+- **App:** `GroupDetailModel` holds the open form or sheet with the group it opened on, and the delete confirmation holds the group it names. The form's draft holds the group it compares with, and takes the new one after a refused save.
+- **Closing without a save:** the screen reads the group again after an import, so what is open closes as soon as its group, or Edit Copy's copy, is gone. Its toast then replaces the import's own result toast, because the newest toast wins.
+- **A print this catalog lacks** offers only the stored finish, so another finish that the owner had chosen is cleared there too, with the same notice.
+- **Usage events:** `copy_edited` no longer counts a finish, condition, or note that an import changed as the owner's edit.
+- **Left as it was:** if an import gives the same copies a finish that their print does not offer, an open form that leaves the finish alone fails with "Couldn't save the changes to {name}. Try again." until it is opened again. Nothing is written.
+- **Faults:** all 28 put in the code were caught: 8 in the package, 19 in the model and the form's draft, and 1 that hid the notice under the sheet.
+- **Checks:** `swift test` passes in `GrimoireCollection` (113) and `GrimoirePortability` (272), `GrimoireTests` passes on the simulator (350), as do the UI suites `PortabilityUITests` (8) and `CollectionTests` (3), and `pnpm test:scripts` passes (966). `pnpm ios:test` was not run.
