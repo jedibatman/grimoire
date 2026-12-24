@@ -191,6 +191,17 @@ struct ImportFileReader: Sendable {
         /// Nil when the system does not say. Known for most files that are not downloaded.
         let size: Int?
         let isDownloaded: Bool
+
+        init(size: Int?, isDownloaded: Bool) {
+            self.size = size
+            self.isDownloaded = isDownloaded
+        }
+
+        /// From the file's `stat` flags and iCloud's status. A file provider's file can have its
+        /// size here and its contents elsewhere, which only the flags say.
+        init(size: Int?, flags: UInt32, status: URLUbiquitousItemDownloadingStatus?) {
+            self.init(size: size, isDownloaded: status != .notDownloaded && flags & UInt32(SF_DATALESS) == 0)
+        }
     }
 
     /// Reads the file at the URL it has now, looking now and then whether it was canceled.
@@ -242,9 +253,8 @@ struct ImportFileReader: Sendable {
         var url = url
         url.removeAllCachedResourceValues()
         let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
-        // A file provider's file can have its size here and its contents elsewhere.
-        let isDataless = isKnown && info.st_flags & UInt32(SF_DATALESS) != 0
-        return Facts(size: isKnown ? Int(info.st_size) : nil, isDownloaded: status != .notDownloaded && !isDataless)
+        // A failed `stat` leaves the flags 0.
+        return Facts(size: isKnown ? Int(info.st_size) : nil, flags: info.st_flags, status: status)
     }
 
     private static func contents(_ url: URL, _ maxBytes: Int, _ isCanceled: () -> Bool) throws -> Data {
@@ -288,8 +298,6 @@ private final class CoordinatedRead: Sendable {
                 return try body(intent.url) { self.isCanceled.withLock { $0 } }
             })
         }
-        // A cancellation from before the call above had nothing to cancel.
-        if isCanceled.withLock({ $0 }) { coordinator.cancel() }
     }
 
     private func cancel() {

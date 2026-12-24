@@ -12,6 +12,17 @@ import UniformTypeIdentifiers
 
 @testable import Grimoire
 
+/// Waits, without blocking the main actor, until `condition` holds. The 60 seconds only end a
+/// test that would wait forever: a loaded Mac can keep a correct one waiting for many.
+@MainActor
+func waitAtLength(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(60)
+    while !condition() {
+        try #require(ContinuousClock.now < deadline, "Timed out waiting for the condition", sourceLocation: sourceLocation)
+        try await Task.sleep(for: .milliseconds(10))
+    }
+}
+
 /// What a reader did, in order.
 final class FileSteps: Sendable {
     enum Step: Equatable { case start, facts, downloading(Bool), coordinate, read(maxBytes: Int, onMainThread: Bool), stop }
@@ -57,21 +68,54 @@ extension ImportFileReader {
 /// Another app's coordinated write, which holds a file until it is let go.
 final class HoldingWriter: Sendable {
     private let gate = DispatchSemaphore(value: 0)
+    private let holds = Mutex(false)
 
-    /// Answers once it holds the file. It lets go by itself after 20 seconds.
+    /// Whether it still holds the file.
+    var isHolding: Bool { holds.withLock { $0 } }
+
+    /// Answers once it holds the file. Let go, it writes `data`, when given. It lets go by itself
+    /// after 60 seconds.
     init(_ url: URL, writing data: Data? = nil) async {
         await withCheckedContinuation { (held: CheckedContinuation<Void, Never>) in
-            DispatchQueue(label: "writer").async { [gate] in
+            DispatchQueue(label: "writer").async { [self] in
                 NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: nil) { url in
+                    holds.withLock { $0 = true }
                     held.resume()
-                    _ = gate.wait(timeout: .now() + 20)
+                    _ = gate.wait(timeout: .now() + 60)
                     if let data { try? data.write(to: url) }
+                    holds.withLock { $0 = false }
                 }
             }
         }
     }
 
     func release() { gate.signal() }
+}
+
+/// Another app that has a file open and moves it when a coordinated read asks for the file: after
+/// the read began to wait, and before it is let through.
+private final class MovingPresenter: NSObject, NSFilePresenter, @unchecked Sendable {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let newURL: URL
+
+    init(_ url: URL, movingTo newURL: URL) {
+        presentedItemURL = url
+        self.newURL = newURL
+        super.init()
+        NSFileCoordinator.addFilePresenter(self)
+    }
+
+    func relinquishPresentedItem(toReader reader: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
+        if let url = presentedItemURL {
+            let coordinator = NSFileCoordinator(filePresenter: self)
+            coordinator.coordinate(writingItemAt: url, options: .forMoving, error: nil) { url in
+                guard (try? FileManager.default.moveItem(at: url, to: newURL)) != nil else { return }
+                coordinator.item(at: url, didMoveTo: newURL)
+            }
+        }
+        reader(nil)
+    }
 }
 
 enum BackupFixture {
@@ -255,11 +299,20 @@ struct FileAccessTests {
         let writer = await HoldingWriter(url, writing: Data("abcdef".utf8))
         let steps = FileSteps()
         let read = Task { try await ImportFileReader.spy(steps).read(url, as: .backup) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitAtLength { steps.all.contains(.coordinate) }
         #expect(steps.all == [.start, .facts, .coordinate])  // waiting, with its scope open
         writer.release()
         #expect(try await read.value == Data("abcdef".utf8))
         #expect(steps.all.last == .stop)
+    }
+
+    @Test func aFileMovedDuringTheWaitIsReadWhereItIsNow() async throws {
+        let folder = try ScratchFolder()
+        let url = try Self.file(Data("abc".utf8), named: "a", in: folder)
+        let presenter = MovingPresenter(url, movingTo: folder.url.appending(path: "b"))
+        defer { NSFileCoordinator.removeFilePresenter(presenter) }
+        #expect(try await ImportFileReader().read(url, as: .backup) == Data("abc".utf8))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
     @Test func aCanceledWaitEndsAtOnceThoughTheFileIsStillHeld() async throws {
@@ -269,13 +322,12 @@ struct FileAccessTests {
         defer { writer.release() }
         let steps = FileSteps()
         let read = Task { try await ImportFileReader.spy(steps, facts: Self.elsewhere).read(url, as: .backup) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitAtLength { steps.all.contains(.coordinate) }
         #expect(steps.all == [.start, .facts, .coordinate])
 
-        let start = ContinuousClock.now
         read.cancel()
         await #expect(throws: CancellationError.self) { try await read.value }
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(writer.isHolding)
         #expect(steps.reads == 0)
         #expect(steps.all.count { $0 == .stop } == 1)
         #expect(try Data(contentsOf: url) == Data("abc".utf8))
@@ -287,13 +339,12 @@ struct FileAccessTests {
         let writer = await HoldingWriter(url)
         defer { writer.release() }
         let steps = FileSteps()
-        let start = ContinuousClock.now
         let read = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await ImportFileReader.spy(steps).read(url, as: .backup)
         }
         await #expect(throws: CancellationError.self) { try await read.value }
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(writer.isHolding)
         #expect(steps.reads == 0)
         #expect(steps.all.last == .stop)
     }
@@ -307,14 +358,23 @@ struct FileAccessTests {
         let reads = (0..<count).map { _ in Task { try await ImportFileReader.spy(steps).read(url, as: .backup) } }
         // Every read gets as far as waiting, which it could not if the ones before it held the
         // pool's threads.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while steps.all.count(where: { $0 == .coordinate }) < count, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitAtLength { steps.all.count { $0 == .coordinate } >= count }
         #expect(steps.all.count { $0 == .coordinate } == count)
         #expect(steps.reads == 0)
         writer.release()
         for read in reads { #expect(try await read.value == Data("abc".utf8)) }
+    }
+
+    /// A test cannot make such a file, so this checks what is made of the system's answers.
+    @Test func aFileWhoseContentsAreElsewhereIsNotDownloaded() {
+        let dataless = UInt32(SF_DATALESS)
+        let hidden = UInt32(UF_HIDDEN)
+        #expect(ImportFileReader.Facts(size: 3, flags: hidden, status: nil) == .init(size: 3, isDownloaded: true))
+        #expect(ImportFileReader.Facts(size: 3, flags: hidden | dataless, status: nil) == .init(size: 3, isDownloaded: false))
+        #expect(ImportFileReader.Facts(size: 3, flags: dataless, status: .current) == .init(size: 3, isDownloaded: false))
+        #expect(ImportFileReader.Facts(size: 3, flags: 0, status: .notDownloaded) == .init(size: 3, isDownloaded: false))
+        #expect(ImportFileReader.Facts(size: 3, flags: 0, status: .downloaded) == .init(size: 3, isDownloaded: true))
+        #expect(ImportFileReader.Facts(size: nil, flags: 0, status: .notDownloaded) == .init(size: nil, isDownloaded: false))
     }
 
     @Test func aFileOnThePhoneHasItsSizeAndIsDownloaded() throws {
@@ -333,13 +393,13 @@ struct FileAccessTests {
         let steps = FileSteps()
         let real = ImportFileReader()
         let reader = ImportFileReader.spy(steps, contents: { url, maxBytes, isCanceled in
-            let deadline = Date.now + 5
+            let deadline = Date.now + 60
             while !isCanceled(), Date.now < deadline { usleep(1_000) }
             #expect(throws: CancellationError.self) { try real.contents(url, maxBytes, isCanceled) }
             throw CancellationError()
         })
         let read = Task { try await reader.read(url, as: .backup) }
-        while steps.reads == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitAtLength { steps.reads > 0 }
         read.cancel()
         await #expect(throws: CancellationError.self) { try await read.value }
         #expect(steps.all.last == .stop)
